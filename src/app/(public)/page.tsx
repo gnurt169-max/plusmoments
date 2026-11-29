@@ -160,26 +160,19 @@ export default async function HomePage() {
   const heroSubtitle =
     homeConfig?.heroSubtitle ||
     'PlusMoments không đơn thuần chụp lại những tư thế, chúng tôi lưu giữ ánh nhìn say đắm, những cái ôm siết chặt và rung cảm thuần khiết nhất của hai bạn trong từng khung hình điện ảnh.';
-  const heroBanner =
+  // Single Source of Truth: Chỉ lấy ảnh heroBanner chính từ cấu hình Admin (nếu có)
+  const heroBannerClean = (
     homeConfig?.heroBannerImage ||
     (homeConfig as any)?.heroBanner ||
     (homeConfig as any)?.heroBannerUrl ||
-    '';
+    ''
+  ).trim();
 
-  // Trích xuất 3–4 ảnh bìa đẹp nhất từ album thực tế để tạo Cinematic Slideshow
-  const albumSlides = (allAlbumsRaw || [])
-    .map((a) => {
-      const cover = typeof a.coverImage === 'string' && a.coverImage.trim() ? a.coverImage.trim() : null;
-      const photo = a.media?.[0]?.url;
-      return cover || photo;
-    })
-    .filter((url): url is string => Boolean(url && url.trim()));
-
-  const heroSlides = Array.from(
-    new Set([heroBanner?.trim(), ...albumSlides].filter(Boolean))
-  ).slice(0, 4) as string[];
+  // Chỉ tạo slides khi có heroBanner do Admin cấu hình (KHÔNG tự ý chèn ảnh album ngẫu nhiên)
+  const heroSlides = heroBannerClean ? [heroBannerClean] : [];
 
   // Trích xuất danh sách ảnh bồng bềnh rung rinh (Hero Floating Showcase) do Admin quản lý
+  // SINGLE SOURCE OF TRUTH: Chỉ lấy đúng mảng heroFloatingImages được Admin lưu từ /admin/home
   let floatingImages: string[] = [];
   const rawFloating = (homeConfig as any)?.heroFloatingImages;
   if (Array.isArray(rawFloating)) {
@@ -196,10 +189,8 @@ export default async function HomePage() {
       }
     } catch {}
   }
-  // Fallback sang các ảnh đẹp từ album nếu Admin chưa cấu hình
-  if (floatingImages.length === 0 && albumSlides.length > 0) {
-    floatingImages = albumSlides.slice(0, 6);
-  }
+  // Lọc trùng tuyệt đối (mỗi ảnh xuất hiện đúng 1 lần duy nhất, KHÔNG lặp, KHÔNG nối thêm album/fallback)
+  floatingImages = Array.from(new Set(floatingImages));
 
   const formattedPackages: PricingPackageData[] = packages.map((pkg) => {
     const coreHighlights = extractPackageHighlights(pkg);
@@ -237,7 +228,7 @@ export default async function HomePage() {
   const baseUrl = settings.canonicalBaseUrl || 'https://plusmoments.vn';
   const { aggregateRating, reviews } = computeReviewStats(testimonials);
   const studioFallbackImage =
-    heroBanner ||
+    heroBannerClean ||
     settings.logoDarkUrl ||
     settings.logoLightUrl ||
     settings.defaultOgImage ||
@@ -279,7 +270,7 @@ export default async function HomePage() {
           CINEMATIC MULTI-SLIDE IMMERSIVE HERO BANNER WITH KEN BURNS MOTION
       ========================================================================= */}
       <CinematicHeroBanner
-        heroBanner={heroBanner?.trim()}
+        heroBanner={heroBannerClean}
         heroBadge={heroBadge}
         heroTitle={heroTitle}
         heroSubtitle={heroSubtitle}

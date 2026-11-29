@@ -27,131 +27,251 @@ interface FloatingSlotConfig {
   baseRotation: number;
   swayDuration: string;
   swayDelay: string;
-  entranceDelay: string;
   aspectRatio: string;
   zIndex: string;
   opacityClass?: string;
 }
 
-// 10 Artfully layered coordinates: Left wing (4), Right wing (4), Top depth accents (2)
-const FLOATING_SLOTS: FloatingSlotConfig[] = [
-  // 1. Cánh trái: Góc trên trái (Khung chính lớn)
+// =============================================================================
+// BẢNG TỌA ĐỘ ĐỐI XỨNG THÔNG MINH THEO TỪNG QUY MÔ SỐ LƯỢNG ẢNH ADMIN CHỌN
+// =============================================================================
+
+// MẪU 1: Áp dụng khi Admin chọn 1 đến 4 ảnh (4 khung lớn đối xứng 2 trái - 2 phải ôm sát trung tâm)
+const SLOTS_4: FloatingSlotConfig[] = [
+  // 0. Cánh trái: Góc trên trái (Khung chính lớn)
   {
-    desktop: 'top-[7%] left-[1.5%] lg:left-[2.5%] w-36 sm:w-44 lg:w-48 xl:w-56',
-    mobile: 'top-16 left-2 w-22 sm:w-28',
-    baseRotation: -5.5,
+    desktop: 'top-[10%] lg:top-[12%] left-[3%] lg:left-[5%] w-44 sm:w-52 xl:w-64',
+    mobile: 'top-14 left-2 w-24 sm:w-28',
+    baseRotation: -5.0,
     swayDuration: '5.2s',
     swayDelay: '0s',
-    entranceDelay: '0.1s',
     aspectRatio: 'aspect-[3/4]',
     zIndex: 'z-12',
   },
-  // 2. Cánh trái: Trung trên trái (Khung lớp sau)
+  // 1. Cánh trái: Góc dưới trái (Khung chính lớn)
   {
-    desktop: 'top-[14%] left-[14%] sm:left-[15%] lg:left-[17%] w-30 sm:w-36 lg:w-40 xl:w-46 hidden md:block',
+    desktop: 'bottom-[10%] lg:bottom-[12%] left-[4%] lg:left-[7%] w-44 sm:w-52 xl:w-64',
+    mobile: 'bottom-20 left-2 w-24 sm:w-28',
+    baseRotation: 4.5,
+    swayDuration: '5.8s',
+    swayDelay: '0.4s',
+    aspectRatio: 'aspect-[4/3]',
+    zIndex: 'z-12',
+  },
+  // 2. Cánh phải: Góc trên phải (Khung chính lớn)
+  {
+    desktop: 'top-[10%] lg:top-[12%] right-[3%] lg:right-[5%] w-44 sm:w-52 xl:w-64',
+    mobile: 'top-14 right-2 w-24 sm:w-28',
+    baseRotation: 5.0,
+    swayDuration: '5.5s',
+    swayDelay: '0.2s',
+    aspectRatio: 'aspect-[3/4]',
+    zIndex: 'z-12',
+  },
+  // 3. Cánh phải: Góc dưới phải (Khung chính lớn)
+  {
+    desktop: 'bottom-[10%] lg:bottom-[12%] right-[4%] lg:right-[7%] w-44 sm:w-52 xl:w-64',
+    mobile: 'bottom-20 right-2 w-24 sm:w-28',
+    baseRotation: -4.5,
+    swayDuration: '6.1s',
+    swayDelay: '0.8s',
+    aspectRatio: 'aspect-[4/3]',
+    zIndex: 'z-12',
+  },
+];
+
+// MẪU 2: Áp dụng khi Admin chọn 5 hoặc 6 ảnh (3 cánh trái + 3 cánh phải xếp tầng so le hài hòa)
+const SLOTS_6: FloatingSlotConfig[] = [
+  // 0. Cánh trái: Góc trên ngoài
+  {
+    desktop: 'top-[7%] left-[1.5%] lg:left-[2.5%] w-36 sm:w-44 xl:w-56',
+    mobile: 'top-14 left-2 w-22 sm:w-26',
+    baseRotation: -5.5,
+    swayDuration: '5.2s',
+    swayDelay: '0s',
+    aspectRatio: 'aspect-[3/4]',
+    zIndex: 'z-12',
+  },
+  // 1. Cánh trái: Giữa trong (so le lấp khoảng trống)
+  {
+    desktop: 'top-[42%] -translate-y-1/2 left-[9%] sm:left-[11%] lg:left-[13%] w-30 sm:w-38 xl:w-48 hidden md:block',
     mobile: 'hidden',
     baseRotation: 3.2,
     swayDuration: '5.7s',
     swayDelay: '0.4s',
-    entranceDelay: '0.22s',
     aspectRatio: 'aspect-[4/5]',
     zIndex: 'z-11',
     opacityClass: 'opacity-95',
   },
-  // 3. Cánh trái: Trung dưới trái (Khung lớp sau)
+  // 2. Cánh trái: Góc dưới ngoài
   {
-    desktop: 'bottom-[16%] left-[13%] sm:left-[14%] lg:left-[15%] w-30 sm:w-36 lg:w-40 xl:w-46 hidden md:block',
-    mobile: 'hidden',
-    baseRotation: -2.8,
+    desktop: 'bottom-[6%] left-[1.5%] lg:left-[2.5%] w-38 sm:w-46 xl:w-58',
+    mobile: 'bottom-20 left-2 w-24 sm:w-28',
+    baseRotation: 4.8,
     swayDuration: '6.1s',
     swayDelay: '0.8s',
-    entranceDelay: '0.35s',
-    aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-11',
-    opacityClass: 'opacity-95',
-  },
-  // 4. Cánh trái: Góc dưới trái (Khung chính lớn ngang)
-  {
-    desktop: 'bottom-[5%] left-[1.5%] lg:left-[2.5%] w-38 sm:w-46 lg:w-52 xl:w-60',
-    mobile: 'bottom-20 left-2 w-24 sm:w-30',
-    baseRotation: 5.0,
-    swayDuration: '5.4s',
-    swayDelay: '1.2s',
-    entranceDelay: '0.48s',
     aspectRatio: 'aspect-[4/3]',
     zIndex: 'z-12',
   },
-  // 5. Cánh phải: Góc trên phải (Khung chính lớn)
+  // 3. Cánh phải: Góc trên ngoài
   {
-    desktop: 'top-[7%] right-[1.5%] lg:right-[2.5%] w-36 sm:w-44 lg:w-48 xl:w-56',
-    mobile: 'top-16 right-2 w-22 sm:w-28',
+    desktop: 'top-[7%] right-[1.5%] lg:right-[2.5%] w-36 sm:w-44 xl:w-56',
+    mobile: 'top-14 right-2 w-22 sm:w-26',
     baseRotation: 5.5,
-    swayDuration: '5.9s',
+    swayDuration: '5.6s',
     swayDelay: '0.3s',
-    entranceDelay: '0.6s',
     aspectRatio: 'aspect-[3/4]',
     zIndex: 'z-12',
   },
-  // 6. Cánh phải: Trung trên phải (Khung lớp sau)
+  // 4. Cánh phải: Giữa trong (so le lấp khoảng trống)
   {
-    desktop: 'top-[14%] right-[14%] sm:right-[15%] lg:right-[17%] w-30 sm:w-36 lg:w-40 xl:w-46 hidden md:block',
+    desktop: 'top-[42%] -translate-y-1/2 right-[9%] sm:right-[11%] lg:right-[13%] w-30 sm:w-38 xl:w-48 hidden md:block',
     mobile: 'hidden',
     baseRotation: -3.2,
     swayDuration: '6.3s',
     swayDelay: '0.7s',
-    entranceDelay: '0.72s',
     aspectRatio: 'aspect-[4/5]',
     zIndex: 'z-11',
     opacityClass: 'opacity-95',
   },
-  // 7. Cánh phải: Trung dưới phải (Khung lớp sau)
+  // 5. Cánh phải: Góc dưới ngoài
   {
-    desktop: 'bottom-[16%] right-[13%] sm:right-[14%] lg:right-[15%] w-30 sm:w-36 lg:w-40 xl:w-46 hidden md:block',
+    desktop: 'bottom-[6%] right-[1.5%] lg:right-[2.5%] w-38 sm:w-46 xl:w-58',
+    mobile: 'bottom-20 right-2 w-24 sm:w-28',
+    baseRotation: -4.8,
+    swayDuration: '5.8s',
+    swayDelay: '1.1s',
+    aspectRatio: 'aspect-[4/3]',
+    zIndex: 'z-12',
+  },
+];
+
+// MẪU 3: Áp dụng khi Admin chọn 7, 8 (hoặc tới 10) ảnh (4 cánh trái + 4 cánh phải xếp tầng có chiều sâu)
+const SLOTS_8_PLUS: FloatingSlotConfig[] = [
+  // 0. Cánh trái: Góc trên ngoài
+  {
+    desktop: 'top-[6%] left-[1.5%] lg:left-[2.5%] w-34 sm:w-42 xl:w-52',
+    mobile: 'top-14 left-2 w-22 sm:w-26',
+    baseRotation: -5.5,
+    swayDuration: '5.2s',
+    swayDelay: '0s',
+    aspectRatio: 'aspect-[3/4]',
+    zIndex: 'z-12',
+  },
+  // 1. Cánh trái: Trên trong (so le)
+  {
+    desktop: 'top-[16%] left-[13%] sm:left-[14%] lg:left-[16%] w-28 sm:w-34 xl:w-44 hidden md:block',
     mobile: 'hidden',
-    baseRotation: 2.8,
-    swayDuration: '5.1s',
-    swayDelay: '1.0s',
-    entranceDelay: '0.85s',
+    baseRotation: 3.2,
+    swayDuration: '5.7s',
+    swayDelay: '0.4s',
+    aspectRatio: 'aspect-[4/5]',
+    zIndex: 'z-11',
+    opacityClass: 'opacity-95',
+  },
+  // 2. Cánh trái: Dưới trong (so le)
+  {
+    desktop: 'bottom-[18%] left-[12%] sm:left-[13%] lg:left-[15%] w-28 sm:w-34 xl:w-44 hidden md:block',
+    mobile: 'hidden',
+    baseRotation: -2.8,
+    swayDuration: '6.1s',
+    swayDelay: '0.8s',
     aspectRatio: 'aspect-[3/4]',
     zIndex: 'z-11',
     opacityClass: 'opacity-95',
   },
-  // 8. Cánh phải: Góc dưới phải (Khung chính lớn ngang)
+  // 3. Cánh trái: Góc dưới ngoài
   {
-    desktop: 'bottom-[5%] right-[1.5%] lg:right-[2.5%] w-38 sm:w-46 lg:w-52 xl:w-60',
-    mobile: 'bottom-20 right-2 w-24 sm:w-30',
-    baseRotation: -5.0,
-    swayDuration: '5.6s',
-    swayDelay: '0.2s',
-    entranceDelay: '0.98s',
+    desktop: 'bottom-[5%] left-[1.5%] lg:left-[2.5%] w-36 sm:w-44 xl:w-56',
+    mobile: 'bottom-20 left-2 w-24 sm:w-28',
+    baseRotation: 5.0,
+    swayDuration: '5.4s',
+    swayDelay: '1.2s',
     aspectRatio: 'aspect-[4/3]',
     zIndex: 'z-12',
   },
-  // 9. Điểm nhấn trên lệch trái (Lớp sâu tạo chiều sâu không gian)
+  // 4. Cánh phải: Góc trên ngoài
   {
-    desktop: 'top-[3.5%] left-[29%] lg:left-[32%] w-26 sm:w-32 lg:w-36 xl:w-42 hidden xl:block',
+    desktop: 'top-[6%] right-[1.5%] lg:right-[2.5%] w-34 sm:w-42 xl:w-52',
+    mobile: 'top-14 right-2 w-22 sm:w-26',
+    baseRotation: 5.5,
+    swayDuration: '5.9s',
+    swayDelay: '0.3s',
+    aspectRatio: 'aspect-[3/4]',
+    zIndex: 'z-12',
+  },
+  // 5. Cánh phải: Trên trong (so le)
+  {
+    desktop: 'top-[16%] right-[13%] sm:right-[14%] lg:right-[16%] w-28 sm:w-34 xl:w-44 hidden md:block',
+    mobile: 'hidden',
+    baseRotation: -3.2,
+    swayDuration: '6.3s',
+    swayDelay: '0.7s',
+    aspectRatio: 'aspect-[4/5]',
+    zIndex: 'z-11',
+    opacityClass: 'opacity-95',
+  },
+  // 6. Cánh phải: Dưới trong (so le)
+  {
+    desktop: 'bottom-[18%] right-[12%] sm:right-[13%] lg:right-[15%] w-28 sm:w-34 xl:w-44 hidden md:block',
+    mobile: 'hidden',
+    baseRotation: 2.8,
+    swayDuration: '5.1s',
+    swayDelay: '1.0s',
+    aspectRatio: 'aspect-[3/4]',
+    zIndex: 'z-11',
+    opacityClass: 'opacity-95',
+  },
+  // 7. Cánh phải: Góc dưới ngoài
+  {
+    desktop: 'bottom-[5%] right-[1.5%] lg:right-[2.5%] w-36 sm:w-44 xl:w-56',
+    mobile: 'bottom-20 right-2 w-24 sm:w-28',
+    baseRotation: -5.0,
+    swayDuration: '5.6s',
+    swayDelay: '0.2s',
+    aspectRatio: 'aspect-[4/3]',
+    zIndex: 'z-12',
+  },
+  // 8. Điểm nhấn trên lệch trái (nếu có 9-10 ảnh)
+  {
+    desktop: 'top-[3%] left-[28%] lg:left-[31%] w-26 sm:w-32 xl:w-40 hidden xl:block',
     mobile: 'hidden',
     baseRotation: 2.0,
     swayDuration: '6.5s',
     swayDelay: '1.4s',
-    entranceDelay: '1.1s',
     aspectRatio: 'aspect-[4/3]',
     zIndex: 'z-[9]',
     opacityClass: 'opacity-80 hover:opacity-100',
   },
-  // 10. Điểm nhấn trên lệch phải (Lớp sâu tạo chiều sâu không gian)
+  // 9. Điểm nhấn trên lệch phải (nếu có 10 ảnh)
   {
-    desktop: 'top-[3.5%] right-[29%] lg:right-[32%] w-26 sm:w-32 lg:w-36 xl:w-42 hidden xl:block',
+    desktop: 'top-[3%] right-[28%] lg:right-[31%] w-26 sm:w-32 xl:w-40 hidden xl:block',
     mobile: 'hidden',
     baseRotation: -2.0,
     swayDuration: '6.0s',
     swayDelay: '0.5s',
-    entranceDelay: '1.2s',
     aspectRatio: 'aspect-[4/3]',
     zIndex: 'z-[9]',
     opacityClass: 'opacity-80 hover:opacity-100',
   },
 ];
+
+// Hàm lấy tọa độ tương ứng theo quy mô tổng số ảnh Admin đã chọn
+function getFloatingSlot(index: number, total: number): FloatingSlotConfig {
+  if (total <= 4) {
+    return SLOTS_4[index] || SLOTS_4[0];
+  }
+  if (total === 5) {
+    // 3 ảnh cánh trái (0, 1, 2) + 2 ảnh cánh phải (3: trên, 5: dưới)
+    const mapping5 = [0, 1, 2, 3, 5];
+    const slotIdx = mapping5[index] ?? index;
+    return SLOTS_6[slotIdx] || SLOTS_6[0];
+  }
+  if (total === 6) {
+    return SLOTS_6[index] || SLOTS_6[0];
+  }
+  return SLOTS_8_PLUS[index] || SLOTS_8_PLUS[index % SLOTS_8_PLUS.length];
+}
 
 export function CinematicHeroBanner({
   heroBanner,
@@ -162,36 +282,32 @@ export function CinematicHeroBanner({
   stats,
   heroFloatingImages = [],
 }: CinematicHeroBannerProps) {
-  // Normalize slide images: combine heroBanner with real album cover photos
-  const effectiveSlides = (
-    slides.length > 0 ? slides : [heroBanner || '/og-image.jpg']
-  ).filter(Boolean);
+  // 1. SINGLE SOURCE OF TRUTH: Chỉ lấy đúng mảng heroFloatingImages được Admin lưu từ /admin/home
+  // Lọc trùng tuyệt đối, loại bỏ chuỗi rỗng - KHÔNG tự ý nối thêm ảnh từ albums hay fallback nào khác
+  const uniqueFloatingImages = Array.from(
+    new Set(
+      (heroFloatingImages || [])
+        .map((u) => (typeof u === 'string' ? u.trim() : ''))
+        .filter(Boolean)
+    )
+  );
+
+  // 2. ẢNH NỀN HERO BANNER CHÍNH XÁC DO ADMIN CẤU HÌNH (z-0)
+  // Chỉ sử dụng ảnh banner nếu Admin có thiết lập, không tự ý nạp ảnh lạ
+  const backgroundBanner = heroBanner?.trim() || (slides && slides.length > 0 ? slides[0]?.trim() : '');
 
   const [currentSlide, setCurrentSlide] = useState(0);
 
-  // Cinematic auto-rotation every 6.5s
+  // Cinematic auto-rotation chỉ kích hoạt khi Admin cấu hình nhiều slide
   useEffect(() => {
-    if (effectiveSlides.length <= 1) return;
+    if (slides.length <= 1) return;
 
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % effectiveSlides.length);
+      setCurrentSlide((prev) => (prev + 1) % slides.length);
     }, 6500);
 
     return () => clearInterval(timer);
-  }, [effectiveSlides.length]);
-
-  // Base list of floating photos
-  const basePhotos = (
-    heroFloatingImages && heroFloatingImages.length > 0
-      ? heroFloatingImages
-      : effectiveSlides
-  ).filter(Boolean);
-
-  // Auto-cycle through available photos to populate all 10 slots without empty gaps
-  const effectiveFloatingPhotos = Array.from({ length: 10 }, (_, i) => {
-    if (basePhotos.length === 0) return '/og-image.jpg';
-    return basePhotos[i % basePhotos.length];
-  });
+  }, [slides.length]);
 
   // Fallback stats list
   const statList: HeroStatItem[] =
@@ -225,100 +341,91 @@ export function CinematicHeroBanner({
   };
 
   return (
-    <section className="relative w-full h-screen min-h-[740px] max-h-[1050px] flex items-center justify-center overflow-hidden bg-[#141210] pt-20 pb-8 select-none">
+    <section className="relative w-full h-screen min-h-[740px] max-h-[1050px] flex items-center justify-center overflow-hidden bg-[#14110F] pt-20 pb-8 select-none">
       {/* =========================================================================
-          1. CINEMATIC BACKGROUND SLIDESHOW WITH KEN BURNS SLOW ZOOM
+          1. CINEMATIC BACKGROUND LAYER (CHỈ HIỂN THỊ KHI ADMIN CÓ CẤU HÌNH BANNER)
       ========================================================================= */}
-      <div className="absolute inset-0 z-0 overflow-hidden bg-[#141210] pointer-events-none">
-        {effectiveSlides.map((src, idx) => {
-          const isActive = idx === currentSlide;
-          return (
-            <div
-              key={`${src}-${idx}`}
-              className={`absolute inset-0 transition-opacity duration-1200 ease-in-out will-change-transform ${
-                isActive ? 'opacity-100 z-0' : 'opacity-0 -z-10'
-              }`}
-            >
-              <div
-                className={`w-full h-full will-change-transform ${
-                  isActive ? 'animate-[kenBurnsSlow_7s_ease-out_forwards]' : 'scale-100'
-                }`}
-              >
-                <Image
-                  src={src}
-                  alt="Studio ảnh cưới cao cấp PlusMoments"
-                  fill
-                  priority={idx === 0}
-                  quality={85}
-                  sizes="100vw"
-                  className="object-cover object-[50%_20%] select-none pointer-events-none"
-                />
-              </div>
-            </div>
-          );
-        })}
+      <div className="absolute inset-0 z-0 overflow-hidden bg-[#14110F] pointer-events-none">
+        {backgroundBanner ? (
+          <div className="relative w-full h-full opacity-35 will-change-transform animate-[kenBurnsSlow_12s_ease-out_forwards]">
+            <Image
+              src={backgroundBanner}
+              alt="PlusMoments Wedding Photography"
+              fill
+              priority
+              quality={85}
+              sizes="100vw"
+              className="object-cover object-[50%_20%] select-none pointer-events-none"
+            />
+          </div>
+        ) : null}
       </div>
 
       {/* =========================================================================
           2. SMART LAYERED LIGHTING GRADIENT OVERLAYS (WCAG AAA TEXT CONTRAST)
       ========================================================================= */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#141210]/95 via-[#141210]/60 to-[#141210]/45 z-10 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#14110F] via-[#14110F]/70 to-[#14110F]/45 z-10 pointer-events-none" />
 
-      {/* Ambient Champagne Gold Glow in Center */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(197,160,89,0.12)_0%,_transparent_70%)] z-10 pointer-events-none" />
+      {/* Ambient Champagne Gold Glow in Center: tôn trọn màu sắc thật của các bức ảnh Admin chọn */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(197,160,89,0.15)_0%,_transparent_70%)] z-10 pointer-events-none" />
 
       {/* =========================================================================
-          3. DENSE MULTI-LAYERED FLOATING & SWAYING COLLAGE (10 STRATEGIC FRAMES)
+          3. DENSE MULTI-LAYERED FLOATING & SWAYING COLLAGE (CHỈ RENDER ĐÚNG N ẢNH ADMIN CHỌN)
+          - Cấm tuyệt đối lặp (% length), mỗi ảnh chỉ xuất hiện đúng 1 lần duy nhất
       ========================================================================= */}
-      <div className="absolute inset-0 z-10 pointer-events-none overflow-hidden">
-        {effectiveFloatingPhotos.map((photoUrl, idx) => {
-          const slot = FLOATING_SLOTS[idx % FLOATING_SLOTS.length];
-          return (
-            <div
-              key={`float-photo-${idx}-${photoUrl}`}
-              className={`absolute pointer-events-auto ${slot.desktop} ${slot.mobile} ${slot.aspectRatio} ${slot.zIndex} ${slot.opacityClass || ''}`}
-              style={{
-                animation: `heroEntrance 0.85s cubic-bezier(0.16, 1, 0.3, 1) ${slot.entranceDelay} forwards`,
-                opacity: 0,
-              }}
-            >
-              {/* Inner Swaying Container with Organic Oscillation */}
+      {uniqueFloatingImages.length > 0 && (
+        <div className="absolute inset-0 z-10 pointer-events-none overflow-hidden">
+          {uniqueFloatingImages.map((photoUrl, idx) => {
+            const slot = getFloatingSlot(idx, uniqueFloatingImages.length);
+            const entranceDelay = `${(0.1 + idx * 0.12).toFixed(2)}s`;
+
+            return (
               <div
-                className="w-full h-full group transition-transform duration-500 hover:scale-108 hover:z-30 cursor-pointer"
+                key={`float-photo-${idx}-${photoUrl}`}
+                className={`absolute pointer-events-auto ${slot.desktop} ${slot.mobile} ${slot.aspectRatio} ${slot.zIndex} ${slot.opacityClass || ''}`}
                 style={{
-                  animation: `heroGentleSway${idx % 10} ${slot.swayDuration} ease-in-out ${slot.swayDelay} infinite`,
-                  transformOrigin: 'center center',
+                  animation: `heroEntrance 0.85s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
+                  opacity: 0,
                 }}
               >
-                {/* Luxury Glassmorphic Champagne Bordered Photo Card */}
-                <div className="relative w-full h-full rounded-2xl p-1 sm:p-1.5 bg-white/10 backdrop-blur-md border border-[#C5A059]/40 hover:border-[#E5C585] shadow-2xl hover:shadow-[0_15px_35px_rgba(197,160,89,0.45)] transition-all duration-500 overflow-hidden">
-                  <div className="relative w-full h-full rounded-xl overflow-hidden bg-stone-900">
-                    <Image
-                      src={photoUrl}
-                      alt={`Khoảnh khắc cưới PlusMoments #${idx + 1}`}
-                      fill
-                      sizes="(max-width: 768px) 110px, 240px"
-                      quality={85}
-                      className="object-cover object-[50%_20%] select-none transition-transform duration-700 group-hover:scale-108"
-                    />
+                {/* Inner Swaying Container with Organic Oscillation */}
+                <div
+                  className="w-full h-full group transition-transform duration-500 hover:scale-108 hover:z-30 cursor-pointer"
+                  style={{
+                    animation: `heroGentleSway${idx % 10} ${slot.swayDuration} ease-in-out ${slot.swayDelay} infinite`,
+                    transformOrigin: 'center center',
+                  }}
+                >
+                  {/* Luxury Glassmorphic Champagne Bordered Photo Card */}
+                  <div className="relative w-full h-full rounded-2xl p-1 sm:p-1.5 bg-white/10 backdrop-blur-md border border-[#C5A059]/40 hover:border-[#E5C585] shadow-2xl hover:shadow-[0_15px_35px_rgba(197,160,89,0.45)] transition-all duration-500 overflow-hidden">
+                    <div className="relative w-full h-full rounded-xl overflow-hidden bg-stone-900">
+                      <Image
+                        src={photoUrl}
+                        alt={`Khoảnh khắc cưới PlusMoments #${idx + 1}`}
+                        fill
+                        sizes="(max-width: 768px) 110px, (max-width: 1280px) 240px, 320px"
+                        quality={85}
+                        className="object-cover object-[50%_20%] select-none transition-transform duration-700 group-hover:scale-108"
+                      />
 
-                    {/* Subtle warm shimmer gradient overlay */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/10 opacity-60 group-hover:opacity-20 transition-opacity" />
+                      {/* Subtle warm shimmer gradient overlay */}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/10 opacity-60 group-hover:opacity-20 transition-opacity" />
 
-                    {/* Deluxe corner indicator tag */}
-                    <div className="absolute bottom-1 right-1.5 px-1.5 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[#E5C585] text-[8px] font-mono font-semibold tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
-                      #{idx + 1}
+                      {/* Deluxe corner indicator tag showing sequence order #1 -> #N */}
+                      <div className="absolute bottom-1 right-1.5 px-1.5 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[#E5C585] text-[8px] font-mono font-semibold tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
+                        #{idx + 1}
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* =========================================================================
-          4. CENTER SOFT RADIAL BACKDROP (Z-15) - PROTECTS TEXT CONTRAST & CLARITY
+          4. CENTER SOFT RADIAL BACKDROP (Z-15) - BẢO VỆ ĐỘ TƯƠNG PHẢN & RÕ NÉT CỦA CHỮ
       ========================================================================= */}
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(18,16,14,0.78)_0%,rgba(18,16,14,0.35)_55%,transparent_100%)] z-15 pointer-events-none" />
 
@@ -400,13 +507,12 @@ export function CinematicHeroBanner({
       </div>
 
       {/* =========================================================================
-          6. SLIDE INDICATOR BARS (BOTTOM CHAMPAGNE GOLD) & SCROLL CUE
+          6. SLIDE INDICATOR BARS (CHỈ HIỂN THỊ KHI CÓ > 1 SLIDE ĐƯỢC CẤU HÌNH) & SCROLL CUE
       ========================================================================= */}
       <div className="absolute bottom-4 sm:bottom-6 inset-x-0 z-20 flex flex-col items-center gap-3 pointer-events-auto">
-        {/* Slide Progress Indicators */}
-        {effectiveSlides.length > 1 && (
+        {slides && slides.length > 1 && (
           <div className="flex items-center justify-center gap-2">
-            {effectiveSlides.map((_, idx) => {
+            {slides.map((_, idx) => {
               const isActive = idx === currentSlide;
               return (
                 <button
@@ -440,7 +546,7 @@ export function CinematicHeroBanner({
             transform: scale(1);
           }
           100% {
-            transform: scale(1.07);
+            transform: scale(1.06);
           }
         }
         @keyframes slideProgress {
@@ -463,18 +569,18 @@ export function CinematicHeroBanner({
         }
         @keyframes heroGentleSway0 {
           0%, 100% {
-            transform: translate3d(0, 0, 0) rotate(-5.5deg);
+            transform: translate3d(0, 0, 0) rotate(-5.0deg);
           }
           50% {
-            transform: translate3d(0, -11px, 0) rotate(-3deg);
+            transform: translate3d(0, -11px, 0) rotate(-2.5deg);
           }
         }
         @keyframes heroGentleSway1 {
           0%, 100% {
-            transform: translate3d(0, 0, 0) rotate(3.2deg);
+            transform: translate3d(0, 0, 0) rotate(4.5deg);
           }
           50% {
-            transform: translate3d(0, 9px, 0) rotate(1deg);
+            transform: translate3d(0, 10px, 0) rotate(2deg);
           }
         }
         @keyframes heroGentleSway2 {
