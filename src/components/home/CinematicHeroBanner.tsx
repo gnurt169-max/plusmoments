@@ -23,7 +23,6 @@ export interface CinematicHeroBannerProps {
 
 interface FloatingSlotConfig {
   desktop: string;
-  mobile: string;
   baseRotation: number;
   swayDuration: string;
   swayDelay: string;
@@ -33,7 +32,7 @@ interface FloatingSlotConfig {
 }
 
 // =============================================================================
-// BẢNG TỌA ĐỘ ĐỐI XỨNG THÔNG MINH THEO TỪNG QUY MÔ SỐ LƯỢNG ẢNH ADMIN CHỌN
+// BẢNG TỌA ĐỘ ĐỐI XỨNG DESKTOP THEO TỪNG QUY MÔ SỐ LƯỢNG ẢNH ADMIN CHỌN
 // =============================================================================
 
 // MẪU 1: Áp dụng khi Admin chọn 1 đến 4 ảnh (4 khung lớn đối xứng 2 trái - 2 phải ôm sát trung tâm)
@@ -41,7 +40,6 @@ const SLOTS_4: FloatingSlotConfig[] = [
   // 0. Cánh trái: Góc trên trái (Khung chính lớn)
   {
     desktop: 'top-[10%] lg:top-[12%] left-[3%] lg:left-[5%] w-44 sm:w-52 xl:w-64',
-    mobile: 'top-14 left-2 w-24 sm:w-28',
     baseRotation: -5.0,
     swayDuration: '5.2s',
     swayDelay: '0s',
@@ -51,7 +49,6 @@ const SLOTS_4: FloatingSlotConfig[] = [
   // 1. Cánh trái: Góc dưới trái (Khung chính lớn)
   {
     desktop: 'bottom-[10%] lg:bottom-[12%] left-[4%] lg:left-[7%] w-44 sm:w-52 xl:w-64',
-    mobile: 'bottom-20 left-2 w-24 sm:w-28',
     baseRotation: 4.5,
     swayDuration: '5.8s',
     swayDelay: '0.4s',
@@ -61,7 +58,6 @@ const SLOTS_4: FloatingSlotConfig[] = [
   // 2. Cánh phải: Góc trên phải (Khung chính lớn)
   {
     desktop: 'top-[10%] lg:top-[12%] right-[3%] lg:right-[5%] w-44 sm:w-52 xl:w-64',
-    mobile: 'top-14 right-2 w-24 sm:w-28',
     baseRotation: 5.0,
     swayDuration: '5.5s',
     swayDelay: '0.2s',
@@ -71,7 +67,6 @@ const SLOTS_4: FloatingSlotConfig[] = [
   // 3. Cánh phải: Góc dưới phải (Khung chính lớn)
   {
     desktop: 'bottom-[10%] lg:bottom-[12%] right-[4%] lg:right-[7%] w-44 sm:w-52 xl:w-64',
-    mobile: 'bottom-20 right-2 w-24 sm:w-28',
     baseRotation: -4.5,
     swayDuration: '6.1s',
     swayDelay: '0.8s',
@@ -85,7 +80,6 @@ const SLOTS_6: FloatingSlotConfig[] = [
   // 0. Cánh trái: Góc trên ngoài
   {
     desktop: 'top-[7%] left-[1.5%] lg:left-[2.5%] w-36 sm:w-44 xl:w-56',
-    mobile: 'top-14 left-2 w-22 sm:w-26',
     baseRotation: -5.5,
     swayDuration: '5.2s',
     swayDelay: '0s',
@@ -94,8 +88,7 @@ const SLOTS_6: FloatingSlotConfig[] = [
   },
   // 1. Cánh trái: Giữa trong (so le lấp khoảng trống)
   {
-    desktop: 'top-[42%] -translate-y-1/2 left-[9%] sm:left-[11%] lg:left-[13%] w-30 sm:w-38 xl:w-48 hidden md:block',
-    mobile: 'hidden',
+    desktop: 'top-[42%] -translate-y-1/2 left-[9%] sm:left-[11%] lg:left-[13%] w-30 sm:w-38 xl:w-48',
     baseRotation: 3.2,
     swayDuration: '5.7s',
     swayDelay: '0.4s',
@@ -106,7 +99,6 @@ const SLOTS_6: FloatingSlotConfig[] = [
   // 2. Cánh trái: Góc dưới ngoài
   {
     desktop: 'bottom-[6%] left-[1.5%] lg:left-[2.5%] w-38 sm:w-46 xl:w-58',
-    mobile: 'bottom-20 left-2 w-24 sm:w-28',
     baseRotation: 4.8,
     swayDuration: '6.1s',
     swayDelay: '0.8s',
@@ -116,7 +108,6 @@ const SLOTS_6: FloatingSlotConfig[] = [
   // 3. Cánh phải: Góc trên ngoài
   {
     desktop: 'top-[7%] right-[1.5%] lg:right-[2.5%] w-36 sm:w-44 xl:w-56',
-    mobile: 'top-14 right-2 w-22 sm:w-26',
     baseRotation: 5.5,
     swayDuration: '5.6s',
     swayDelay: '0.3s',
@@ -125,8 +116,7 @@ const SLOTS_6: FloatingSlotConfig[] = [
   },
   // 4. Cánh phải: Giữa trong (so le lấp khoảng trống)
   {
-    desktop: 'top-[42%] -translate-y-1/2 right-[9%] sm:right-[11%] lg:right-[13%] w-30 sm:w-38 xl:w-48 hidden md:block',
-    mobile: 'hidden',
+    desktop: 'top-[42%] -translate-y-1/2 right-[9%] sm:right-[11%] lg:right-[13%] w-30 sm:w-38 xl:w-48',
     baseRotation: -3.2,
     swayDuration: '6.3s',
     swayDelay: '0.7s',
@@ -137,7 +127,6 @@ const SLOTS_6: FloatingSlotConfig[] = [
   // 5. Cánh phải: Góc dưới ngoài
   {
     desktop: 'bottom-[6%] right-[1.5%] lg:right-[2.5%] w-38 sm:w-46 xl:w-58',
-    mobile: 'bottom-20 right-2 w-24 sm:w-28',
     baseRotation: -4.8,
     swayDuration: '5.8s',
     swayDelay: '1.1s',
@@ -151,7 +140,6 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   // 0. Cánh trái: Góc trên ngoài
   {
     desktop: 'top-[6%] left-[1.5%] lg:left-[2.5%] w-34 sm:w-42 xl:w-52',
-    mobile: 'top-14 left-2 w-22 sm:w-26',
     baseRotation: -5.5,
     swayDuration: '5.2s',
     swayDelay: '0s',
@@ -160,8 +148,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   },
   // 1. Cánh trái: Trên trong (so le)
   {
-    desktop: 'top-[16%] left-[13%] sm:left-[14%] lg:left-[16%] w-28 sm:w-34 xl:w-44 hidden md:block',
-    mobile: 'hidden',
+    desktop: 'top-[16%] left-[13%] sm:left-[14%] lg:left-[16%] w-28 sm:w-34 xl:w-44',
     baseRotation: 3.2,
     swayDuration: '5.7s',
     swayDelay: '0.4s',
@@ -171,8 +158,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   },
   // 2. Cánh trái: Dưới trong (so le)
   {
-    desktop: 'bottom-[18%] left-[12%] sm:left-[13%] lg:left-[15%] w-28 sm:w-34 xl:w-44 hidden md:block',
-    mobile: 'hidden',
+    desktop: 'bottom-[18%] left-[12%] sm:left-[13%] lg:left-[15%] w-28 sm:w-34 xl:w-44',
     baseRotation: -2.8,
     swayDuration: '6.1s',
     swayDelay: '0.8s',
@@ -183,7 +169,6 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   // 3. Cánh trái: Góc dưới ngoài
   {
     desktop: 'bottom-[5%] left-[1.5%] lg:left-[2.5%] w-36 sm:w-44 xl:w-56',
-    mobile: 'bottom-20 left-2 w-24 sm:w-28',
     baseRotation: 5.0,
     swayDuration: '5.4s',
     swayDelay: '1.2s',
@@ -193,7 +178,6 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   // 4. Cánh phải: Góc trên ngoài
   {
     desktop: 'top-[6%] right-[1.5%] lg:right-[2.5%] w-34 sm:w-42 xl:w-52',
-    mobile: 'top-14 right-2 w-22 sm:w-26',
     baseRotation: 5.5,
     swayDuration: '5.9s',
     swayDelay: '0.3s',
@@ -202,8 +186,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   },
   // 5. Cánh phải: Trên trong (so le)
   {
-    desktop: 'top-[16%] right-[13%] sm:right-[14%] lg:right-[16%] w-28 sm:w-34 xl:w-44 hidden md:block',
-    mobile: 'hidden',
+    desktop: 'top-[16%] right-[13%] sm:right-[14%] lg:right-[16%] w-28 sm:w-34 xl:w-44',
     baseRotation: -3.2,
     swayDuration: '6.3s',
     swayDelay: '0.7s',
@@ -213,8 +196,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   },
   // 6. Cánh phải: Dưới trong (so le)
   {
-    desktop: 'bottom-[18%] right-[12%] sm:right-[13%] lg:right-[15%] w-28 sm:w-34 xl:w-44 hidden md:block',
-    mobile: 'hidden',
+    desktop: 'bottom-[18%] right-[12%] sm:right-[13%] lg:right-[15%] w-28 sm:w-34 xl:w-44',
     baseRotation: 2.8,
     swayDuration: '5.1s',
     swayDelay: '1.0s',
@@ -225,7 +207,6 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   // 7. Cánh phải: Góc dưới ngoài
   {
     desktop: 'bottom-[5%] right-[1.5%] lg:right-[2.5%] w-36 sm:w-44 xl:w-56',
-    mobile: 'bottom-20 right-2 w-24 sm:w-28',
     baseRotation: -5.0,
     swayDuration: '5.6s',
     swayDelay: '0.2s',
@@ -235,7 +216,6 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   // 8. Điểm nhấn trên lệch trái (nếu có 9-10 ảnh)
   {
     desktop: 'top-[3%] left-[28%] lg:left-[31%] w-26 sm:w-32 xl:w-40 hidden xl:block',
-    mobile: 'hidden',
     baseRotation: 2.0,
     swayDuration: '6.5s',
     swayDelay: '1.4s',
@@ -246,7 +226,6 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   // 9. Điểm nhấn trên lệch phải (nếu có 10 ảnh)
   {
     desktop: 'top-[3%] right-[28%] lg:right-[31%] w-26 sm:w-32 xl:w-40 hidden xl:block',
-    mobile: 'hidden',
     baseRotation: -2.0,
     swayDuration: '6.0s',
     swayDelay: '0.5s',
@@ -256,7 +235,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   },
 ];
 
-// Hàm lấy tọa độ tương ứng theo quy mô tổng số ảnh Admin đã chọn
+// Hàm lấy tọa độ Desktop tương ứng theo quy mô tổng số ảnh Admin đã chọn
 function getFloatingSlot(index: number, total: number): FloatingSlotConfig {
   if (total <= 4) {
     return SLOTS_4[index] || SLOTS_4[0];
@@ -271,6 +250,15 @@ function getFloatingSlot(index: number, total: number): FloatingSlotConfig {
     return SLOTS_6[index] || SLOTS_6[0];
   }
   return SLOTS_8_PLUS[index] || SLOTS_8_PLUS[index % SLOTS_8_PLUS.length];
+}
+
+// Cấu hình số cột trên Mobile tùy theo số lượng ảnh Admin chọn
+function getMobileGridCols(count: number): string {
+  if (count <= 2) return 'grid-cols-2 max-w-[260px]';
+  if (count === 3) return 'grid-cols-3 max-w-[340px]';
+  if (count === 4) return 'grid-cols-2 max-w-[260px]';
+  if (count <= 6) return 'grid-cols-3 max-w-[340px]';
+  return 'grid-cols-4 max-w-sm';
 }
 
 export function CinematicHeroBanner({
@@ -292,8 +280,8 @@ export function CinematicHeroBanner({
     )
   );
 
-  // 2. ẢNH NỀN HERO BANNER CHÍNH XÁC DO ADMIN CẤU HÌNH (z-0)
-  // Chỉ sử dụng ảnh banner nếu Admin có thiết lập, không tự ý nạp ảnh lạ
+  // 2. ẢNH NỀN HERO BANNER SẮC NÉT (Z-0)
+  // Ưu tiên heroBanner do Admin cấu hình hoặc slide đầu tiên
   const backgroundBanner = heroBanner?.trim() || (slides && slides.length > 0 ? slides[0]?.trim() : '');
 
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -341,48 +329,54 @@ export function CinematicHeroBanner({
   };
 
   return (
-    <section className="relative w-full h-screen min-h-[740px] max-h-[1050px] flex items-center justify-center overflow-hidden bg-[#14110F] pt-20 pb-8 select-none">
+    <section className="relative w-full min-h-screen md:h-screen md:min-h-[740px] md:max-h-[1050px] flex flex-col md:justify-center justify-between items-center overflow-x-hidden md:overflow-hidden bg-[#14110F] pt-20 md:pt-20 pb-8 md:pb-8 select-none">
       {/* =========================================================================
-          1. CINEMATIC BACKGROUND LAYER (CHỈ HIỂN THỊ KHI ADMIN CÓ CẤU HÌNH BANNER)
+          1. CRISP CINEMATIC BACKGROUND LAYER (Z-0) - 100% SẮC NÉT, KHÔNG BLUR
       ========================================================================= */}
       <div className="absolute inset-0 z-0 overflow-hidden bg-[#14110F] pointer-events-none">
         {backgroundBanner ? (
-          <div className="relative w-full h-full opacity-35 will-change-transform animate-[kenBurnsSlow_12s_ease-out_forwards]">
+          <div className="relative w-full h-full will-change-transform animate-[kenBurnsSlow_16s_ease-out_forwards]">
             <Image
               src={backgroundBanner}
-              alt="PlusMoments Wedding Photography"
+              alt="PlusMoments Luxury Wedding Photography"
               fill
               priority
-              quality={85}
+              unoptimized
               sizes="100vw"
-              className="object-cover object-[50%_20%] select-none pointer-events-none"
+              className="object-cover object-center select-none pointer-events-none"
             />
           </div>
         ) : null}
       </div>
 
       {/* =========================================================================
-          2. SMART LAYERED LIGHTING GRADIENT OVERLAYS (WCAG AAA TEXT CONTRAST)
+          2. REFINED CINEMATIC VIGNETTE & AMBIENT GOLD GLOW (Z-10)
+          Thay vì làm mờ ảnh nền, chỉ phủ một lớp Vignette & Gradient tối tinh tế
       ========================================================================= */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#14110F] via-[#14110F]/70 to-[#14110F]/45 z-10 pointer-events-none" />
+      {/* Radial Vignette: giữa sáng vừa đủ để thấy rõ ảnh, rìa ngoài tối dần để tập trung thị giác */}
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,17,15,0.52)_0%,rgba(20,17,15,0.72)_100%)] z-10 pointer-events-none" />
+
+      {/* Gradient chuyển tiếp êm dịu ở đỉnh và đáy */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[#14110F]/65 via-transparent to-[#14110F]/85 z-10 pointer-events-none" />
 
       {/* Ambient Champagne Gold Glow in Center: tôn trọn màu sắc thật của các bức ảnh Admin chọn */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(197,160,89,0.15)_0%,_transparent_70%)] z-10 pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(197,160,89,0.12)_0%,_transparent_65%)] z-10 pointer-events-none" />
 
       {/* =========================================================================
-          3. DENSE MULTI-LAYERED FLOATING & SWAYING COLLAGE (CHỈ RENDER ĐÚNG N ẢNH ADMIN CHỌN)
-          - Cấm tuyệt đối lặp (% length), mỗi ảnh chỉ xuất hiện đúng 1 lần duy nhất
+          3A. DESKTOP FLOATING & SWAYING COLLAGE (HIDDEN ON MOBILE, MD+ ONLY)
+          - Phân tầng đối xứng hai bên cánh trái & cánh phải bao quanh cụm chữ trung tâm
+          - Hiển thị đúng N ảnh Admin đã chọn, mỗi ảnh xuất hiện đúng 1 lần
       ========================================================================= */}
       {uniqueFloatingImages.length > 0 && (
-        <div className="absolute inset-0 z-10 pointer-events-none overflow-hidden">
+        <div className="hidden md:block absolute inset-0 z-10 pointer-events-none overflow-hidden">
           {uniqueFloatingImages.map((photoUrl, idx) => {
             const slot = getFloatingSlot(idx, uniqueFloatingImages.length);
             const entranceDelay = `${(0.1 + idx * 0.12).toFixed(2)}s`;
 
             return (
               <div
-                key={`float-photo-${idx}-${photoUrl}`}
-                className={`absolute pointer-events-auto ${slot.desktop} ${slot.mobile} ${slot.aspectRatio} ${slot.zIndex} ${slot.opacityClass || ''}`}
+                key={`float-photo-desk-${idx}-${photoUrl}`}
+                className={`absolute pointer-events-auto ${slot.desktop} ${slot.aspectRatio} ${slot.zIndex} ${slot.opacityClass || ''}`}
                 style={{
                   animation: `heroEntrance 0.85s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
                   opacity: 0,
@@ -403,8 +397,8 @@ export function CinematicHeroBanner({
                         src={photoUrl}
                         alt={`Khoảnh khắc cưới PlusMoments #${idx + 1}`}
                         fill
-                        sizes="(max-width: 768px) 110px, (max-width: 1280px) 240px, 320px"
-                        quality={85}
+                        unoptimized
+                        sizes="(max-width: 1280px) 240px, 320px"
                         className="object-cover object-[50%_20%] select-none transition-transform duration-700 group-hover:scale-108"
                       />
 
@@ -425,16 +419,16 @@ export function CinematicHeroBanner({
       )}
 
       {/* =========================================================================
-          4. CENTER SOFT RADIAL BACKDROP (Z-15) - BẢO VỆ ĐỘ TƯƠNG PHẢN & RÕ NÉT CỦA CHỮ
+          4. CENTER SOFT RADIAL BACKDROP (Z-15) - BẢO VỆ ĐỘ TƯƠNG PHẢN CỦA CHỮ TRÊN DESKTOP
       ========================================================================= */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(18,16,14,0.78)_0%,rgba(18,16,14,0.35)_55%,transparent_100%)] z-15 pointer-events-none" />
+      <div className="hidden md:block absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(18,16,14,0.78)_0%,rgba(18,16,14,0.35)_55%,transparent_100%)] z-15 pointer-events-none" />
 
       {/* =========================================================================
-          5. CENTER CONTENT AREA: BADGE, GRAND TITLE, DESCRIPTIONS & CTAS (Z-20)
+          5. CENTER CONTENT AREA: BADGE, GRAND TITLE, DESCRIPTIONS, CTAS & MOBILE SHOWCASE (Z-20)
       ========================================================================= */}
-      <div className="relative z-20 max-w-4xl mx-auto px-5 text-center flex flex-col items-center my-auto">
+      <div className="relative z-20 max-w-4xl mx-auto px-4 sm:px-5 text-center flex flex-col items-center my-auto w-full">
         {/* 1. Tagline Badge */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#C5A059]/40 bg-black/60 backdrop-blur-md mb-5 sm:mb-6 shadow-md">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#C5A059]/40 bg-black/60 backdrop-blur-md mb-4 sm:mb-6 shadow-md">
           <span className="text-[#E5C585] text-xs">✦</span>
           <span className="text-[10px] sm:text-[11px] font-sans tracking-[0.22em] text-[#E5C585] uppercase font-semibold">
             {heroBadge}
@@ -442,19 +436,19 @@ export function CinematicHeroBanner({
         </div>
 
         {/* 2. Grand Serif Title with Reserved Space */}
-        <div className="min-h-[100px] sm:min-h-[140px] flex items-center justify-center mb-4 sm:mb-5">
-          <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-normal text-white tracking-wide leading-[1.2] drop-shadow-[0_4px_22px_rgba(0,0,0,0.85)]">
+        <div className="min-h-[70px] sm:min-h-[140px] flex items-center justify-center mb-3 sm:mb-5">
+          <h1 className="font-serif text-2xl sm:text-5xl lg:text-6xl font-normal text-white tracking-wide leading-[1.25] sm:leading-[1.2] drop-shadow-[0_4px_22px_rgba(0,0,0,0.85)]">
             {renderTitle()}
           </h1>
         </div>
 
         {/* 3. Emotional Subtitle */}
-        <p className="max-w-2xl text-stone-200 font-sans text-xs sm:text-[15px] font-light leading-relaxed mb-8 sm:mb-10 drop-shadow-md px-2">
+        <p className="max-w-2xl text-stone-200 font-sans text-xs sm:text-[15px] font-light leading-relaxed mb-6 sm:mb-10 drop-shadow-md px-2">
           {heroSubtitle}
         </p>
 
         {/* 4. Dual Call To Action */}
-        <div className="flex flex-col sm:flex-row items-center gap-3.5 sm:gap-4 mb-9 sm:mb-11 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 mb-7 sm:mb-10 w-full sm:w-auto">
           {/* Primary CTA with Shimmer sweep */}
           <Link
             href="/bo-suu-tap"
@@ -479,7 +473,7 @@ export function CinematicHeroBanner({
         <div className="w-full max-w-xl mx-auto bg-black/50 backdrop-blur-md border border-white/15 rounded-2xl py-3 sm:py-3.5 px-2 shadow-2xl">
           <div className="grid grid-cols-3 divide-x divide-white/15 text-center">
             <div className="px-2">
-              <div className="font-serif text-xl sm:text-2xl text-white font-light tracking-wide">
+              <div className="font-serif text-lg sm:text-2xl text-white font-light tracking-wide">
                 {statList[0]?.value}
               </div>
               <div className="text-[9px] sm:text-[11px] tracking-wider uppercase text-stone-300/90 font-medium mt-0.5 truncate">
@@ -487,7 +481,7 @@ export function CinematicHeroBanner({
               </div>
             </div>
             <div className="px-2">
-              <div className="font-serif text-xl sm:text-2xl text-white font-light tracking-wide">
+              <div className="font-serif text-lg sm:text-2xl text-white font-light tracking-wide">
                 {statList[1]?.value}
               </div>
               <div className="text-[9px] sm:text-[11px] tracking-wider uppercase text-stone-300/90 font-medium mt-0.5 truncate">
@@ -495,7 +489,7 @@ export function CinematicHeroBanner({
               </div>
             </div>
             <div className="px-2">
-              <div className="font-serif text-xl sm:text-2xl text-[#E5C585] font-light tracking-wide">
+              <div className="font-serif text-lg sm:text-2xl text-[#E5C585] font-light tracking-wide">
                 {statList[2]?.value}
               </div>
               <div className="text-[9px] sm:text-[11px] tracking-wider uppercase text-stone-300/90 font-medium mt-0.5 truncate">
@@ -504,12 +498,69 @@ export function CinematicHeroBanner({
             </div>
           </div>
         </div>
+
+        {/* =========================================================================
+            6. MOBILE ARTFUL PHOTO SHOWCASE (BLOCK MD:HIDDEN)
+            - Render đầy đủ 100% ảnh Admin đã chọn dưới dạng lưới nghệ thuật so le
+            - Khung viền kính mảnh, bo góc mềm, độ cao gọn gàng, rung rinh bồng bềnh 60fps
+        ========================================================================= */}
+        {uniqueFloatingImages.length > 0 && (
+          <div className="block md:hidden w-full max-w-sm sm:max-w-md mx-auto mt-6 mb-2 z-20">
+            <div className="flex items-center justify-center gap-2 mb-3">
+              <div className="h-px w-6 bg-[#C5A059]/40" />
+              <span className="text-[10px] font-sans uppercase tracking-[0.2em] text-[#E5C585] font-semibold">
+                Khoảnh Khắc Cưới Độc Bản ({uniqueFloatingImages.length})
+              </span>
+              <div className="h-px w-6 bg-[#C5A059]/40" />
+            </div>
+
+            <div className={`grid gap-2 sm:gap-2.5 mx-auto ${getMobileGridCols(uniqueFloatingImages.length)}`}>
+              {uniqueFloatingImages.map((photoUrl, idx) => {
+                const entranceDelay = `${(0.1 + idx * 0.08).toFixed(2)}s`;
+                const swayDuration = `${(5.0 + (idx % 4) * 0.4).toFixed(1)}s`;
+                const swayDelay = `${((idx % 5) * 0.25).toFixed(2)}s`;
+
+                return (
+                  <div
+                    key={`mobile-photo-${idx}-${photoUrl}`}
+                    className="relative aspect-[3/4] rounded-xl p-1 bg-white/10 backdrop-blur-sm border border-[#C5A059]/35 shadow-lg overflow-hidden"
+                    style={{
+                      animation: `heroEntrance 0.7s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
+                      opacity: 0,
+                    }}
+                  >
+                    <div
+                      className="w-full h-full relative rounded-lg overflow-hidden bg-stone-900"
+                      style={{
+                        animation: `heroGentleSway${idx % 10} ${swayDuration} ease-in-out ${swayDelay} infinite`,
+                        transformOrigin: 'center center',
+                      }}
+                    >
+                      <Image
+                        src={photoUrl}
+                        alt={`Khoảnh khắc cưới #${idx + 1}`}
+                        fill
+                        unoptimized
+                        sizes="140px"
+                        className="object-cover object-[50%_20%] select-none"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-white/10 opacity-50" />
+                      <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[#E5C585] text-[7.5px] font-mono font-semibold">
+                        #{idx + 1}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* =========================================================================
-          6. SLIDE INDICATOR BARS (CHỈ HIỂN THỊ KHI CÓ > 1 SLIDE ĐƯỢC CẤU HÌNH) & SCROLL CUE
+          7. SLIDE INDICATOR BARS (CHỈ HIỂN THỊ KHI CÓ > 1 SLIDE ĐƯỢC CẤU HÌNH) & SCROLL CUE
       ========================================================================= */}
-      <div className="absolute bottom-4 sm:bottom-6 inset-x-0 z-20 flex flex-col items-center gap-3 pointer-events-auto">
+      <div className="relative md:absolute bottom-0 md:bottom-6 inset-x-0 z-20 flex flex-col items-center gap-3 pointer-events-auto mt-6 md:mt-0">
         {slides && slides.length > 1 && (
           <div className="flex items-center justify-center gap-2">
             {slides.map((_, idx) => {

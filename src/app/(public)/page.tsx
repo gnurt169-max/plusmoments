@@ -160,16 +160,25 @@ export default async function HomePage() {
   const heroSubtitle =
     homeConfig?.heroSubtitle ||
     'PlusMoments không đơn thuần chụp lại những tư thế, chúng tôi lưu giữ ánh nhìn say đắm, những cái ôm siết chặt và rung cảm thuần khiết nhất của hai bạn trong từng khung hình điện ảnh.';
-  // Single Source of Truth: Chỉ lấy ảnh heroBanner chính từ cấu hình Admin (nếu có)
+  // Trích xuất ảnh bìa/ảnh đầu tiên từ album làm nền mặc định nếu Admin chưa chọn banner riêng
+  const firstAlbumImage = (allAlbumsRaw || [])
+    .map((a) => {
+      const cover = typeof a.coverImage === 'string' && a.coverImage.trim() ? a.coverImage.trim() : null;
+      const photo = a.media?.[0]?.url;
+      return cover || photo;
+    })
+    .find((url): url is string => Boolean(url && url.trim())) || '/og-image.jpg';
+
+  // Single Source of Truth: Ưu tiên ảnh heroBanner chính từ cấu hình Admin, nếu chưa cấu hình thì lấy ảnh đầu tiên
   const heroBannerClean = (
     homeConfig?.heroBannerImage ||
     (homeConfig as any)?.heroBanner ||
     (homeConfig as any)?.heroBannerUrl ||
-    ''
+    firstAlbumImage
   ).trim();
 
-  // Chỉ tạo slides khi có heroBanner do Admin cấu hình (KHÔNG tự ý chèn ảnh album ngẫu nhiên)
-  const heroSlides = heroBannerClean ? [heroBannerClean] : [];
+  // Chỉ tạo slides từ heroBanner chính xác
+  const heroSlides = heroBannerClean ? [heroBannerClean] : [firstAlbumImage];
 
   // Trích xuất danh sách ảnh bồng bềnh rung rinh (Hero Floating Showcase) do Admin quản lý
   // SINGLE SOURCE OF TRUTH: Chỉ lấy đúng mảng heroFloatingImages được Admin lưu từ /admin/home
