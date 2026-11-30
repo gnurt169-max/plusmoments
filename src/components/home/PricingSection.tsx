@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Sparkles, ArrowRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { PackageCard } from '@/components/packages/PackageCard';
+import { PackageComparisonMatrix } from '@/components/home/PackageComparisonMatrix';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 
@@ -89,7 +90,7 @@ export function PricingSection({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6 lg:gap-8 max-w-7xl mx-auto items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8 max-w-7xl mx-auto items-stretch">
           {packages.map((pkg, index) => (
             <EditorialReveal
               key={pkg.id}
@@ -100,11 +101,24 @@ export function PricingSection({
                 pkg={pkg}
                 priority={index < 3}
                 isSummary={isSummary}
+                tierIndex={index}
+                previousPkg={index > 0 ? packages[index - 1] : null}
                 onSelect={(selected) => setSelectedPackage(selected)}
                 onConsult={(selected) => setConsultPackageName(selected.name)}
               />
             </EditorialReveal>
           ))}
+        </div>
+      )}
+
+      {/* INTERACTIVE COMPARISON MATRIX (BẢNG ĐỐI CHIẾU QUYỀN LỢI CHI TIẾT TRỰC QUAN) */}
+      {packages.length >= 2 && (
+        <div className="mt-14 sm:mt-18 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <PackageComparisonMatrix
+            packages={packages}
+            onConsult={(pkg) => setConsultPackageName(pkg.name)}
+            darkTheme={darkTheme}
+          />
         </div>
       )}
 

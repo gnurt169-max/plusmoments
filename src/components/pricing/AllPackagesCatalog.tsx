@@ -123,6 +123,8 @@ export function AllPackagesCatalog({
                 pkg={pkg}
                 priority={index < 3}
                 isSummary={isSummary}
+                tierIndex={index}
+                previousPkg={index > 0 ? filteredPackages[index - 1] : null}
                 onSelect={(selected) => setSelectedPackage(selected)}
                 onConsult={(selected) => setConsultPackageName(selected.name)}
               />
