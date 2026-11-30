@@ -25,6 +25,10 @@ import {
   Eye,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Star,
+  GripVertical,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { DriveMediaPicker } from '@/components/admin/DriveMediaPicker';
@@ -119,8 +123,9 @@ export default function AdminPackagesPage() {
   const [isFacebookModalOpen, setIsFacebookModalOpen] = useState(false);
   const [facebookModalData, setFacebookModalData] = useState<FacebookPostData | null>(null);
 
-  // Photo Roles Mapping ({ [url]: roleString })
-  const [photoRoles, setPhotoRoles] = useState<Record<string, string>>({});
+  // Drag & Drop state for demo photos
+  const [draggedPhotoIndex, setDraggedPhotoIndex] = useState<number | null>(null);
+  const [dragOverPhotoIndex, setDragOverPhotoIndex] = useState<number | null>(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -229,7 +234,6 @@ export default function AdminPackagesPage() {
     setEditingId(null);
     setAlbumSearchTerm('');
     setBlogSearchTerm('');
-    setPhotoRoles({});
     setFormData({
       name: '',
       slug: '',
@@ -252,6 +256,7 @@ export default function AdminPackagesPage() {
       albumIds: [],
       blogPostIds: [],
     });
+    setShowLivePreview(true);
     setIsModalOpen(true);
   };
 
@@ -292,14 +297,6 @@ export default function AdminPackagesPage() {
       ? pkg.blogPosts.map((b) => b.id)
       : availableBlogPosts.filter((b) => b.packageId === pkg.id).map((b) => b.id);
 
-    // Initial role assignment
-    const initialRoles: Record<string, string> = {};
-    const defaultFlow = ['Toàn cảnh mở đầu', 'Khoảnh khắc nghi lễ', 'Tương tác dâu rể', 'Cận cảnh chi tiết', 'Nụ cười hạnh phúc', 'Kết thúc cảm xúc', 'Ánh sáng nghệ thuật', 'Khung hình biểu tượng'];
-    parsedDemoImages.forEach((url, i) => {
-      initialRoles[url] = defaultFlow[i] || 'Khoảnh khắc';
-    });
-    setPhotoRoles(initialRoles);
-
     setFormData({
       name: pkg.name,
       slug: pkg.slug,
@@ -322,6 +319,7 @@ export default function AdminPackagesPage() {
       albumIds: linkedAlbumIds,
       blogPostIds: linkedPostIds,
     });
+    setShowLivePreview(true);
     setIsModalOpen(true);
   };
 
@@ -498,7 +496,7 @@ export default function AdminPackagesPage() {
     const rawDemoUrls = formData.demoImagesText
       .split('\n')
       .map((s) => s.trim())
-      .filter((s) => s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/uploads/'));
+      .filter((s) => s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/') || s.startsWith('data:image/'));
 
     setCuratingAI(true);
     try {
@@ -521,27 +519,25 @@ export default function AdminPackagesPage() {
         throw new Error(data.error || 'Lỗi khi gọi AI tối ưu bộ ảnh.');
       }
 
-      // Update photo roles
-      if (Array.isArray(data.curatedPhotos)) {
-        const newRoles: Record<string, string> = {};
-        data.curatedPhotos.forEach((item: CuratedPhotoItem) => {
-          newRoles[item.url] = item.role;
-        });
-        setPhotoRoles(newRoles);
-      }
+      const orderedList = Array.isArray(data.orderedDemoImages) && data.orderedDemoImages.length > 0
+        ? data.orderedDemoImages
+        : rawDemoUrls;
 
-      const orderedList = Array.isArray(data.orderedDemoImages) ? data.orderedDemoImages : rawDemoUrls;
+      const finalCover = data.recommendedCoverUrl || orderedList[0] || formData.coverImage;
 
       setFormData((prev) => ({
         ...prev,
-        coverImage: data.recommendedCoverUrl || prev.coverImage,
+        coverImage: finalCover,
         demoImagesText: orderedList.join('\n'),
         galleryLayout: data.galleryLayout || prev.galleryLayout,
       }));
 
+      // Luôn mở rộng khối xem trước layout
+      setShowLivePreview(true);
+
       const autoMsg = data.autoFetchedFromDb
-        ? `✨ AI đã tự động tuyển chọn ${orderedList.length} ảnh xuất sắc từ Kho Media & Album, gán mạch tự sự và chọn layout!`
-        : `✨ AI đã sắp xếp ${orderedList.length} ảnh theo mạch tự sự, gán vai trò từng ảnh & đề xuất layout ${
+        ? `✨ AI đã tự động tuyển chọn ${orderedList.length} ảnh xuất sắc từ Kho Media & Album, đặt ảnh bìa tại #1 và chọn layout!`
+        : `✨ AI đã sắp xếp tối ưu toàn bộ ${orderedList.length} ảnh của bạn (đặt ảnh bìa tại #1, xen kẽ đa dạng khung hình) & đề xuất layout ${
             data.galleryLayout === 'magazine-grid'
               ? 'Lưới Tạp Chí'
               : data.galleryLayout === 'cinematic-showcase'
@@ -557,29 +553,86 @@ export default function AdminPackagesPage() {
     }
   };
 
-  // Move Demo Photo Up / Down Manually
-  const handleMoveDemoPhoto = (idx: number, direction: 'up' | 'down') => {
+  // Reorder Demo Photo via Drag and Drop
+  const handleDropPhoto = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex) return;
     const urls = formData.demoImagesText
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
 
-    if (direction === 'up' && idx > 0) {
-      const temp = urls[idx];
-      urls[idx] = urls[idx - 1];
-      urls[idx - 1] = temp;
-      setFormData({ ...formData, demoImagesText: urls.join('\n') });
-    } else if (direction === 'down' && idx < urls.length - 1) {
-      const temp = urls[idx];
-      urls[idx] = urls[idx + 1];
-      urls[idx + 1] = temp;
-      setFormData({ ...formData, demoImagesText: urls.join('\n') });
-    }
+    if (fromIndex < 0 || fromIndex >= urls.length || toIndex < 0 || toIndex >= urls.length) return;
+
+    const reordered = [...urls];
+    const [moved] = reordered.splice(fromIndex, 1);
+    reordered.splice(toIndex, 0, moved);
+
+    // Đồng bộ ảnh bìa nếu vị trí #1 thay đổi
+    const newCover = (toIndex === 0 || fromIndex === 0) ? reordered[0] : (formData.coverImage || reordered[0]);
+
+    setFormData((prev) => ({
+      ...prev,
+      coverImage: newCover,
+      demoImagesText: reordered.join('\n'),
+    }));
   };
 
+  // Move Demo Photo Left / Right Manually
+  const handleMoveDemoPhoto = (idx: number, direction: 'prev' | 'next') => {
+    const urls = formData.demoImagesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const targetIdx = direction === 'prev' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= urls.length) return;
+
+    const reordered = [...urls];
+    const temp = reordered[idx];
+    reordered[idx] = reordered[targetIdx];
+    reordered[targetIdx] = temp;
+
+    // Đồng bộ ảnh bìa nếu vị trí #1 thay đổi
+    const newCover = (targetIdx === 0 || idx === 0) ? reordered[0] : (formData.coverImage || reordered[0]);
+
+    setFormData((prev) => ({
+      ...prev,
+      coverImage: newCover,
+      demoImagesText: reordered.join('\n'),
+    }));
+  };
+
+  // Quick Action: Put as Cover Photo (#1)
   const handleSetAsCover = (url: string) => {
-    setFormData((prev) => ({ ...prev, coverImage: url }));
-    showToast('Đã đặt làm Ảnh Bìa Đại Diện (4:5)!');
+    const urls = formData.demoImagesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const filtered = urls.filter((u) => u !== url);
+    const reordered = [url, ...filtered];
+    setFormData((prev) => ({
+      ...prev,
+      coverImage: url,
+      demoImagesText: reordered.join('\n'),
+    }));
+    showToast('Đã đưa ảnh lên vị trí #1 và đặt làm Ảnh Bìa Chính (4:5)!');
+  };
+
+  // Quick Action: Delete Photo from Demo
+  const handleDeleteDemoPhoto = (idx: number) => {
+    const urls = formData.demoImagesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const deletedUrl = urls[idx];
+    const remaining = urls.filter((_, i) => i !== idx);
+    const newCover = formData.coverImage === deletedUrl ? (remaining[0] || '') : formData.coverImage;
+    setFormData((prev) => ({
+      ...prev,
+      coverImage: newCover,
+      demoImagesText: remaining.join('\n'),
+    }));
+    showToast('Đã xóa ảnh khỏi danh sách demo.');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1294,92 +1347,118 @@ export default function AdminPackagesPage() {
               </button>
             </div>
 
-            {/* DANH SÁCH THUMBNAIL CÓ BADGE THỨ TỰ & VAI TRÒ TỰ SỰ */}
+            {/* DANH SÁCH THUMBNAIL CÓ KÉO THẢ, THỨ TỰ & THAO TÁC NHANH */}
             {parsedDemoImageUrls.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pt-1">
                 {parsedDemoImageUrls.map((url, idx) => {
-                  const isCurrentCover = formData.coverImage === url;
-                  const roleLabel =
-                    photoRoles[url] ||
-                    (idx === 0
-                      ? 'Mở đầu toàn cảnh'
-                      : idx === 1 || idx === 2
-                      ? 'Khoảnh khắc nghi lễ'
-                      : idx === 3 || idx === 4
-                      ? 'Cận cảnh chi tiết'
-                      : 'Kết thúc cảm xúc');
+                  const isFirst = idx === 0;
 
                   return (
                     <div
-                      key={idx}
-                      className={`relative group rounded-xl overflow-hidden border bg-stone-900 aspect-[3/4] shadow-2xs ${
-                        isCurrentCover ? 'border-amber-500 ring-2 ring-amber-400/50' : 'border-stone-200'
+                      key={`${url}-${idx}`}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('text/plain', String(idx));
+                        setDraggedPhotoIndex(idx);
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverPhotoIndex !== idx) setDragOverPhotoIndex(idx);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverPhotoIndex === idx) setDragOverPhotoIndex(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const sourceIdx = draggedPhotoIndex ?? Number(e.dataTransfer.getData('text/plain'));
+                        if (sourceIdx !== null && !isNaN(sourceIdx)) {
+                          handleDropPhoto(sourceIdx, idx);
+                        }
+                        setDraggedPhotoIndex(null);
+                        setDragOverPhotoIndex(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedPhotoIndex(null);
+                        setDragOverPhotoIndex(null);
+                      }}
+                      className={`relative group rounded-xl overflow-hidden aspect-[3/4] shadow-2xs transition-all duration-200 cursor-grab active:cursor-grabbing select-none ${
+                        isFirst
+                          ? 'border-2 border-amber-500 ring-2 ring-amber-400/50 bg-stone-900'
+                          : 'border border-stone-200 hover:border-amber-400 bg-stone-900'
+                      } ${
+                        dragOverPhotoIndex === idx ? 'scale-105 ring-2 ring-amber-500 border-dashed border-amber-400' : ''
+                      } ${
+                        draggedPhotoIndex === idx ? 'opacity-40' : ''
                       }`}
                     >
-                      <img src={url} alt={`Demo ${idx + 1}`} className="w-full h-full object-cover select-none" />
+                      <img
+                        src={url}
+                        alt={`Demo ${idx + 1}`}
+                        className="w-full h-full object-cover select-none pointer-events-none"
+                      />
 
-                      {/* Header Badge: Thứ tự & Vai trò */}
+                      {/* Header Badge: Thứ tự & Bìa chính */}
                       <div className="absolute top-1.5 inset-x-1.5 z-10 flex items-center justify-between gap-1 pointer-events-none">
-                        <span className="px-1.5 py-0.5 rounded-md bg-black/80 text-white font-mono text-[9px] font-bold">
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md font-mono text-[9px] font-bold shadow-xs ${
+                            isFirst ? 'bg-amber-500 text-stone-950 font-black' : 'bg-black/75 text-white'
+                          }`}
+                        >
                           #{idx + 1}
                         </span>
-                        {isCurrentCover && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-black text-[9px] font-bold uppercase tracking-wider">
-                            BÌA 4:5
+                        {isFirst && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-stone-950 text-[9px] font-black uppercase tracking-wider shadow-xs flex items-center gap-0.5">
+                            <Star className="w-2.5 h-2.5 fill-stone-950 text-stone-950" />
+                            <span>BÌA CHÍNH</span>
                           </span>
                         )}
                       </div>
 
-                      {/* Bottom Role Badge */}
-                      <div className="absolute bottom-1.5 inset-x-1.5 z-10 pointer-events-none">
-                        <span className="block truncate px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-xs text-amber-200 text-[9px] font-medium text-center border border-amber-500/30">
-                          {roleLabel}
-                        </span>
-                      </div>
-
-                      {/* Action Overlay */}
-                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 backdrop-blur-2xs transition-opacity flex flex-col items-center justify-center gap-1.5 p-2 z-20">
-                        {!isCurrentCover && (
+                      {/* Action Overlay khi rê chuột */}
+                      <div className="absolute inset-0 bg-stone-950/75 opacity-0 group-hover:opacity-100 backdrop-blur-2xs transition-opacity flex flex-col items-center justify-center gap-2 p-2 z-20">
+                        {!isFirst && (
                           <button
                             type="button"
                             onClick={() => handleSetAsCover(url)}
-                            className="px-2 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black text-[10px] font-bold uppercase transition cursor-pointer"
-                            title="Đặt ảnh này làm Ảnh Bìa Đại Diện (4:5)"
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-[10px] font-black uppercase tracking-wider transition cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
+                            title="Đưa ảnh này lên vị trí #1 và đặt làm Ảnh Bìa Chính (4:5)"
                           >
-                            Làm Bìa
+                            <Star className="w-3 h-3 fill-stone-950" />
+                            <span>Đặt làm bìa</span>
                           </button>
                         )}
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             disabled={idx === 0}
-                            onClick={() => handleMoveDemoPhoto(idx, 'up')}
-                            className="p-1 rounded bg-white text-stone-900 disabled:opacity-40 hover:bg-stone-100 transition cursor-pointer"
-                            title="Di chuyển lên trước"
+                            onClick={() => handleMoveDemoPhoto(idx, 'prev')}
+                            className="p-1.5 rounded-lg bg-white/90 text-stone-900 disabled:opacity-30 hover:bg-white transition cursor-pointer shadow-xs active:scale-95"
+                            title="Di chuyển sang trước"
                           >
-                            <MoveUp className="w-3 h-3" />
+                            <ChevronLeft className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
                             disabled={idx === parsedDemoImageUrls.length - 1}
-                            onClick={() => handleMoveDemoPhoto(idx, 'down')}
-                            className="p-1 rounded bg-white text-stone-900 disabled:opacity-40 hover:bg-stone-100 transition cursor-pointer"
+                            onClick={() => handleMoveDemoPhoto(idx, 'next')}
+                            className="p-1.5 rounded-lg bg-white/90 text-stone-900 disabled:opacity-30 hover:bg-white transition cursor-pointer shadow-xs active:scale-95"
                             title="Di chuyển ra sau"
                           >
-                            <MoveDown className="w-3 h-3" />
+                            <ChevronRight className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              const remaining = parsedDemoImageUrls.filter((_, i) => i !== idx);
-                              setFormData({ ...formData, demoImagesText: remaining.join('\n') });
-                            }}
-                            className="p-1 rounded bg-red-600 text-white hover:bg-red-700 transition cursor-pointer"
-                            title="Xóa ảnh này"
+                            onClick={() => handleDeleteDemoPhoto(idx)}
+                            className="p-1.5 rounded-lg bg-red-600/90 text-white hover:bg-red-600 transition cursor-pointer shadow-xs active:scale-95"
+                            title="Xóa ảnh này khỏi danh sách"
                           >
-                            <Trash2 className="w-3 h-3" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
+                        <span className="text-[9px] text-stone-300 font-light flex items-center gap-0.5 pointer-events-none">
+                          <GripVertical className="w-3 h-3" />
+                          <span>Kéo thả để đổi vị trí</span>
+                        </span>
                       </div>
                     </div>
                   );
@@ -1426,8 +1505,15 @@ export default function AdminPackagesPage() {
                         {parsedDemoImageUrls.slice(0, 6).map((url, i) => (
                           <div key={i} className="relative aspect-[3/4] rounded-lg overflow-hidden bg-stone-100">
                             <img src={url} alt="" className="w-full h-full object-cover select-none" />
-                            <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/60 text-white font-mono text-[8px]">
-                              #0{i + 1}
+                            <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/60 text-white font-mono text-[8px] flex items-center gap-1">
+                              {i === 0 ? (
+                                <>
+                                  <Star className="w-2 h-2 fill-amber-300 text-amber-300" />
+                                  <span>#1 Bìa Chính</span>
+                                </>
+                              ) : (
+                                `#0${i + 1}`
+                              )}
                             </span>
                           </div>
                         ))}
@@ -1438,8 +1524,9 @@ export default function AdminPackagesPage() {
                         {parsedDemoImageUrls[0] && (
                           <div className="relative aspect-[16/9] rounded-lg overflow-hidden bg-stone-100">
                             <img src={parsedDemoImageUrls[0]} alt="" className="w-full h-full object-cover select-none" />
-                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-500 text-black font-bold text-[9px]">
-                              Cinematic Hero
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-500 text-stone-950 font-black text-[9px] flex items-center gap-1">
+                              <Star className="w-2.5 h-2.5 fill-stone-950 text-stone-950" />
+                              <span>Cinematic Hero #1 (Bìa Chính)</span>
                             </span>
                           </div>
                         )}
@@ -1447,6 +1534,9 @@ export default function AdminPackagesPage() {
                           {parsedDemoImageUrls.slice(1, 5).map((url, i) => (
                             <div key={i} className="relative aspect-[3/2] rounded-lg overflow-hidden bg-stone-100">
                               <img src={url} alt="" className="w-full h-full object-cover select-none" />
+                              <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/60 text-white font-mono text-[8px]">
+                                #{i + 2}
+                              </span>
                             </div>
                           ))}
                         </div>
@@ -1457,8 +1547,9 @@ export default function AdminPackagesPage() {
                         {parsedDemoImageUrls[0] && (
                           <div className="col-span-7 relative aspect-[3/4] rounded-lg overflow-hidden bg-stone-100">
                             <img src={parsedDemoImageUrls[0]} alt="" className="w-full h-full object-cover select-none" />
-                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-amber-200 text-[9px]">
-                              #1 Điểm nhấn chính
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-amber-200 text-[9px] font-bold flex items-center gap-1">
+                              <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                              <span>#1 Bìa Chính (Điểm nhấn)</span>
                             </span>
                           </div>
                         )}
@@ -1466,11 +1557,17 @@ export default function AdminPackagesPage() {
                           {parsedDemoImageUrls[1] && (
                             <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-stone-100">
                               <img src={parsedDemoImageUrls[1]} alt="" className="w-full h-full object-cover select-none" />
+                              <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/60 text-white font-mono text-[8px]">
+                                #2
+                              </span>
                             </div>
                           )}
                           {parsedDemoImageUrls[2] && (
                             <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-stone-100">
                               <img src={parsedDemoImageUrls[2]} alt="" className="w-full h-full object-cover select-none" />
+                              <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/60 text-white font-mono text-[8px]">
+                                #3
+                              </span>
                             </div>
                           )}
                         </div>

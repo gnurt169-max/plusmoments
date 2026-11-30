@@ -29,6 +29,45 @@ function extractJsonFromText(text: string): any {
   return null;
 }
 
+// Interleaving helper: luân phiên xen kẽ ảnh dọc & ảnh ngang/toàn cảnh để nhịp thị giác tự nhiên
+function interleavePhotoPool(
+  photos: Array<{ url: string; orientation: string; filename: string }>,
+  targetCoverUrl: string
+): string[] {
+  // 1. Tấm cover mục tiêu luôn ở vị trí #1
+  const others = photos.filter((p) => p.url !== targetCoverUrl);
+
+  const portraits = others.filter((p) => p.orientation.includes('portrait'));
+  const landscapes = others.filter((p) => !p.orientation.includes('portrait'));
+
+  const result: string[] = [targetCoverUrl];
+  let pIdx = 0;
+  let lIdx = 0;
+
+  // Vì ảnh bìa #1 thường là ảnh dọc, ảnh tiếp theo ưu tiên ảnh ngang để tạo nhịp điệu thị giác
+  let preferLandscape = true;
+
+  while (pIdx < portraits.length || lIdx < landscapes.length) {
+    if (preferLandscape) {
+      if (lIdx < landscapes.length) {
+        result.push(landscapes[lIdx++].url);
+      } else if (pIdx < portraits.length) {
+        result.push(portraits[pIdx++].url);
+      }
+      preferLandscape = false;
+    } else {
+      if (pIdx < portraits.length) {
+        result.push(portraits[pIdx++].url);
+      } else if (lIdx < landscapes.length) {
+        result.push(landscapes[lIdx++].url);
+      }
+      preferLandscape = true;
+    }
+  }
+
+  return result;
+}
+
 export async function POST(request: Request) {
   try {
     const session = await getAdminSession();
@@ -47,32 +86,24 @@ export async function POST(request: Request) {
     } = body;
 
     // 1. Lọc danh sách ảnh truyền lên từ client
-    let candidateUrls: string[] = (Array.isArray(demoImages) ? demoImages : [])
+    const rawDemoUrls: string[] = (Array.isArray(demoImages) ? demoImages : [])
       .map((u: any) => (typeof u === 'string' ? u.trim() : ''))
-      .filter((u: string) => u.startsWith('http://') || u.startsWith('https://') || u.startsWith('/uploads/'));
+      .filter((u: string) => u.startsWith('http://') || u.startsWith('https://') || u.startsWith('/') || u.startsWith('data:image/'));
 
-    if (currentCoverImage && typeof currentCoverImage === 'string' && currentCoverImage.trim()) {
-      candidateUrls.unshift(currentCoverImage.trim());
-    }
-    candidateUrls = Array.from(new Set(candidateUrls));
+    // Giữ đúng thứ tự và loại bỏ duplicate (nếu có)
+    const userImageUrls = Array.from(new Set(rawDemoUrls));
+    const hasUserImages = userImageUrls.length > 0;
 
+    let candidateUrls: string[] = [];
     let autoFetchedFromDb = false;
 
-    // 2. NẾU GÓI CÓ 0 ẢNH HOẶC CHỈ CÓ 1 ẢNH: Tự động truy vấn từ DB (Albums & MediaFiles)
-    if (candidateUrls.length < 2) {
-      const searchTerms = [
-        name,
-        category,
-        'ngày cưới',
-        'cưới',
-        'pre-wedding',
-        'studio',
-        'phóng sự',
-        'classic',
-        'luxury',
-      ].filter(Boolean);
-
-      // 2.1 Tìm ảnh từ các Album gắn kèm hoặc Album có concept/title khớp
+    if (hasUserImages) {
+      // QUY TẮC BẮT BUỘC: Nếu gói đang có N ảnh (N > 0), BẮT BUỘC GIỮ NGUYÊN 100% ĐỦ N ẢNH ĐÓ!
+      // Không cắt bớt (slice), không xóa, không thêm ảnh lạ ngoài danh sách người dùng.
+      candidateUrls = [...userImageUrls];
+      autoFetchedFromDb = false;
+    } else {
+      // N === 0: Tự động truy vấn 6-8 ảnh từ DB (Albums & MediaFiles)
       const albums = await prisma.album.findMany({
         where: {
           OR: [
@@ -100,7 +131,6 @@ export async function POST(request: Request) {
         });
       });
 
-      // 2.2 Tìm thêm ảnh từ MediaFile trong kho lưu trữ
       const mediaFiles = await prisma.mediaFile.findMany({
         where: {
           format: { in: ['WEBP', 'webp', 'JPG', 'jpg', 'PNG', 'png'] },
@@ -113,38 +143,32 @@ export async function POST(request: Request) {
           url: true,
           width: true,
           height: true,
-          chunkTitle: true,
-          aiContextChunk: true,
         },
         orderBy: { createdAt: 'desc' },
         take: 30,
       });
 
       const dbPhotoUrls = mediaFiles.map((m) => m.url);
-
-      // Hợp nhất các nguồn ảnh
-      const mergedPool = Array.from(
-        new Set([...candidateUrls, ...albumPhotoUrls, ...dbPhotoUrls])
-      ).filter((u) => u && (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('/uploads/')));
-
-      if (mergedPool.length > 0) {
-        // Lấy tối đa 12 ảnh đa dạng để AI phân tích và tuyển chọn 6-8 ảnh
-        candidateUrls = mergedPool.slice(0, 16);
-        autoFetchedFromDb = true;
-      }
-    }
-
-    if (candidateUrls.length === 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Chưa tìm thấy ảnh nào trong Kho Media hoặc Album để AI tuyển chọn. Vui lòng tải ảnh lên Kho Media trước!',
-        },
-        { status: 400 }
+      const mergedPool = Array.from(new Set([...albumPhotoUrls, ...dbPhotoUrls])).filter(
+        (u) => u && (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('/'))
       );
+
+      if (mergedPool.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Chưa tìm thấy ảnh nào trong Kho Media hoặc Album để AI tuyển chọn. Vui lòng tải ảnh lên Kho Media trước!',
+          },
+          { status: 400 }
+        );
+      }
+
+      // Tuyển chọn 6-8 ảnh đa dạng từ DB
+      candidateUrls = mergedPool.slice(0, 8);
+      autoFetchedFromDb = true;
     }
 
-    // 3. Truy xuất metadata và chunk AI từ MediaFile
+    // 2. Truy xuất metadata của candidateUrls từ MediaFile
     const matchedFiles = await prisma.mediaFile.findMany({
       where: {
         url: { in: candidateUrls },
@@ -167,21 +191,34 @@ export async function POST(request: Request) {
       const width = match?.width || 0;
       const height = match?.height || 0;
       const orientation =
-        width && height ? (height >= width ? 'portrait (dọc 4:5/3:4)' : 'landscape (ngang 16:9/3:2)') : 'portrait (dọc)';
+        width && height
+          ? height >= width
+            ? 'portrait (dọc 4:5/3:4)'
+            : 'landscape (ngang 16:9/3:2)'
+          : url.toLowerCase().includes('portrait') || idx === 0
+          ? 'portrait (dọc 4:5/3:4)'
+          : 'landscape (ngang)';
 
       return {
         id: `img_${idx + 1}`,
         url,
         orientation,
         chunkTitle: match?.chunkTitle || chunk?.chunkName || '',
-        composition: chunk?.composition || '',
-        lighting: chunk?.lighting || '',
         subject: chunk?.subject || '',
         tags: Array.isArray(chunk?.tags) ? chunk.tags.slice(0, 5).join(', ') : '',
+        filename: url.split('/').pop()?.split('?')[0] || `photo_${idx + 1}`,
       };
     });
 
-    // 4. Cấu hình Gemini AI
+    // Xác định ảnh ứng viên làm Bìa (Cover):
+    // Ưu tiên currentCoverImage nếu có trong candidateUrls, hoặc ảnh chân dung dọc đầu tiên
+    const portraitCandidates = photoMetaList.filter((p) => p.orientation.includes('portrait'));
+    const defaultCoverUrl =
+      currentCoverImage && candidateUrls.includes(currentCoverImage.trim())
+        ? currentCoverImage.trim()
+        : portraitCandidates[0]?.url || candidateUrls[0];
+
+    // 3. Cấu hình Gemini AI
     const setting = await prisma.systemSetting.findUnique({
       where: { id: 'default' },
     });
@@ -195,64 +232,52 @@ export async function POST(request: Request) {
       'gemini-3.8-flash',
     ].filter((m, idx, arr) => m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx);
 
-    let cleanModel = candidateModels[0] || 'gemini-3.1-flash-lite';
-
-    const systemInstruction = `Bạn là Giám đốc Nghệ thuật & Biên tập Triển lãm (Art Director & Photo Curator) hàng đầu của PlusMoments Studio.
-Nhiệm vụ: Tuyển chọn bộ ảnh demo thực tế từ 6 đến 8 tấm ảnh đắt giá nhất, sắp xếp theo đúng mạch tự sự điện ảnh (Cinematic Narrative Flow), gán nhãn vai trò từng ảnh và đề xuất bố cục hiển thị tối ưu cho Gói Dịch Vụ Cưới.
-
-Quy tắc biên tập nghệ thuật ảnh cưới:
-1. Ảnh Bìa Đại Diện (Cover Image - Tỷ lệ 4:5): Chọn 01 tấm ảnh chân dung dọc (portrait) ấn tượng nhất, ánh sáng nghệ thuật, cảm xúc thăng hoa làm bìa đại diện.
-2. Mạch tự sự điện ảnh chuẩn (Narrative Flow):
-   - Vị trí #1: "Mở đầu toàn cảnh" (Establishing / Concept Shot - Khung cảnh hoặc khoảnh khắc ấn tượng dẫn dắt).
-   - Vị trí #2–#3: "Khoảnh khắc nghi lễ" / "Tương tác dâu rể" (Key Ritual / Couple Moments - Cảm xúc chân thực, ánh mắt, nụ cười).
-   - Vị trí #4–#5: "Cận cảnh chi tiết" (Detail Shots - Nhẫn cưới, váy hoa, góc nghiêng điện ảnh, phụ kiện).
-   - Vị trí #6–#8: "Kết thúc cảm xúc" (Emotional Finale - Nụ hôn hạnh phúc, cái ôm sâu lắng, hoàng hôn lãng mạn).
-3. Đề xuất kiểu bố cục (galleryLayout):
-   - 'editorial-masonry': Bộ ảnh đan xen nhịp nhàng giữa ảnh dọc & ảnh ngang như tạp chí thời trang (Vogue/Elle).
-   - 'magazine-grid': Bộ ảnh studio/chân dung thanh lịch, đồng nhất 3 cột chuẩn mực.
-   - 'cinematic-showcase': Bộ ảnh phóng sự cưới hoặc ngoại cảnh có nhiều khung hình ngang điện ảnh rộng lớn.`;
-
-    const userPrompt = `Phân tích danh sách ${photoMetaList.length} ảnh ứng viên của Gói Dịch Vụ Cưới:
-- Tên gói dịch vụ: "${name || 'Gói Dịch Vụ Cưới'}"
-- Phân loại / Concept: "${category || 'PRE_WEDDING'}"
-- Lời tựa: "${subtitle || ''}"
-${inclusions ? `- Quyền lợi cam kết: "${inclusions}"` : ''}
-
-Danh sách ảnh ứng viên:
-${JSON.stringify(photoMetaList, null, 2)}
-
-Hãy phân tích và thực hiện:
-1. Đề xuất 01 ảnh làm Ảnh Bìa Đại Diện (Tỷ lệ 4:5).
-2. Tuyển chọn 6 đến 8 tấm ảnh xuất sắc và đa dạng nhất, sắp xếp theo đúng mạch tự sự điện ảnh (#1 Mở đầu $\rightarrow$ #2 Khoảnh khắc $\rightarrow$ #3 Cận cảnh $\rightarrow$ #4 Kết thúc).
-3. Gán nhãn vai trò ngắn gọn (2-4 từ) cho từng ảnh: VD: "Toàn cảnh", "Khoảnh khắc", "Nghi lễ", "Cận cảnh", "Kết thúc".
-4. Chọn kiểu bố cục hiển thị phù hợp nhất ('editorial-masonry' | 'magazine-grid' | 'cinematic-showcase').
-
-BẮT BUỘC TRẢ VỀ JSON THUẦN TÚY CÓ CẤU TRÚC:
-{
-  "recommendedCoverUrl": "...URL ảnh bìa...",
-  "recommendedCoverReason": "...Lý do chọn làm ảnh bìa 4:5...",
-  "curatedPhotos": [
-    {
-      "url": "...URL ảnh...",
-      "role": "Mở đầu toàn cảnh" | "Khoảnh khắc dâu rể" | "Nghi lễ chính" | "Cận cảnh chi tiết" | "Kết thúc cảm xúc",
-      "order": 1
-    }
-  ],
-  "galleryLayout": "editorial-masonry" | "magazine-grid" | "cinematic-showcase",
-  "layoutReason": "...Lý do đề xuất bố cục...",
-  "curationNotes": "...Ghi chú ngắn về mạch cảm xúc bộ ảnh..."
-}`;
-
     let parsedResult: any = null;
 
     if (apiKey) {
+      const systemInstruction = `Bạn là Giám đốc Nghệ thuật & Biên tập Triển lãm (Art Director & Photo Curator) hàng đầu của PlusMoments Studio.
+Nhiệm vụ: Sắp xếp lại thứ tự của ĐÚNG TOÀN BỘ ${candidateUrls.length} ảnh demo của Gói Dịch Vụ Cưới theo mạch cảm xúc điện ảnh và nguyên tắc Xen Kẽ Đa Dạng Khung Hình (Interleaving).
+
+QUY TẮC BẮT BUỘC:
+1. Vị trí #1 (Ảnh Bìa Đại Diện - Tỷ lệ dọc 4:5 / 3:4):
+   - Đưa tấm ảnh đắt giá nhất của cô dâu / cặp đôi làm vị trí #1 để đồng bộ làm Ảnh Bìa Đại Diện của gói dịch vụ.
+2. Xen kẽ đa dạng khung hình (Interleaving Flow):
+   - Tuyệt đối KHÔNG xếp các ảnh có cùng góc chụp, cùng tỷ lệ hoặc tên file gần giống nhau đứng cạnh nhau.
+   - Luân phiên xen kẽ nhịp nhàng: Ảnh chân dung đôi / cô dâu -> Ảnh khoảnh khắc nghi lễ / tương tác -> Ảnh toàn cảnh không gian / tập thể -> Ảnh kết thúc cảm xúc.
+3. BẢO TOÀN 100% DANH SÁCH ẢNH:
+   - Danh sách trả về BẮT BUỘC phải chứa đủ ${candidateUrls.length} URL ảnh ban đầu, không được xóa bớt, không cắt bớt và không thêm URL ngoài.
+4. Đề xuất kiểu bố cục (galleryLayout):
+   - 'editorial-masonry': Bộ ảnh đan xen nhịp nhàng giữa ảnh dọc & ngang chuẩn tạp chí.
+   - 'magazine-grid': Bộ ảnh chân dung thanh lịch, đồng nhất 3 cột chuẩn mực.
+   - 'cinematic-showcase': Bộ ảnh phóng sự cưới hoặc ngoại cảnh có nhiều khung hình ngang điện ảnh.`;
+
+      const userPrompt = `Phân tích và sắp xếp ${candidateUrls.length} ảnh của Gói Dịch Vụ Cưới:
+- Tên gói dịch vụ: "${name || 'Gói Dịch Vụ Cưới'}"
+- Phân loại / Concept: "${category || 'PRE_WEDDING'}"
+${currentCoverImage ? `- Ảnh bìa hiện tại: "${currentCoverImage}"` : ''}
+
+Danh sách ${candidateUrls.length} ảnh:
+${JSON.stringify(photoMetaList, null, 2)}
+
+Hãy trả về JSON thuần túy (không kèm markdown):
+{
+  "recommendedCoverUrl": "${defaultCoverUrl}",
+  "orderedDemoImages": [
+    "...URL ảnh #1 (bìa)...",
+    "...URL ảnh #2...",
+    ...đủ ${candidateUrls.length} URL...
+  ],
+  "galleryLayout": "editorial-masonry" | "magazine-grid" | "cinematic-showcase",
+  "layoutReason": "Lý do ngắn gọn đề xuất bố cục"
+}`;
+
       for (const modelName of candidateModels) {
         try {
           const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
           const payload = {
             system_instruction: { parts: [{ text: systemInstruction }] },
             contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-            generationConfig: { temperature: 0.3 },
+            generationConfig: { temperature: 0.2 },
           };
 
           const res = await fetch(endpoint, {
@@ -266,7 +291,7 @@ BẮT BUỘC TRẢ VỀ JSON THUẦN TÚY CÓ CẤU TRÚC:
           const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
           if (candidateText) {
             const extracted = extractJsonFromText(candidateText);
-            if (extracted && (extracted.curatedPhotos || extracted.orderedDemoImages)) {
+            if (extracted && Array.isArray(extracted.orderedDemoImages) && extracted.orderedDemoImages.length > 0) {
               parsedResult = extracted;
               break;
             }
@@ -277,89 +302,76 @@ BẮT BUỘC TRẢ VỀ JSON THUẦN TÚY CÓ CẤU TRÚC:
       }
     }
 
-    // Heuristic Deterministic Fallback if AI offline or timeout
-    const defaultRoles = [
-      'Mở đầu toàn cảnh',
-      'Khoảnh khắc dâu rể',
-      'Nghi lễ chính',
-      'Cận cảnh chi tiết',
-      'Tương tác tự nhiên',
-      'Kết thúc cảm xúc',
-      'Ánh sáng nghệ thuật',
-      'Khung hình biểu tượng',
-    ];
+    // 4. CHUẨN HÓA & BẢO TOÀN 100% ẢNH CỦA NGƯỜI DÙNG
+    const candidateSet = new Set(candidateUrls);
+    let orderedUrls: string[] = [];
 
-    if (!parsedResult) {
-      const portraitPhotos = photoMetaList.filter((p) => p.orientation.includes('portrait'));
-      const recommendedCover = currentCoverImage || portraitPhotos[0]?.url || candidateUrls[0];
-      const selectedPool = candidateUrls.slice(0, 8);
-
-      parsedResult = {
-        recommendedCoverUrl: recommendedCover,
-        recommendedCoverReason: 'Ảnh chân dung có bố cục dọc tập trung, ánh sáng tương phản tốt chuẩn tỷ lệ 4:5.',
-        curatedPhotos: selectedPool.map((url, idx) => ({
-          url,
-          role: defaultRoles[idx] || 'Khoảnh khắc',
-          order: idx + 1,
-        })),
-        galleryLayout: 'editorial-masonry',
-        layoutReason: 'Bố cục Editorial Masonry tạo nhịp điệu thị giác tự nhiên, đan xen ảnh dọc và ngang chuẩn tạp chí.',
-        curationNotes: 'Bộ ảnh được chọn lọc theo mạch từ bao quát bối cảnh đến cảm xúc cận cảnh.',
-      };
-    }
-
-    // Chuẩn hóa danh sách ảnh trả về
-    let finalCurated: Array<{ url: string; role: string; order: number }> = [];
-
-    if (Array.isArray(parsedResult.curatedPhotos) && parsedResult.curatedPhotos.length > 0) {
-      finalCurated = parsedResult.curatedPhotos
-        .filter((item: any) => item && typeof item.url === 'string' && item.url.trim().length > 0)
-        .map((item: any, idx: number) => ({
-          url: item.url.trim(),
-          role: item.role || defaultRoles[idx] || 'Khoảnh khắc',
-          order: idx + 1,
-        }));
-    } else if (Array.isArray(parsedResult.orderedDemoImages)) {
-      finalCurated = parsedResult.orderedDemoImages
-        .filter((u: any) => typeof u === 'string' && u.trim().length > 0)
-        .map((u: string, idx: number) => ({
-          url: u.trim(),
-          role: defaultRoles[idx] || 'Khoảnh khắc',
-          order: idx + 1,
-        }));
-    }
-
-    // Đảm bảo có ít nhất 4-8 ảnh nếu ứng viên dồi dào
-    if (finalCurated.length < 6 && candidateUrls.length >= 6) {
-      const existingUrls = new Set(finalCurated.map((c) => c.url));
-      for (const u of candidateUrls) {
-        if (!existingUrls.has(u)) {
-          finalCurated.push({
-            url: u,
-            role: defaultRoles[finalCurated.length] || 'Khoảnh khắc',
-            order: finalCurated.length + 1,
-          });
-          existingUrls.add(u);
-          if (finalCurated.length >= 8) break;
+    // Lấy các URL từ kết quả AI nếu hợp lệ
+    if (parsedResult && Array.isArray(parsedResult.orderedDemoImages)) {
+      const seen = new Set<string>();
+      for (const item of parsedResult.orderedDemoImages) {
+        const u = typeof item === 'string' ? item.trim() : (item?.url ? String(item.url).trim() : '');
+        if (candidateSet.has(u) && !seen.has(u)) {
+          orderedUrls.push(u);
+          seen.add(u);
         }
       }
     }
 
-    const orderedUrls = finalCurated.map((c) => c.url);
-    const finalCover = parsedResult.recommendedCoverUrl && candidateUrls.includes(parsedResult.recommendedCoverUrl)
-      ? parsedResult.recommendedCoverUrl
-      : (currentCoverImage || orderedUrls[0] || candidateUrls[0]);
+    // Xác định Cover URL mục tiêu
+    const targetCover =
+      parsedResult?.recommendedCoverUrl && candidateSet.has(parsedResult.recommendedCoverUrl.trim())
+        ? parsedResult.recommendedCoverUrl.trim()
+        : defaultCoverUrl;
+
+    // Nếu AI thiếu ảnh hoặc AI không chạy, dùng thuật toán Interleaving đảm bảo 100% ảnh không bị mất
+    if (orderedUrls.length < candidateUrls.length) {
+      const missingUrls = candidateUrls.filter((u) => !orderedUrls.includes(u));
+      if (orderedUrls.length === 0) {
+        // AI không phản hồi: chạy thuật toán xen kẽ toàn bộ
+        orderedUrls = interleavePhotoPool(
+          photoMetaList.map((p) => ({
+            url: p.url,
+            orientation: p.orientation,
+            filename: p.filename,
+          })),
+          targetCover
+        );
+      } else {
+        // AI chỉ trả về một phần: bổ sung toàn bộ ảnh còn thiếu
+        orderedUrls.push(...missingUrls);
+      }
+    }
+
+    // BẮT BUỘC: Đưa targetCover lên VỊ TRÍ #1
+    const coverIdx = orderedUrls.indexOf(targetCover);
+    if (coverIdx > 0) {
+      orderedUrls.splice(coverIdx, 1);
+      orderedUrls.unshift(targetCover);
+    } else if (coverIdx === -1 && candidateSet.has(targetCover)) {
+      orderedUrls.unshift(targetCover);
+    }
+
+    // Đảm bảo không trùng và số lượng chính xác 100%
+    orderedUrls = Array.from(new Set(orderedUrls)).filter((u) => candidateSet.has(u));
+
+    // Bất kỳ ảnh nào vô tình còn thiếu trong candidateUrls, lập tức bổ sung ở cuối
+    for (const u of candidateUrls) {
+      if (!orderedUrls.includes(u)) {
+        orderedUrls.push(u);
+      }
+    }
+
+    const finalCoverUrl = orderedUrls[0] || targetCover;
 
     return NextResponse.json({
       success: true,
       autoFetchedFromDb,
-      recommendedCoverUrl: finalCover,
-      recommendedCoverReason: parsedResult.recommendedCoverReason || 'Ảnh có bố cục chân dung chuẩn tỉ lệ 4:5.',
+      recommendedCoverUrl: finalCoverUrl,
+      recommendedCoverReason: 'Ảnh bìa chân dung nổi bật nhất đã được đưa lên vị trí #1.',
       orderedDemoImages: orderedUrls,
-      curatedPhotos: finalCurated,
-      galleryLayout: parsedResult.galleryLayout || 'editorial-masonry',
-      layoutReason: parsedResult.layoutReason || 'Bố cục tự nhiên chuẩn tạp chí.',
-      curationNotes: parsedResult.curationNotes || '',
+      galleryLayout: parsedResult?.galleryLayout || 'editorial-masonry',
+      layoutReason: parsedResult?.layoutReason || 'Bố cục đa dạng nhịp điệu thị giác.',
     });
   } catch (error: any) {
     console.error('Package AI Suggest Error:', error);
