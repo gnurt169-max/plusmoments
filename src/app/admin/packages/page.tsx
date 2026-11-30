@@ -21,6 +21,10 @@ import {
   FolderOpen,
   MoveUp,
   MoveDown,
+  LayoutGrid,
+  Eye,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { DriveMediaPicker } from '@/components/admin/DriveMediaPicker';
@@ -50,6 +54,12 @@ export interface LinkedBlogItem {
   coverImage?: string;
   category?: string;
   packageId?: string | null;
+}
+
+export interface CuratedPhotoItem {
+  url: string;
+  role: string;
+  order: number;
 }
 
 interface PackageItem {
@@ -87,6 +97,7 @@ export default function AdminPackagesPage() {
   const [generatingAI, setGeneratingAI] = useState(false);
   const [curatingAI, setCuratingAI] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [showLivePreview, setShowLivePreview] = useState(true);
 
   // Available Albums for Package linking
   const [availableAlbums, setAvailableAlbums] = useState<LinkedAlbumItem[]>([]);
@@ -107,6 +118,9 @@ export default function AdminPackagesPage() {
   // Facebook Fanpage Post Generator State
   const [isFacebookModalOpen, setIsFacebookModalOpen] = useState(false);
   const [facebookModalData, setFacebookModalData] = useState<FacebookPostData | null>(null);
+
+  // Photo Roles Mapping ({ [url]: roleString })
+  const [photoRoles, setPhotoRoles] = useState<Record<string, string>>({});
 
   const [formData, setFormData] = useState({
     name: '',
@@ -215,6 +229,7 @@ export default function AdminPackagesPage() {
     setEditingId(null);
     setAlbumSearchTerm('');
     setBlogSearchTerm('');
+    setPhotoRoles({});
     setFormData({
       name: '',
       slug: '',
@@ -276,6 +291,14 @@ export default function AdminPackagesPage() {
     const linkedPostIds = Array.isArray(pkg.blogPosts) && pkg.blogPosts.length > 0
       ? pkg.blogPosts.map((b) => b.id)
       : availableBlogPosts.filter((b) => b.packageId === pkg.id).map((b) => b.id);
+
+    // Initial role assignment
+    const initialRoles: Record<string, string> = {};
+    const defaultFlow = ['Toàn cảnh mở đầu', 'Khoảnh khắc nghi lễ', 'Tương tác dâu rể', 'Cận cảnh chi tiết', 'Nụ cười hạnh phúc', 'Kết thúc cảm xúc', 'Ánh sáng nghệ thuật', 'Khung hình biểu tượng'];
+    parsedDemoImages.forEach((url, i) => {
+      initialRoles[url] = defaultFlow[i] || 'Khoảnh khắc';
+    });
+    setPhotoRoles(initialRoles);
 
     setFormData({
       name: pkg.name,
@@ -475,12 +498,7 @@ export default function AdminPackagesPage() {
     const rawDemoUrls = formData.demoImagesText
       .split('\n')
       .map((s) => s.trim())
-      .filter((s) => s.startsWith('http://') || s.startsWith('https://'));
-
-    if (rawDemoUrls.length === 0 && !formData.coverImage) {
-      alert('Vui lòng thêm ít nhất 2 ảnh demo vào bộ ảnh trước khi bấm AI tối ưu!');
-      return;
-    }
+      .filter((s) => s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/uploads/'));
 
     setCuratingAI(true);
     try {
@@ -494,6 +512,7 @@ export default function AdminPackagesPage() {
           inclusions: formData.inclusionsList.join(', '),
           currentCoverImage: formData.coverImage,
           demoImages: rawDemoUrls,
+          albumIds: formData.albumIds,
         }),
       });
 
@@ -502,24 +521,35 @@ export default function AdminPackagesPage() {
         throw new Error(data.error || 'Lỗi khi gọi AI tối ưu bộ ảnh.');
       }
 
+      // Update photo roles
+      if (Array.isArray(data.curatedPhotos)) {
+        const newRoles: Record<string, string> = {};
+        data.curatedPhotos.forEach((item: CuratedPhotoItem) => {
+          newRoles[item.url] = item.role;
+        });
+        setPhotoRoles(newRoles);
+      }
+
+      const orderedList = Array.isArray(data.orderedDemoImages) ? data.orderedDemoImages : rawDemoUrls;
+
       setFormData((prev) => ({
         ...prev,
         coverImage: data.recommendedCoverUrl || prev.coverImage,
-        demoImagesText: Array.isArray(data.orderedDemoImages)
-          ? data.orderedDemoImages.join('\n')
-          : prev.demoImagesText,
+        demoImagesText: orderedList.join('\n'),
         galleryLayout: data.galleryLayout || prev.galleryLayout,
       }));
 
-      showToast(
-        `✨ AI đã chọn Ảnh Bìa 4:5, sắp xếp ${data.orderedDemoImages?.length || 0} ảnh theo mạch tự sự & đề xuất layout ${
-          data.galleryLayout === 'magazine-grid'
-            ? 'Lưới Tạp Chí'
-            : data.galleryLayout === 'cinematic-showcase'
-            ? 'Điện Ảnh'
-            : 'Editorial Masonry'
-        }!`
-      );
+      const autoMsg = data.autoFetchedFromDb
+        ? `✨ AI đã tự động tuyển chọn ${orderedList.length} ảnh xuất sắc từ Kho Media & Album, gán mạch tự sự và chọn layout!`
+        : `✨ AI đã sắp xếp ${orderedList.length} ảnh theo mạch tự sự, gán vai trò từng ảnh & đề xuất layout ${
+            data.galleryLayout === 'magazine-grid'
+              ? 'Lưới Tạp Chí'
+              : data.galleryLayout === 'cinematic-showcase'
+              ? 'Điện Ảnh'
+              : 'Editorial Masonry'
+          }!`;
+
+      showToast(autoMsg);
     } catch (err: any) {
       alert(err.message || 'Không thể kết nối AI tối ưu bộ ảnh.');
     } finally {
@@ -614,7 +644,7 @@ export default function AdminPackagesPage() {
   const parsedDemoImageUrls = formData.demoImagesText
     .split('\n')
     .map((s) => s.trim())
-    .filter((s) => s.startsWith('http://') || s.startsWith('https://'));
+    .filter((s) => s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/uploads/'));
 
   // Open Facebook Post Generator for a Package (from table row)
   const handleOpenFacebookModalForPackage = (pkg: PackageItem) => {
@@ -1071,8 +1101,9 @@ export default function AdminPackagesPage() {
                 className="hidden"
               />
 
-              <p className="text-[11px] text-stone-400 font-light leading-relaxed">
-                Ảnh bìa hiển thị ngoài bảng danh mục dịch vụ và thẻ xem trước, tiêu cự căn chỉnh <code className="text-stone-600 bg-stone-200/60 px-1 py-0.5 rounded">object-[50%_20%]</code>.
+              {/* Dòng mô tả tự nhiên sạch sẽ, không lộ code kỹ thuật */}
+              <p className="text-[11px] text-stone-500 font-light leading-relaxed">
+                Ảnh bìa hiển thị ngoài danh mục dịch vụ và thẻ xem trước.
               </p>
             </div>
 
@@ -1233,35 +1264,51 @@ export default function AdminPackagesPage() {
             </div>
           </div>
 
-          {/* DEMO IMAGES GALLERY LIST WITH AI ORDERING & CURATION */}
-          <div className="bg-stone-50/70 p-4 rounded-2xl border border-stone-200 space-y-4">
+          {/* DEMO IMAGES GALLERY LIST WITH AI NARRATIVE CURATION & LIVE PREVIEW */}
+          <div className="bg-stone-50/70 p-4 sm:p-5 rounded-2xl border border-stone-200 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <label className="text-xs uppercase tracking-wider text-charcoal-700 font-semibold block">
                   Bộ Ảnh Demo Thực Tế Của Gói Dịch Vụ ({parsedDemoImageUrls.length} ảnh)
                 </label>
                 <p className="text-[11px] text-charcoal-400 font-light">
-                  Khách hàng xem chi tiết trong Popup Modal gói cưới. Có thể kéo thả, di chuyển thứ tự hoặc để AI sắp xếp mạch tự sự.
+                  Khách hàng xem chi tiết trong Popup Modal gói cưới. Khi gói có 0 ảnh, bấm nút AI để tự động tuyển chọn ảnh từ Kho Media/Album.
                 </p>
               </div>
 
-              {/* NÚT AI TỐI ƯU THỨ TỰ & BỐ CỤC ẢNH */}
+              {/* NÚT AI TỐI ƯU THỨ TỰ & BỐ CỤC ẢNH (LUÔN BẤM ĐƯỢC KỂ CẢ KHI CÓ 0 ẢNH) */}
               <button
                 type="button"
-                disabled={curatingAI || parsedDemoImageUrls.length === 0}
+                disabled={curatingAI}
                 onClick={handleCuratePhotosAI}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer shrink-0"
               >
                 {curatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                <span>{curatingAI ? 'AI Đang Phân Tích & Sắp Xếp...' : '✨ AI Tối Ưu Thứ Tự & Bố Cục Ảnh'}</span>
+                <span>
+                  {curatingAI
+                    ? 'AI Đang Tuyển Chọn & Sắp Xếp...'
+                    : parsedDemoImageUrls.length === 0
+                    ? '✨ AI Tự Động Tuyển Chọn Bộ Ảnh'
+                    : '✨ AI Tối Ưu Thứ Tự & Bố Cục Ảnh'}
+                </span>
               </button>
             </div>
 
-            {/* DANH SÁCH XEM TRƯỚC VÀ ĐIỀU CHỈNH THỨ TỰ THỦ CÔNG */}
-            {parsedDemoImageUrls.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 pt-1">
+            {/* DANH SÁCH THUMBNAIL CÓ BADGE THỨ TỰ & VAI TRÒ TỰ SỰ */}
+            {parsedDemoImageUrls.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pt-1">
                 {parsedDemoImageUrls.map((url, idx) => {
                   const isCurrentCover = formData.coverImage === url;
+                  const roleLabel =
+                    photoRoles[url] ||
+                    (idx === 0
+                      ? 'Mở đầu toàn cảnh'
+                      : idx === 1 || idx === 2
+                      ? 'Khoảnh khắc nghi lễ'
+                      : idx === 3 || idx === 4
+                      ? 'Cận cảnh chi tiết'
+                      : 'Kết thúc cảm xúc');
+
                   return (
                     <div
                       key={idx}
@@ -1271,18 +1318,27 @@ export default function AdminPackagesPage() {
                     >
                       <img src={url} alt={`Demo ${idx + 1}`} className="w-full h-full object-cover select-none" />
 
-                      {/* Thứ tự & Badge bìa */}
-                      <span className="absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-md bg-black/70 text-white font-mono text-[9px] font-bold">
-                        #{idx + 1}
-                      </span>
-                      {isCurrentCover && (
-                        <span className="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-md bg-amber-500 text-black text-[9px] font-bold uppercase tracking-wider">
-                          BÌA 4:5
+                      {/* Header Badge: Thứ tự & Vai trò */}
+                      <div className="absolute top-1.5 inset-x-1.5 z-10 flex items-center justify-between gap-1 pointer-events-none">
+                        <span className="px-1.5 py-0.5 rounded-md bg-black/80 text-white font-mono text-[9px] font-bold">
+                          #{idx + 1}
                         </span>
-                      )}
+                        {isCurrentCover && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-black text-[9px] font-bold uppercase tracking-wider">
+                            BÌA 4:5
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Bottom Role Badge */}
+                      <div className="absolute bottom-1.5 inset-x-1.5 z-10 pointer-events-none">
+                        <span className="block truncate px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-xs text-amber-200 text-[9px] font-medium text-center border border-amber-500/30">
+                          {roleLabel}
+                        </span>
+                      </div>
 
                       {/* Action Overlay */}
-                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 backdrop-blur-2xs transition-opacity flex flex-col items-center justify-center gap-1.5 p-2">
+                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 backdrop-blur-2xs transition-opacity flex flex-col items-center justify-center gap-1.5 p-2 z-20">
                         {!isCurrentCover && (
                           <button
                             type="button"
@@ -1328,6 +1384,100 @@ export default function AdminPackagesPage() {
                     </div>
                   );
                 })}
+              </div>
+            ) : (
+              <div className="p-6 text-center bg-white/70 rounded-xl border border-dashed border-stone-300 space-y-2">
+                <ImageIcon className="w-8 h-8 text-stone-300 mx-auto" />
+                <p className="text-xs text-stone-600 font-medium">Bộ ảnh demo thực tế hiện đang trống (0 ảnh).</p>
+                <p className="text-[11px] text-stone-400">
+                  Bấm nút <strong>&quot;✨ AI Tự Động Tuyển Chọn Bộ Ảnh&quot;</strong> ở trên để AI tự động trích xuất 6–8 ảnh đẹp nhất từ Kho Media/Album, hoặc tải lên thủ công bên dưới.
+                </p>
+              </div>
+            )}
+
+            {/* LIVE LAYOUT PREVIEW (XEM TRƯỚC BỐ CỤC HIỂN THỊ THỰC TẾ) */}
+            {parsedDemoImageUrls.length > 0 && (
+              <div className="pt-2 border-t border-stone-200">
+                <div className="flex items-center justify-between mb-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowLivePreview(!showLivePreview)}
+                    className="flex items-center gap-1.5 text-xs font-semibold text-stone-800 uppercase tracking-wider hover:text-amber-800 transition cursor-pointer"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Xem Trước Bố Cục Dàn Trang ({formData.galleryLayout})</span>
+                    {showLivePreview ? <ChevronUp className="w-3.5 h-3.5 ml-1 text-stone-400" /> : <ChevronDown className="w-3.5 h-3.5 ml-1 text-stone-400" />}
+                  </button>
+
+                  <span className="text-[10px] text-stone-500 font-light">
+                    {formData.galleryLayout === 'magazine-grid'
+                      ? 'Lưới Tạp Chí 3 Cột Đồng Đều'
+                      : formData.galleryLayout === 'cinematic-showcase'
+                      ? 'Trình Diễn Điện Ảnh 16:9 / 3:2'
+                      : 'Editorial Masonry Tạp Chí'}
+                  </span>
+                </div>
+
+                {showLivePreview && (
+                  <div className="p-3 bg-white rounded-xl border border-stone-200/90 shadow-2xs">
+                    {formData.galleryLayout === 'magazine-grid' ? (
+                      /* 3-Column Magazine Grid Preview */
+                      <div className="grid grid-cols-3 gap-2">
+                        {parsedDemoImageUrls.slice(0, 6).map((url, i) => (
+                          <div key={i} className="relative aspect-[3/4] rounded-lg overflow-hidden bg-stone-100">
+                            <img src={url} alt="" className="w-full h-full object-cover select-none" />
+                            <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/60 text-white font-mono text-[8px]">
+                              #0{i + 1}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : formData.galleryLayout === 'cinematic-showcase' ? (
+                      /* Cinematic Showcase Preview */
+                      <div className="space-y-2">
+                        {parsedDemoImageUrls[0] && (
+                          <div className="relative aspect-[16/9] rounded-lg overflow-hidden bg-stone-100">
+                            <img src={parsedDemoImageUrls[0]} alt="" className="w-full h-full object-cover select-none" />
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-500 text-black font-bold text-[9px]">
+                              Cinematic Hero
+                            </span>
+                          </div>
+                        )}
+                        <div className="grid grid-cols-4 gap-2">
+                          {parsedDemoImageUrls.slice(1, 5).map((url, i) => (
+                            <div key={i} className="relative aspect-[3/2] rounded-lg overflow-hidden bg-stone-100">
+                              <img src={url} alt="" className="w-full h-full object-cover select-none" />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      /* Editorial Asymmetric Masonry Preview */
+                      <div className="grid grid-cols-12 gap-2">
+                        {parsedDemoImageUrls[0] && (
+                          <div className="col-span-7 relative aspect-[3/4] rounded-lg overflow-hidden bg-stone-100">
+                            <img src={parsedDemoImageUrls[0]} alt="" className="w-full h-full object-cover select-none" />
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-amber-200 text-[9px]">
+                              #1 Điểm nhấn chính
+                            </span>
+                          </div>
+                        )}
+                        <div className="col-span-5 grid grid-rows-2 gap-2">
+                          {parsedDemoImageUrls[1] && (
+                            <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-stone-100">
+                              <img src={parsedDemoImageUrls[1]} alt="" className="w-full h-full object-cover select-none" />
+                            </div>
+                          )}
+                          {parsedDemoImageUrls[2] && (
+                            <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-stone-100">
+                              <img src={parsedDemoImageUrls[2]} alt="" className="w-full h-full object-cover select-none" />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
