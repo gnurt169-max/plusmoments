@@ -324,9 +324,9 @@ export default async function HomePage() {
           <PricingSection
             packages={formattedPackages}
             totalPackagesCount={totalPackagesCount}
-            title="Bảng Giá Dịch Vụ Cưới Trọn Gói"
-            subtitle="Cam kết không phát sinh chi phí. Toàn bộ gói chụp đã bao gồm trang phục cưới thiết kế, makeup nghệ thuật và xe đưa đón nội thành."
-            badge="Minh Bạch & Tối Ưu"
+            title="Dịch Vụ Cưới Thiết Kế Riêng"
+            subtitle="Mỗi câu chuyện tình yêu là một tác phẩm độc bản. Toàn bộ gói dịch vụ được tùy biến linh hoạt theo phong cách và ngân sách của hai bạn."
+            badge="BESPOKE WEDDING COLLECTIONS"
             darkTheme={true}
             isSummary={true}
           />

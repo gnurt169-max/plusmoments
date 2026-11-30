@@ -99,6 +99,7 @@ export default function AdminPackagesPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [generatingAI, setGeneratingAI] = useState(false);
+  const [generatingHighlightsAI, setGeneratingHighlightsAI] = useState(false);
   const [curatingAI, setCuratingAI] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [showLivePreview, setShowLivePreview] = useState(true);
@@ -379,6 +380,7 @@ export default function AdminPackagesPage() {
   };
 
   const handleAddHighlight = () => {
+    if (formData.highlightPointsList.length >= 3) return;
     setFormData({
       ...formData,
       highlightPointsList: [...formData.highlightPointsList, ''],
@@ -488,6 +490,44 @@ export default function AdminPackagesPage() {
       alert(err.message || 'Không thể kết nối Gemini AI.');
     } finally {
       setGeneratingAI(false);
+    }
+  };
+
+  // Quick AI: Rewrite 3 Highlights into Luxury Experience Language
+  const handleRewriteHighlightsAI = async () => {
+    if (!formData.name && formData.inclusionsList.length === 0) {
+      alert('Vui lòng nhập Tên Gói Dịch Vụ hoặc Danh sách Quyền lợi trước khi dùng AI!');
+      return;
+    }
+    setGeneratingHighlightsAI(true);
+    try {
+      const res = await fetch('/api/admin/gemini/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          taskType: 'PACKAGE_LUXURY_HIGHLIGHTS',
+          name: formData.name,
+          category: formData.category,
+          inclusions: formData.inclusionsList.join(', '),
+          currentHighlights: formData.highlightPointsList.join(', '),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Lỗi khi tạo điểm nhấn với AI.');
+      }
+      const points = data.result?.highlightPoints;
+      if (Array.isArray(points) && points.length > 0) {
+        setFormData((prev) => ({
+          ...prev,
+          highlightPointsList: points.slice(0, 3).map((p: any) => String(p).trim()),
+        }));
+        showToast('✨ AI đã viết lại 3 điểm nhấn trải nghiệm chuẩn Luxury!');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Không thể kết nối AI gợi ý điểm nhấn.');
+    } finally {
+      setGeneratingHighlightsAI(false);
     }
   };
 
@@ -656,7 +696,7 @@ export default function AdminPackagesPage() {
         unit: formData.unit,
         coverImage: formData.coverImage,
         galleryLayout: formData.galleryLayout || 'editorial-masonry',
-        highlightPoints: formData.highlightPointsList.filter((x) => x.trim().length > 0),
+        highlightPoints: formData.highlightPointsList.slice(0, 3).filter((x) => x.trim().length > 0),
         demoImages: parsedDemoUrls,
         isPopular: formData.isPopular,
         isFeatured: formData.isFeatured,
@@ -1265,49 +1305,78 @@ export default function AdminPackagesPage() {
             </div>
           </div>
 
-          {/* 3 CORE SUMMARY HIGHLIGHT POINTS */}
+          {/* ĐIỂM NHẤN TRẢI NGHIỆM NỔI BẬT (TỐI ĐA 3 DÒNG NGOÀI THẺ) */}
           <div className="bg-stone-50/70 p-4 rounded-2xl border border-stone-200 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <label className="text-xs uppercase tracking-wider text-charcoal-700 font-semibold block">
-                  3 Điểm Nhấn Cốt Lõi (Hiển Thị Ngoài Card)
+                  ĐIỂM NHẤN TRẢI NGHIỆM NỔI BẬT (TỐI ĐA 3 DÒNG NGOÀI THẺ)
                 </label>
                 <p className="text-[11px] text-charcoal-400 font-light">
-                  Chỉ hiển thị 3 điểm quan trọng nhất kèm icon tinh tế thay vì tick dày đặc.
+                  Hiển thị 3 điểm nhấn đắt giá dạng trải nghiệm nghệ thuật ngoài thẻ dịch vụ.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleAddHighlight}
-                className="text-[11px] text-luxury-600 hover:text-luxury-800 font-medium flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Thêm</span>
-              </button>
+              <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                <button
+                  type="button"
+                  disabled={generatingHighlightsAI}
+                  onClick={handleRewriteHighlightsAI}
+                  className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 text-[11px] font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 shadow-2xs"
+                  title="Tự động chuyển mô tả kỹ thuật khô khan thành ngôn ngữ trải nghiệm cao cấp"
+                >
+                  {generatingHighlightsAI ? (
+                    <Loader2 className="w-3 h-3 animate-spin text-amber-700" />
+                  ) : (
+                    <Sparkles className="w-3 h-3 text-amber-700" />
+                  )}
+                  <span>✨ AI Viết Lại 3 Điểm Nhấn Chuẩn Luxury</span>
+                </button>
+                {formData.highlightPointsList.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={handleAddHighlight}
+                    className="text-[11px] text-stone-700 hover:text-stone-900 font-medium flex items-center gap-1 cursor-pointer px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg shadow-2xs hover:bg-stone-50 transition"
+                  >
+                    <Plus className="w-3 h-3 text-amber-600" />
+                    <span>Thêm</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2">
               {formData.highlightPointsList.length === 0 ? (
-                <div className="text-center py-3 bg-white/70 rounded-xl border border-dashed border-stone-300 text-stone-400 text-xs font-light">
-                  Chưa có điểm nhấn rút gọn. Bấm &quot;Thêm&quot; hoặc dùng Trợ Lý AI để tự động tạo 3 điểm nhấn.
+                <div className="text-center py-4 bg-white/70 rounded-xl border border-dashed border-stone-300 text-stone-400 text-xs font-light space-y-1">
+                  <p>Chưa có điểm nhấn trải nghiệm (0/3 dòng).</p>
+                  <p className="text-[11px] text-stone-400">
+                    Bấm <strong>&quot;✨ AI Viết Lại 3 Điểm Nhấn Chuẩn Luxury&quot;</strong> hoặc bấm <strong>&quot;Thêm&quot;</strong> để tạo tối đa 3 dòng.
+                  </p>
                 </div>
               ) : (
-                formData.highlightPointsList.map((pt, i) => (
+                formData.highlightPointsList.slice(0, 3).map((pt, i) => (
                   <div key={i} className="flex items-center gap-2">
-                    <span className="text-[11px] font-mono text-luxury-600 w-5 text-center font-bold">
+                    <span className="text-[11px] font-mono text-amber-700 w-5 text-center font-bold">
                       0{i + 1}
                     </span>
                     <input
                       type="text"
                       aria-label={`Điểm nhấn nổi bật ${i + 1}`}
+                      placeholder={`VD: ${
+                        i === 0
+                          ? 'Nhiếp ảnh gia chính ghi trọn nghi lễ truyền thống & gia đình'
+                          : i === 1
+                          ? 'Quay phim phóng sự bắt trọn cảm xúc tự nhiên suốt buổi lễ'
+                          : 'Tặng kèm Photobook nghệ thuật cao cấp thiết kế độc bản'
+                      }`}
                       value={pt}
                       onChange={(e) => handleHighlightChange(i, e.target.value)}
-                      className="flex-1 px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-luxury-400"
+                      className="flex-1 px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemoveHighlight(i)}
                       className="p-1 text-stone-400 hover:text-red-500 rounded cursor-pointer"
+                      title="Xóa dòng này"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

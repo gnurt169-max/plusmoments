@@ -176,13 +176,13 @@ export default async function BangGiaPage() {
       {/* HEADER SECTION */}
       <EditorialReveal className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
         <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.25em] px-4 py-1.5 rounded-full bg-amber-100/70 border border-amber-200 text-amber-900">
-          Minh Bạch & Tối Ưu
+          BESPOKE WEDDING COLLECTIONS
         </span>
         <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl font-light text-charcoal-900">
-          Toàn Bộ Gói Dịch Vụ Cưới Trọn Gói
+          Dịch Vụ Cưới Thiết Kế Riêng
         </h1>
         <p className="text-xs sm:text-sm font-light text-charcoal-600 max-w-2xl mx-auto leading-relaxed">
-          Khám phá tất cả các gói dịch vụ ảnh cưới cao cấp của PlusMoments. Cam kết 100% không phát sinh chi phí, bảo lưu ưu đãi 2.000.000đ khi đăng ký trực tuyến hôm nay.
+          Khám phá tất cả các gói dịch vụ ảnh cưới cao cấp của PlusMoments. Tùy biến linh hoạt theo bối cảnh & phong cách riêng, nhận tư vấn chuyên sâu cùng ưu đãi đặc biệt hôm nay.
         </p>
       </EditorialReveal>
 

@@ -95,9 +95,9 @@ interface LuxuryPricingSectionProps {
 
 export function LuxuryPricingSection({
   packages,
-  title = 'Bảng Giá Dịch Vụ Cưới Trọn Gói',
-  subtitle = 'Cam kết không phát sinh chi phí. Toàn bộ gói chụp đã bao gồm trang phục cưới thiết kế, makeup nghệ thuật và xe đưa đón.',
-  badge = 'Minh Bạch & Tối Ưu',
+  title = 'Dịch Vụ Cưới Thiết Kế Riêng',
+  subtitle = 'Mỗi câu chuyện tình yêu là một tác phẩm độc bản. Toàn bộ gói dịch vụ được tùy biến linh hoạt theo phong cách và ngân sách của hai bạn.',
+  badge = 'BESPOKE WEDDING COLLECTIONS',
   darkTheme = false,
   isSummary = true,
 }: LuxuryPricingSectionProps) {
@@ -175,8 +175,8 @@ export function LuxuryPricingSection({
                   </div>
                 )}
 
-                {/* 1. Card Header Image (Aspect 4:3 with Smooth Zoom) */}
-                <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-[#1E1C1A]">
+                {/* 1. Card Header Image (Aspect 4:5 with Smooth Zoom) */}
+                <div className="relative aspect-[4/5] w-full shrink-0 overflow-hidden bg-[#1E1C1A]">
                   {coverImg ? (
                     <SafeImage
                       src={coverImg}
@@ -214,7 +214,12 @@ export function LuxuryPricingSection({
                 </div>
 
                 {/* 2. Core Highlights (Tóm tắt rút gọn 3-4 quyền lợi cốt lõi) */}
-                <div className="p-6 space-y-5 flex-1 flex flex-col">
+                <div className="p-6 space-y-4 flex-1 flex flex-col">
+                  {pkg.subtitle && (
+                    <p className="text-sm text-[#575049] italic leading-relaxed font-light pb-2 border-b border-[#EFEAE2]">
+                      &ldquo;{pkg.subtitle}&rdquo;
+                    </p>
+                  )}
                   {highlights.length > 0 && (
                     <div className="space-y-3">
                       <p className="text-[11px] uppercase tracking-wider text-charcoal-600 font-semibold">

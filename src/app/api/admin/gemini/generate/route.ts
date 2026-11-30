@@ -201,6 +201,38 @@ Yêu cầu trả về định dạng JSON thuần túy (không kèm văn bản n
         break;
       }
 
+      case 'PACKAGE_LUXURY_HIGHLIGHTS': {
+        const { name, category, inclusions, currentHighlights } = inputContext;
+        expectJson = true;
+        userPrompt = `Bạn là Giám đốc Sáng tạo của PlusMoments Wedding Studio.
+Nhiệm vụ: Chuyển đổi các mô tả thiết bị / kỹ thuật khô khan (như "1 máy chụp", "1 máy quay", "file gốc", "váy cưới", "ảnh phóng") thành ĐÚNG 3 ĐIỂM NHẤN TRẢI NGHIỆM CAO CẤP (Luxury Editorial Experience Highlights) để hiển thị ngoài thẻ dịch vụ.
+
+Thông tin gói dịch vụ:
+- Tên gói: "${name || 'Gói Dịch Vụ Cưới'}"
+- Phân loại / Concept: "${category || 'PRE_WEDDING'}"
+${inclusions ? `- Danh sách quyền lợi / thiết bị hiện có: "${inclusions}"` : ''}
+${currentHighlights ? `- Các điểm nhấn hiện tại: "${currentHighlights}"` : ''}
+
+Quy tắc biên tập Luxury:
+1. Tránh hoàn toàn cách viết kỹ thuật khô cứng, thiết bị máy móc (như "1 máy chụp truyền thống", "1 máy quay", "1 thợ chụp").
+2. Chuyển ngữ thành trải nghiệm cảm xúc & đặc quyền cao cấp:
+   - Thay "1 máy chụp truyền thống" bằng: "Nhiếp ảnh gia chính ghi trọn nghi lễ truyền thống & chân dung gia đình".
+   - Thay "1 máy quay phóng sự" bằng: "Quay phim phóng sự bắt trọn cảm xúc tự nhiên & khoảnh khắc thăng hoa".
+   - Thay "Photobook / album" bằng: "Tặng kèm Photobook nghệ thuật cao cấp thiết kế độc bản".
+   - Thay "Trang phục / váy cưới" bằng: "Trang phục cưới cao cấp thiết kế riêng cùng layout makeup nghệ thuật".
+3. Trả về đúng 3 điểm nhấn súc tích, đắt giá, mỗi điểm nhấn dưới 18 từ.
+
+BẮT BUỘC TRẢ VỀ JSON THUẦN TÚY:
+{
+  "highlightPoints": [
+    "...Điểm nhấn trải nghiệm 1...",
+    "...Điểm nhấn trải nghiệm 2...",
+    "...Điểm nhấn trải nghiệm 3..."
+  ]
+}`;
+        break;
+      }
+
       case 'LEAD_REPLY': {
         const { customerName, phone, weddingDate, expectedPackage, estimatedBudget, notes } = inputContext;
         userPrompt = `Khách hàng (cặp đôi dâu rể) vừa gửi thông tin liên hệ tư vấn chụp ảnh cưới trên website PlusMoments:

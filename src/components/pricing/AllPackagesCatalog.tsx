@@ -13,6 +13,11 @@ const PackageDetailModal = dynamic(
   { ssr: false }
 );
 
+const ConsultationModal = dynamic(
+  () => import('@/components/common/ConsultationModal'),
+  { ssr: false }
+);
+
 export interface AllPackagesCatalogProps {
   packages: PricingPackageData[];
   isSummary?: boolean;
@@ -32,6 +37,7 @@ export function AllPackagesCatalog({
 }: AllPackagesCatalogProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedPackage, setSelectedPackage] = useState<PricingPackageData | null>(null);
+  const [consultPackageName, setConsultPackageName] = useState<string | null>(null);
 
   // Tự động trích xuất danh mục từ chính mảng packages thực tế truy vấn từ Database
   const dynamicCategories = useMemo(() => {
@@ -118,6 +124,7 @@ export function AllPackagesCatalog({
                 priority={index < 3}
                 isSummary={isSummary}
                 onSelect={(selected) => setSelectedPackage(selected)}
+                onConsult={(selected) => setConsultPackageName(selected.name)}
               />
             </EditorialReveal>
           ))}
@@ -130,6 +137,17 @@ export function AllPackagesCatalog({
           packageData={selectedPackage}
           isOpen={!!selectedPackage}
           onClose={() => setSelectedPackage(null)}
+        />
+      )}
+
+      {/* QUICK CONSULTATION MODAL PREFILLED WITH PACKAGE NAME */}
+      {consultPackageName && (
+        <ConsultationModal
+          isOpen={!!consultPackageName}
+          onClose={() => setConsultPackageName(null)}
+          title="Nhận Tư Vấn Gói Dịch Vụ"
+          subtitle={`Để lại thông tin để chuyên viên PlusMoments liên hệ tư vấn chi tiết cho "${consultPackageName}".`}
+          defaultPackage={consultPackageName}
         />
       )}
     </div>

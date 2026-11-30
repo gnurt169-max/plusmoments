@@ -14,6 +14,11 @@ const PackageDetailModal = dynamic(
   { ssr: false }
 );
 
+const ConsultationModal = dynamic(
+  () => import('@/components/common/ConsultationModal'),
+  { ssr: false }
+);
+
 export interface PricingSectionProps {
   packages: PricingPackageData[];
   totalPackagesCount?: number;
@@ -27,13 +32,14 @@ export interface PricingSectionProps {
 export function PricingSection({
   packages,
   totalPackagesCount,
-  title = 'Bảng Giá Dịch Vụ Cưới Trọn Gói',
-  subtitle = 'Cam kết không phát sinh chi phí. Toàn bộ gói chụp đã bao gồm trang phục cưới thiết kế, makeup nghệ thuật và xe đưa đón nội thành.',
-  badge = 'Minh Bạch & Tối Ưu',
+  title = 'Dịch Vụ Cưới Thiết Kế Riêng',
+  subtitle = 'Mỗi câu chuyện tình yêu là một tác phẩm độc bản. Toàn bộ gói dịch vụ được tùy biến linh hoạt theo phong cách và ngân sách của hai bạn.',
+  badge = 'BESPOKE WEDDING COLLECTIONS',
   darkTheme = false,
   isSummary = true,
 }: PricingSectionProps) {
   const [selectedPackage, setSelectedPackage] = useState<PricingPackageData | null>(null);
+  const [consultPackageName, setConsultPackageName] = useState<string | null>(null);
 
   // Hiển thị đầy đủ toàn bộ các gói dịch vụ được xuất bản (không giới hạn take hay slice)
   const totalCount = totalPackagesCount || packages.length;
@@ -95,6 +101,7 @@ export function PricingSection({
                 priority={index < 3}
                 isSummary={isSummary}
                 onSelect={(selected) => setSelectedPackage(selected)}
+                onConsult={(selected) => setConsultPackageName(selected.name)}
               />
             </EditorialReveal>
           ))}
@@ -122,6 +129,17 @@ export function PricingSection({
           packageData={selectedPackage}
           isOpen={!!selectedPackage}
           onClose={() => setSelectedPackage(null)}
+        />
+      )}
+
+      {/* QUICK CONSULTATION MODAL PREFILLED WITH PACKAGE NAME */}
+      {consultPackageName && (
+        <ConsultationModal
+          isOpen={!!consultPackageName}
+          onClose={() => setConsultPackageName(null)}
+          title="Nhận Tư Vấn Gói Dịch Vụ"
+          subtitle={`Để lại thông tin để chuyên viên PlusMoments liên hệ tư vấn chi tiết cho "${consultPackageName}".`}
+          defaultPackage={consultPackageName}
         />
       )}
     </>
