@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Sparkles, ChevronDown, ChevronUp, ArrowRight, Check } from 'lucide-react';
+import { Sparkles, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import { extractPackageInclusions, extractPackageHighlights } from '@/lib/package-features';
 
@@ -11,73 +11,45 @@ interface PackageComparisonMatrixProps {
   darkTheme?: boolean;
 }
 
-interface ComparisonDimension {
-  title: string;
-  category: string;
-  keywords: string[];
+// Hàm chuẩn hóa chuỗi để so sánh
+function normalizeFeature(str: string): string {
+  return str
+    .toLowerCase()
+    .trim()
+    .replace(/^[-•*✦✓]\s*/, '')
+    .replace(/\s+/g, ' ');
 }
 
-const COMPARISON_DIMENSIONS: ComparisonDimension[] = [
-  {
-    title: 'Nhiếp ảnh gia & Ekip chụp',
-    category: 'NHÂN SỰ & THIẾT BỊ',
-    keywords: ['máy chụp', 'nhiếp ảnh', 'thợ chụp', 'photographer', 'ekip', 'nhân sự'],
-  },
-  {
-    title: 'Quay phim phóng sự cưới Cinematic',
-    category: 'NHÂN SỰ & THIẾT BỊ',
-    keywords: ['máy quay', 'quay phim', 'videographer', 'cinematic', 'phim cưới', 'video'],
-  },
-  {
-    title: 'Quay Flycam trên không (Không gian tiệc/ngoại cảnh)',
-    category: 'NHÂN SỰ & THIẾT BỊ',
-    keywords: ['flycam', 'drone', 'trên không'],
-  },
-  {
-    title: 'Photobook / Album mỹ thuật cao cấp',
-    category: 'SẢN PHẨM BÀN GIAO',
-    keywords: ['photobook', 'album', 'sách ảnh', 'mỹ thuật'],
-  },
-  {
-    title: 'Ảnh cổng chào tiệc lớn (Pha lê / Khung gỗ)',
-    category: 'SẢN PHẨM BÀN GIAO',
-    keywords: ['ảnh cổng', 'pha lê', 'khung gỗ', 'ảnh phóng', 'ảnh ép gỗ', 'khung hình'],
-  },
-  {
-    title: 'Trang phục cưới (Váy thiết kế & Vest chú rể)',
-    category: 'DỊCH VỤ ĐI KÈM',
-    keywords: ['trang phục', 'váy cưới', 'vest', 'soiree', 'áo dài'],
-  },
-  {
-    title: 'Layout Makeup & Làm tóc cô dâu chuyên nghiệp',
-    category: 'DỊCH VỤ ĐI KÈM',
-    keywords: ['makeup', 'làm tóc', 'trang điểm', 'dặm phấn'],
-  },
-  {
-    title: 'Bàn giao 100% file gốc chất lượng cao trong 24h',
-    category: 'DỊCH VỤ ĐI KÈM',
-    keywords: ['file gốc', '24h', 'bàn giao file', 'link drive'],
-  },
-  {
-    title: 'Thời gian & Địa điểm chụp không giới hạn áp lực',
-    category: 'DỊCH VỤ ĐI KÈM',
-    keywords: ['thời gian', 'địa điểm', 'bối cảnh', 'nửa ngày', 'cả ngày', 'buổi lễ'],
-  },
-  {
-    title: 'Xe đưa đón & Hỗ trợ hậu cần nội thành',
-    category: 'DỊCH VỤ ĐI KÈM',
-    keywords: ['xe đưa đón', 'di chuyển', 'hậu cần'],
-  },
-];
+// Hàm tính độ tương đồng hoặc khớp giữa quyền lợi trong gói và feature mục tiêu
+function isFeatureMatching(item: string, targetFeature: string): boolean {
+  const normItem = normalizeFeature(item);
+  const normTarget = normalizeFeature(targetFeature);
+
+  if (normItem === normTarget) return true;
+  if (normItem.includes(normTarget) || normTarget.includes(normItem)) return true;
+
+  // So sánh theo các token từ khóa quan trọng nếu cả 2 chuỗi đều dài
+  const itemTokens = normItem.split(/[\s,;()+-]+/).filter((w) => w.length >= 3);
+  const targetTokens = normTarget.split(/[\s,;()+-]+/).filter((w) => w.length >= 3);
+  if (itemTokens.length >= 2 && targetTokens.length >= 2) {
+    const commonTokens = itemTokens.filter((tok) => targetTokens.includes(tok));
+    if (commonTokens.length >= Math.min(itemTokens.length, targetTokens.length) * 0.75) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 export function PackageComparisonMatrix({
   packages,
   onConsult,
   darkTheme = false,
 }: PackageComparisonMatrixProps) {
-  const [isOpen, setIsOpen] = useState(true);
+  // Mặc định thu gọn theo yêu cầu để trang chủ gọn gàng
+  const [isOpen, setIsOpen] = useState(false);
 
-  // Trích xuất toàn bộ quyền lợi của từng gói
+  // 1. Trích xuất toàn bộ quyền lợi (highlights + inclusions) thật của từng gói
   const packageItemsMap = useMemo(() => {
     const map = new Map<string, string[]>();
     packages.forEach((pkg) => {
@@ -85,9 +57,11 @@ export function PackageComparisonMatrix({
       const inc = extractPackageInclusions(pkg);
       const list: string[] = [];
       const add = (s: string) => {
-        if (!s) return;
-        const trimmed = s.trim();
-        if (trimmed && !list.includes(trimmed)) list.push(trimmed);
+        if (!s || typeof s !== 'string') return;
+        const trimmed = s.trim().replace(/^[-•*✦✓]\s*/, '');
+        if (trimmed && !list.some((existing) => normalizeFeature(existing) === normalizeFeature(trimmed))) {
+          list.push(trimmed);
+        }
       };
       h.forEach(add);
       inc.forEach(add);
@@ -96,24 +70,63 @@ export function PackageComparisonMatrix({
     return map;
   }, [packages]);
 
-  // Kiểm tra gói có khớp tiêu chí không và trả về chi tiết nếu có
-  const checkPackageMatch = (pkgId: string, dim: ComparisonDimension): { matched: boolean; detail?: string } => {
-    const items = packageItemsMap.get(pkgId) || [];
-    for (const item of items) {
-      const lower = item.toLowerCase();
-      if (dim.keywords.some((kw) => lower.includes(kw))) {
-        return { matched: true, detail: item };
+  // 2. Tự động sinh danh sách allRealFeatures từ chính dữ liệu thật của các gói
+  const dynamicFeatures = useMemo(() => {
+    const uniqueFeatures: { title: string; count: number; firstPackageIdx: number }[] = [];
+
+    packages.forEach((pkg, pkgIdx) => {
+      const items = packageItemsMap.get(pkg.id) || [];
+      items.forEach((item) => {
+        const norm = normalizeFeature(item);
+        if (!norm) return;
+
+        // Tìm xem đã có feature nào gần tương tự chưa
+        const existingIdx = uniqueFeatures.findIndex((f) => {
+          const normF = normalizeFeature(f.title);
+          return normF === norm || isFeatureMatching(f.title, item);
+        });
+
+        if (existingIdx >= 0) {
+          uniqueFeatures[existingIdx].count += 1;
+        } else {
+          uniqueFeatures.push({
+            title: item,
+            count: 1,
+            firstPackageIdx: pkgIdx,
+          });
+        }
+      });
+    });
+
+    // Sắp xếp thông minh:
+    // - Các hạng mục xuất hiện ở nhiều gói (nền tảng) lên trên (count cao hơn)
+    // - Với các hạng mục cùng số gói, ưu tiên theo thứ tự xuất hiện của gói từ trái sang phải
+    return uniqueFeatures.sort((a, b) => {
+      if (b.count !== a.count) {
+        return b.count - a.count; // Ưu tiên các hạng mục phổ biến lên đầu
       }
-    }
-    return { matched: false };
+      return a.firstPackageIdx - b.firstPackageIdx;
+    });
+  }, [packages, packageItemsMap]);
+
+  // Kiểm tra gói có hạng mục đó hay không
+  const checkPackageHasFeature = (pkgId: string, featureTitle: string): boolean => {
+    const items = packageItemsMap.get(pkgId) || [];
+    return items.some((item) => isFeatureMatching(item, featureTitle));
   };
 
+  if (packages.length < 2 || dynamicFeatures.length === 0) {
+    return null;
+  }
+
   return (
-    <div className="w-full rounded-3xl overflow-hidden border border-[#E8E2D9] bg-[#FAF8F5] shadow-sm">
-      {/* HEADER / TOGGLE BAR */}
-      <div
+    <div className="w-full rounded-2xl xl:rounded-3xl overflow-hidden border border-[#E8E2D9] bg-[#FAF8F5] shadow-xs">
+      {/* HEADER / COLLAPSIBLE ACCORDION BUTTON */}
+      <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="px-6 py-5 sm:px-8 flex items-center justify-between cursor-pointer select-none bg-[#F5F2EB] hover:bg-[#EFEAE2] transition-colors border-b border-[#E8E2D9]"
+        aria-expanded={isOpen}
+        className="w-full px-5 py-4 sm:px-8 sm:py-5 flex items-center justify-between cursor-pointer select-none bg-[#F5F2EB] hover:bg-[#EFEAE2] transition-colors border-b border-[#E8E2D9] text-left"
       >
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-full bg-[#E5C99B]/40 text-[#8C6D46] flex items-center justify-center shrink-0">
@@ -122,106 +135,110 @@ export function PackageComparisonMatrix({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#8C6D46]">
-                SO SÁNH MINH BẠCH
+                ĐỐI CHIẾU MINH BẠCH
               </span>
             </div>
-            <h3 className="font-serif text-lg sm:text-xl text-[#1C1917] font-medium leading-snug">
-              Bảng Đối Chiếu Quyền Lợi Các Gói Dịch Vụ
+            <h3 className="font-serif text-base sm:text-lg lg:text-xl text-[#1C1917] font-medium leading-snug">
+              ⚖️ So Sánh Nhanh Quyền Lợi Giữa {packages.length} Gói Dịch Vụ
             </h3>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-medium text-[#78716C]">
-          <span className="hidden sm:inline">{isOpen ? 'Thu gọn bảng' : 'Mở rộng đối chiếu'}</span>
+        <div className="flex items-center gap-2 text-xs font-medium text-[#78716C] shrink-0">
+          <span className="hidden sm:inline">
+            {isOpen ? 'Thu gọn bảng' : 'Mở rộng đối chiếu chi tiết'}
+          </span>
           <div className="w-8 h-8 rounded-full bg-white border border-[#E8E2D9] flex items-center justify-center text-[#1C1917] shadow-2xs">
             {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
-      </div>
+      </button>
 
-      {/* MATRIX TABLE */}
+      {/* MATRIX TABLE (HIỂN THỊ KHI MỞ ACCORDION) */}
       {isOpen && (
-        <div className="p-4 sm:p-6 lg:p-8 space-y-4">
+        <div className="p-3 sm:p-6 lg:p-8 space-y-4">
           {/* Mobile Swipe Hint */}
-          <div className="md:hidden flex items-center justify-center gap-1.5 text-xs text-stone-500 font-light mb-2">
-            <span>👈 Vuốt ngang để so sánh chi tiết các gói 👉</span>
+          <div className="md:hidden flex items-center justify-center gap-1.5 text-xs text-stone-500 font-light mb-1">
+            <span>👈 Vuốt ngang để xem toàn bộ {packages.length} gói 👉</span>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-[#E8E2D9] bg-white shadow-2xs">
-            <table className="w-full border-collapse text-left text-xs sm:text-sm min-w-[640px]">
+          <div className="overflow-x-auto rounded-xl sm:rounded-2xl border border-[#E8E2D9] bg-white shadow-2xs">
+            <table className="w-full border-collapse text-left text-xs sm:text-sm min-w-[720px]">
               {/* TABLE HEADER (PACKAGE COLUMNS) */}
               <thead>
                 <tr className="border-b border-[#E8E2D9] bg-[#FAF8F5]">
-                  <th className="p-4 sm:p-5 font-serif text-sm sm:text-base font-semibold text-[#1C1917] sticky left-0 bg-[#FAF8F5] z-20 shadow-[2px_0_5px_rgba(0,0,0,0.03)] w-[260px] sm:w-[320px]">
+                  <th className="p-3 sm:p-4 font-serif text-xs sm:text-sm font-semibold text-[#1C1917] sticky left-0 bg-[#FAF8F5] z-20 shadow-[2px_0_5px_rgba(0,0,0,0.03)] w-[240px] sm:w-[320px]">
                     Hạng Mục Quyền Lợi & Bàn Giao
                   </th>
-                  {packages.map((pkg, idx) => (
-                    <th
-                      key={pkg.id}
-                      className={`p-4 sm:p-5 text-center font-serif text-sm sm:text-base font-semibold transition-colors ${
-                        pkg.isFeatured || pkg.isPopular || idx === 1
-                          ? 'bg-[#FDFBF7] text-[#8C6D46] border-x border-[#E5C99B]/60'
-                          : 'text-[#1C1917]'
-                      }`}
-                    >
-                      <div className="space-y-1">
-                        <span className="text-[9px] tracking-widest uppercase font-mono font-bold text-stone-500 block">
-                          TIER 0{idx + 1}
-                        </span>
-                        <span className="font-serif text-base sm:text-lg block tracking-wide">
-                          {pkg.name}
-                        </span>
-                        {(pkg.isFeatured || pkg.isPopular || idx === 1) && (
-                          <span className="inline-block px-2 py-0.5 rounded-full text-[8px] uppercase tracking-wider font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                            Signature
+                  {packages.map((pkg, idx) => {
+                    const isSignature = pkg.isFeatured || pkg.isPopular || idx === 1;
+                    return (
+                      <th
+                        key={pkg.id}
+                        className={`p-3 sm:p-4 text-center font-serif text-xs sm:text-sm font-semibold transition-colors min-w-[130px] sm:min-w-[150px] ${
+                          isSignature
+                            ? 'bg-[#FDFBF7] text-[#8C6D46] border-x border-[#E5C99B]/60'
+                            : 'text-[#1C1917]'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <span className="text-[9px] tracking-widest uppercase font-mono font-bold text-stone-500 block">
+                            TIER 0{idx + 1}
                           </span>
-                        )}
-                      </div>
-                    </th>
-                  ))}
+                          <span className="font-serif text-sm sm:text-base block tracking-wide">
+                            {pkg.name}
+                          </span>
+                          {isSignature && (
+                            <span className="inline-block px-2 py-0.2 rounded-full text-[8px] uppercase tracking-wider font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                              Signature
+                            </span>
+                          )}
+                        </div>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
 
-              {/* TABLE BODY (DIMENSIONS ROWS) */}
+              {/* TABLE BODY (DYNAMIC ROWS DERIVED FROM REAL FEATURES) */}
               <tbody className="divide-y divide-[#EFEAE2]">
-                {COMPARISON_DIMENSIONS.map((dim, rowIdx) => (
+                {dynamicFeatures.map((feat, rowIdx) => (
                   <tr
                     key={rowIdx}
                     className="hover:bg-[#FAF8F5]/80 transition-colors group"
                   >
-                    {/* Sticky Dimension Name Column */}
-                    <td className="p-3.5 sm:p-4 text-[#1C1917] font-medium sticky left-0 bg-white group-hover:bg-[#FAF8F5] transition-colors z-10 shadow-[2px_0_5px_rgba(0,0,0,0.03)]">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[#A68256] text-xs">✦</span>
-                        <span>{dim.title}</span>
+                    {/* Sticky Feature Title Column */}
+                    <td className="p-3 sm:p-3.5 text-[#1C1917] font-medium sticky left-0 bg-[#FAF7F2] md:bg-white md:group-hover:bg-[#FAF8F5] transition-colors z-10 shadow-[2px_0_5px_rgba(0,0,0,0.04)] text-xs leading-snug">
+                      <div className="flex items-start gap-2">
+                        <span className="text-[#A68256] text-xs font-bold shrink-0 mt-0.5">✦</span>
+                        <span>{feat.title}</span>
                       </div>
                     </td>
 
-                    {/* Package Values */}
+                    {/* Package Columns: ✦ if matched, — if not */}
                     {packages.map((pkg, colIdx) => {
-                      const { matched, detail } = checkPackageMatch(pkg.id, dim);
+                      const hasFeature = checkPackageHasFeature(pkg.id, feat.title);
                       const isHighlighted = pkg.isFeatured || pkg.isPopular || colIdx === 1;
 
                       return (
                         <td
                           key={pkg.id}
-                          className={`p-3.5 sm:p-4 text-center align-middle transition-colors ${
+                          className={`p-3 sm:p-3.5 text-center align-middle transition-colors ${
                             isHighlighted ? 'bg-[#FDFBF7]/60 border-x border-[#E5C99B]/40' : ''
                           }`}
                         >
-                          {matched ? (
-                            <div className="flex flex-col items-center justify-center gap-1">
-                              <span className="w-6 h-6 rounded-full bg-amber-100/80 text-[#8C6D46] flex items-center justify-center font-bold text-xs shadow-2xs">
-                                ✦
-                              </span>
-                              {detail && detail.length <= 40 && detail !== dim.title && (
-                                <span className="text-[10px] sm:text-[11px] text-[#575049] leading-tight font-light max-w-[160px]">
-                                  {detail}
-                                </span>
-                              )}
-                            </div>
+                          {hasFeature ? (
+                            <span
+                              aria-label="Có quyền lợi này"
+                              className="inline-block text-[#A68256] text-base font-bold select-none leading-none"
+                            >
+                              ✦
+                            </span>
                           ) : (
-                            <span className="text-stone-300 font-light text-base select-none">
+                            <span
+                              aria-label="Không có"
+                              className="inline-block text-[#D6CFC7] font-light text-base select-none leading-none"
+                            >
                               —
                             </span>
                           )}
@@ -233,31 +250,35 @@ export function PackageComparisonMatrix({
 
                 {/* BOTTOM ACTION ROW */}
                 <tr className="bg-[#FAF8F5] border-t-2 border-[#E8E2D9]">
-                  <td className="p-4 sm:p-5 font-medium text-[#78716C] sticky left-0 bg-[#FAF8F5] z-10 shadow-[2px_0_5px_rgba(0,0,0,0.03)] text-xs uppercase tracking-wider">
-                    Nhận Báo Giá Chi Tiết
+                  <td className="p-3 sm:p-4 font-semibold text-[#78716C] sticky left-0 bg-[#FAF7F2] md:bg-[#FAF8F5] z-10 shadow-[2px_0_5px_rgba(0,0,0,0.04)] text-[11px] uppercase tracking-wider">
+                    Nhận Báo Giá Tư Vấn
                   </td>
-                  {packages.map((pkg, idx) => (
-                    <td
-                      key={pkg.id}
-                      className={`p-4 sm:p-5 text-center ${
-                        pkg.isFeatured || pkg.isPopular || idx === 1
-                          ? 'bg-[#FDFBF7] border-x border-[#E5C99B]/60'
-                          : ''
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onConsult(pkg)}
-                        className={`w-full py-2.5 px-3 rounded-xl text-xs uppercase tracking-wider font-semibold transition-all shadow-xs cursor-pointer active:scale-95 ${
-                          pkg.isFeatured || pkg.isPopular || idx === 1
-                            ? 'bg-[#B38A4E] hover:bg-[#8C6430] text-white shadow-md'
-                            : 'bg-[#231F1D] hover:bg-[#8C6D46] text-white'
+                  {packages.map((pkg, idx) => {
+                    const isSignature = pkg.isFeatured || pkg.isPopular || idx === 1;
+                    return (
+                      <td
+                        key={pkg.id}
+                        className={`p-3 sm:p-4 text-center ${
+                          isSignature
+                            ? 'bg-[#FDFBF7] border-x border-[#E5C99B]/60'
+                            : ''
                         }`}
                       >
-                        Tư Vấn Gói
-                      </button>
-                    </td>
-                  ))}
+                        <button
+                          type="button"
+                          onClick={() => onConsult(pkg)}
+                          className={`w-full py-2 px-2.5 rounded-lg text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold transition-all shadow-2xs cursor-pointer active:scale-95 whitespace-nowrap flex items-center justify-center gap-1 ${
+                            isSignature
+                              ? 'bg-[#B38A4E] hover:bg-[#8C6430] text-white shadow-sm'
+                              : 'bg-[#231F1D] hover:bg-[#8C6D46] text-white'
+                          }`}
+                        >
+                          <span>Tư vấn gói này</span>
+                          <ArrowRight className="w-3 h-3 text-amber-300" />
+                        </button>
+                      </td>
+                    );
+                  })}
                 </tr>
               </tbody>
             </table>
