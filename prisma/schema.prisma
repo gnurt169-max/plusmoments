@@ -278,6 +278,7 @@ model ServicePackage {
 
   coverImage      String   @default("")
   demoImages      String?  @db.Text // JSON array of 6-8 actual product/demo photo URLs
+  galleryLayout   String?  @default("editorial-masonry") // 'editorial-masonry' | 'magazine-grid' | 'cinematic-showcase'
   highlightPoints String?  @db.Text // JSON array of 3 core summary highlights for outside card
   videoLinks      Json?    // Array of Google Drive videos: [{ id: string, title?: string, driveUrl: string, aspectRatio?: '16:9' | '9:16' }]
 

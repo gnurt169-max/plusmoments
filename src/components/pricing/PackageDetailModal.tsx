@@ -459,7 +459,30 @@ export function PackageDetailModal({
 
             {/* Thumbnail Row - Instant Switching giữa Video và Ảnh */}
             {mediaItems.length > 1 && (
-              <div className="flex items-center gap-2.5 overflow-x-auto pb-2 pt-1 no-scrollbar">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-stone-500 font-light px-0.5">
+                  <span className="font-mono text-[10px] tracking-wider uppercase text-amber-800">
+                    Bộ Ảnh &amp; Phim Demo ({mediaItems.length} mục)
+                  </span>
+                  {packageData.galleryLayout && (
+                    <span className="text-[10px] bg-amber-100/70 text-amber-900 px-2 py-0.5 rounded-full font-medium">
+                      {packageData.galleryLayout === 'magazine-grid'
+                        ? 'Lưới Tạp Chí 3 Cột'
+                        : packageData.galleryLayout === 'cinematic-showcase'
+                        ? 'Trình Diễn Điện Ảnh'
+                        : 'Editorial Bất Đối Xứng'}
+                    </span>
+                  )}
+                </div>
+                <div
+                  className={`pb-2 pt-1 no-scrollbar ${
+                    packageData.galleryLayout === 'magazine-grid'
+                      ? 'grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-48 overflow-y-auto pr-1'
+                      : packageData.galleryLayout === 'cinematic-showcase'
+                      ? 'flex items-center gap-2.5 overflow-x-auto'
+                      : 'flex items-center gap-2.5 overflow-x-auto'
+                  }`}
+                >
                 {mediaItems.map((item, i) => {
                   const isSelected = activeMediaIndex === i;
                   if (item.type === 'video') {
@@ -519,6 +542,7 @@ export function PackageDetailModal({
                     </button>
                   );
                 })}
+              </div>
               </div>
             )}
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Plus,
   Edit2,
@@ -17,12 +17,15 @@ import {
   Images,
   Share2,
   Film,
+  Upload,
+  FolderOpen,
+  MoveUp,
+  MoveDown,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
-import { formatVND } from '@/lib/utils';
 import { DriveMediaPicker } from '@/components/admin/DriveMediaPicker';
-import { SingleImagePicker, MultiImagePicker } from '@/components/admin/ImageFieldPicker';
-import { TaxonomySelect } from '@/components/admin/TaxonomySelect';
+import { MediaLibraryPickerModal } from '@/components/admin/MediaLibraryPickerModal';
+import { MultiImagePicker } from '@/components/admin/ImageFieldPicker';
 import { PricingFaqManager } from '@/components/admin/PricingFaqManager';
 import { PackageAddonManager } from '@/components/admin/PackageAddonManager';
 import { FacebookPostGeneratorModal, FacebookPostData } from '@/components/admin/FacebookPostGeneratorModal';
@@ -60,6 +63,7 @@ interface PackageItem {
   unit: string;
   coverImage?: string;
   demoImages?: string | null;
+  galleryLayout?: string | null;
   highlightPoints?: string | null;
   isPopular: boolean;
   isFeatured: boolean;
@@ -81,6 +85,8 @@ export default function AdminPackagesPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [generatingAI, setGeneratingAI] = useState(false);
+  const [curatingAI, setCuratingAI] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
 
   // Available Albums for Package linking
   const [availableAlbums, setAvailableAlbums] = useState<LinkedAlbumItem[]>([]);
@@ -90,6 +96,10 @@ export default function AdminPackagesPage() {
   const [availableBlogPosts, setAvailableBlogPosts] = useState<LinkedBlogItem[]>([]);
   const [blogSearchTerm, setBlogSearchTerm] = useState('');
 
+  // Media Pickers
+  const [isCoverMediaModalOpen, setIsCoverMediaModalOpen] = useState(false);
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
+
   // Google Drive Media Picker Modal State
   const [isDrivePickerOpen, setIsDrivePickerOpen] = useState(false);
   const [drivePickerMode, setDrivePickerMode] = useState<'single' | 'multiple'>('single');
@@ -98,39 +108,16 @@ export default function AdminPackagesPage() {
   const [isFacebookModalOpen, setIsFacebookModalOpen] = useState(false);
   const [facebookModalData, setFacebookModalData] = useState<FacebookPostData | null>(null);
 
-  const handleDriveImportSuccess = (urls: string[]) => {
-    if (urls.length === 0) return;
-
-    if (drivePickerMode === 'single') {
-      setFormData((prev) => ({
-        ...prev,
-        coverImage: urls[0],
-      }));
-      setErrorMessage('');
-      showToast('Đã đồng bộ ảnh bìa WebP từ Google Drive thành công!');
-    } else {
-      setFormData((prev) => {
-        const existing = prev.demoImagesText.trim();
-        const combined = existing ? `${existing}\n${urls.join('\n')}` : urls.join('\n');
-        return {
-          ...prev,
-          demoImagesText: combined,
-        };
-      });
-      setErrorMessage('');
-      showToast(`Đã tải về & chuyển đổi ${urls.length} ảnh demo WebP từ Google Drive thành công!`);
-    }
-  };
-
   const [formData, setFormData] = useState({
     name: '',
     slug: '',
     category: '',
     subtitle: '',
-    price: '' as string | number,
+    price: 0 as string | number,
     originalPrice: '' as string | number,
     unit: 'trọn gói',
     coverImage: '',
+    galleryLayout: 'editorial-masonry', // 'editorial-masonry' | 'magazine-grid' | 'cinematic-showcase'
     highlightPointsList: [] as string[],
     demoImagesText: '',
     isPopular: false,
@@ -231,12 +218,13 @@ export default function AdminPackagesPage() {
     setFormData({
       name: '',
       slug: '',
-      category: existingCategories[0] || '',
+      category: existingCategories[0] || 'Dịch Vụ Cưới',
       subtitle: '',
-      price: '',
+      price: 0,
       originalPrice: '',
       unit: 'trọn gói',
       coverImage: '',
+      galleryLayout: 'editorial-masonry',
       highlightPointsList: [],
       demoImagesText: '',
       isPopular: false,
@@ -294,10 +282,11 @@ export default function AdminPackagesPage() {
       slug: pkg.slug,
       category: pkg.category,
       subtitle: pkg.subtitle || '',
-      price: Number(pkg.price),
-      originalPrice: pkg.originalPrice ? Number(pkg.originalPrice) : '',
+      price: 0,
+      originalPrice: '',
       unit: pkg.unit || 'trọn gói',
       coverImage: pkg.coverImage || '',
+      galleryLayout: pkg.galleryLayout || 'editorial-masonry',
       highlightPointsList: parsedHighlights,
       demoImagesText: parsedDemoImages.join('\n'),
       isPopular: pkg.isPopular,
@@ -314,7 +303,7 @@ export default function AdminPackagesPage() {
   };
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Bạn có chắc chắn muốn xóa gói "${name}" không?`)) return;
+    if (!confirm(`Bạn có chắc chắn muốn xóa gói dịch vụ "${name}" không?`)) return;
 
     try {
       const res = await fetch(`/api/admin/packages?id=${id}`, {
@@ -388,9 +377,63 @@ export default function AdminPackagesPage() {
     setFormData({ ...formData, highlightPointsList: updated });
   };
 
+  // Direct Upload Cover Photo
+  const handleCoverFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    try {
+      setUploadingCover(true);
+      const fd = new FormData();
+      fd.append('file', file);
+
+      const res = await fetch('/api/admin/media/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Tải ảnh bìa lên thất bại.');
+      }
+      setFormData((prev) => ({ ...prev, coverImage: data.file?.url || data.url }));
+      showToast('Đã tải ảnh bìa mới thành công!');
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi tải ảnh bìa.');
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
+  // Google Drive Modal Success
+  const handleDriveImportSuccess = (urls: string[]) => {
+    if (urls.length === 0) return;
+
+    if (drivePickerMode === 'single') {
+      setFormData((prev) => ({
+        ...prev,
+        coverImage: urls[0],
+      }));
+      setErrorMessage('');
+      showToast('Đã chọn ảnh bìa từ Google Drive thành công!');
+    } else {
+      setFormData((prev) => {
+        const existing = prev.demoImagesText.trim();
+        const combined = existing ? `${existing}\n${urls.join('\n')}` : urls.join('\n');
+        return {
+          ...prev,
+          demoImagesText: combined,
+        };
+      });
+      setErrorMessage('');
+      showToast(`Đã đồng bộ ${urls.length} ảnh demo từ Google Drive thành công!`);
+    }
+  };
+
+  // AI Content Assistant
   const handleGeneratePackageAI = async () => {
     if (!formData.name) {
-      alert('Vui lòng nhập Tên gói chụp trước khi dùng AI!');
+      alert('Vui lòng nhập Tên Gói Dịch Vụ trước khi dùng AI!');
       return;
     }
     setGeneratingAI(true);
@@ -402,7 +445,7 @@ export default function AdminPackagesPage() {
           taskType: 'PACKAGE_HIGHLIGHTS',
           packageName: formData.name,
           category: formData.category,
-          price: formData.price ? `${formData.price} VNĐ` : '',
+          inclusions: formData.inclusionsList.join(', '),
         }),
       });
       const data = await res.json();
@@ -419,12 +462,94 @@ export default function AdminPackagesPage() {
             : prev.highlightPointsList,
         deliverables: r.deliverables || prev.deliverables,
       }));
-      showToast('✨ Gemini AI đã tạo điểm nhấn và mô tả cho gói cưới!');
+      showToast('✨ Gemini AI đã gợi ý điểm nhấn và mô tả cho gói dịch vụ!');
     } catch (err: any) {
       alert(err.message || 'Không thể kết nối Gemini AI.');
     } finally {
       setGeneratingAI(false);
     }
+  };
+
+  // AI Photo Ordering & Gallery Layout Curation
+  const handleCuratePhotosAI = async () => {
+    const rawDemoUrls = formData.demoImagesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter((s) => s.startsWith('http://') || s.startsWith('https://'));
+
+    if (rawDemoUrls.length === 0 && !formData.coverImage) {
+      alert('Vui lòng thêm ít nhất 2 ảnh demo vào bộ ảnh trước khi bấm AI tối ưu!');
+      return;
+    }
+
+    setCuratingAI(true);
+    try {
+      const res = await fetch('/api/admin/packages/ai-suggest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formData.name,
+          category: formData.category,
+          subtitle: formData.subtitle,
+          inclusions: formData.inclusionsList.join(', '),
+          currentCoverImage: formData.coverImage,
+          demoImages: rawDemoUrls,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Lỗi khi gọi AI tối ưu bộ ảnh.');
+      }
+
+      setFormData((prev) => ({
+        ...prev,
+        coverImage: data.recommendedCoverUrl || prev.coverImage,
+        demoImagesText: Array.isArray(data.orderedDemoImages)
+          ? data.orderedDemoImages.join('\n')
+          : prev.demoImagesText,
+        galleryLayout: data.galleryLayout || prev.galleryLayout,
+      }));
+
+      showToast(
+        `✨ AI đã chọn Ảnh Bìa 4:5, sắp xếp ${data.orderedDemoImages?.length || 0} ảnh theo mạch tự sự & đề xuất layout ${
+          data.galleryLayout === 'magazine-grid'
+            ? 'Lưới Tạp Chí'
+            : data.galleryLayout === 'cinematic-showcase'
+            ? 'Điện Ảnh'
+            : 'Editorial Masonry'
+        }!`
+      );
+    } catch (err: any) {
+      alert(err.message || 'Không thể kết nối AI tối ưu bộ ảnh.');
+    } finally {
+      setCuratingAI(false);
+    }
+  };
+
+  // Move Demo Photo Up / Down Manually
+  const handleMoveDemoPhoto = (idx: number, direction: 'up' | 'down') => {
+    const urls = formData.demoImagesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (direction === 'up' && idx > 0) {
+      const temp = urls[idx];
+      urls[idx] = urls[idx - 1];
+      urls[idx - 1] = temp;
+      setFormData({ ...formData, demoImagesText: urls.join('\n') });
+    } else if (direction === 'down' && idx < urls.length - 1) {
+      const temp = urls[idx];
+      urls[idx] = urls[idx + 1];
+      urls[idx + 1] = temp;
+      setFormData({ ...formData, demoImagesText: urls.join('\n') });
+    }
+  };
+
+  const handleSetAsCover = (url: string) => {
+    setFormData((prev) => ({ ...prev, coverImage: url }));
+    showToast('Đã đặt làm Ảnh Bìa Đại Diện (4:5)!');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -438,25 +563,16 @@ export default function AdminPackagesPage() {
         .map((s) => s.trim())
         .filter((s) => s.length > 0);
 
-      const sanitizePriceVal = (val: any) => {
-        if (typeof val === 'number') return Math.floor(val);
-        if (typeof val === 'string') {
-          const cleaned = val.replace(/[^0-9]/g, '');
-          const parsed = parseInt(cleaned, 10);
-          return isNaN(parsed) ? 0 : parsed;
-        }
-        return 0;
-      };
-
       const payload = {
         name: formData.name,
         slug: formData.slug,
         category: formData.category,
         subtitle: formData.subtitle,
-        price: sanitizePriceVal(formData.price),
-        originalPrice: formData.originalPrice ? sanitizePriceVal(formData.originalPrice) : null,
+        price: 0,
+        originalPrice: null,
         unit: formData.unit,
         coverImage: formData.coverImage,
+        galleryLayout: formData.galleryLayout || 'editorial-masonry',
         highlightPoints: formData.highlightPointsList.filter((x) => x.trim().length > 0),
         demoImages: parsedDemoUrls,
         isPopular: formData.isPopular,
@@ -480,7 +596,7 @@ export default function AdminPackagesPage() {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Lỗi khi lưu gói.');
+        throw new Error(data.error || 'Lỗi khi lưu gói dịch vụ.');
       }
 
       showToast(data.message || 'Lưu gói dịch vụ thành công!');
@@ -495,14 +611,13 @@ export default function AdminPackagesPage() {
   };
 
   // Preview parsed demo images in modal
-  const previewDemoImages = formData.demoImagesText
+  const parsedDemoImageUrls = formData.demoImagesText
     .split('\n')
     .map((s) => s.trim())
     .filter((s) => s.startsWith('http://') || s.startsWith('https://'));
 
   // Open Facebook Post Generator for a Package (from table row)
   const handleOpenFacebookModalForPackage = (pkg: PackageItem) => {
-    // 1. Parse demo images
     let parsedDemoImages: string[] = [];
     try {
       parsedDemoImages = JSON.parse(pkg.demoImages || '[]');
@@ -513,7 +628,6 @@ export default function AdminPackagesPage() {
         : [];
     }
 
-    // 2. Parse highlights & inclusions
     let parsedHighlights: string[] = [];
     try {
       parsedHighlights = JSON.parse(pkg.highlightPoints || '[]');
@@ -530,7 +644,6 @@ export default function AdminPackagesPage() {
       parsedInclusions = pkg.inclusions ? [pkg.inclusions] : [];
     }
 
-    // 3. Find linked published albums
     const linkedFromPkg = Array.isArray(pkg.albums) && pkg.albums.length > 0 ? pkg.albums : [];
     const linkedFromAvailable = availableAlbums.filter((a) => a.packageId === pkg.id);
     const allLinked = linkedFromPkg.length > 0 ? linkedFromPkg : linkedFromAvailable;
@@ -541,7 +654,6 @@ export default function AdminPackagesPage() {
         slug: a.slug,
       }));
 
-    // 4. Combine images: cover image first, followed by demo images
     const combinedImages = [
       pkg.coverImage?.trim(),
       ...parsedDemoImages.map((u) => u.trim()),
@@ -599,8 +711,8 @@ export default function AdminPackagesPage() {
       category: formData.category || currentPkg.category,
       subtitle: formData.subtitle || currentPkg.subtitle || '',
       summary: formData.subtitle || currentPkg.subtitle || '',
-      price: formData.price || currentPkg.price,
-      originalPrice: formData.originalPrice || currentPkg.originalPrice,
+      price: 0,
+      originalPrice: null,
       unit: formData.unit || currentPkg.unit || 'trọn gói',
       highlights: formData.highlightPointsList.length > 0 ? formData.highlightPointsList : [],
       features: formData.inclusionsList.length > 0 ? formData.inclusionsList : [],
@@ -622,13 +734,14 @@ export default function AdminPackagesPage() {
         </div>
       )}
 
+      {/* HEADER SECTION */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="font-serif text-3xl font-light text-charcoal-900">
-            Quản Lý Bảng Giá & Dịch Vụ Cưới
+            Quản Lý Gói Dịch Vụ Cưới
           </h1>
           <p className="text-xs text-charcoal-500 mt-1">
-            Thiết lập ảnh bìa, bộ ảnh demo thực tế, tóm tắt 3 điểm nhấn ngoài card và chi tiết 100% quyền lợi.
+            Thiết lập ảnh bìa 4:5 sang trọng, bộ ảnh demo thực tế, điều hướng tư vấn chi tiết và cam kết 100% quyền lợi.
           </p>
         </div>
 
@@ -657,10 +770,10 @@ export default function AdminPackagesPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-stone-50 text-charcoal-500 uppercase tracking-wider font-semibold border-b border-stone-200">
                 <tr>
-                  <th className="py-3.5 px-6">Ảnh & Tên Gói Chụp</th>
+                  <th className="py-3.5 px-6">Ảnh Bìa & Tên Gói Dịch Vụ</th>
                   <th className="py-3.5 px-6">Phân Loại</th>
-                  <th className="py-3.5 px-6">Giá Niêm Yết (VND)</th>
-                  <th className="py-3.5 px-6">Đơn Vị</th>
+                  <th className="py-3.5 px-6">Chế Độ Báo Giá</th>
+                  <th className="py-3.5 px-6">Bố Cục Demo</th>
                   <th className="py-3.5 px-6">Huy Hiệu</th>
                   <th className="py-3.5 px-6">Trạng Thái</th>
                   <th className="py-3.5 px-6 text-right">Thao Tác</th>
@@ -680,12 +793,12 @@ export default function AdminPackagesPage() {
                     <tr key={pkg.id} className="hover:bg-stone-50/70 transition-colors">
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-3">
-                          <div className="relative w-12 h-16 rounded-lg overflow-hidden bg-stone-100 shrink-0 border border-stone-200">
+                          <div className="relative w-12 h-15 rounded-lg overflow-hidden bg-stone-100 shrink-0 border border-stone-200 aspect-[4/5]">
                             {pkg.coverImage ? (
                               <img
                                 src={pkg.coverImage}
                                 alt={pkg.name}
-                                className="w-full h-full object-cover"
+                                className="w-full h-full object-cover object-[50%_20%]"
                               />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center text-stone-400">
@@ -742,17 +855,21 @@ export default function AdminPackagesPage() {
                         </span>
                       </td>
 
-                      <td className="py-4 px-6 font-mono font-medium text-charcoal-900">
-                        {formatVND(pkg.price)}
-                        {pkg.originalPrice && (
-                          <p className="text-[10px] text-charcoal-400 line-through">
-                            {formatVND(pkg.originalPrice)}
-                          </p>
-                        )}
+                      <td className="py-4 px-6">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200/80">
+                          <Sparkles className="w-3 h-3 text-amber-600" />
+                          <span>Liên hệ tư vấn chi tiết</span>
+                        </span>
                       </td>
 
-                      <td className="py-4 px-6 text-charcoal-500 font-light">
-                        /{pkg.unit}
+                      <td className="py-4 px-6">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-600 bg-stone-100 px-2 py-0.5 rounded-md">
+                          {pkg.galleryLayout === 'magazine-grid'
+                            ? 'Lưới Tạp Chí'
+                            : pkg.galleryLayout === 'cinematic-showcase'
+                            ? 'Điện Ảnh'
+                            : 'Editorial Masonry'}
+                        </span>
                       </td>
 
                       <td className="py-4 px-6">
@@ -820,7 +937,7 @@ export default function AdminPackagesPage() {
         <PackageAddonManager onSuccessNotification={(msg) => showToast(msg)} />
       </div>
 
-      {/* SECTION QUẢN LÝ CÂU HỎI THƯỜNG GẶP (FAQ - TRANG BẢNG GIÁ) */}
+      {/* SECTION QUẢN LÝ CÂU HỎI THƯỜNG GẶP (FAQ) */}
       <div className="pt-2">
         <PricingFaqManager onSuccessNotification={(msg) => showToast(msg)} />
       </div>
@@ -829,11 +946,11 @@ export default function AdminPackagesPage() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        maxWidth="max-w-3xl"
+        maxWidth="max-w-4xl"
         title={editingId ? 'Chỉnh Sửa Gói Dịch Vụ Cưới' : 'Thêm Mới Gói Dịch Vụ Cưới'}
-        subtitle="Cấu hình card ảnh sang trọng, bộ ảnh demo thực tế và chi tiết quyền lợi cam kết."
+        subtitle="Cấu hình card ảnh 4:5 sang trọng, bộ ảnh demo thực tế, bố cục hiển thị và chi tiết quyền lợi cam kết."
       >
-        <form onSubmit={handleSubmit} className="space-y-5 max-h-[80vh] overflow-y-auto pr-1">
+        <form onSubmit={handleSubmit} className="space-y-6 max-h-[82vh] overflow-y-auto pr-1">
           {errorMessage && (
             <div className="p-3 bg-red-50 text-red-700 text-xs rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -849,142 +966,220 @@ export default function AdminPackagesPage() {
               </div>
               <div>
                 <h4 className="text-xs font-serif tracking-wider uppercase text-white font-medium">Trợ Lý Sáng Tạo Gói Cưới</h4>
-                <p className="text-[11px] text-stone-400">Tự động gợi ý subtitle sang trọng, 3 điểm nhấn đắt giá và sản phẩm bàn giao.</p>
+                <p className="text-[11px] text-stone-400">Tự động gợi ý subtitle sang trọng, 3 điểm nhấn đắt giá và tối ưu mạch bộ ảnh.</p>
               </div>
             </div>
-            <button
-              type="button"
-              disabled={generatingAI}
-              onClick={handleGeneratePackageAI}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-luxury-500 to-luxury-600 hover:from-luxury-400 hover:to-luxury-500 text-stone-950 text-xs font-semibold rounded-xl shadow transition-all duration-300 disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              {generatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              <span>{generatingAI ? 'Đang Sáng Tạo...' : '✨ AI Gợi Ý Điểm Nhấn & Mô Tả'}</span>
-            </button>
-          </div>
-
-          {/* BASIC INFO */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="pkg-name-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Tên Gói Chụp <span className="text-luxury-600">*</span>
-              </label>
-              <input
-                id="pkg-name-input"
-                aria-label="Tên Gói Chụp"
-                type="text"
-                required
-                value={formData.name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="pkg-slug-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Đường Dẫn URL (Slug) <span className="text-luxury-600">*</span>
-              </label>
-              <input
-                id="pkg-slug-input"
-                aria-label="Đường Dẫn URL (Slug)"
-                type="text"
-                required
-                value={formData.slug}
-                onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-luxury-400"
-              />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={generatingAI}
+                onClick={handleGeneratePackageAI}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-luxury-500 to-luxury-600 hover:from-luxury-400 hover:to-luxury-500 text-stone-950 text-xs font-semibold rounded-xl shadow transition-all duration-300 disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {generatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                <span>{generatingAI ? 'Đang Sáng Tạo...' : '✨ AI Gợi Ý Điểm Nhấn & Mô Tả'}</span>
+              </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label htmlFor="pkg-category-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Danh Mục Gói Dịch Vụ <span className="text-luxury-600">*</span>
-              </label>
+          {/* 2-COLUMN BALANCED TOP LAYOUT: 4:5 COVER PREVIEW (4 COLS) + FIELDS (8 COLS) */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 bg-stone-50/70 p-4 sm:p-5 rounded-2xl border border-stone-200">
+            {/* CỘT TRÁI (md:col-span-4): KHUNG XEM TRƯỚC ẢNH BÌA CHUẨN TỈ LỆ 4:5 */}
+            <div className="md:col-span-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs uppercase tracking-wider text-charcoal-700 font-semibold block">
+                  Ảnh Bìa Đại Diện Gói <span className="text-luxury-600">*</span>
+                </label>
+                <span className="text-[10px] text-luxury-700 bg-luxury-100 px-2 py-0.5 rounded-full font-medium">
+                  TỈ LỆ 4:5
+                </span>
+              </div>
+
+              {/* Khung xem trước chuẩn 4:5 (aspect-[4/5]) */}
+              <div className="relative group w-full aspect-[4/5] rounded-2xl overflow-hidden border-2 border-dashed border-stone-300 hover:border-luxury-500 bg-stone-100 transition-all flex items-center justify-center shadow-xs">
+                {formData.coverImage ? (
+                  <>
+                    <img
+                      src={formData.coverImage}
+                      alt="Ảnh Bìa Gói"
+                      className="w-full h-full object-cover object-[50%_20%] select-none transition-transform duration-500 group-hover:scale-102"
+                    />
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 backdrop-blur-2xs transition-opacity flex flex-col items-center justify-center gap-2 p-3">
+                      <button
+                        type="button"
+                        onClick={() => setIsCoverMediaModalOpen(true)}
+                        className="px-3 py-1.5 rounded-xl bg-white text-stone-900 text-xs font-semibold shadow hover:bg-stone-100 flex items-center gap-1.5 cursor-pointer active:scale-95"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 text-luxury-600" />
+                        <span>Kho Media</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => coverFileInputRef.current?.click()}
+                        className="px-3 py-1.5 rounded-xl bg-white text-stone-900 text-xs font-semibold shadow hover:bg-stone-100 flex items-center gap-1.5 cursor-pointer active:scale-95"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-luxury-600" />
+                        <span>Tải Ảnh Mới</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, coverImage: '' })}
+                        className="px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold shadow hover:bg-red-700 flex items-center gap-1.5 cursor-pointer active:scale-95"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Gỡ Ảnh</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-4 text-center space-y-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-stone-200/80 text-stone-400 flex items-center justify-center mx-auto shadow-2xs">
+                      {uploadingCover ? <Loader2 className="w-5 h-5 animate-spin text-luxury-600" /> : <ImageIcon className="w-5 h-5" />}
+                    </div>
+                    <div>
+                      <span className="text-xs font-semibold text-stone-800 block">Chưa có ảnh bìa</span>
+                      <span className="text-[11px] text-stone-400 block font-light">Tỉ lệ 4:5 sang trọng, không bị cắt phần đầu</span>
+                    </div>
+                    <div className="flex flex-col gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsCoverMediaModalOpen(true)}
+                        className="w-full px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 text-stone-700 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 text-luxury-600" />
+                        <span>Chọn từ Kho Media</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => coverFileInputRef.current?.click()}
+                        className="w-full px-3 py-1.5 rounded-xl bg-luxury-50 hover:bg-luxury-100 border border-luxury-300 text-luxury-900 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-luxury-700" />
+                        <span>Tải Ảnh Mới</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Hidden file input */}
               <input
-                id="pkg-category-input"
-                list="existing-categories"
-                type="text"
-                required
-                placeholder="Nhập hoặc chọn danh mục (vd: PRE-WEDDING...)"
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+                ref={coverFileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleCoverFileUpload}
+                className="hidden"
               />
-              <datalist id="existing-categories">
-                {existingCategories.map((cat, idx) => (
-                  <option key={idx} value={cat} />
-                ))}
-              </datalist>
+
+              <p className="text-[11px] text-stone-400 font-light leading-relaxed">
+                Ảnh bìa hiển thị ngoài bảng danh mục dịch vụ và thẻ xem trước, tiêu cự căn chỉnh <code className="text-stone-600 bg-stone-200/60 px-1 py-0.5 rounded">object-[50%_20%]</code>.
+              </p>
             </div>
 
-            <div>
-              <label htmlFor="pkg-price-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Giá Ưu Đãi (VND) <span className="text-luxury-600">*</span>
-              </label>
-              <input
-                id="pkg-price-input"
-                aria-label="Giá Ưu Đãi"
-                type="number"
-                required
-                value={formData.price}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    price: e.target.value === '' ? '' : Number(e.target.value),
-                  })
-                }
-                className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-luxury-400"
-              />
-            </div>
+            {/* CỘT PHẢI (md:col-span-8): CÁC TRƯỜNG THÔNG TIN CỐT LÕI */}
+            <div className="md:col-span-8 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="pkg-name-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                    Tên Gói Dịch Vụ <span className="text-luxury-600">*</span>
+                  </label>
+                  <input
+                    id="pkg-name-input"
+                    aria-label="Tên Gói Dịch Vụ"
+                    type="text"
+                    required
+                    placeholder="VD: Gói Pre-Wedding Luxury..."
+                    value={formData.name}
+                    onChange={(e) => handleNameChange(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="pkg-origprice-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Giá Gốc (Gạch ngang)
-              </label>
-              <input
-                id="pkg-origprice-input"
-                aria-label="Giá Gốc"
-                type="number"
-                value={formData.originalPrice}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    originalPrice: e.target.value === '' ? '' : Number(e.target.value),
-                  })
-                }
-                className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-luxury-400"
-              />
+                <div>
+                  <label htmlFor="pkg-slug-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                    Đường Dẫn URL (Slug) <span className="text-luxury-600">*</span>
+                  </label>
+                  <input
+                    id="pkg-slug-input"
+                    aria-label="Đường Dẫn URL (Slug)"
+                    type="text"
+                    required
+                    placeholder="pre-wedding-luxury"
+                    value={formData.slug}
+                    onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+                    className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-luxury-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="pkg-category-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                    Danh Mục Gói Dịch Vụ <span className="text-luxury-600">*</span>
+                  </label>
+                  <input
+                    id="pkg-category-input"
+                    list="existing-categories"
+                    type="text"
+                    required
+                    placeholder="Nhập hoặc chọn danh mục (vd: PRE-WEDDING, PHÓNG SỰ...)"
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+                  />
+                  <datalist id="existing-categories">
+                    {existingCategories.map((cat, idx) => (
+                      <option key={idx} value={cat} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label htmlFor="pkg-layout-select" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                    Bố Cục Hiển Thị Bộ Ảnh
+                  </label>
+                  <select
+                    id="pkg-layout-select"
+                    value={formData.galleryLayout}
+                    onChange={(e) => setFormData({ ...formData, galleryLayout: e.target.value })}
+                    className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium cursor-pointer"
+                  >
+                    <option value="editorial-masonry">Editorial Bất Đối Xứng (Tạp chí hiện đại)</option>
+                    <option value="magazine-grid">Lưới Tạp Chí 3 Cột (Studio, Chân dung thời trang)</option>
+                    <option value="cinematic-showcase">Trình Diễn Điện Ảnh (Ngoại cảnh, Phóng sự)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="pkg-subtitle-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                  Mô Tả Ngắn (Subtitle)
+                </label>
+                <input
+                  id="pkg-subtitle-input"
+                  aria-label="Mô Tả Ngắn"
+                  type="text"
+                  placeholder="VD: Lưu giữ xúc cảm nguyên bản với ngôn ngữ ánh sáng điện ảnh..."
+                  value={formData.subtitle}
+                  onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
+                  className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400"
+                />
+              </div>
+
+              {/* CHẾ ĐỘ HIỂN THỊ GIÁ BẢNG GIÁ ĐÃ BỎ TRƯỜNG GIÁ SỐ */}
+              <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl flex items-center justify-between text-xs text-amber-900">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Chế độ báo giá: <strong>Liên hệ tư vấn chi tiết</strong> (Ẩn giá số trên toàn bộ giao diện công khai).
+                  </span>
+                </div>
+                <span className="text-[10px] text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-medium">
+                  Bảo mật giá
+                </span>
+              </div>
             </div>
           </div>
-
-          <div>
-            <label htmlFor="pkg-subtitle-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-              Mô Tả Ngắn (Subtitle)
-            </label>
-            <input
-              id="pkg-subtitle-input"
-              aria-label="Mô Tả Ngắn"
-              type="text"
-              value={formData.subtitle}
-              onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
-              className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400"
-            />
-          </div>
-
-          {/* COVER IMAGE */}
-          <SingleImagePicker
-            label="Ảnh Bìa Đại Diện Gói (Tỉ Lệ 4:5 Sang Trọng)"
-            value={formData.coverImage}
-            onChange={(url) => {
-              setFormData({ ...formData, coverImage: url });
-              if (errorMessage) setErrorMessage('');
-            }}
-            aspectRatio="portrait"
-            required
-            modalTitle="Chọn Ảnh Bìa Gói Dịch Vụ Cưới"
-            helperText="Ảnh bìa hiển thị ngoài bảng giá và thẻ dịch vụ nổi bật."
-          />
 
           {/* 3 CORE SUMMARY HIGHLIGHT POINTS */}
           <div className="bg-stone-50/70 p-4 rounded-2xl border border-stone-200 space-y-3">
@@ -1010,7 +1205,7 @@ export default function AdminPackagesPage() {
             <div className="space-y-2">
               {formData.highlightPointsList.length === 0 ? (
                 <div className="text-center py-3 bg-white/70 rounded-xl border border-dashed border-stone-300 text-stone-400 text-xs font-light">
-                  Chưa có điểm nhấn rút gọn. Bấm &quot;Thêm&quot; để tạo điểm nhấn hiển thị trên card (nếu cần).
+                  Chưa có điểm nhấn rút gọn. Bấm &quot;Thêm&quot; hoặc dùng Trợ Lý AI để tự động tạo 3 điểm nhấn.
                 </div>
               ) : (
                 formData.highlightPointsList.map((pt, i) => (
@@ -1038,14 +1233,110 @@ export default function AdminPackagesPage() {
             </div>
           </div>
 
-          {/* DEMO IMAGES GALLERY LIST */}
-          <div className="bg-stone-50/70 p-4 rounded-2xl border border-stone-200 space-y-3">
+          {/* DEMO IMAGES GALLERY LIST WITH AI ORDERING & CURATION */}
+          <div className="bg-stone-50/70 p-4 rounded-2xl border border-stone-200 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <label className="text-xs uppercase tracking-wider text-charcoal-700 font-semibold block">
+                  Bộ Ảnh Demo Thực Tế Của Gói Dịch Vụ ({parsedDemoImageUrls.length} ảnh)
+                </label>
+                <p className="text-[11px] text-charcoal-400 font-light">
+                  Khách hàng xem chi tiết trong Popup Modal gói cưới. Có thể kéo thả, di chuyển thứ tự hoặc để AI sắp xếp mạch tự sự.
+                </p>
+              </div>
+
+              {/* NÚT AI TỐI ƯU THỨ TỰ & BỐ CỤC ẢNH */}
+              <button
+                type="button"
+                disabled={curatingAI || parsedDemoImageUrls.length === 0}
+                onClick={handleCuratePhotosAI}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {curatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                <span>{curatingAI ? 'AI Đang Phân Tích & Sắp Xếp...' : '✨ AI Tối Ưu Thứ Tự & Bố Cục Ảnh'}</span>
+              </button>
+            </div>
+
+            {/* DANH SÁCH XEM TRƯỚC VÀ ĐIỀU CHỈNH THỨ TỰ THỦ CÔNG */}
+            {parsedDemoImageUrls.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 pt-1">
+                {parsedDemoImageUrls.map((url, idx) => {
+                  const isCurrentCover = formData.coverImage === url;
+                  return (
+                    <div
+                      key={idx}
+                      className={`relative group rounded-xl overflow-hidden border bg-stone-900 aspect-[3/4] shadow-2xs ${
+                        isCurrentCover ? 'border-amber-500 ring-2 ring-amber-400/50' : 'border-stone-200'
+                      }`}
+                    >
+                      <img src={url} alt={`Demo ${idx + 1}`} className="w-full h-full object-cover select-none" />
+
+                      {/* Thứ tự & Badge bìa */}
+                      <span className="absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-md bg-black/70 text-white font-mono text-[9px] font-bold">
+                        #{idx + 1}
+                      </span>
+                      {isCurrentCover && (
+                        <span className="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-md bg-amber-500 text-black text-[9px] font-bold uppercase tracking-wider">
+                          BÌA 4:5
+                        </span>
+                      )}
+
+                      {/* Action Overlay */}
+                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 backdrop-blur-2xs transition-opacity flex flex-col items-center justify-center gap-1.5 p-2">
+                        {!isCurrentCover && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetAsCover(url)}
+                            className="px-2 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black text-[10px] font-bold uppercase transition cursor-pointer"
+                            title="Đặt ảnh này làm Ảnh Bìa Đại Diện (4:5)"
+                          >
+                            Làm Bìa
+                          </button>
+                        )}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveDemoPhoto(idx, 'up')}
+                            className="p-1 rounded bg-white text-stone-900 disabled:opacity-40 hover:bg-stone-100 transition cursor-pointer"
+                            title="Di chuyển lên trước"
+                          >
+                            <MoveUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === parsedDemoImageUrls.length - 1}
+                            onClick={() => handleMoveDemoPhoto(idx, 'down')}
+                            className="p-1 rounded bg-white text-stone-900 disabled:opacity-40 hover:bg-stone-100 transition cursor-pointer"
+                            title="Di chuyển ra sau"
+                          >
+                            <MoveDown className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const remaining = parsedDemoImageUrls.filter((_, i) => i !== idx);
+                              setFormData({ ...formData, demoImagesText: remaining.join('\n') });
+                            }}
+                            className="p-1 rounded bg-red-600 text-white hover:bg-red-700 transition cursor-pointer"
+                            title="Xóa ảnh này"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <MultiImagePicker
-              label="Bộ Ảnh Thực Tế & Album Mẫu Trong Modal"
-              values={formData.demoImagesText.split('\n').map((u) => u.trim()).filter(Boolean)}
+              label="Thêm / Chọn Ảnh Demo Thực Tế Từ Kho Media Hoặc Google Drive"
+              values={parsedDemoImageUrls}
               onChange={(urls) => setFormData({ ...formData, demoImagesText: urls.join('\n') })}
               modalTitle="Chọn Ảnh Thực Tế Cho Gói Dịch Vụ Cưới"
-              helperText="Khách hàng có thể bấm xem chi tiết bộ ảnh mẫu và sản phẩm thật (album, ảnh cổng, váy) trong modal gói."
+              helperText="Chọn từ Kho Media hoặc dán URL ảnh trực tiếp."
             />
           </div>
 
@@ -1115,6 +1406,7 @@ export default function AdminPackagesPage() {
               id="pkg-deliverables-input"
               aria-label="Thời Gian & Cam Kết Bàn Giao File"
               type="text"
+              placeholder="VD: Trả 100% file gốc trong 24h, hoàn thiện chỉnh sửa sau 07 - 10 ngày..."
               value={formData.deliverables}
               onChange={(e) =>
                 setFormData({ ...formData, deliverables: e.target.value })
@@ -1203,7 +1495,6 @@ export default function AdminPackagesPage() {
                             className="w-4 h-4 text-luxury-600 rounded shrink-0 cursor-pointer"
                           />
 
-                          {/* Thumbnail bìa album */}
                           <div className="w-8 h-8 rounded-lg overflow-hidden bg-stone-100 border border-stone-200 shrink-0 flex items-center justify-center">
                             {thumbUrl ? (
                               <img
@@ -1248,7 +1539,7 @@ export default function AdminPackagesPage() {
             )}
           </div>
 
-          {/* LINKED BLOG POSTS / GUIDES */}
+          {/* LINKED BLOG POSTS */}
           <div className="bg-stone-50/70 p-4 rounded-2xl border border-stone-200 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
@@ -1409,6 +1700,24 @@ export default function AdminPackagesPage() {
           </div>
         </form>
       </Modal>
+
+      {/* MODAL CHỌN ẢNH BÌA TỪ KHO MEDIA */}
+      <MediaLibraryPickerModal
+        isOpen={isCoverMediaModalOpen}
+        onClose={() => setIsCoverMediaModalOpen(false)}
+        onSelect={(selected) => {
+          const url = Array.isArray(selected) ? selected[0] : selected;
+          if (url) {
+            setFormData((prev) => ({ ...prev, coverImage: url }));
+            showToast('Đã chọn ảnh bìa đại diện gói cưới thành công!');
+          }
+          setIsCoverMediaModalOpen(false);
+        }}
+        multiple={false}
+        title="Chọn Ảnh Bìa Đại Diện Gói Cưới (4:5)"
+        subtitle="Chọn ảnh chân dung hoặc toàn cảnh ấn tượng nhất làm ảnh bìa ngoài bảng giá."
+        defaultOrientation="portrait"
+      />
 
       {/* GOOGLE DRIVE MEDIA PICKER MODAL */}
       <DriveMediaPicker

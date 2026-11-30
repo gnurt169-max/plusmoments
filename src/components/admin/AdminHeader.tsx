@@ -24,7 +24,7 @@ const routeTitleMap: Record<string, string> = {
   '/admin/testimonials': 'Đánh Giá Dâu Rể',
   '/admin/albums': 'Bộ Sưu Tập Album',
   '/admin/media': 'Kho Lưu Trữ Media',
-  '/admin/packages': 'Quản Lý Bảng Giá',
+  '/admin/packages': 'Quản Lý Gói Dịch Vụ',
   '/admin/orders': 'Đơn Hàng & Đặt Cọc VietQR',
   '/admin/blog': 'Cẩm Nang Cưới',
   '/admin/locations': 'Studio & Chi Nhánh',

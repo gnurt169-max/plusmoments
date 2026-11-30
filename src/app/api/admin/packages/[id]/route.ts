@@ -60,6 +60,7 @@ async function handleUpdate(request: Request, id: string) {
       inclusions,
       highlightPoints,
       demoImages,
+      galleryLayout,
       price,
       discountPrice,
       originalPrice,
@@ -73,6 +74,7 @@ async function handleUpdate(request: Request, id: string) {
 
     const updateData: any = {
       ...fields,
+      ...(galleryLayout !== undefined ? { galleryLayout } : {}),
       // Sử dụng cú pháp nested relation set của Prisma để đồng bộ chính xác danh sách Album & Blog gắn kèm
       ...(Array.isArray(albumIds)
         ? {

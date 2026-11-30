@@ -65,6 +65,7 @@ export interface PricingPackageData {
   unit: string;
   coverImage?: string;
   demoImages?: string | null;
+  galleryLayout?: string | null;
   highlightPoints?: string | null | string[];
   inclusions?: string | null | string[];
   deliverables?: string | null;

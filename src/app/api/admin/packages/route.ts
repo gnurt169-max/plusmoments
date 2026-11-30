@@ -86,6 +86,7 @@ export async function POST(request: Request) {
       unit,
       coverImage,
       demoImages,
+      galleryLayout,
       highlightPoints,
       isPopular,
       isFeatured,
@@ -98,15 +99,17 @@ export async function POST(request: Request) {
       videoLinks,
     } = body;
 
-    const rawPrice = price !== undefined ? price : discountPrice;
-    if (!name || !slug || rawPrice === undefined || rawPrice === null || rawPrice === '') {
+    if (!name || !slug) {
       return NextResponse.json(
-        { success: false, error: 'Tên gói, slug và giá là bắt buộc.' },
+        { success: false, error: 'Tên gói dịch vụ và đường dẫn slug là bắt buộc.' },
         { status: 400 }
       );
     }
 
-    // Làm sạch và giới hạn giá tiền tránh tràn số Postgres 22003
+    // Làm sạch giá tiền - nếu không truyền thì mặc định 0, originalPrice null
+    const rawPrice = price !== undefined && price !== null && price !== ''
+      ? price
+      : (discountPrice !== undefined && discountPrice !== null && discountPrice !== '' ? discountPrice : 0);
     const parsedPrice = sanitizePrice(rawPrice);
     const parsedOriginalPrice =
       originalPrice !== undefined && originalPrice !== null && originalPrice !== ''
@@ -143,6 +146,7 @@ export async function POST(request: Request) {
         unit: unit || 'trọn gói',
         coverImage: coverImage || '',
         demoImages: demoImagesStr,
+        galleryLayout: galleryLayout || 'editorial-masonry',
         highlightPoints: highlightsStr,
         isPopular: isPopular ?? false,
         isFeatured: isFeatured ?? true,
@@ -217,6 +221,7 @@ export async function PUT(request: Request) {
       inclusions,
       highlightPoints,
       demoImages,
+      galleryLayout,
       price,
       discountPrice,
       originalPrice,
@@ -237,6 +242,7 @@ export async function PUT(request: Request) {
 
     const updateData: any = {
       ...fields,
+      ...(galleryLayout !== undefined ? { galleryLayout } : {}),
       // Sử dụng cú pháp nested relation set của Prisma để đồng bộ chính xác danh sách Album & Blog gắn kèm
       ...(Array.isArray(albumIds)
         ? {

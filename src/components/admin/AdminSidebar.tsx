@@ -23,6 +23,7 @@ import {
   X,
   Target,
   Heart,
+  Sparkles,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
 
@@ -47,7 +48,7 @@ const navItems: NavItem[] = [
   // Operational ADMIN & SUPER_ADMIN only
   { name: 'Quản Lý Trang Chủ', href: '/admin/home', icon: HomeIcon, roles: ['SUPER_ADMIN', 'ADMIN'] },
   { name: 'Đánh Giá Dâu Rể', href: '/admin/testimonials', icon: MessageSquareHeart, roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { name: 'Quản Lý Bảng Giá', href: '/admin/packages', icon: DollarSign, roles: ['SUPER_ADMIN', 'ADMIN'] },
+  { name: 'Quản Lý Gói Dịch Vụ', href: '/admin/packages', icon: Sparkles, roles: ['SUPER_ADMIN', 'ADMIN'] },
   { name: 'Đơn Hàng & Đặt Cọc', href: '/admin/orders', icon: CreditCard, roles: ['SUPER_ADMIN', 'ADMIN'] },
   { name: 'Studio & Chi Nhánh', href: '/admin/locations', icon: MapPin, roles: ['SUPER_ADMIN', 'ADMIN'] },
   { name: 'Khách Hàng (Leads)', href: '/admin/leads', icon: Users, roles: ['SUPER_ADMIN', 'ADMIN'] },
