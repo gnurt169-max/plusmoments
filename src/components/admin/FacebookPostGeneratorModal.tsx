@@ -21,6 +21,8 @@ import {
 import { Modal } from '@/components/ui/Modal';
 
 export interface FacebookPostData {
+  id?: string;
+  albumId?: string;
   title: string;
   slug?: string;
   type: 'ALBUM' | 'BLOG' | 'PACKAGE';
@@ -80,6 +82,10 @@ export function FacebookPostGeneratorModal({
   const [isCopied, setIsCopied] = useState(false);
   const [isCopiedLinks, setIsCopiedLinks] = useState(false);
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
+  const [loadingStatusText, setLoadingStatusText] = useState('Đang đọc dữ liệu Chunks & tối ưu bài viết...');
+  const [curationMap, setCurationMap] = useState<Record<string, { role: string; label: string; reason: string }>>({});
+  const [chunksUsed, setChunksUsed] = useState<string[]>([]);
+  const [detectedCostumes, setDetectedCostumes] = useState<string[]>([]);
   const [isDownloading, setIsDownloading] = useState(false);
   const [activeTab, setActiveTab] = useState<'content' | 'media'>('content');
   const [hasUserEdited, setHasUserEdited] = useState(false);
@@ -263,9 +269,18 @@ ${hashtags}`;
     const cleanTitle = (data.title || 'Khoảnh Khắc Tình Yêu Đẹp Nhất').toUpperCase();
     const headline = `${icon} ${cleanTitle}`;
 
+    // Determine if traditional costume / Vu Quy / Gia Tien
+    const isTraditionalOrAoDai =
+      `${data.title} ${postConcept} ${data.summary || ''} ${data.description || ''}`.toLowerCase().includes('áo dài') ||
+      `${data.title} ${postConcept}`.toLowerCase().includes('vu quy') ||
+      `${data.title} ${postConcept}`.toLowerCase().includes('gia tiên') ||
+      `${data.title} ${postConcept}`.toLowerCase().includes('đính hôn');
+
     // Opening hook based on tone
     let openingHook = '';
-    if (tone === 'ROMANTIC') {
+    if (isTraditionalOrAoDai) {
+      openingHook = `“Hạnh phúc ngày Vu Quy đong đầy trong sắc đỏ duyên dáng của tà áo dài truyền thống, nơi từng ánh mắt trao nhau và nụ cười rạng rỡ của ${coupleOrTitle} trở thành những hồi ức vô giá.”\n\nKhông gian gia tiên ấm cúng, trọn vẹn từng nghi thức thiêng liêng được PlusMoments nâng niu ghi lại bằng ngôn ngữ ánh sáng tự nhiên và cảm xúc chân thật nhất.`;
+    } else if (tone === 'ROMANTIC') {
       openingHook = `“Có những khoảnh khắc chỉ diễn ra trong một cái chớp mắt, nhưng đủ để khiến hai trái tim rung động suốt cả cuộc đời.”\n\nTình yêu của ${coupleOrTitle} tựa như một bản tình ca êm dịu, ngọt ngào và ngập tràn ánh mắt yêu thương được PlusMoments ghi lại trọn vẹn từng nhịp đập cảm xúc.`;
     } else if (tone === 'MODERN') {
       openingHook = `Ai bảo chụp ảnh cưới là phải gò bó tạo dáng? Cùng ngắm nhìn bộ ảnh siêu ngọt ngào và đầy năng lượng của ${coupleOrTitle} tại ${postLocation}!\n\nTự nhiên, tinh tế và đậm cá tính riêng – đó chính là tinh thần mà PlusMoments luôn muốn gửi gắm đến từng cặp đôi dâu rể thế hệ mới.`;
@@ -273,7 +288,7 @@ ${hashtags}`;
       openingHook = `Bộ sưu tập cưới mới nhất tại PlusMoments: "${data.title || coupleOrTitle}".\n\nSự hòa quyện tuyệt vời giữa phong cách tối giản sang trọng và ánh sáng điện ảnh cao cấp, tôn vinh trọn vẹn vẻ đẹp rạng rỡ của cô dâu chú rể.`;
     } else {
       // LUXURY (Default)
-      openingHook = `Một câu chuyện tình yêu mang đậm dấu ấn điện ảnh và vẻ đẹp vượt thời gian.\n\nKhông cần phô trương, sự sang trọng của ${coupleOrTitle} toát lên từ những ánh nhìn trao nhau tinh tế, tà váy cưới kiêu sa và từng khung hình được chăm chút tỉ mỉ dưới lăng kính nghệ thuật của PlusMoments.`;
+      openingHook = `Một câu chuyện tình yêu mang đậm dấu ấn điện ảnh và vẻ đẹp vượt thời gian của ${coupleOrTitle}.\n\nKhông cần phô trương, sự sang trọng toát lên từ những ánh nhìn trao nhau tinh tế, phong thái thanh lịch và từng khung hình được chăm chút tỉ mỉ dưới lăng kính nghệ thuật của PlusMoments.`;
     }
 
     // Story / Excerpt quote
@@ -310,43 +325,18 @@ Website chi tiết: ${postUrl}
 ${hashtags}`;
   };
 
-  // Initialize content on open
-  useEffect(() => {
-    if (isOpen) {
-      setIsCopied(false);
-      setIsCopiedLinks(false);
-      setHasUserEdited(false);
-      setPostContent(generateTemplate(selectedTone, studioContact));
-    }
-  }, [isOpen]);
-
-  // Re-generate content when dynamic studioContact loads if user hasn't typed custom edits
-  useEffect(() => {
-    if (isOpen && !hasUserEdited) {
-      setPostContent(generateTemplate(selectedTone, studioContact));
-    }
-  }, [studioContact]);
-
-  // Handle tone change
-  const handleToneChange = (tone: ToneType) => {
-    setSelectedTone(tone);
-    setHasUserEdited(false);
-    setPostContent(generateTemplate(tone, studioContact));
-  };
-
-  // Call Gemini AI to rewrite post
-  const handleAIRewrite = async () => {
+  // Central RAG Copywriting & Smart Photo Curation API Call
+  const generateWithRAG = async (toneToUse: ToneType = selectedTone) => {
     try {
       setIsGeneratingAI(true);
-      const postUrl = data.type === 'PACKAGE'
-        ? 'https://plusmoments.vn/bang-gia'
-        : `https://plusmoments.vn/${data.type === 'ALBUM' ? 'bo-suu-tap' : 'blog'}/${data.slug || ''}`;
+      setLoadingStatusText('Đang đọc dữ liệu Chunks & tối ưu bài viết...');
 
-      const res = await fetch('/api/admin/gemini/generate', {
+      const res = await fetch('/api/admin/social/generate-facebook-post', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          taskType: 'FACEBOOK_POST',
+          albumId: data.albumId || data.id,
+          slug: data.slug,
           title: data.title,
           type: data.type,
           concept: data.concept || data.category,
@@ -356,8 +346,9 @@ ${hashtags}`;
           summary: data.summary || data.description,
           description: data.description,
           content: data.content,
-          postUrl,
-          tone: selectedTone,
+          coverImage: data.coverImage,
+          images: allImages,
+          tone: toneToUse,
           hotline: studioContact.hotline,
           address: studioContact.address,
           brandName: studioContact.brandName,
@@ -375,19 +366,85 @@ ${hashtags}`;
 
       const resData = await res.json();
       if (!res.ok || !resData.success) {
-        throw new Error(resData.error || 'Không thể tạo bài đăng với AI.');
+        throw new Error(resData.error || 'Lỗi xử lý bài viết với AI.');
       }
 
-      const generatedText = resData.rawText || resData.result?.text || resData.result?.postContent;
-      if (generatedText) {
-        setPostContent(generatedText.trim());
-        setHasUserEdited(true);
+      if (resData.postContent) {
+        setPostContent(resData.postContent.trim());
+        setHasUserEdited(false);
+      }
+
+      if (Array.isArray(resData.curatedPhotos) && resData.curatedPhotos.length > 0) {
+        const map: Record<string, { role: string; label: string; reason: string }> = {};
+        const curatedUrls: string[] = [];
+        resData.curatedPhotos.forEach((p: any) => {
+          map[p.url] = {
+            role: p.role,
+            label: p.label,
+            reason: p.reason,
+          };
+          curatedUrls.push(p.url);
+        });
+        setCurationMap(map);
+        setSelectedImages(curatedUrls);
+      }
+
+      if (Array.isArray(resData.chunksUsed)) {
+        setChunksUsed(resData.chunksUsed);
+      }
+      if (Array.isArray(resData.detectedCostumes)) {
+        setDetectedCostumes(resData.detectedCostumes);
       }
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi gọi AI viết lại bài đăng.');
+      console.warn('[FACEBOOK_RAG_GEN_WARN]:', err);
+      // Fallback gracefully to template
+      setPostContent(generateTemplate(toneToUse, studioContact));
     } finally {
       setIsGeneratingAI(false);
     }
+  };
+
+  // Smart 4-Photo selection handler
+  const handleSmartCuration = () => {
+    const curatedUrls = Object.keys(curationMap);
+    if (curatedUrls.length >= 4) {
+      setSelectedImages(curatedUrls.slice(0, 4));
+      return;
+    }
+    // If not curated yet, call API to curate
+    generateWithRAG(selectedTone);
+  };
+
+  // Initialize content on open: immediate preview + automatic RAG generation
+  useEffect(() => {
+    if (isOpen) {
+      setIsCopied(false);
+      setIsCopiedLinks(false);
+      setHasUserEdited(false);
+      // Immediate template preview
+      setPostContent(generateTemplate(selectedTone, studioContact));
+      // Auto call RAG with Knowledge Chunks & Smart Curation
+      generateWithRAG(selectedTone);
+    }
+  }, [isOpen]);
+
+  // Re-generate content when dynamic studioContact loads if user hasn't typed custom edits
+  useEffect(() => {
+    if (isOpen && !hasUserEdited && !isGeneratingAI) {
+      setPostContent(generateTemplate(selectedTone, studioContact));
+    }
+  }, [studioContact]);
+
+  // Handle tone change
+  const handleToneChange = (tone: ToneType) => {
+    setSelectedTone(tone);
+    setHasUserEdited(false);
+    generateWithRAG(tone);
+  };
+
+  // Call AI rewrite button
+  const handleAIRewrite = () => {
+    generateWithRAG(selectedTone);
   };
 
   // 1-Click Copy content
@@ -584,11 +641,31 @@ ${hashtags}`;
             </div>
 
             {/* Editable Content Box */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-stone-500">
-                <span className="font-medium text-charcoal-700">Nội dung bài viết (Có thể chỉnh sửa trực tiếp):</span>
+            <div className="space-y-2 relative">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-charcoal-700">Nội dung bài viết:</span>
+                  {chunksUsed.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-medium border border-emerald-300/60 inline-flex items-center gap-1 shadow-2xs">
+                      <Sparkles className="w-2.5 h-2.5 text-emerald-600" />
+                      <span>Đã nạp {chunksUsed.length} Knowledge Chunks</span>
+                    </span>
+                  )}
+                  {detectedCostumes.length > 0 && (
+                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-medium border border-amber-300/60 truncate max-w-[200px]">
+                      Trang phục: {detectedCostumes.slice(0, 2).join(', ')}
+                    </span>
+                  )}
+                </div>
                 <span className="font-mono text-[11px]">{postContent.length} ký tự</span>
               </div>
+
+              {isGeneratingAI && (
+                <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center gap-2.5 text-xs text-amber-900 animate-pulse">
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-600 shrink-0" />
+                  <span className="font-medium">{loadingStatusText}</span>
+                </div>
+              )}
 
               <textarea
                 value={postContent}
@@ -702,13 +779,23 @@ ${hashtags}`;
 
             {/* Media Selector Header & Quick Actions */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs uppercase tracking-wider text-charcoal-700 font-bold flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5 text-stone-600" />
                   <span>Chọn ảnh đăng kèm ({selectedImages.length} ảnh):</span>
                 </label>
 
-                <div className="flex items-center gap-1.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={handleSmartCuration}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white font-medium text-[11px] shadow-2xs transition-all cursor-pointer active:scale-95"
+                    title="Tự động phân tích và chọn 4 ảnh tối ưu nhất theo quy tắc bố cục Facebook Grid (Ảnh bìa toàn cảnh, nghi lễ, cận cảnh cảm xúc, góc rộng kết thúc)"
+                  >
+                    <Sparkles className="w-3 h-3 text-amber-200" />
+                    <span>✨ AI Chọn 4 Ảnh Đẹp Nhất</span>
+                  </button>
+                  <span className="text-stone-300">|</span>
                   <button
                     type="button"
                     onClick={() => setSelectedImages(allImages.slice(0, 4))}
@@ -745,11 +832,13 @@ ${hashtags}`;
                   {allImages.map((url, idx) => {
                     const isSelected = selectedImages.includes(url);
                     const selectedIdx = selectedImages.indexOf(url);
+                    const curationInfo = curationMap[url];
 
                     return (
                       <div
                         key={idx}
                         onClick={() => toggleImage(url)}
+                        title={curationInfo?.reason || `Ảnh ${idx + 1}`}
                         className={`relative aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer group bg-stone-100 ${
                           isSelected
                             ? 'border-amber-600 shadow-sm ring-2 ring-amber-500/30'
@@ -764,7 +853,7 @@ ${hashtags}`;
                           className="object-cover"
                         />
 
-                        {/* Selection Badge with Layout Role */}
+                        {/* Selection Badge with Layout Role (Top-Left) */}
                         {isSelected && (
                           <div className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-amber-600 text-white text-[9px] font-bold shadow-xs">
                             {selectedIdx === 0
@@ -775,7 +864,7 @@ ${hashtags}`;
                           </div>
                         )}
 
-                        {/* Checkbox Icon */}
+                        {/* Checkbox Icon (Top-Right) */}
                         <div className="absolute top-1 right-1">
                           <div
                             className={`w-4 h-4 rounded-full flex items-center justify-center transition ${
@@ -787,6 +876,16 @@ ${hashtags}`;
                             <Check className="w-2.5 h-2.5" />
                           </div>
                         </div>
+
+                        {/* Smart Curation Reason / Role Pill (Bottom) */}
+                        {isSelected && (
+                          <div
+                            className="absolute bottom-0 inset-x-0 bg-black/80 backdrop-blur-2xs text-amber-200 text-[8.5px] px-1 py-0.5 truncate text-center font-medium"
+                            title={curationInfo?.reason || `Ảnh thứ ${selectedIdx + 1}`}
+                          >
+                            {curationInfo?.label || (selectedIdx === 0 ? 'Bìa #1 • Toàn cảnh' : `Lưới #${selectedIdx + 1}`)}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

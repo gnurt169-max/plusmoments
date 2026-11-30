@@ -614,6 +614,8 @@ export default function AdminAlbumsPage() {
 
   const handleOpenFacebookModalForAlbum = (album: AlbumItem) => {
     setFacebookModalData({
+      id: album.id,
+      albumId: album.id,
       title: album.title,
       slug: album.slug,
       type: 'ALBUM',
