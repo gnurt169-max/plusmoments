@@ -203,14 +203,22 @@ export default function AdminUsersPage() {
   };
 
   // Handle Reset Password Submit
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedUser || resetSubmitting) return;
+  const handleResetPassword = async (e?: React.FormEvent | React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (resetSubmitting) return;
 
     setResetError(null);
     setResetSuccess(null);
 
-    if (newPassword.length < 6) {
+    if (!selectedUser || !selectedUser.id) {
+      setResetError('Lỗi: Không xác định được ID tài khoản cần đổi mật khẩu.');
+      return;
+    }
+
+    if (!newPassword || newPassword.length < 6) {
       setResetError('Mật khẩu mới phải có ít nhất 6 ký tự.');
       return;
     }
@@ -225,11 +233,19 @@ export default function AdminUsersPage() {
       const res = await fetch(`/api/admin/users/${selectedUser.id}/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newPassword }),
+        body: JSON.stringify({ newPassword, password: newPassword }),
       });
-      const data = await res.json();
+
+      const responseText = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        data = { error: responseText };
+      }
+
       if (!res.ok) {
-        setResetError(data.error || 'Đặt lại mật khẩu thất bại.');
+        setResetError(data.error || `HTTP ${res.status}: ${responseText || 'Đặt lại mật khẩu thất bại.'}`);
       } else {
         setResetSuccess(data.message || 'Đã cập nhật mật khẩu mới thành công!');
         setTimeout(() => {
@@ -238,8 +254,8 @@ export default function AdminUsersPage() {
           setResetSuccess(null);
         }, 1200);
       }
-    } catch {
-      setResetError('Lỗi kết nối máy chủ khi đặt lại mật khẩu.');
+    } catch (err: any) {
+      setResetError(`Lỗi kết nối máy chủ: ${err?.message || 'Không thể gửi yêu cầu'}`);
     } finally {
       setResetSubmitting(false);
     }
@@ -796,7 +812,8 @@ export default function AdminUsersPage() {
                   Hủy
                 </button>
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={handleResetPassword}
                   disabled={resetSubmitting}
                   className="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-stone-800 text-white font-medium shadow-md cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                 >

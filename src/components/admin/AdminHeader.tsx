@@ -96,12 +96,17 @@ export function AdminHeader() {
     setIsPasswordModalOpen(true);
   };
 
-  const handleSubmitPasswordChange = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmitPasswordChange = async (e?: React.FormEvent | React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (isSubmittingPassword) return;
+
     setPasswordError(null);
     setPasswordSuccess(null);
 
-    if (newPassword.length < 6) {
+    if (!newPassword || newPassword.length < 6) {
       setPasswordError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
       return;
     }
@@ -119,17 +124,26 @@ export function AdminHeader() {
         body: JSON.stringify({
           currentPassword,
           newPassword,
+          password: newPassword,
         }),
       });
 
-      const data = await res.json();
+      const responseText = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        data = { error: responseText };
+      }
+
       if (!res.ok) {
-        throw new Error(data.error || 'Đổi mật khẩu thất bại.');
+        throw new Error(data.error || `HTTP ${res.status}: ${responseText || 'Đổi mật khẩu thất bại.'}`);
       }
 
       setPasswordSuccess(data.message || 'Đổi mật khẩu thành công!');
       setTimeout(() => {
         setIsPasswordModalOpen(false);
+        setPasswordSuccess(null);
       }, 1500);
     } catch (err: any) {
       setPasswordError(err.message);
@@ -360,7 +374,8 @@ export function AdminHeader() {
                   Hủy bỏ
                 </button>
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={handleSubmitPasswordChange}
                   disabled={isSubmittingPassword}
                   className="px-4 py-2 text-xs font-semibold text-white bg-charcoal-900 hover:bg-stone-800 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >

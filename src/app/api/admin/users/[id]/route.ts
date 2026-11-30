@@ -86,6 +86,16 @@ export async function PUT(request: Request, { params }: RouteContext) {
       updateData.isActive = Boolean(isActive);
     }
 
+    // Password modification check (if updated via PUT/PATCH)
+    const rawPassword = body.password || body.newPassword;
+    if (rawPassword && typeof rawPassword === 'string') {
+      if (rawPassword.length < 6) {
+        return NextResponse.json({ error: 'Mật khẩu phải có độ dài tối thiểu 6 ký tự' }, { status: 400 });
+      }
+      const bcrypt = (await import('bcryptjs')).default;
+      updateData.passwordHash = await bcrypt.hash(rawPassword, 12);
+    }
+
     const updatedUser = await prisma.adminUser.update({
       where: { id },
       data: updateData,
@@ -106,6 +116,14 @@ export async function PUT(request: Request, { params }: RouteContext) {
     console.error('[PUT_ADMIN_USER_ERROR]', error);
     return NextResponse.json({ error: 'Lỗi cập nhật tài khoản: ' + error.message }, { status: 500 });
   }
+}
+
+/**
+ * PATCH /api/admin/users/[id]
+ * Alias for PUT to support both REST conventions.
+ */
+export async function PATCH(request: Request, context: RouteContext) {
+  return PUT(request, context);
 }
 
 /**
