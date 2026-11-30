@@ -111,7 +111,7 @@ export function PricingSection({
               : 'border-[#7A6243] text-[#7A6243] hover:bg-[#7A6243] hover:text-white'
           }`}
         >
-          <span>Khám Phá Chi Tiết Bảng Giá & Câu Hỏi Thường Gặp</span>
+          <span>Khám Phá Toàn Bộ Gói Dịch Vụ & FAQ</span>
           <ArrowRight className="w-4 h-4" />
         </Link>
       </div>

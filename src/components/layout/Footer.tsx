@@ -154,7 +154,7 @@ export async function Footer(props: FooterProps) {
 
   // Column Titles
   const col1Title = (props.footerNavCol1Title || settings?.footerNavCol1Title || 'BỘ SƯU TẬP CƯỚI').trim();
-  const col2Title = (props.footerNavCol2Title || settings?.footerNavCol2Title || 'BẢNG GIÁ & DỊCH VỤ').trim();
+  const col2Title = (props.footerNavCol2Title || settings?.footerNavCol2Title || 'GÓI DỊCH VỤ CƯỚI').trim();
 
   // Studio Contact Information (Strict: DO NOT render if empty)
   const address = (
@@ -374,7 +374,7 @@ export async function Footer(props: FooterProps) {
                   href="/bang-gia"
                   className="text-luxury-500 font-medium hover:text-luxury-400 transition-colors inline-flex items-center gap-1 pt-1"
                 >
-                  Xem toàn bộ bảng giá &rarr;
+                  Xem toàn bộ gói dịch vụ &rarr;
                 </Link>
               </li>
             </ul>

@@ -270,19 +270,17 @@ export function LandingPageClientView({
                       </p>
 
                       <div className="pt-2 pb-4 border-b border-stone-100">
-                        <div className="flex items-baseline gap-2">
-                          <span className="font-serif text-2xl sm:text-3xl font-light text-luxury-800">
-                            {formatVND(pkg.price)}
-                          </span>
-                          {pkg.originalPrice && (
-                            <span className="text-xs text-stone-400 line-through">
-                              {formatVND(pkg.originalPrice)}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-emerald-700 font-medium block mt-1">
-                          ✓ Chưa trừ voucher {settings.landingPageDiscountAmount}
+                        <span className="text-[10px] tracking-wider uppercase text-[#8C6D46] font-semibold block">
+                          Gói dịch vụ thiết kế riêng
                         </span>
+                        <div className="font-serif text-xl sm:text-2xl text-charcoal-900 font-medium mt-0.5">
+                          Liên hệ tư vấn chi tiết
+                        </div>
+                        {settings.landingPageDiscountAmount && (
+                          <span className="text-[11px] text-emerald-700 font-medium block mt-1">
+                            ✓ Áp dụng voucher {settings.landingPageDiscountAmount} khi đăng ký tư vấn
+                          </span>
+                        )}
                       </div>
 
                       {highlights.length > 0 && (
@@ -303,10 +301,10 @@ export function LandingPageClientView({
                         onClick={() => {
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        aria-label={`Giữ chỗ ưu đãi gói ${pkg.name}`}
+                        aria-label={`Liên hệ tư vấn gói ${pkg.name}`}
                         className="w-full py-3 px-4 rounded-xl text-xs uppercase tracking-wider font-semibold text-white bg-charcoal-900 hover:bg-luxury-700 transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                       >
-                        <span>Giữ Chỗ Gói Này</span>
+                        <span>Liên Hệ Tư Vấn Gói Này</span>
                         <span className="sr-only">: {pkg.name}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>

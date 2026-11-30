@@ -94,16 +94,13 @@ export function LinkedPackageCard({
               <p className="font-serif text-lg sm:text-2xl text-charcoal-900 font-normal leading-snug line-clamp-2">
                 {packageData.name}
               </p>
-              <div className="flex items-baseline gap-2 pt-0.5">
-                <span className="font-mono text-base sm:text-xl font-bold text-amber-900">
-                  {formatVND(numPrice)}
+              <div className="pt-0.5">
+                <span className="text-[10px] tracking-wider uppercase text-[#8C6D46] font-semibold block">
+                  Thiết kế riêng theo concept
                 </span>
-                {numOriginalPrice && numOriginalPrice > numPrice && (
-                  <span className="font-mono text-xs text-stone-600 line-through">
-                    {formatVND(numOriginalPrice)}
-                  </span>
-                )}
-                <span className="text-xs text-stone-500 font-light">/{unit}</span>
+                <span className="font-serif text-base sm:text-lg text-charcoal-900 font-medium">
+                  Liên hệ tư vấn chi tiết
+                </span>
               </div>
               {packageData.subtitle?.trim() && !packageData.subtitle.includes('Lưu giữ khoảnh khắc vĩnh cửu') && (
                 <p className="text-[11px] sm:text-xs text-charcoal-500 line-clamp-1 font-light">
@@ -149,7 +146,7 @@ export function LinkedPackageCard({
               aria-label={`Xem báo giá chi tiết gói ${packageData.name}`}
               className="w-full px-5 py-3 rounded-full border border-stone-300 hover:border-charcoal-900 text-charcoal-800 hover:bg-white text-xs uppercase tracking-wider font-medium transition-all bg-white/70 shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer text-center"
             >
-              <span>Xem Báo Giá Chi Tiết</span>
+              <span>Xem Chi Tiết Gói Chụp</span>
               <span className="sr-only">: {packageData.name}</span>
               <ArrowRight className="w-3.5 h-3.5 text-stone-500" aria-hidden="true" />
             </Link>

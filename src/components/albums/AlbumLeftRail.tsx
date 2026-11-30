@@ -92,24 +92,14 @@ export function AlbumLeftRail({
               )}
             </div>
 
-            {/* Price */}
+            {/* Bespoke Consultation Note */}
             <div className="pt-2 border-t border-stone-200/80">
-              <div className="text-[10px] uppercase tracking-wider text-stone-400 font-mono">
-                Chi phí trọn gói
+              <div className="text-[10px] uppercase tracking-wider text-[#8C6D46] font-semibold">
+                Gói Thiết Kế Riêng
               </div>
-              <div className="flex items-baseline gap-1.5 mt-0.5">
-                <span className="font-mono text-base font-bold text-amber-900">
-                  {formatVND(packageData.price)}
-                </span>
-                {packageData.unit && (
-                  <span className="text-[11px] text-stone-500">{packageData.unit}</span>
-                )}
+              <div className="font-serif text-sm font-medium text-stone-900 mt-0.5">
+                Liên hệ tư vấn chi tiết
               </div>
-              {packageData.originalPrice && packageData.originalPrice > packageData.price && (
-                <div className="text-[11px] text-stone-400 line-through font-mono">
-                  {formatVND(packageData.originalPrice)}
-                </div>
-              )}
             </div>
 
             {/* Top 3 Highlights */}

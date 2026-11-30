@@ -465,7 +465,7 @@ export function CinematicHeroBanner({
             href="/bang-gia"
             className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/30 hover:border-white/60 text-white text-xs uppercase tracking-[0.18em] font-medium transition-all cursor-pointer shadow-md"
           >
-            Nhận Báo Giá Ưu Đãi
+            Liên Hệ Tư Vấn
           </Link>
         </div>
 

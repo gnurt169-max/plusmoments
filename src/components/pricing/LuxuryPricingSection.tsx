@@ -19,7 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { formatVND } from '@/lib/utils';
 import { extractPackageHighlights } from '@/lib/package-features';
 import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 
@@ -202,16 +201,13 @@ export function LuxuryPricingSection({
                     <h3 className="font-serif text-2xl font-light text-white group-hover:text-amber-200 transition-colors duration-300 drop-shadow">
                       {pkg.name}
                     </h3>
-                    <div className="flex items-baseline gap-2 pt-0.5">
-                      <span className="font-serif text-2xl sm:text-3xl font-light text-amber-200">
-                        {formatVND(pkg.price)}
+                    <div className="pt-0.5 space-y-0.5">
+                      <span className="text-[10px] tracking-[0.2em] uppercase text-amber-300 font-medium block">
+                        GÓI DỊCH VỤ THIẾT KẾ RIÊNG
                       </span>
-                      <span className="text-xs text-stone-300">/{pkg.unit}</span>
-                      {pkg.originalPrice && (
-                        <span className="text-xs text-stone-400 line-through ml-auto font-mono">
-                          {formatVND(pkg.originalPrice)}
-                        </span>
-                      )}
+                      <span className="font-serif text-xl sm:text-2xl font-light text-white block">
+                        Liên hệ tư vấn chi tiết
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -269,7 +265,7 @@ export function LuxuryPricingSection({
                         e.preventDefault();
                         openConsultModal(pkg.name);
                       }}
-                      aria-label={`Chọn gói ${pkg.name} & nhận ưu đãi`}
+                      aria-label={`Liên hệ tư vấn gói ${pkg.name}`}
                       className={`relative z-20 w-full py-3 px-4 rounded-xl text-xs uppercase tracking-wider font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2 ${
                         pkg.isPopular
                           ? 'bg-luxury-600 hover:bg-luxury-700 text-white shadow-luxury hover:scale-[1.02] active:scale-[0.98]'
@@ -277,7 +273,7 @@ export function LuxuryPricingSection({
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                      <span>Chọn Gói Này & Nhận Ưu Đãi</span>
+                      <span>Liên Hệ Tư Vấn Gói Này</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>

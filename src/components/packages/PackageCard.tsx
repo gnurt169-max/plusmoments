@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import { Sparkles, Eye, ArrowRight } from 'lucide-react';
-import { formatVND } from '@/lib/utils';
 import { extractPackageHighlights } from '@/lib/package-features';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
@@ -27,19 +26,6 @@ export function PackageCard({
 
   const rawCover = pkg.coverImage && pkg.coverImage.trim() ? pkg.coverImage.trim() : '';
   const coverImg = hasError ? '/placeholder.jpg' : rawCover;
-
-  const numericPrice = typeof pkg.price === 'number' ? pkg.price : Number(pkg.price) || 0;
-  const formattedNumber = new Intl.NumberFormat('vi-VN').format(numericPrice);
-
-  const numericOriginalPrice = pkg.originalPrice ? Number(pkg.originalPrice) : null;
-  const formattedOriginalPrice = numericOriginalPrice
-    ? new Intl.NumberFormat('vi-VN').format(numericOriginalPrice)
-    : null;
-
-  const discountPercent =
-    numericOriginalPrice && numericOriginalPrice > numericPrice
-      ? Math.round(((numericOriginalPrice - numericPrice) / numericOriginalPrice) * 100)
-      : null;
 
   const pointerStartRef = React.useRef<{ x: number; y: number } | null>(null);
 
@@ -110,34 +96,17 @@ export function PackageCard({
 
       {/* 2. BODY CONTENT */}
       <div className="p-4 sm:p-6 md:p-7 flex-1 flex flex-col justify-between space-y-4 sm:space-y-5 md:space-y-6">
-        {/* Pricing Display */}
-        <div className="pb-3 sm:pb-4 border-b border-[#E8E2D9]/80 flex items-baseline justify-between gap-2">
-          <div>
-            <span className="text-[10px] uppercase tracking-wider text-stone-600 font-medium block">
-              Giá trọn gói ưu đãi
-            </span>
-            <div className="flex items-baseline">
-              <span className="font-serif text-2xl sm:text-3xl font-light text-amber-900 font-semibold tabular-nums tracking-normal">
-                {formattedNumber}
-              </span>
-              <span className="ml-1 text-base sm:text-lg font-sans font-semibold text-amber-800">
-                đ
-              </span>
-              <span className="text-xs text-stone-600 ml-1">/{pkg.unit}</span>
-            </div>
+        {/* Bespoke Package Consultation Display */}
+        <div className="pb-3.5 sm:pb-4 border-b border-[#E8E2D9]/80">
+          <span className="text-[10px] tracking-[0.2em] uppercase text-[#8C6D46] font-semibold block">
+            GÓI DỊCH VỤ THIẾT KẾ RIÊNG
+          </span>
+          <div className="font-serif text-2xl md:text-[26px] text-[#1C1917] font-medium mt-1 leading-snug">
+            Liên hệ tư vấn chi tiết
           </div>
-          {formattedOriginalPrice && (
-            <div className="flex flex-col items-end gap-1">
-              {discountPercent !== null && discountPercent > 0 && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-600 border border-rose-200">
-                  -{discountPercent}%
-                </span>
-              )}
-              <span className="text-xs text-stone-600 line-through font-mono">
-                {formattedOriginalPrice} đ
-              </span>
-            </div>
-          )}
+          <p className="text-xs text-[#6B635B] mt-1 font-light leading-relaxed">
+            Tùy chỉnh linh hoạt theo ngân sách & concept của hai bạn
+          </p>
         </div>
 
         {/* Điểm nhấn cốt lõi gói dịch vụ (Chỉ hiển thị khi có dữ liệu thật trong DB) */}
@@ -171,11 +140,11 @@ export function PackageCard({
               e.stopPropagation();
               onSelect?.(pkg);
             }}
-            aria-label={`Xem chi tiết và đặt lịch gói ${pkg.name}`}
+            aria-label={`Liên hệ tư vấn gói ${pkg.name}`}
             className="w-full py-2.5 sm:py-3 px-4 rounded-xl text-xs uppercase tracking-wider font-semibold text-white bg-[#2E2824] hover:bg-[#1A1614] active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-sm group-hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2 select-none"
           >
             <Eye className="w-3.5 h-3.5 text-amber-300" />
-            <span>Xem Chi Tiết & Đặt Lịch</span>
+            <span>Liên Hệ Tư Vấn Gói Này</span>
             <ArrowRight className="w-3.5 h-3.5 text-amber-300 group-hover:translate-x-1 transition-transform" />
           </button>
         </div>

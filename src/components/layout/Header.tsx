@@ -76,7 +76,7 @@ export function Header(props: HeaderProps) {
 
   const baseNavLinks = [
     { name: 'Bộ Sưu Tập', href: '/bo-suu-tap' },
-    { name: 'Bảng Giá Dịch Vụ', href: '/bang-gia' },
+    { name: 'Gói Dịch Vụ', href: '/bang-gia' },
     { name: 'Thiệp Cưới Online', href: '/thiep-cuoi' },
     ...(hasPublishedBlogs ? [{ name: 'Blog', href: '/blog' }] : []),
     { name: 'Liên Hệ & Studio', href: '/lien-he' },
@@ -273,7 +273,7 @@ export function Header(props: HeaderProps) {
               className="w-full py-3.5 rounded-xl bg-[#1C1917] hover:bg-stone-800 text-[#E5C799] font-serif text-sm uppercase tracking-wider font-semibold shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
             >
               <Sparkles className="w-4 h-4 text-[#E5C799]" />
-              <span>Tư Vấn Concept &amp; Báo Giá</span>
+              <span>Tư Vấn Concept &amp; Gói Chụp</span>
             </button>
           </div>
         </div>
@@ -284,7 +284,7 @@ export function Header(props: HeaderProps) {
         <ConsultationModal
           isOpen={isConsultModalOpen}
           onClose={() => setIsConsultModalOpen(false)}
-          title="Nhận Báo Giá & Tư Vấn Concept Cưới"
+          title="Tư Vấn Concept & Gói Dịch Vụ Cưới"
           subtitle="Để lại thông tin để PlusMoments liên hệ tư vấn bối cảnh, váy cưới và lịch trình chụp ảnh cưới hoàn hảo nhất."
           source="header_modal"
         />

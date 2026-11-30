@@ -26,8 +26,7 @@ import {
 } from 'lucide-react';
 import { GoogleDriveVideoPlayer, GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import { Modal } from '@/components/ui/Modal';
-import { formatVND } from '@/lib/utils';
-import { getStoredTrafficSource, trackEvent, trackBeginCheckout, trackPackageView } from '@/lib/tracking';
+import { getStoredTrafficSource, trackEvent, trackBeginCheckout, trackPackageView, trackConsultationSubmit } from '@/lib/tracking';
 import {
   parseArrayOrLines,
   extractPackageInclusions,
@@ -94,6 +93,7 @@ export function PackageDetailModal({
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
   // Interactive Package Add-ons & Custom Estimate Calculator State
@@ -106,7 +106,6 @@ export function PackageDetailModal({
     allowQuantity: boolean;
   }>>([]);
   const [selectedAddonQuantities, setSelectedAddonQuantities] = useState<Record<string, number>>({});
-  const [paymentMode, setPaymentMode] = useState<'deposit30' | 'full100'>('deposit30');
   const [loadingAddons, setLoadingAddons] = useState(false);
 
   // Fetch active add-ons from API
@@ -129,9 +128,9 @@ export function PackageDetailModal({
     if (isOpen && packageData) {
       setActiveImageIndex(0);
       setIsLightboxOpen(false);
+      setIsSuccess(false);
       setErrorMessage('');
       setSelectedAddonQuantities({});
-      setPaymentMode('deposit30');
 
       trackPackageView({
         id: packageData.id,
@@ -142,9 +141,7 @@ export function PackageDetailModal({
     }
   }, [isOpen, packageData?.id]);
 
-  // Add-on Calculator Calculations
-  const basePrice = Number(packageData?.price) || 0;
-
+  // Selected add-ons list for consultation note
   const selectedAddonsList = useMemo(() => {
     return availableAddons
       .filter((addon) => (selectedAddonQuantities[addon.id] || 0) > 0)
@@ -160,18 +157,6 @@ export function PackageDetailModal({
         };
       });
   }, [availableAddons, selectedAddonQuantities]);
-
-  const addonsTotal = useMemo(() => {
-    return selectedAddonsList.reduce((sum, item) => sum + item.total, 0);
-  }, [selectedAddonsList]);
-
-  const totalEstimatedPrice = basePrice + addonsTotal;
-
-  // 30% deposit rounded to nearest 1,000 VND
-  const depositAmount = useMemo(() => {
-    if (paymentMode === 'full100') return totalEstimatedPrice;
-    return Math.round((totalEstimatedPrice * 0.3) / 1000) * 1000;
-  }, [paymentMode, totalEstimatedPrice]);
 
   const handleToggleAddon = (addonId: string) => {
     setSelectedAddonQuantities((prev) => {
@@ -305,7 +290,7 @@ export function PackageDetailModal({
 
   if (!packageData) return null;
 
-  // Form Submit Handler -> POST /api/orders/create -> Redirect to /thanh-toan/[orderCode]
+  // Form Submit Handler -> POST /api/leads -> Tư Vấn Gói Dịch Vụ Thiết Kế Riêng
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -313,57 +298,55 @@ export function PackageDetailModal({
 
     try {
       const traffic = getStoredTrafficSource();
+      const notesContent = [
+        formData.notes?.trim() ? `Ghi chú: ${formData.notes.trim()}` : null,
+        selectedAddonsList.length > 0
+          ? `Dịch vụ thêm quan tâm: ${selectedAddonsList.map((a) => `${a.name}${a.quantity > 1 ? ` (x${a.quantity})` : ''}`).join(', ')}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' | ');
 
-      const res = await fetch('/api/orders/create', {
+      const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          packageId: packageData.id,
-          packageName: packageData.name,
-          price: depositAmount,
-          basePrice: basePrice,
-          totalEstimatedPrice: totalEstimatedPrice,
-          selectedAddons: selectedAddonsList,
+          fullName: formData.customerName.trim(),
           customerName: formData.customerName.trim(),
+          phone: formData.customerPhone.trim(),
           customerPhone: formData.customerPhone.trim(),
+          email: formData.customerEmail.trim(),
           customerEmail: formData.customerEmail.trim(),
-          notes: formData.notes.trim(),
-          eventDate: formData.weddingDate.trim(),
-          website_url: formData.website_url,
+          weddingDate: formData.weddingDate.trim(),
+          packageInterested: packageData.name,
+          expectedPackage: packageData.name,
+          notes: notesContent,
+          _hp_website: formData.website_url,
           confirm_hp_field: formData.confirm_hp_field,
-          trafficSource: traffic,
-          utmSource: traffic.utmSource,
-          utmMedium: traffic.utmMedium,
-          utmCampaign: traffic.utmCampaign,
-          utmTerm: traffic.utmTerm,
-          utmContent: traffic.utmContent,
-          gclid: traffic.gclid,
+          ...traffic,
+          sourceUrl: typeof window !== 'undefined' ? window.location.href : '',
         }),
       });
 
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Có lỗi xảy ra khi tạo đơn hàng. Vui lòng thử lại.');
+        throw new Error(data.error || 'Có lỗi xảy ra khi gửi yêu cầu tư vấn. Vui lòng thử lại.');
       }
 
-      if (data.success && data.orderCode) {
-        // Track E-commerce / Google Ads / GA4 / Meta / TikTok begin_checkout event
-        trackBeginCheckout({
-          id: packageData.id,
-          name: packageData.name,
-          price: depositAmount,
-          orderCode: data.orderCode,
-        });
+      // Track consultation lead event
+      trackConsultationSubmit({
+        leadId: data.lead?.id || 'lead_' + Date.now(),
+        fullName: formData.customerName.trim(),
+        phone: formData.customerPhone.trim(),
+        email: formData.customerEmail.trim(),
+        package: packageData.name,
+      });
 
-        // Đóng modal
-        onClose();
-        // Chuyển hướng ngay sang trang thanh toán VietQR
-        router.push(`/thanh-toan/${data.orderCode}`);
-      }
+      setIsSuccess(true);
     } catch (err: any) {
-      console.error('[PACKAGE_ORDER_ERROR]:', err);
-      setErrorMessage(err.message || 'Không thể tạo đơn hàng. Vui lòng thử lại hoặc gọi Hotline.');
+      console.error('[PACKAGE_CONSULTATION_ERROR]:', err);
+      setErrorMessage(err.message || 'Không thể gửi yêu cầu tư vấn. Vui lòng thử lại hoặc gọi Hotline.');
     } finally {
       setIsSubmitting(false);
     }
@@ -673,26 +656,17 @@ export function PackageDetailModal({
 
           {/* CỘT PHẢI: QUYỀN LỢI & FORM ĐẶT MUA / THANH TOÁN VIETQR */}
           <div className="lg:col-span-6 space-y-6">
-            {/* Pricing Box */}
-            <div className="p-4 bg-white rounded-2xl border border-champagne-dark/30 shadow-sm flex items-baseline justify-between">
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-charcoal-600 font-medium">
-                  Giá Trọn Gói Ưu Đãi
-                </p>
-                <div className="flex items-baseline gap-2">
-                  <span className="font-serif text-3xl font-light text-luxury-700">
-                    {formatVND(packageData.price)}
-                  </span>
-                  <span className="text-xs text-charcoal-600">
-                    /{packageData.unit}
-                  </span>
-                </div>
-              </div>
-              {packageData.originalPrice && (
-                <span className="text-xs text-charcoal-600 line-through font-mono">
-                  Giá niêm yết: {formatVND(packageData.originalPrice)}
-                </span>
-              )}
+            {/* Bespoke Pricing Box */}
+            <div className="p-4 sm:p-5 bg-[#FAF8F5] rounded-2xl border border-[#E8E2D9] shadow-sm">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#8C6D46] font-semibold">
+                GÓI DỊCH VỤ THIẾT KẾ RIÊNG
+              </p>
+              <h4 className="font-serif text-2xl sm:text-[26px] font-medium text-[#1C1917] mt-1 leading-snug">
+                Liên hệ để biết thêm chi tiết
+              </h4>
+              <p className="text-xs text-[#6B635B] mt-1 font-light leading-relaxed">
+                Tùy chỉnh linh hoạt theo ngân sách &amp; concept của hai bạn
+              </p>
             </div>
 
             {/* KHỐI 1: ĐIỂM NHẤN CỐT LÕI TRỌN GÓI (Chỉ render khi có dữ liệu thật từ highlightPoints) */}
@@ -798,8 +772,8 @@ export function PackageDetailModal({
                                 {addon.description}
                               </span>
                             )}
-                            <span className="text-amber-800 font-semibold font-mono text-[11px] mt-0.5 block">
-                              +{formatVND(addon.price)} <span className="text-stone-600 font-normal">/{addon.unit}</span>
+                            <span className="text-[#8C6D46] font-medium text-[11px] mt-0.5 block">
+                              Dịch vụ bổ trợ theo yêu cầu
                             </span>
                           </label>
                         </div>
@@ -832,211 +806,204 @@ export function PackageDetailModal({
                   })}
                 </div>
 
-                {/* REAL-TIME DỰ TOÁN TỔNG CHI PHÍ & TÙY CHỌN CỌC 30% */}
-                <div className="pt-3 border-t border-stone-200/80 space-y-2">
-                  <div className="flex items-center justify-between text-xs text-stone-600">
-                    <span>Gói chụp gốc:</span>
-                    <span className="font-mono">{formatVND(basePrice)}</span>
+                {selectedAddonsList.length > 0 && (
+                  <div className="pt-2.5 border-t border-stone-200/80">
+                    <p className="text-xs text-[#8C6D46] font-medium">
+                      Đã chọn {selectedAddonsList.length} dịch vụ thêm để nhận báo giá &amp; tư vấn chi tiết cùng gói chụp.
+                    </p>
                   </div>
-                  {addonsTotal > 0 && (
-                    <div className="flex items-center justify-between text-xs text-amber-800 font-medium">
-                      <span>Dịch vụ thêm ({selectedAddonsList.length} mục):</span>
-                      <span className="font-mono">+{formatVND(addonsTotal)}</span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between text-xs font-semibold text-stone-900 pt-1 border-t border-stone-200/60">
-                    <span>Tổng Dự Toán Trọn Gói:</span>
-                    <span className="font-mono text-sm text-luxury-700">{formatVND(totalEstimatedPrice)}</span>
-                  </div>
-
-                  {/* Switch Cọc 30% vs Trọn Gói 100% */}
-                  <div className="pt-2 grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMode('deposit30')}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        paymentMode === 'deposit30'
-                          ? 'bg-amber-50/90 border-amber-600 ring-1 ring-amber-500 shadow-2xs'
-                          : 'bg-white border-stone-200 hover:bg-stone-50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-0.5">
-                        <span className="text-[11px] font-semibold text-stone-900">Cọc Giữ Ngày (30%)</span>
-                        {paymentMode === 'deposit30' && <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />}
-                      </div>
-                      <span className="font-mono text-xs font-bold text-amber-900 block">
-                        {formatVND(Math.round((totalEstimatedPrice * 0.3) / 1000) * 1000)}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMode('full100')}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        paymentMode === 'full100'
-                          ? 'bg-amber-50/90 border-amber-600 ring-1 ring-amber-500 shadow-2xs'
-                          : 'bg-white border-stone-200 hover:bg-stone-50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-0.5">
-                        <span className="text-[11px] font-semibold text-stone-900">Trọn Gói (100%)</span>
-                        {paymentMode === 'full100' && <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />}
-                      </div>
-                      <span className="font-mono text-xs font-bold text-amber-900 block">
-                        {formatVND(totalEstimatedPrice)}
-                      </span>
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
             )}
 
-            {/* FORM ĐẶT GÓI & THANH TOÁN VIETQR */}
+            {/* FORM ĐĂNG KÝ TƯ VẤN & ĐẶT LỊCH */}
             <div className="pt-2 border-t border-stone-200">
               <div className="flex items-center justify-between mb-3">
                 <p className="font-serif text-sm font-medium text-charcoal-900 flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-amber-700" />
-                  <span>Đăng Ký Đặt Gói & Thanh Toán:</span>
+                  <Sparkles className="w-4 h-4 text-amber-700" />
+                  <span>Đăng Ký Tư Vấn &amp; Đặt Lịch Chụp:</span>
                 </p>
-                <span className="text-[11px] text-amber-800 font-medium bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/80">
-                  VietQR Tự Động
+                <span className="text-[11px] text-amber-800 font-medium bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
+                  Tư Vấn Miễn Phí
                 </span>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-3.5">
-                {errorMessage && (
-                  <div className="p-3 bg-red-50 text-red-700 text-xs rounded-xl border border-red-200">
-                    {errorMessage}
+              {isSuccess ? (
+                <div className="p-5 rounded-2xl bg-amber-50/80 border border-amber-300 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-amber-600 text-white flex items-center justify-center mx-auto shadow-sm">
+                    <CheckCircle2 className="w-6 h-6" />
                   </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor={`${idPrefix}-name`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                      Họ Tên Dâu & Rể <span className="text-luxury-600">*</span>
-                    </label>
-                    <input
-                      id={`${idPrefix}-name`}
-                      name="customerName"
-                      type="text"
-                      required
-                      aria-label="Họ Tên Dâu & Rể"
-                      value={formData.customerName}
-                      onChange={(e) => setFormData({ ...formData, customerName: e.target.value })}
-                      className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor={`${idPrefix}-phone`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                      Số Điện Thoại <span className="text-luxury-600">*</span>
-                    </label>
-                    <input
-                      id={`${idPrefix}-phone`}
-                      name="customerPhone"
-                      type="tel"
-                      required
-                      aria-label="Số Điện Thoại"
-                      value={formData.customerPhone}
-                      onChange={(e) => setFormData({ ...formData, customerPhone: e.target.value })}
-                      className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-medium"
-                    />
+                  <h5 className="font-serif text-lg font-medium text-stone-900">
+                    Gửi Yêu Cầu Tư Vấn Thành Công!
+                  </h5>
+                  <p className="text-xs text-stone-600 leading-relaxed max-w-sm mx-auto">
+                    Cảm ơn hai bạn! Plus Moments đã nhận được thông tin đăng ký tư vấn cho gói <strong>{packageData.name}</strong>. Ekip sẽ liên hệ lại với hai bạn trong ít phút qua số điện thoại/Zalo để gửi bảng concept và tư vấn chi tiết.
+                  </p>
+                  <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                    <a
+                      href={`https://zalo.me/0901577993?text=${encodeURIComponent(`Xin chào Plus Moments, mình vừa gửi yêu cầu tư vấn gói ${packageData.name}`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#0068FF] hover:bg-[#0054cc] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all shadow-sm"
+                    >
+                      <span>Nhắn Zalo Ngay (0901 577 993)</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSuccess(false);
+                        onClose();
+                      }}
+                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition-all cursor-pointer"
+                    >
+                      Đóng cửa sổ
+                    </button>
                   </div>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor={`${idPrefix}-email`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                      Email Nhận Xác Nhận
-                    </label>
-                    <input
-                      id={`${idPrefix}-email`}
-                      name="customerEmail"
-                      type="email"
-                      aria-label="Email Nhận Xác Nhận"
-                      value={formData.customerEmail}
-                      onChange={(e) => setFormData({ ...formData, customerEmail: e.target.value })}
-                      className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor={`${idPrefix}-weddingDate`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                      Ngày Dự Kiến Cưới / Chụp
-                    </label>
-                    <input
-                      id={`${idPrefix}-weddingDate`}
-                      name="weddingDate"
-                      type="text"
-                      aria-label="Ngày Dự Kiến Cưới hoặc Chụp"
-                      value={formData.weddingDate}
-                      onChange={(e) => setFormData({ ...formData, weddingDate: e.target.value })}
-                      className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor={`${idPrefix}-notes`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                    Ghi Chú Hoặc Mong Muốn Riêng
-                  </label>
-                  <textarea
-                    id={`${idPrefix}-notes`}
-                    name="notes"
-                    rows={2}
-                    aria-label="Ghi Chú Hoặc Mong Muốn Riêng"
-                    value={formData.notes}
-                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                    className="w-full px-3.5 py-2 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 leading-relaxed"
-                  />
-                </div>
-
-                {/* Honeypot Anti-Spam Fields (Hidden from humans) */}
-                <div className="hidden" aria-hidden="true">
-                  <input
-                    type="text"
-                    name="website_url"
-                    tabIndex={-1}
-                    autoComplete="off"
-                    value={formData.website_url}
-                    onChange={(e) => setFormData({ ...formData, website_url: e.target.value })}
-                  />
-                  <input
-                    type="text"
-                    name="confirm_hp_field"
-                    tabIndex={-1}
-                    autoComplete="off"
-                    value={formData.confirm_hp_field}
-                    onChange={(e) => setFormData({ ...formData, confirm_hp_field: e.target.value })}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full py-3.5 px-6 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 active:scale-[0.98] text-white text-xs font-semibold uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-                      <span>Đang Khởi Tạo Đơn & Mã VietQR...</span>
-                    </>
-                  ) : (
-                    <>
-                      <QrCode className="w-4 h-4 text-amber-400" />
-                      <span>
-                        {paymentMode === 'deposit30'
-                          ? `ĐẶT CỌC GIỮ NGÀY (${formatVND(depositAmount)})`
-                          : `THANH TOÁN TRỌN GÓI (${formatVND(depositAmount)})`}
-                      </span>
-                      <ArrowRight className="w-4 h-4 text-amber-400" />
-                    </>
+              ) : (
+                <form onSubmit={handleSubmit} className="space-y-3.5">
+                  {errorMessage && (
+                    <div className="p-3 bg-red-50 text-red-700 text-xs rounded-xl border border-red-200">
+                      {errorMessage}
+                    </div>
                   )}
-                </button>
-                <p className="text-[11px] text-center text-stone-600 font-light">
-                  Sau khi bấm, bạn sẽ được chuyển đến cổng thanh toán quét mã VietQR tự động.
-                </p>
-              </form>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor={`${idPrefix}-name`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                        Họ Tên Dâu & Rể <span className="text-luxury-600">*</span>
+                      </label>
+                      <input
+                        id={`${idPrefix}-name`}
+                        name="customerName"
+                        type="text"
+                        required
+                        aria-label="Họ Tên Dâu & Rể"
+                        value={formData.customerName}
+                        onChange={(e) => setFormData({ ...formData, customerName: e.target.value })}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor={`${idPrefix}-phone`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                        Số Điện Thoại <span className="text-luxury-600">*</span>
+                      </label>
+                      <input
+                        id={`${idPrefix}-phone`}
+                        name="customerPhone"
+                        type="tel"
+                        required
+                        aria-label="Số Điện Thoại"
+                        value={formData.customerPhone}
+                        onChange={(e) => setFormData({ ...formData, customerPhone: e.target.value })}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-medium"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor={`${idPrefix}-email`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                        Email Nhận Bản Tư Vấn
+                      </label>
+                      <input
+                        id={`${idPrefix}-email`}
+                        name="customerEmail"
+                        type="email"
+                        aria-label="Email Nhận Bản Tư Vấn"
+                        value={formData.customerEmail}
+                        onChange={(e) => setFormData({ ...formData, customerEmail: e.target.value })}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor={`${idPrefix}-weddingDate`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                        Ngày Dự Kiến Cưới / Chụp
+                      </label>
+                      <input
+                        id={`${idPrefix}-weddingDate`}
+                        name="weddingDate"
+                        type="text"
+                        aria-label="Ngày Dự Kiến Cưới hoặc Chụp"
+                        value={formData.weddingDate}
+                        onChange={(e) => setFormData({ ...formData, weddingDate: e.target.value })}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor={`${idPrefix}-notes`} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                      Ghi Chú Hoặc Mong Muốn Riêng
+                    </label>
+                    <textarea
+                      id={`${idPrefix}-notes`}
+                      name="notes"
+                      rows={2}
+                      aria-label="Ghi Chú Hoặc Mong Muốn Riêng"
+                      value={formData.notes}
+                      onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                      className="w-full px-3.5 py-2 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 leading-relaxed"
+                    />
+                  </div>
+
+                  {/* Honeypot Anti-Spam Fields (Hidden from humans) */}
+                  <div className="hidden" aria-hidden="true">
+                    <input
+                      type="text"
+                      name="website_url"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={formData.website_url}
+                      onChange={(e) => setFormData({ ...formData, website_url: e.target.value })}
+                    />
+                    <input
+                      type="text"
+                      name="confirm_hp_field"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={formData.confirm_hp_field}
+                      onChange={(e) => setFormData({ ...formData, confirm_hp_field: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full py-3.5 px-6 rounded-xl bg-[#2E2824] hover:bg-[#1A1614] active:scale-[0.98] text-white text-xs font-semibold uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                          <span>Đang Gửi Yêu Cầu Tư Vấn...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-4 h-4 text-amber-300" />
+                          <span>GỬI YÊU CẦU TƯ VẤN GÓI NÀY</span>
+                          <ArrowRight className="w-4 h-4 text-amber-300" />
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center justify-center gap-4 pt-1">
+                      <a
+                        href="https://zalo.me/0901577993"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-stone-700 hover:text-amber-800 font-medium flex items-center gap-1.5 transition-colors"
+                      >
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>Zalo tư vấn nhanh: <strong>0901 577 993</strong></span>
+                      </a>
+                    </div>
+                  </div>
+                </form>
+              )}
             </div>
           </div>
         </div>
