@@ -60,6 +60,8 @@ export default function AdminUsersPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -195,6 +197,8 @@ export default function AdminUsersPage() {
     setSelectedUser(user);
     setNewPassword('');
     setConfirmPassword('');
+    setResetError(null);
+    setResetSuccess(null);
     setIsResetPasswordModalOpen(true);
   };
 
@@ -203,13 +207,16 @@ export default function AdminUsersPage() {
     e.preventDefault();
     if (!selectedUser || resetSubmitting) return;
 
-    if (newPassword !== confirmPassword) {
-      alert('Xác nhận mật khẩu không khớp.');
+    setResetError(null);
+    setResetSuccess(null);
+
+    if (newPassword.length < 6) {
+      setResetError('Mật khẩu mới phải có ít nhất 6 ký tự.');
       return;
     }
 
-    if (newPassword.length < 6) {
-      alert('Mật khẩu mới phải có ít nhất 6 ký tự.');
+    if (newPassword !== confirmPassword) {
+      setResetError('Mật khẩu xác nhận không khớp.');
       return;
     }
 
@@ -222,14 +229,17 @@ export default function AdminUsersPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || 'Đặt lại mật khẩu thất bại');
+        setResetError(data.error || 'Đặt lại mật khẩu thất bại.');
       } else {
-        alert(data.message || 'Đã đổi mật khẩu thành công');
-        setIsResetPasswordModalOpen(false);
-        setSelectedUser(null);
+        setResetSuccess(data.message || 'Đã cập nhật mật khẩu mới thành công!');
+        setTimeout(() => {
+          setIsResetPasswordModalOpen(false);
+          setSelectedUser(null);
+          setResetSuccess(null);
+        }, 1200);
       }
     } catch {
-      alert('Lỗi mạng khi đặt lại mật khẩu');
+      setResetError('Lỗi kết nối máy chủ khi đặt lại mật khẩu.');
     } finally {
       setResetSubmitting(false);
     }
@@ -726,34 +736,61 @@ export default function AdminUsersPage() {
             </div>
 
             <form onSubmit={handleResetPassword} className="space-y-4 text-xs">
+              {resetError && (
+                <div className="p-3 text-xs bg-red-50 border border-red-200 text-red-700 rounded-xl flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0 text-red-600" />
+                  <span>{resetError}</span>
+                </div>
+              )}
+
+              {resetSuccess && (
+                <div className="p-3 text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                  <span>{resetSuccess}</span>
+                </div>
+              )}
+
               <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Mật khẩu mới *</label>
-                <input
-                  type="password"
-                  required
-                  placeholder="Tối thiểu 6 ký tự"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                />
+                <label className="block font-semibold text-stone-700">Mật khẩu mới (Tối thiểu 6 ký tự) *</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    placeholder="Tối thiểu 6 ký tự"
+                    value={newPassword}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      if (resetError) setResetError(null);
+                    }}
+                    className="w-full pl-9 pr-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
+                  />
+                </div>
               </div>
 
               <div className="space-y-1">
                 <label className="block font-semibold text-stone-700">Xác nhận mật khẩu mới *</label>
-                <input
-                  type="password"
-                  required
-                  placeholder="Nhập lại mật khẩu mới"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                />
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    placeholder="Nhập lại mật khẩu mới"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (resetError) setResetError(null);
+                    }}
+                    className="w-full pl-9 pr-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
+                  />
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3">
                 <button
                   type="button"
                   onClick={() => setIsResetPasswordModalOpen(false)}
+                  disabled={resetSubmitting}
                   className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 cursor-pointer font-medium"
                 >
                   Hủy
@@ -761,9 +798,19 @@ export default function AdminUsersPage() {
                 <button
                   type="submit"
                   disabled={resetSubmitting}
-                  className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-medium shadow-md cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-stone-800 text-white font-medium shadow-md cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                 >
-                  {resetSubmitting ? 'Đang đổi...' : 'Xác Nhận Đổi Mật Khẩu'}
+                  {resetSubmitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Đang lưu mật khẩu...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-champagne-gold" />
+                      <span>Lưu Mật Khẩu</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>

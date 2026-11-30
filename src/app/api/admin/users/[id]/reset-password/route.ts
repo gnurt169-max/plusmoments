@@ -37,11 +37,11 @@ export async function POST(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'Không tìm thấy tài khoản quản trị' }, { status: 404 });
     }
 
-    // Scoped restriction for ADMIN: can only reset password for USER
+    // Scoped restriction for ADMIN: can only reset password for USER or their own account
     if (session.role === AdminRole.ADMIN) {
-      if (targetUser.role !== AdminRole.USER) {
+      if (targetUser.role !== AdminRole.USER && session.userId !== targetUser.id) {
         return NextResponse.json(
-          { error: 'Bạn chỉ có quyền đặt lại mật khẩu cho tài khoản người dùng thông thường (USER).' },
+          { error: 'Bạn chỉ có quyền đặt lại mật khẩu cho tài khoản người dùng thông thường (USER) hoặc tài khoản của chính mình.' },
           { status: 403 }
         );
       }
@@ -53,7 +53,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
 
     const body = await request.json();
-    const { newPassword } = body;
+    const newPassword = body.newPassword || body.password;
 
     if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
       return NextResponse.json({ error: 'Mật khẩu mới phải có độ dài tối thiểu 6 ký tự' }, { status: 400 });
