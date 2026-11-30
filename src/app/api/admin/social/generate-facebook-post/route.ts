@@ -212,6 +212,7 @@ export async function POST(request: Request) {
       hotline: customHotline,
       address: customAddress,
       brandName: customBrandName,
+      onlyCuration = false,
     } = body;
 
     // 1. Fetch System Settings & Studio Identity
@@ -232,12 +233,8 @@ export async function POST(request: Request) {
       '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
 
     const effectiveBrandName =
-      (
-        customBrandName?.trim() ||
-        (setting?.logoTextPrimary && setting?.logoTextSecondary
-          ? `${setting.logoTextPrimary} - ${setting.logoTextSecondary}`
-          : setting?.brandName || 'PLUSMOMENTS - LUXURY WEDDING STUDIO')
-      ).toUpperCase();
+      customBrandName?.trim() ||
+      'PLUS MOMENTS - WEDDING PICTURES & FILMS';
 
     // 2. Gather All Images
     const rawImages: string[] = [];
@@ -329,6 +326,25 @@ export async function POST(request: Request) {
       matchedMediaChunks
     );
 
+    // If request only asks for curation without copywriting generation, return immediately
+    if (onlyCuration) {
+      return NextResponse.json({
+        success: true,
+        postContent: '',
+        curatedPhotos,
+        chunksUsed: matchedMediaChunks
+          .map((m) => m.chunkTitle || m.aiContext)
+          .filter(Boolean)
+          .slice(0, 5),
+        detectedCostumes: [],
+        contact: {
+          hotline: effectiveHotline,
+          address: effectiveAddress,
+          brandName: effectiveBrandName,
+        },
+      });
+    }
+
     // 5. EXTRACT VISUAL INSIGHTS FROM CHUNKS FOR GROUND TRUTH CONTEXT
     const chunkHighlights: string[] = [];
     let detectedCostumes: string[] = [];
@@ -408,6 +424,10 @@ export async function POST(request: Request) {
       ? '⚠️ RÀNG BUỘC TRANG PHỤC: Bộ ảnh này mang phong cách Studio Editorial / Minimalist. Hãy tập trung ca ngợi vẻ đẹp thần thái, ánh sáng điện ảnh và trang phục cưới thanh lịch, tinh tế.'
       : '⚠️ RÀNG BUỘC TRANG PHỤC: Miêu tả trang phục cưới chỉn chu, phù hợp với concept Pre-Wedding / Wedding Day thực tế.';
 
+    const hashtags = isTraditionalOrAoDai
+      ? '#PlusMoments #AnhCuoiLuxury #LeVuQuy #LeGiaTien #AoDaiCuoi #PhongSuNgayCuoi #StudioAnhCuoi'
+      : '#PlusMoments #StudioAnhCuoi #AnhCuoiLuxury #PreWeddingEditorial #ChupAnhCuoiTPHCM #PhongSuNgayCuoi #WeddingPhotography';
+
     const systemInstruction = `Bạn là Giám đốc Sáng tạo và Trưởng bộ phận Copywriting Fanpage Facebook của PlusMoments Wedding Studio (${effectiveAddress} - Hotline/Zalo: ${effectiveHotline}).
 Tôn chỉ thương hiệu: Sang trọng (Luxury), Tinh tế, Giàu cảm xúc, Ngôn ngữ ánh sáng điện ảnh (Cinematic Art). 
 Tôn vinh tình yêu đôi lứa bằng những khung hình chân thật, không gượng gạo.`;
@@ -430,24 +450,25 @@ ${detectedScenes.length > 0 ? `- Bối cảnh: ${detectedScenes.join(', ')}` : '
 
 ${costumeInstruction}
 
-=== BỐ CỤC BÀI ĐĂNG FACEBOOK BẮT BUỘC ===
-1. Dòng 1: Icon cảm xúc phù hợp (${isTraditionalOrAoDai ? '🕊️' : '💍'}) + Tiêu đề giật tít truyền cảm hứng IN HOA (dưới 15 từ).
-2. Đoạn mở đầu (Hook) 2-3 câu khơi gợi cảm xúc theo phong cách giọng văn đã chọn, phản ánh đúng tinh thần concept và trang phục thực tế.
-3. Đoạn thân bài: Kể câu chuyện tình yêu của hai bạn, cảm xúc chân thực của buổi lễ/buổi chụp dựa trên các Knowledge Chunks thực tế (không sáo rỗng, không sai trang phục).
-4. Khung thông tin bộ ảnh:
+=== BỐ CỤC BÀI ĐĂNG FACEBOOK BẮT BUỘC (4 PHẦN CHUẨN MỰC) ===
+1. Tiêu đề: Icon cảm xúc (${isTraditionalOrAoDai ? '🕊️' : '💍'}) + Tiêu đề giật tít truyền cảm hứng IN HOA (dưới 15 từ).
+2. Thân bài (2–3 đoạn tự sự điện ảnh): Kể câu chuyện tình yêu của hai bạn, tái hiện chân thực cảm xúc, không gian ánh sáng và nét đẹp trang phục bám sát các Knowledge Chunks thực tế (không sáo rỗng, đúng trang phục).
+3. Khung thông tin bộ ảnh & Kêu gọi hành động:
 📸 Thông tin bộ ảnh:
 • Dâu & Rể: ${effectiveCouple}
 • Concept: ${effectiveConcept}
 • Nhiếp ảnh & Hậu kỳ: PlusMoments Team
 • Địa điểm: ${effectiveLocation}
-5. Lời kêu gọi hành động (Call to action): "👉 Inbox ngay cho PlusMoments để cùng chúng mình thiết kế concept cưới độc bản dành riêng cho hai bạn trong mùa cưới này nhé! ✨"
-6. Chữ ký Studio:
+
+👉 Inbox ngay cho PlusMoments để cùng chúng mình thiết kế concept cưới độc bản dành riêng cho hai bạn trong mùa cưới này nhé! ✨
+4. Chữ ký Studio & 6-7 Hashtags chuẩn SEO:
 ---
 💍 ${effectiveBrandName}
 Hotline / Zalo: ${effectiveHotline}
-Website chi tiết: ${postUrl}
 Địa chỉ: ${effectiveAddress}
-7. Bộ hashtag Facebook: #PlusMoments #StudioAnhCuoi #AnhCuoiLuxury #PreWeddingEditorial #ChupAnhCuoiTPHCM #PhongSuNgayCuoi và các hashtag liên quan concept/địa điểm (ví dụ: ${isTraditionalOrAoDai ? '#AoDaiCuoi #LeVuQuy #LeGiaTien' : '#PreWedding #StudioEditorial'}).
+Website: ${postUrl}
+
+${hashtags}
 
 Chỉ trả về trực tiếp toàn bộ nội dung bài đăng Facebook hoàn chỉnh, sẵn sàng copy đăng ngay, không kèm bất kỳ lời dẫn hay ghi chú giải thích nào của AI.`;
 
@@ -528,8 +549,8 @@ ${effectiveStory ? `\n💭 "${effectiveStory.slice(0, 240)}..."\n` : ''}
 ---
 💍 ${effectiveBrandName}
 Hotline / Zalo: ${effectiveHotline}
-Website chi tiết: ${postUrl}
 Địa chỉ: ${effectiveAddress}
+Website: ${postUrl}
 
 ${hashtags}`;
     }

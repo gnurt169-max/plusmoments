@@ -404,6 +404,52 @@ ${hashtags}`;
     }
   };
 
+  // Pre-fetch smart photo curation and knowledge chunks in background without generating text
+  const fetchCurationOnly = async () => {
+    try {
+      const res = await fetch('/api/admin/social/generate-facebook-post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          albumId: data.albumId || data.id,
+          slug: data.slug,
+          title: data.title,
+          type: data.type,
+          concept: data.concept || data.category,
+          category: data.category,
+          images: allImages,
+          coverImage: data.coverImage,
+          onlyCuration: true,
+        }),
+      });
+      const resData = await res.json();
+      if (res.ok && resData?.success) {
+        if (Array.isArray(resData.curatedPhotos) && resData.curatedPhotos.length > 0) {
+          const map: Record<string, { role: string; label: string; reason: string }> = {};
+          const curatedUrls: string[] = [];
+          resData.curatedPhotos.forEach((p: any) => {
+            map[p.url] = {
+              role: p.role,
+              label: p.label,
+              reason: p.reason,
+            };
+            curatedUrls.push(p.url);
+          });
+          setCurationMap(map);
+          setSelectedImages(curatedUrls);
+        }
+        if (Array.isArray(resData.chunksUsed)) {
+          setChunksUsed(resData.chunksUsed);
+        }
+        if (Array.isArray(resData.detectedCostumes)) {
+          setDetectedCostumes(resData.detectedCostumes);
+        }
+      }
+    } catch (e) {
+      console.warn('[FETCH_CURATION_WARN]:', e);
+    }
+  };
+
   // Smart 4-Photo selection handler
   const handleSmartCuration = () => {
     const curatedUrls = Object.keys(curationMap);
@@ -411,38 +457,36 @@ ${hashtags}`;
       setSelectedImages(curatedUrls.slice(0, 4));
       return;
     }
-    // If not curated yet, call API to curate
-    generateWithRAG(selectedTone);
+    // If not curated yet, fetch curation
+    fetchCurationOnly();
   };
 
-  // Initialize content on open: immediate preview + automatic RAG generation
+  // Initialize content on open: textarea starts BLANK ("") per user requirement
   useEffect(() => {
     if (isOpen) {
       setIsCopied(false);
       setIsCopiedLinks(false);
       setHasUserEdited(false);
-      // Immediate template preview
-      setPostContent(generateTemplate(selectedTone, studioContact));
-      // Auto call RAG with Knowledge Chunks & Smart Curation
-      generateWithRAG(selectedTone);
+      // Strictly blank textarea on open
+      setPostContent('');
+      // Auto select first 4 images immediately as initial state
+      setSelectedImages(allImages.slice(0, 4));
+      // Pre-fetch smart photo curation and knowledge chunks in background without filling text
+      fetchCurationOnly();
     }
   }, [isOpen]);
-
-  // Re-generate content when dynamic studioContact loads if user hasn't typed custom edits
-  useEffect(() => {
-    if (isOpen && !hasUserEdited && !isGeneratingAI) {
-      setPostContent(generateTemplate(selectedTone, studioContact));
-    }
-  }, [studioContact]);
 
   // Handle tone change
   const handleToneChange = (tone: ToneType) => {
     setSelectedTone(tone);
     setHasUserEdited(false);
-    generateWithRAG(tone);
+    // If user already generated content, re-generate in new tone
+    if (postContent.trim()) {
+      generateWithRAG(tone);
+    }
   };
 
-  // Call AI rewrite button
+  // Call AI write / rewrite button
   const handleAIRewrite = () => {
     generateWithRAG(selectedTone);
   };
@@ -600,7 +644,13 @@ ${hashtags}`;
                   ) : (
                     <Bot className="w-3.5 h-3.5 text-luxury-400" />
                   )}
-                  <span>{isGeneratingAI ? 'AI Đang Viết...' : '✨ AI Viết Lại'}</span>
+                  <span>
+                    {isGeneratingAI
+                      ? 'AI Đang Viết...'
+                      : postContent.trim() === ''
+                      ? '✨ AI Viết Bài'
+                      : '✨ AI Viết Lại'}
+                  </span>
                 </button>
               </div>
 
@@ -651,11 +701,39 @@ ${hashtags}`;
                       <span>Đã nạp {chunksUsed.length} Knowledge Chunks</span>
                     </span>
                   )}
-                  {detectedCostumes.length > 0 && (
-                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-medium border border-amber-300/60 truncate max-w-[200px]">
-                      Trang phục: {detectedCostumes.slice(0, 2).join(', ')}
-                    </span>
-                  )}
+                  {(() => {
+                    const fullContextLower = `${data.title} ${data.concept || ''} ${data.category || ''} ${data.description || ''} ${data.summary || ''}`.toLowerCase();
+                    const isTrad =
+                      fullContextLower.includes('vu quy') ||
+                      fullContextLower.includes('gia tiên') ||
+                      fullContextLower.includes('áo dài') ||
+                      fullContextLower.includes('sắc đỏ') ||
+                      fullContextLower.includes('truyền thống') ||
+                      fullContextLower.includes('đính hôn') ||
+                      fullContextLower.includes('rước dâu');
+                    const isModern =
+                      fullContextLower.includes('pre-wedding') ||
+                      fullContextLower.includes('studio') ||
+                      fullContextLower.includes('editorial') ||
+                      fullContextLower.includes('vogue') ||
+                      fullContextLower.includes('tiệc cưới');
+
+                    const badgeText = isTrad
+                      ? 'Trang phục: Áo dài cưới & Lễ phục truyền thống'
+                      : isModern
+                      ? 'Trang phục: Váy cưới & Vest'
+                      : detectedCostumes.length > 0 && !detectedCostumes[0].toLowerCase().includes('váy')
+                      ? `Trang phục: ${detectedCostumes[0]}`
+                      : isTrad
+                      ? 'Trang phục: Áo dài cưới & Lễ phục truyền thống'
+                      : 'Trang phục: Váy cưới & Vest';
+
+                    return (
+                      <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-medium border border-amber-300/60 truncate max-w-[280px]">
+                        {badgeText}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <span className="font-mono text-[11px]">{postContent.length} ký tự</span>
               </div>
@@ -675,7 +753,7 @@ ${hashtags}`;
                 }}
                 rows={16}
                 className="w-full p-4 text-xs font-sans text-charcoal-900 bg-white border border-stone-300 rounded-2xl shadow-inner focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 leading-relaxed font-normal"
-                placeholder="Nội dung bài đăng Facebook..."
+                placeholder="Nhập nội dung bài đăng Fanpage của bạn tại đây, hoặc chọn phong cách giọng văn bên trên và bấm '✨ AI Viết Bài' để AI tự động soạn thảo từ dữ liệu Chunks..."
               />
             </div>
 
