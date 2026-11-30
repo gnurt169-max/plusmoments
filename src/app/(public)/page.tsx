@@ -117,7 +117,7 @@ export default async function HomePage() {
     getCachedBlogs(),
   ]);
 
-  const featuredAlbumsRaw = (allAlbumsRaw || []).slice(0, 6);
+  const featuredAlbumsRaw = (allAlbumsRaw || []).slice(0, 8);
   const totalAlbumsCount = (allAlbumsRaw || []).length;
   const totalPackagesCount = (allPackagesRaw || []).length;
   const featuredPostsRaw = (allBlogsRaw || []).slice(0, 3);

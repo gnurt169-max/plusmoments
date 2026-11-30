@@ -72,6 +72,7 @@ const fetchAlbumsCached = unstable_cache(
         include: {
           media: { take: 1, orderBy: { orderIndex: 'asc' } },
           package: true,
+          _count: { select: { media: true } },
         },
       });
       return albums.map((a) => ({

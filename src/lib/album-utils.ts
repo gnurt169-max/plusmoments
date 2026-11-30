@@ -152,5 +152,6 @@ export function serializeAlbumForClient(a: any) {
     coverImage,
     videoUrl,
     blurDataUrl,
+    photoCount: typeof a._count?.media === 'number' ? a._count.media : (Array.isArray(a.media) ? a.media.length : 0),
   };
 }
