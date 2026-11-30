@@ -78,7 +78,7 @@ export function PricingSection({
         )}
       </div>
 
-      {/* PACKAGES GRID: VERTICAL STACK ON MOBILE (< md), 2-COL TABLET, 3-COL DESKTOP */}
+      {/* PACKAGES GRID: VERTICAL STACK ON MOBILE (< md), 3-COL TABLET, 5-COL DESKTOP */}
       {packages.length === 0 ? (
         <div className="text-center py-16 bg-stone-900/40 rounded-3xl border border-dashed border-stone-800 max-w-xl mx-auto space-y-3">
           <Sparkles className="w-8 h-8 text-amber-500/60 mx-auto" />
@@ -90,16 +90,16 @@ export function PricingSection({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8 max-w-7xl mx-auto items-stretch">
-          {packages.map((pkg, index) => (
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 xl:gap-5 max-w-[1600px] mx-auto items-stretch">
+          {packages.slice(0, 5).map((pkg, index) => (
             <EditorialReveal
               key={pkg.id}
-              delay={(index % 3) * 80}
+              delay={(index % 5) * 60}
               className="w-full flex"
             >
               <PackageCard
                 pkg={pkg}
-                priority={index < 3}
+                priority={index < 5}
                 isSummary={isSummary}
                 tierIndex={index}
                 previousPkg={index > 0 ? packages[index - 1] : null}
@@ -113,7 +113,7 @@ export function PricingSection({
 
       {/* INTERACTIVE COMPARISON MATRIX (BẢNG ĐỐI CHIẾU QUYỀN LỢI CHI TIẾT TRỰC QUAN) */}
       {packages.length >= 2 && (
-        <div className="mt-14 sm:mt-18 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="mt-14 sm:mt-18 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
           <PackageComparisonMatrix
             packages={packages}
             onConsult={(pkg) => setConsultPackageName(pkg.name)}
