@@ -115,7 +115,7 @@ export function PricingSection({
       {packages.length >= 2 && (
         <div className="mt-14 sm:mt-18 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
           <PackageComparisonMatrix
-            packages={packages}
+            packages={packages.slice(0, 5)}
             onConsult={(pkg) => setConsultPackageName(pkg.name)}
             darkTheme={darkTheme}
           />
