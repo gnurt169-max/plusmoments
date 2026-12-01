@@ -5,6 +5,12 @@ import { getAdminSession } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 import { resolvePublicUrlBlurDataUrl } from '@/lib/image-variants';
 import { normalizeLocationLabel } from '@/lib/album-utils';
+import {
+  getCanonicalBaseUrl,
+  isGoogleIndexingConfigured,
+  requestGoogleUrlIndex,
+  revalidateSeoPaths,
+} from '@/lib/google-indexing';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +32,56 @@ const ALLOWED_ALBUM_FIELDS = [
   'views',
   'metaTitle',
   'metaDescription',
+  'seoKeywords',
+  'seoArticle',
+  'lastIndexedAt',
+  'indexStatus',
   'packageId',
   'createdById',
 ] as const;
+
+function sanitizeSeoKeywords(val: unknown): string[] {
+  if (!val) return [];
+  const rawList = Array.isArray(val)
+    ? val
+    : typeof val === 'string'
+    ? val.split(/[\n,]/)
+    : [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of rawList) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    const key = trimmed.toLowerCase();
+    if (trimmed && !seen.has(key)) {
+      seen.add(key);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
+function resolveSeoAltText(
+  url: string,
+  idx: number,
+  mediaAltTexts: unknown,
+  title: string,
+  coupleNames: string,
+  seoKeywords: string[]
+): string {
+  if (mediaAltTexts && typeof mediaAltTexts === 'object') {
+    if (Array.isArray(mediaAltTexts) && typeof mediaAltTexts[idx] === 'string' && mediaAltTexts[idx].trim()) {
+      return mediaAltTexts[idx].trim();
+    }
+    const mapAlt = (mediaAltTexts as Record<string, unknown>)[url];
+    if (typeof mapAlt === 'string' && mapAlt.trim()) {
+      return mapAlt.trim();
+    }
+  }
+  const primaryKw = seoKeywords[0] || 'chụp ảnh cưới cao cấp';
+  const couplePart = coupleNames && coupleNames !== 'Cô dâu & Chú rể' ? ` - ${coupleNames}` : '';
+  return `${primaryKw} ${title}${couplePart} - Ảnh ${idx + 1} | PlusMoments Studio`.slice(0, 140);
+}
 
 function extractMediaUrls(body: Record<string, any>): string[] {
   const rawUrls = body.mediaUrls ?? body.batchMediaUrls;
@@ -123,7 +176,7 @@ async function handleUpdate(request: Request, id: string) {
     const body = await request.json();
 
     // 1. Explicitly separate batchMediaUrls and media to prevent Prisma Unknown Argument error
-    const { batchMediaUrls, mediaUrls, media, id: bodyId, ...rawFields } = body;
+    const { batchMediaUrls, mediaUrls, mediaAltTexts, media, id: bodyId, ...rawFields } = body;
     const targetId = id || bodyId;
 
     if (!targetId) {
@@ -136,7 +189,7 @@ async function handleUpdate(request: Request, id: string) {
     // Ownership check: USER can only edit their own albums
     const existingAlbum = await prisma.album.findUnique({
       where: { id: targetId },
-      select: { id: true, createdById: true },
+      select: { id: true, createdById: true, title: true, coupleNames: true, seoKeywords: true },
     });
 
     if (!existingAlbum) {
@@ -181,6 +234,15 @@ async function handleUpdate(request: Request, id: string) {
     if (albumUpdateData.published !== undefined) {
       albumUpdateData.published = Boolean(albumUpdateData.published);
     }
+    if ('seoKeywords' in rawFields) {
+      albumUpdateData.seoKeywords = sanitizeSeoKeywords(rawFields.seoKeywords);
+    }
+    if ('seoArticle' in rawFields) {
+      albumUpdateData.seoArticle =
+        typeof rawFields.seoArticle === 'string' && rawFields.seoArticle.trim()
+          ? rawFields.seoArticle.trim()
+          : null;
+    }
     delete albumUpdateData.packageId;
 
     let packageRelation = {};
@@ -199,13 +261,17 @@ async function handleUpdate(request: Request, id: string) {
       };
     }
 
+    const effectiveTitle = albumUpdateData.title || existingAlbum.title || 'Album';
+    const effectiveCouple = albumUpdateData.coupleNames || existingAlbum.coupleNames || '';
+    const effectiveKeywords = albumUpdateData.seoKeywords || existingAlbum.seoKeywords || [];
+
     const precomputedMediaRecords =
       urls.length > 0
         ? await Promise.all(
             urls.map(async (url, idx) => ({
               albumId: targetId,
               url,
-              altText: `${albumUpdateData.title || rawFields.title || 'Album'} - Ảnh ${idx + 1}`,
+              altText: resolveSeoAltText(url, idx, mediaAltTexts, effectiveTitle, effectiveCouple, effectiveKeywords),
               blurDataUrl: await resolvePublicUrlBlurDataUrl(url),
               orderIndex: idx,
               isCover: idx === 0,
@@ -235,13 +301,22 @@ async function handleUpdate(request: Request, id: string) {
       });
     });
 
-    revalidateTag('albums');
-    revalidatePath('/', 'page');
-    revalidatePath('/bo-suu-tap', 'page');
-    revalidatePath('/albums', 'page');
-    if (updated.slug) {
-      revalidatePath(`/bo-suu-tap/${updated.slug}`, 'page');
-      revalidatePath(`/albums/${updated.slug}`, 'page');
+    revalidateSeoPaths(updated.slug);
+
+    if (updated.published && updated.slug && isGoogleIndexingConfigured()) {
+      const albumUrl = `${getCanonicalBaseUrl()}/bo-suu-tap/${updated.slug}`;
+      const idxRes = await requestGoogleUrlIndex(albumUrl).catch(() => null);
+      if (idxRes) {
+        await prisma.album
+          .update({
+            where: { id: updated.id },
+            data: {
+              lastIndexedAt: new Date(),
+              indexStatus: idxRes.ok ? 'INDEX_REQUESTED' : 'PENDING',
+            },
+          })
+          .catch(() => {});
+      }
     }
 
     return NextResponse.json({

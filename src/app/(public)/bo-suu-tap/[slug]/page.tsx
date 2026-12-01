@@ -18,9 +18,59 @@ import { ScrollProgressBar } from '@/components/ui/ScrollProgressBar';
 import { FloatingStoryPill } from '@/components/ui/FloatingStoryPill';
 import { NextStoryTeaser } from '@/components/common/NextStoryTeaser';
 import { AlbumLeadTrigger } from '@/components/albums/AlbumLeadTrigger';
-import { MapPin, Calendar, Heart, ArrowLeft, Sparkles, Image as ImageIcon } from 'lucide-react';
+import { MapPin, Calendar, Heart, ArrowLeft, Sparkles, Image as ImageIcon, ArrowRight } from 'lucide-react';
 import { normalizeLocationLabel } from '@/lib/album-utils';
 import { resolveMediaListDimensions, resolveImageDimension } from '@/lib/server-image-dimensions';
+
+const DEFAULT_SEO_KEYWORDS = ['chụp ảnh cưới cao cấp', 'chụp ảnh cưới TPHCM', 'PlusMoments Studio'];
+
+function buildEnrichedAltText(
+  existingAlt: string | null | undefined,
+  albumTitle: string,
+  coupleNames: string | null | undefined,
+  primaryKeyword: string,
+  idx: number
+): string {
+  const trimmed = (existingAlt || '').trim();
+  const isGeneric =
+    !trimmed ||
+    trimmed.toLowerCase() === albumTitle.toLowerCase() ||
+    /^.+\s*-\s*ảnh\s*\d+$/i.test(trimmed);
+
+  if (!isGeneric && trimmed.toLowerCase().includes(primaryKeyword.toLowerCase())) {
+    return trimmed;
+  }
+
+  const couplePart =
+    coupleNames && coupleNames.trim() && coupleNames.trim() !== 'Cô dâu & Chú rể'
+      ? ` ${coupleNames.trim()}`
+      : '';
+  const suffix = idx >= 0 ? ` - Khung hình #${idx + 1}` : '';
+  return `${primaryKeyword} - ${albumTitle}${couplePart}${suffix} | PlusMoments Studio`;
+}
+
+function renderEditorialMarkdownBlocks(markdown: string) {
+  const lines = markdown.split(/\r?\n/);
+  const blocks: Array<{ type: 'h2' | 'h3' | 'p' | 'li'; content: string }> = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('### ')) {
+      blocks.push({ type: 'h3', content: line.replace(/^###\s+/, '').trim() });
+    } else if (line.startsWith('## ')) {
+      blocks.push({ type: 'h2', content: line.replace(/^##\s+/, '').trim() });
+    } else if (line.startsWith('# ')) {
+      blocks.push({ type: 'h2', content: line.replace(/^#\s+/, '').trim() });
+    } else if (/^[-•*✦]\s+/.test(line)) {
+      blocks.push({ type: 'li', content: line.replace(/^[-•*✦]\s+/, '').trim() });
+    } else {
+      blocks.push({ type: 'p', content: line.replace(/\*\*(.*?)\*\*/g, '$1') });
+    }
+  }
+
+  return blocks;
+}
 
 const ConsultationForm = dynamic(
   () => import('@/components/home/ConsultationForm').then((mod) => mod.ConsultationForm),
@@ -41,22 +91,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const settings = await getCachedSystemSettings();
-  const baseUrl = settings.canonicalBaseUrl || 'https://plusmoments.vn';
+  const baseUrl = (settings.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
   const albumUrl = `${baseUrl}/bo-suu-tap/${album.slug}`;
 
   const locationDisplay = normalizeLocationLabel(album.location);
+  const albumKeywords =
+    Array.isArray((album as any).seoKeywords) && (album as any).seoKeywords.length > 0
+      ? ((album as any).seoKeywords as string[])
+      : DEFAULT_SEO_KEYWORDS;
+  const primaryKeyword = albumKeywords[0] || 'chụp ảnh cưới cao cấp';
 
   const title = album.metaTitle || `${album.title} - ${album.coupleNames} | PlusMoments`;
   const description =
     album.metaDescription ||
     album.subtitle ||
-    `Chiêm ngưỡng bộ ảnh cưới ${album.title} của cặp đôi ${album.coupleNames} tại ${locationDisplay} thực hiện bởi PlusMoments Studio.`;
+    `Chiêm ngưỡng bộ ảnh ${primaryKeyword} ${album.title} của cặp đôi ${album.coupleNames} tại ${locationDisplay} thực hiện bởi PlusMoments Studio.`;
 
   const coverImageUrl = toAbsoluteUrl(album.coverImage, baseUrl);
+  const coverAlt = buildEnrichedAltText(album.title, album.title, album.coupleNames, primaryKeyword, -1);
 
   return {
     title,
     description,
+    keywords: albumKeywords,
     alternates: {
       canonical: albumUrl,
     },
@@ -69,7 +126,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
           url: coverImageUrl,
           width: 1200,
           height: 800,
-          alt: album.title,
+          alt: coverAlt,
         },
       ],
       type: 'article',
@@ -97,8 +154,24 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
     notFound();
   }
 
-  const baseUrl = settings.canonicalBaseUrl || 'https://plusmoments.vn';
+  const baseUrl = (settings.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
   const albumUrl = `${baseUrl}/bo-suu-tap/${album.slug}`;
+
+  const albumSeoKeywords: string[] =
+    Array.isArray((album as any).seoKeywords) && (album as any).seoKeywords.length > 0
+      ? (album as any).seoKeywords
+      : DEFAULT_SEO_KEYWORDS;
+  const primarySeoKeyword = albumSeoKeywords[0] || 'chụp ảnh cưới cao cấp';
+  const albumSeoArticle: string =
+    typeof (album as any).seoArticle === 'string' ? (album as any).seoArticle.trim() : '';
+  const editorialBlocks = albumSeoArticle ? renderEditorialMarkdownBlocks(albumSeoArticle) : [];
+  const coverSeoAlt = buildEnrichedAltText(
+    album.title,
+    album.title,
+    album.coupleNames,
+    primarySeoKeyword,
+    -1
+  );
 
   // Find next album for the Next Story Teaser & Side Rail
   const currentIdx = allAlbums.findIndex((a) => a.slug === params.slug);
@@ -136,7 +209,11 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
     : null;
 
   // Resolve true physical dimensions (portrait vs landscape) to eliminate jumping/resizing
-  const resolvedMedia = await resolveMediaListDimensions(album.media);
+  const rawResolvedMedia = await resolveMediaListDimensions(album.media);
+  const resolvedMedia = rawResolvedMedia.map((m, idx) => ({
+    ...m,
+    altText: buildEnrichedAltText(m.altText, album.title, album.coupleNames, primarySeoKeyword, idx),
+  }));
 
   // Resolve coverImage true dimensions to adapt Hero layout
   const coverDimension = await resolveImageDimension(album.coverImage);
@@ -157,7 +234,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
         targetCtaZoneId="linked-package-section"
       />
 
-      {/* Schema.org BreadcrumbList & ImageGallery */}
+      {/* Schema.org BreadcrumbList, ImageGallery & Organization */}
       <BreadcrumbJsonLd
         items={[
           { name: 'Trang chủ', item: baseUrl },
@@ -166,9 +243,18 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
         ]}
       />
       <ImageGalleryJsonLd
-        name={album.title}
-        description={album.description || album.title}
+        name={album.metaTitle || album.title}
+        description={album.metaDescription || album.description || album.title}
         url={albumUrl}
+        baseUrl={baseUrl}
+        keywords={albumSeoKeywords}
+        articleBody={albumSeoArticle || album.description || undefined}
+        organization={{
+          name: 'PlusMoments Studio',
+          address: '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh',
+          telephone: '0901577993',
+          url: baseUrl,
+        }}
         images={resolvedMedia.map((m) => ({
           url: m.url,
           caption: m.caption || m.altText,
@@ -265,7 +351,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
               <div className="relative z-10 w-full aspect-[3/4] max-h-[82vh] rounded-2xl overflow-hidden shadow-xl">
                 <ProtectedImage
                   src={album.coverImage}
-                  alt={album.title}
+                  alt={coverSeoAlt}
                   priority
                   objectPosition="object-[50%_18%]"
                   sizes="(max-width: 640px) 95vw, 560px"
@@ -290,7 +376,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
               {/* Pristine uncropped landscape cover photo */}
               <ProtectedImage
                 src={album.coverImage}
-                alt={album.title}
+                alt={coverSeoAlt}
                 priority
                 objectPosition="object-center"
                 sizes="(max-width: 1024px) 95vw, 1024px"
@@ -380,6 +466,98 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
                 />
               </div>
             </div>
+
+            {/* RICH EDITORIAL SEO ARTICLE & INTERNAL LINKS */}
+            {editorialBlocks.length > 0 && (
+              <EditorialReveal
+                as="article"
+                className="bg-[#FAF8F5] border border-[#E8E2D9] rounded-3xl p-6 sm:p-10 lg:p-12 shadow-xs space-y-6"
+              >
+                <div className="space-y-2 pb-5 border-b border-[#E8E2D9]">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] font-semibold text-[#8C6D46]">
+                    <Sparkles className="w-3 h-3 text-[#A68256]" />
+                    <span>EDITORIAL JOURNAL • PLUSMOMENTS STUDIO</span>
+                  </span>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-light text-[#1C1917] leading-snug">
+                    Câu Chuyện & Ngôn Ngữ Nghệ Thuật Bộ Ảnh {album.title}
+                  </h2>
+                </div>
+
+                <div className="space-y-4 text-[15px] leading-[1.9] text-[#44403C] font-light">
+                  {editorialBlocks.map((block, idx) => {
+                    if (block.type === 'h2') {
+                      return (
+                        <h2
+                          key={idx}
+                          className="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] pt-3 leading-snug"
+                        >
+                          {block.content}
+                        </h2>
+                      );
+                    }
+                    if (block.type === 'h3') {
+                      return (
+                        <h3
+                          key={idx}
+                          className="font-serif text-lg font-medium text-[#292524] pt-2 leading-snug"
+                        >
+                          {block.content}
+                        </h3>
+                      );
+                    }
+                    if (block.type === 'li') {
+                      return (
+                        <div key={idx} className="flex items-start gap-2.5 pl-1">
+                          <span className="text-[#A68256] font-bold text-xs mt-1.5 shrink-0">✦</span>
+                          <span>{block.content}</span>
+                        </div>
+                      );
+                    }
+                    return <p key={idx}>{block.content}</p>;
+                  })}
+                </div>
+
+                {/* Internal Links & Topic Tags */}
+                <div className="pt-6 border-t border-[#E8E2D9] space-y-4">
+                  {albumSeoKeywords.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {albumSeoKeywords.map((kw, idx) => (
+                        <span
+                          key={idx}
+                          className="px-3 py-1 rounded-full bg-white border border-[#E5DDD2] text-[11px] text-[#78716C] font-normal"
+                        >
+                          # {kw}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <Link
+                      href="/bo-suu-tap"
+                      className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-white hover:bg-[#F5F2EB] border border-[#E8E2D9] text-xs font-medium text-[#1C1917] transition-colors group"
+                    >
+                      <span>Xem thêm Bộ Sưu Tập Cưới</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#8C6D46] group-hover:translate-x-0.5 transition-transform shrink-0" />
+                    </Link>
+                    <Link
+                      href="/bang-gia"
+                      className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-white hover:bg-[#F5F2EB] border border-[#E8E2D9] text-xs font-medium text-[#1C1917] transition-colors group"
+                    >
+                      <span>Khám phá Gói Dịch Vụ Cưới</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#8C6D46] group-hover:translate-x-0.5 transition-transform shrink-0" />
+                    </Link>
+                    <Link
+                      href="/lien-he"
+                      className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#231F1D] hover:bg-[#8C6D46] text-xs font-medium text-white transition-colors group"
+                    >
+                      <span>Liên hệ tư vấn riêng</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-amber-300 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                    </Link>
+                  </div>
+                </div>
+              </EditorialReveal>
+            )}
 
             {/* LINKED PRICING PACKAGE (CROSS-SELL WIDGET DÀNH CHO CẢ MOBILE LẪN DESKTOP) */}
             <div id="linked-package-section" className="pt-8">

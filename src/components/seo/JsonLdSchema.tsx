@@ -251,6 +251,15 @@ export interface ImageGallerySchemaProps {
   name: string;
   description: string;
   url: string;
+  baseUrl?: string;
+  keywords?: string[];
+  articleBody?: string | null;
+  organization?: {
+    name?: string;
+    address?: string;
+    telephone?: string;
+    url?: string;
+  };
   images: {
     url: string;
     caption?: string;
@@ -263,22 +272,62 @@ export function ImageGalleryJsonLd({
   name,
   description,
   url,
+  baseUrl = 'https://plusmoments.vn',
+  keywords,
+  articleBody,
+  organization,
   images,
 }: ImageGallerySchemaProps) {
+  const cleanBase = (baseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
+  const orgId = `${cleanBase}/#organization`;
+  const orgName = organization?.name || 'PlusMoments Studio';
+  const orgAddress = organization?.address || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
+  const orgPhone = organization?.telephone || '0901577993';
+
+  const absoluteImages = images.map((img) => ({
+    ...img,
+    url: toAbsoluteImageUrl(img.url, cleanBase),
+  }));
+
   const schema = {
     '@context': 'https://schema.org',
-    '@type': 'ImageGallery',
-    name,
-    description,
-    url,
-    image: images.map((img) => img.url),
-    associatedMedia: images.map((img) => ({
-      '@type': 'ImageObject',
-      contentUrl: img.url,
-      caption: img.caption || name,
-      width: img.width || 1600,
-      height: img.height || 1067,
-    })),
+    '@graph': [
+      {
+        '@type': ['Organization', 'PhotographyBusiness'],
+        '@id': orgId,
+        name: orgName,
+        url: organization?.url || cleanBase,
+        telephone: orgPhone,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: orgAddress,
+          addressLocality: 'TP. Hồ Chí Minh',
+          addressRegion: 'TP.HCM',
+          addressCountry: 'VN',
+        },
+      },
+      {
+        '@type': 'ImageGallery',
+        '@id': `${url}#gallery`,
+        name,
+        description,
+        url,
+        inLanguage: 'vi-VN',
+        ...(keywords && keywords.length > 0 ? { keywords: keywords.join(', ') } : {}),
+        ...(articleBody ? { text: articleBody } : {}),
+        publisher: { '@id': orgId },
+        creator: { '@id': orgId },
+        image: absoluteImages.map((img) => img.url),
+        associatedMedia: absoluteImages.map((img) => ({
+          '@type': 'ImageObject',
+          contentUrl: img.url,
+          caption: img.caption || name,
+          name: img.caption || name,
+          width: img.width || 1600,
+          height: img.height || 1067,
+        })),
+      },
+    ],
   };
 
   return (

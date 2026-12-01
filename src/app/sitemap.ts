@@ -2,7 +2,7 @@ import { MetadataRoute } from 'next';
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/settings';
 
-export const revalidate = 3600; // Cache and revalidate every 1 hour
+export const revalidate = 300; // Refresh sitemap promptly while staying fast
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const settings = await getSystemSettings().catch(() => null);
@@ -22,6 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         select: {
           slug: true,
           updatedAt: true,
+          lastIndexedAt: true,
         },
         orderBy: { updatedAt: 'desc' },
       }),
@@ -36,7 +37,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       prisma.album.findFirst({
         where: { published: true },
         orderBy: { updatedAt: 'desc' },
-        select: { updatedAt: true },
+        select: { updatedAt: true, lastIndexedAt: true },
       }),
       prisma.blogPost.findFirst({
         where: { published: true },
@@ -50,9 +51,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }),
     ]);
 
+    const latestAlbumDate = [
+      latestAlbum?.updatedAt,
+      latestAlbum?.lastIndexedAt,
+      ...albums.map((a) => a.lastIndexedAt),
+    ]
+      .filter((d): d is Date => Boolean(d))
+      .sort((a, b) => b.getTime() - a.getTime())[0];
+
     // Mốc thời gian cập nhật mới nhất tổng thể cho Trang Chủ
     const siteLastModified = [
-      latestAlbum?.updatedAt,
+      latestAlbumDate,
       latestBlog?.updatedAt,
       latestPackage?.updatedAt,
     ]
@@ -69,7 +78,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       },
       {
         url: `${baseUrl}/bo-suu-tap`,
-        lastModified: latestAlbum?.updatedAt || siteLastModified,
+        lastModified: latestAlbumDate || siteLastModified,
         changeFrequency: 'daily',
         priority: 0.95,
       },
@@ -103,13 +112,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       },
     ];
 
-    // 3. Dynamic Album Pages from Database
-    const albumRoutes: MetadataRoute.Sitemap = albums.map((album) => ({
-      url: `${baseUrl}/bo-suu-tap/${album.slug}`,
-      lastModified: album.updatedAt,
-      changeFrequency: 'weekly',
-      priority: 0.9,
-    }));
+    // 3. Dynamic Album Pages from Database (dùng max(updatedAt, lastIndexedAt))
+    const albumRoutes: MetadataRoute.Sitemap = albums.map((album) => {
+      const freshestDate =
+        album.lastIndexedAt && album.lastIndexedAt.getTime() > album.updatedAt.getTime()
+          ? album.lastIndexedAt
+          : album.updatedAt;
+      return {
+        url: `${baseUrl}/bo-suu-tap/${album.slug}`,
+        lastModified: freshestDate,
+        changeFrequency: 'weekly',
+        priority: 0.9,
+      };
+    });
 
     // 4. Dynamic Blog Articles from Database
     const blogRoutes: MetadataRoute.Sitemap = blogPosts.map((post) => ({

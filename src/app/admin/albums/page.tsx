@@ -15,6 +15,11 @@ import {
   Share2,
   Film,
   LayoutGrid,
+  Zap,
+  RefreshCw,
+  Tag,
+  X,
+  SearchCheck,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { FacebookPostGeneratorModal, FacebookPostData } from '@/components/admin/FacebookPostGeneratorModal';
@@ -53,13 +58,29 @@ interface AlbumItem {
   views: number;
   metaTitle?: string | null;
   metaDescription?: string | null;
+  seoKeywords?: string[] | null;
+  seoArticle?: string | null;
+  lastIndexedAt?: string | null;
+  indexStatus?: string | null;
   packageId?: string | null;
   package?: PackageOption | null;
-  media?: { id: string; url: string }[];
+  media?: { id: string; url: string; altText?: string | null }[];
   createdById?: string | null;
   createdBy?: { id: string; fullName: string; username: string } | null;
   authorName?: string | null;
 }
+
+const PRESET_HOT_SEO_KEYWORDS = [
+  'chụp ảnh cưới',
+  'chụp ảnh cưới cao cấp',
+  'chụp ảnh cưới TPHCM',
+  'studio chụp ảnh cưới đẹp',
+  'chụp ảnh cưới phong cách Hàn Quốc',
+  'chụp ảnh cưới cinematic',
+  'chụp phóng sự cưới',
+  'chụp ảnh cưới áo dài truyền thống',
+  'chụp ảnh cưới studio nghệ thuật',
+];
 
 export default function AdminAlbumsPage() {
   const [albums, setAlbums] = useState<AlbumItem[]>([]);
@@ -74,6 +95,16 @@ export default function AdminAlbumsPage() {
   const [generatingAI, setGeneratingAI] = useState(false);
   const [generatingSEO, setGeneratingSEO] = useState(false);
   const [isAutoGeneratingFromImages, setIsAutoGeneratingFromImages] = useState(false);
+  const [indexingAlbumId, setIndexingAlbumId] = useState<string | null>(null);
+  const [isReindexingAll, setIsReindexingAll] = useState(false);
+  const [indexBanner, setIndexBanner] = useState<{
+    message: string;
+    configured: boolean;
+    gscInspectUrl?: string;
+    sitemapUrl?: string;
+  } | null>(null);
+  const [customKeywordInput, setCustomKeywordInput] = useState('');
+  const [mediaAltTexts, setMediaAltTexts] = useState<Record<string, string>>({});
 
   // Facebook Fanpage Post Generator State
   const [isFacebookModalOpen, setIsFacebookModalOpen] = useState(false);
@@ -265,6 +296,8 @@ export default function AdminAlbumsPage() {
     published: true,
     metaTitle: '',
     metaDescription: '',
+    seoKeywords: [] as string[],
+    seoArticle: '',
     batchMediaUrls: '', // One URL per line
   });
 
@@ -355,6 +388,8 @@ export default function AdminAlbumsPage() {
     setIsAiOrdered(false);
     setIsCuratingFolder(false);
     setCuratingStep('');
+    setCustomKeywordInput('');
+    setMediaAltTexts({});
     setFormData({
       title: '',
       slug: '',
@@ -373,6 +408,8 @@ export default function AdminAlbumsPage() {
       published: true,
       metaTitle: '',
       metaDescription: '',
+      seoKeywords: ['chụp ảnh cưới cao cấp'],
+      seoArticle: '',
       batchMediaUrls: '',
     });
     setIsModalOpen(true);
@@ -385,7 +422,13 @@ export default function AdminAlbumsPage() {
     setIsAiOrdered(false);
     setIsCuratingFolder(false);
     setCuratingStep('');
+    setCustomKeywordInput('');
     const mediaUrlsString = (album.media || []).map((m) => m.url).join('\n');
+    const existingAlts: Record<string, string> = {};
+    (album.media || []).forEach((m) => {
+      if (m.url && m.altText) existingAlts[m.url] = m.altText;
+    });
+    setMediaAltTexts(existingAlts);
     setFormData({
       title: album.title,
       slug: album.slug,
@@ -404,6 +447,8 @@ export default function AdminAlbumsPage() {
       published: album.published,
       metaTitle: album.metaTitle || '',
       metaDescription: album.metaDescription || '',
+      seoKeywords: Array.isArray(album.seoKeywords) ? album.seoKeywords : [],
+      seoArticle: album.seoArticle || '',
       batchMediaUrls: mediaUrlsString,
     });
     setIsModalOpen(true);
@@ -572,43 +617,177 @@ export default function AdminAlbumsPage() {
     }
   };
 
+  const toggleHotKeyword = (kw: string) => {
+    setFormData((prev) => {
+      const exists = prev.seoKeywords.some((k) => k.toLowerCase() === kw.toLowerCase());
+      return {
+        ...prev,
+        seoKeywords: exists
+          ? prev.seoKeywords.filter((k) => k.toLowerCase() !== kw.toLowerCase())
+          : [...prev.seoKeywords, kw],
+      };
+    });
+  };
+
+  const addCustomKeyword = () => {
+    const cleaned = customKeywordInput.trim();
+    if (!cleaned) return;
+    setFormData((prev) => {
+      if (prev.seoKeywords.some((k) => k.toLowerCase() === cleaned.toLowerCase())) {
+        return prev;
+      }
+      return {
+        ...prev,
+        seoKeywords: [...prev.seoKeywords, cleaned],
+      };
+    });
+    setCustomKeywordInput('');
+  };
+
+  const removeSeoKeyword = (kw: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      seoKeywords: prev.seoKeywords.filter((k) => k.toLowerCase() !== kw.toLowerCase()),
+    }));
+  };
+
   const handleGenerateSeoAI = async () => {
     if (!formData.title.trim() && !formData.coupleNames.trim()) {
-      alert('Vui lòng nhập Tên Album hoặc Tên Dâu Rể trước khi tạo SEO!');
+      alert('Vui lòng nhập Tên Album hoặc Tên Dâu Rể trước khi chạy AI viết bài SEO!');
       return;
     }
+    const mediaUrls = formData.batchMediaUrls
+      .split(/[\n,]/)
+      .map((u) => u.trim())
+      .filter((u) => u.length > 5);
+    const allUrls = mediaUrls.length > 0 ? mediaUrls : formData.coverImage ? [formData.coverImage] : [];
+
     try {
       setGeneratingSEO(true);
-      const res = await fetch('/api/admin/gemini/generate', {
+      const res = await fetch('/api/admin/albums/ai-generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          taskType: 'SEO_METADATA',
           title: formData.title,
           coupleNames: formData.coupleNames,
           concept: formData.concept,
           location: formData.location,
           description: formData.description,
-          type: 'album ảnh cưới / bộ sưu tập',
+          seoKeywords: formData.seoKeywords,
+          imageUrls: allUrls,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Lỗi khi tạo thẻ SEO với Gemini.');
+        throw new Error(data.error || 'Lỗi khi tạo nội dung SEO với AI.');
       }
-      const resData = data.data || data.result;
+      const resData = data.data;
       if (resData) {
         setFormData((prev) => ({
           ...prev,
           metaTitle: resData.metaTitle || prev.metaTitle,
           metaDescription: resData.metaDescription || prev.metaDescription,
+          description: resData.description || prev.description,
+          seoArticle: resData.seoArticle || prev.seoArticle,
+          seoKeywords:
+            Array.isArray(resData.seoKeywords) && resData.seoKeywords.length > 0
+              ? resData.seoKeywords
+              : prev.seoKeywords,
         }));
-        showToast('✨ Gemini AI đã tạo thẻ SEO Meta Title & Description cho album!');
+
+        if (Array.isArray(resData.imageAlts) && allUrls.length > 0) {
+          const nextAlts: Record<string, string> = {};
+          allUrls.forEach((url, idx) => {
+            if (resData.imageAlts[idx]) {
+              nextAlts[url] = resData.imageAlts[idx];
+            }
+          });
+          setMediaAltTexts(nextAlts);
+        }
+
+        const verifiedCount = Array.isArray(resData.verifiedKeywords)
+          ? resData.verifiedKeywords.filter((v: any) => v.present).length
+          : formData.seoKeywords.length;
+        showToast(
+          `✨ AI đã tạo trọn bộ SEO + Bài viết 450–600 từ & Alt ảnh (đạt ${verifiedCount}/${
+            resData.seoKeywords?.length || 1
+          } từ khóa mục tiêu)!`
+        );
       }
     } catch (err: any) {
-      alert(err.message || 'Không thể kết nối Gemini AI.');
+      alert(err.message || 'Không thể kết nối AI SEO.');
     } finally {
       setGeneratingSEO(false);
+    }
+  };
+
+  const handleRequestAlbumIndex = async (album: AlbumItem) => {
+    try {
+      setIndexingAlbumId(album.id);
+      const res = await fetch('/api/admin/seo/request-index', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ albumId: album.id, slug: album.slug }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể gửi yêu cầu Google Index.');
+      }
+      setAlbums((prev) =>
+        prev.map((a) =>
+          a.id === album.id
+            ? { ...a, lastIndexedAt: data.lastIndexedAt, indexStatus: data.status }
+            : a
+        )
+      );
+      setIndexBanner({
+        message: data.message,
+        configured: Boolean(data.configured),
+        gscInspectUrl: data.gscInspectUrl,
+        sitemapUrl: data.sitemapUrl,
+      });
+      showToast(
+        data.configured
+          ? `⚡ Đã gửi Google Index cho "${album.title}"!`
+          : `⚡ Đã làm mới Cache & Sitemap cho "${album.title}"!`
+      );
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi gửi yêu cầu Google Index.');
+    } finally {
+      setIndexingAlbumId(null);
+    }
+  };
+
+  const handleReindexAllPages = async () => {
+    try {
+      setIsReindexingAll(true);
+      const res = await fetch('/api/admin/seo/request-index', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'all' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể Re-Index toàn bộ trang chính.');
+      }
+      setAlbums((prev) =>
+        prev.map((a) =>
+          a.published
+            ? { ...a, lastIndexedAt: data.lastIndexedAt, indexStatus: data.status }
+            : a
+        )
+      );
+      setIndexBanner({
+        message: data.message,
+        configured: Boolean(data.configured),
+        gscInspectUrl: data.gscInspectUrl,
+        sitemapUrl: data.sitemapUrl,
+      });
+      showToast(data.message);
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi gửi yêu cầu Re-Index.');
+    } finally {
+      setIsReindexingAll(false);
     }
   };
 
@@ -672,7 +851,10 @@ export default function AdminAlbumsPage() {
         videoLinks: formData.videoLinks && formData.videoLinks.length > 0 ? formData.videoLinks : null,
         shootingDate: shootingDate.trim() ? shootingDate : null,
         packageId: packageId.trim() ? packageId : null,
+        seoKeywords: formData.seoKeywords,
+        seoArticle: formData.seoArticle?.trim() || null,
         mediaUrls: mediaUrls.length > 0 ? mediaUrls : [formData.coverImage],
+        mediaAltTexts: Object.keys(mediaAltTexts).length > 0 ? mediaAltTexts : undefined,
       };
 
       const url = '/api/admin/albums';
@@ -717,7 +899,22 @@ export default function AdminAlbumsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleReindexAllPages}
+            disabled={isReindexingAll}
+            className="px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/90 rounded-xl text-xs uppercase tracking-wider font-semibold flex items-center gap-2 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+            title="Xóa cache cũ, làm mới Sitemap.xml và gửi yêu cầu Google Index lại toàn bộ Trang Chủ, Gói Dịch Vụ & Album"
+          >
+            {isReindexingAll ? (
+              <Loader2 className="w-4 h-4 text-emerald-700 animate-spin" />
+            ) : (
+              <RefreshCw className="w-4 h-4 text-emerald-700" />
+            )}
+            <span>{isReindexingAll ? 'Đang Re-Index...' : '🔄 Re-Index Toàn Bộ Trang Chính'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => handleOpenCollageStudio()}
@@ -738,6 +935,59 @@ export default function AdminAlbumsPage() {
           </button>
         </div>
       </div>
+
+      {indexBanner && (
+        <div
+          className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs ${
+            indexBanner.configured
+              ? 'bg-emerald-50/90 border-emerald-200 text-emerald-950'
+              : 'bg-amber-50/90 border-amber-200 text-amber-950'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <SearchCheck
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                indexBanner.configured ? 'text-emerald-600' : 'text-amber-600'
+              }`}
+            />
+            <div className="space-y-1">
+              <p className="font-medium leading-relaxed">{indexBanner.message}</p>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {indexBanner.gscInspectUrl && (
+                  <a
+                    href={indexBanner.gscInspectUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 font-semibold transition-colors"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Mở Google Search Console URL Inspection (1-Click)</span>
+                  </a>
+                )}
+                {indexBanner.sitemapUrl && (
+                  <a
+                    href={indexBanner.sitemapUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-stone-700 hover:bg-stone-100 font-medium transition-colors"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Xem Sitemap.xml</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIndexBanner(null)}
+            className="self-end sm:self-center p-1 text-stone-500 hover:text-stone-800 rounded-lg cursor-pointer"
+            title="Đóng thông báo"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center min-h-[40vh] text-charcoal-400 gap-2">
@@ -788,8 +1038,31 @@ export default function AdminAlbumsPage() {
                           )}
                         </div>
                         <p className="font-mono text-[10px] text-charcoal-400">
-                          /albums/{album.slug}
+                          /bo-suu-tap/{album.slug}
                         </p>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          {Array.isArray(album.seoKeywords) && album.seoKeywords.length > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[10px] bg-stone-100 text-stone-700 px-1.5 py-0.5 rounded-full border border-stone-200">
+                              <Tag className="w-2.5 h-2.5 text-luxury-600" />
+                              {album.seoKeywords.length} từ khóa SEO
+                            </span>
+                          )}
+                          {album.indexStatus === 'INDEX_REQUESTED' ? (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-full border border-emerald-200"
+                              title={album.lastIndexedAt ? `Gửi lúc ${new Date(album.lastIndexedAt).toLocaleString('vi-VN')}` : ''}
+                            >
+                              ⚡ Đã gửi Google Index
+                            </span>
+                          ) : album.lastIndexedAt ? (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded-full border border-amber-200"
+                              title={`Cập nhật Sitemap lúc ${new Date(album.lastIndexedAt).toLocaleString('vi-VN')}`}
+                            >
+                              ⏳ Đã làm mới Sitemap
+                            </span>
+                          ) : null}
+                        </div>
                         <p className="text-[10px] text-stone-400 mt-0.5">
                           Đăng bởi: <span className="text-stone-600 font-medium">{album.authorName || album.createdBy?.fullName || album.createdBy?.username || 'Hệ Thống'}</span>
                         </p>
@@ -852,7 +1125,21 @@ export default function AdminAlbumsPage() {
                           (album.createdById ? album.createdById === currentUser?.id : true);
 
                         return (
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleRequestAlbumIndex(album)}
+                              disabled={indexingAlbumId === album.id}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="⚡ Ép Google Index Ngay: xóa cache, cập nhật Sitemap & gọi Google Indexing API cho album này"
+                            >
+                              {indexingAlbumId === album.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Zap className="w-3.5 h-3.5 fill-emerald-500 text-emerald-600" />
+                              )}
+                              <span className="hidden xl:inline">Index</span>
+                            </button>
                             <a
                               href={`/bo-suu-tap/${album.slug}`}
                               target="_blank"
@@ -1297,44 +1584,148 @@ export default function AdminAlbumsPage() {
             />
           </div>
 
-          {/* SEO META SECTION */}
-          <div className="pt-3 border-t border-stone-200 space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs uppercase tracking-wider text-charcoal-700 font-bold flex items-center gap-1.5">
-                <span>Tối Ưu SEO Google (Meta Tags)</span>
-              </label>
-              <button
-                type="button"
-                disabled={generatingSEO}
-                onClick={handleGenerateSeoAI}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-stone-900 hover:bg-stone-800 text-luxury-300 hover:text-luxury-200 border border-luxury-500/40 text-[11px] font-medium rounded-lg shadow-2xs transition-all disabled:opacity-50 cursor-pointer"
-                title="Tự động tạo cặp thẻ Meta Title & Description chuẩn SEO cho Album cưới"
-              >
-                {generatingSEO ? (
-                  <Loader2 className="w-3 h-3 animate-spin text-luxury-400" />
-                ) : (
-                  <Bot className="w-3 h-3 text-luxury-400" />
-                )}
-                <span>{generatingSEO ? 'Đang tạo SEO...' : '✨ AI Viết Thẻ SEO'}</span>
-              </button>
+          {/* HOT SEO KEYWORDS PICKER & RICH SEO EDITORIAL SECTION */}
+          <div className="pt-4 border-t border-stone-200 space-y-4">
+            {/* 1. HOT KEYWORDS PICKER */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/60 via-stone-50 to-white border border-amber-200/80 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <label className="text-xs uppercase tracking-wider text-charcoal-800 font-bold flex items-center gap-1.5">
+                    <span>🎯 Từ Khóa SEO Mục Tiêu (Hot Keywords)</span>
+                  </label>
+                  <p className="text-[11px] text-stone-500 font-light mt-0.5">
+                    Bấm chọn nhiều từ khóa hot hoặc nhập từ khóa riêng — AI bắt buộc chèn 100% từ khóa đã chọn vào tiêu đề, mô tả, bài viết & alt ảnh.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={generatingSEO}
+                  onClick={handleGenerateSeoAI}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-luxury-300 hover:text-luxury-200 border border-luxury-500/40 text-[11px] font-semibold rounded-xl shadow-sm transition-all disabled:opacity-50 cursor-pointer shrink-0"
+                  title="Tự động viết Meta Title, Meta Description, Sapo, Bài viết SEO 450-600 từ & Alt ảnh chứa 100% từ khóa đã chọn"
+                >
+                  {generatingSEO ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-400" />
+                  ) : (
+                    <Bot className="w-3.5 h-3.5 text-luxury-400" />
+                  )}
+                  <span>
+                    {generatingSEO ? 'AI Đang Viết Bài SEO...' : '✨ AI Viết Bài & SEO Theo Key Hot'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Preset Hot Keyword Chips */}
+              <div className="flex flex-wrap gap-1.5">
+                {PRESET_HOT_SEO_KEYWORDS.map((kw) => {
+                  const isSelected = formData.seoKeywords.some(
+                    (k) => k.toLowerCase() === kw.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={kw}
+                      type="button"
+                      onClick={() => toggleHotKeyword(kw)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] transition-all cursor-pointer border ${
+                        isSelected
+                          ? 'bg-charcoal-900 text-amber-200 border-charcoal-900 font-semibold shadow-2xs'
+                          : 'bg-white text-stone-700 border-stone-200 hover:border-amber-400 hover:bg-amber-50/70'
+                      }`}
+                    >
+                      {isSelected ? '✓ ' : '+ '}
+                      {kw}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Custom Keyword Freeform Input */}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={customKeywordInput}
+                  onChange={(e) => setCustomKeywordInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addCustomKeyword();
+                    }
+                  }}
+                  placeholder="Nhập thêm từ khóa riêng theo bộ ảnh (VD: chụp ảnh cưới Đà Lạt, váy cưới tối giản...) rồi nhấn Enter"
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400"
+                />
+                <button
+                  type="button"
+                  onClick={addCustomKeyword}
+                  className="px-3.5 py-2 bg-white hover:bg-stone-100 text-charcoal-800 border border-stone-300 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
+                >
+                  + Thêm
+                </button>
+              </div>
+
+              {/* Selected Keywords List + Coverage Indicator */}
+              {formData.seoKeywords.length > 0 && (
+                <div className="pt-1 space-y-1.5">
+                  <div className="text-[10px] uppercase tracking-wider font-semibold text-stone-500">
+                    Từ khóa đang áp dụng ({formData.seoKeywords.length}):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {formData.seoKeywords.map((kw, idx) => {
+                      const combinedContent = `${formData.metaTitle} ${formData.metaDescription} ${formData.description} ${formData.seoArticle}`.toLowerCase();
+                      const isCovered = combinedContent.includes(kw.toLowerCase());
+                      return (
+                        <span
+                          key={`${kw}-${idx}`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border ${
+                            isCovered
+                              ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                              : 'bg-amber-50 text-amber-950 border-amber-200'
+                          }`}
+                          title={
+                            isCovered
+                              ? 'Từ khóa đã xuất hiện trong nội dung SEO của album'
+                              : 'Chưa có trong bài viết — bấm "AI Viết Bài & SEO Theo Key Hot" để AI tự lồng ghép'
+                          }
+                        >
+                          <span>{isCovered ? '✓' : '•'} {kw}</span>
+                          {idx === 0 && (
+                            <span className="text-[9px] uppercase font-bold px-1 rounded bg-charcoal-900 text-amber-200">
+                              Chính
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => removeSeoKeyword(kw)}
+                            className="hover:text-red-600 cursor-pointer"
+                            aria-label={`Xóa từ khóa ${kw}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
+            {/* 2. META TITLE & META DESCRIPTION */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-[11px] uppercase tracking-wider text-charcoal-500 font-medium">
                     SEO Meta Title
                   </label>
-                  <span className={`text-[10px] font-mono ${formData.metaTitle.length > 65 ? 'text-red-500 font-bold' : 'text-stone-400'}`}>
-                    {formData.metaTitle.length}/65 ký tự
+                  <span className={`text-[10px] font-mono ${formData.metaTitle.length > 60 ? 'text-red-500 font-bold' : 'text-stone-400'}`}>
+                    {formData.metaTitle.length}/60 ký tự
                   </span>
                 </div>
                 <input
                   type="text"
                   value={formData.metaTitle}
                   onChange={(e) => setFormData({ ...formData, metaTitle: e.target.value })}
-                  placeholder="Tiêu đề hiển thị trên Google Search..."
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-luxury-400"
+                  placeholder="Tiêu đề hiển thị trên Google Search (< 60 ký tự)..."
+                  className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-luxury-400"
                 />
               </div>
 
@@ -1353,10 +1744,36 @@ export default function AdminAlbumsPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, metaDescription: e.target.value })
                   }
-                  placeholder="Mô tả tóm tắt hiển thị dưới link Google..."
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-luxury-400"
+                  placeholder="Mô tả tóm tắt 145–160 ký tự hiển thị dưới link Google..."
+                  className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-luxury-400"
                 />
               </div>
+            </div>
+
+            {/* 3. RICH SEO EDITORIAL ARTICLE (400-600 WORDS WITH ## H2) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs uppercase tracking-wider text-charcoal-700 font-semibold">
+                  Bài Viết Editorial Chuẩn SEO Trên Trang Chi Tiết Album (400–600 từ, hỗ trợ ## H2)
+                </label>
+                <span className="text-[10px] font-mono text-stone-500">
+                  {formData.seoArticle.trim()
+                    ? `${formData.seoArticle.trim().split(/\s+/).length} từ`
+                    : '0 từ'}
+                </span>
+              </div>
+              <textarea
+                rows={7}
+                value={formData.seoArticle}
+                onChange={(e) => setFormData({ ...formData, seoArticle: e.target.value })}
+                placeholder={`## Cảm Hứng Concept & Câu Chuyện Tình Yêu\nNội dung tạp chí phân tích concept, ánh sáng, trang phục cưới và trải nghiệm thực hiện bộ ảnh tại PlusMoments Studio...`}
+                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 leading-relaxed font-sans"
+              />
+              {Object.keys(mediaAltTexts).length > 0 && (
+                <p className="text-[11px] text-emerald-700 font-medium">
+                  ✓ Đã tự động chuẩn bị thẻ Alt SEO chứa từ khóa & tên cặp đôi cho {Object.keys(mediaAltTexts).length} ảnh trong bộ sưu tập.
+                </p>
+              )}
             </div>
           </div>
 

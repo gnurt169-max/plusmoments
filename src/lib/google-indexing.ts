@@ -1,0 +1,340 @@
+import crypto from 'crypto';
+import { revalidatePath, revalidateTag } from 'next/cache';
+
+export interface GoogleServiceAccount {
+  client_email: string;
+  private_key: string;
+  token_uri?: string;
+}
+
+export interface GoogleIndexResult {
+  ok: boolean;
+  configured: boolean;
+  status: 'INDEX_REQUESTED' | 'PENDING' | 'ERROR';
+  url: string;
+  message: string;
+  httpStatus?: number;
+  gscInspectUrl: string;
+}
+
+const DEFAULT_BASE_URL = 'https://plusmoments.vn';
+const INDEXING_SCOPE = 'https://www.googleapis.com/auth/indexing';
+const INDEXING_ENDPOINT = 'https://indexing.googleapis.com/v3/urlNotifications:publish';
+
+export function getCanonicalBaseUrl(customBase?: string | null): string {
+  const raw = customBase || process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_BASE_URL;
+  return raw.replace(/\/+$/, '');
+}
+
+export function buildGscInspectUrl(targetUrl: string, baseUrl?: string | null): string {
+  const cleanBase = getCanonicalBaseUrl(baseUrl);
+  return `https://search.google.com/search-console/inspect?resource_id=${encodeURIComponent(
+    `${cleanBase}/`
+  )}&id=${encodeURIComponent(targetUrl)}`;
+}
+
+export function parseGoogleIndexingCredentials(): GoogleServiceAccount | null {
+  const raw = process.env.GOOGLE_INDEXING_CREDENTIALS?.trim();
+  if (!raw) return null;
+
+  let jsonString = raw;
+  // Support base64-encoded JSON credentials as well
+  if (!raw.startsWith('{')) {
+    try {
+      const decoded = Buffer.from(raw, 'base64').toString('utf-8').trim();
+      if (decoded.startsWith('{')) {
+        jsonString = decoded;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  try {
+    const parsed = JSON.parse(jsonString);
+    if (
+      parsed &&
+      typeof parsed.client_email === 'string' &&
+      typeof parsed.private_key === 'string' &&
+      parsed.client_email.includes('@') &&
+      parsed.private_key.includes('PRIVATE KEY')
+    ) {
+      return {
+        client_email: parsed.client_email.trim(),
+        private_key: parsed.private_key.replace(/\\n/g, '\n'),
+        token_uri: parsed.token_uri || 'https://oauth2.googleapis.com/token',
+      };
+    }
+  } catch (err) {
+    console.error('[GOOGLE_INDEXING] Failed to parse GOOGLE_INDEXING_CREDENTIALS:', err);
+  }
+  return null;
+}
+
+export function isGoogleIndexingConfigured(): boolean {
+  return parseGoogleIndexingCredentials() !== null;
+}
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+async function fetchGoogleAccessToken(sa: GoogleServiceAccount): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const tokenUri = sa.token_uri || 'https://oauth2.googleapis.com/token';
+
+  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claimSet = base64UrlEncode(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: INDEXING_SCOPE,
+      aud: tokenUri,
+      iat: now,
+      exp: now + 3600,
+    })
+  );
+
+  const unsignedJwt = `${header}.${claimSet}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(unsignedJwt);
+  signer.end();
+
+  const signature = base64UrlEncode(signer.sign(sa.private_key));
+  const assertion = `${unsignedJwt}.${signature}`;
+
+  const tokenRes = await fetch(tokenUri, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+
+  const tokenData = await tokenRes.json().catch(() => ({}));
+  if (!tokenRes.ok || !tokenData.access_token) {
+    throw new Error(
+      tokenData.error_description ||
+        tokenData.error ||
+        `Google OAuth token request failed (HTTP ${tokenRes.status})`
+    );
+  }
+
+  return tokenData.access_token as string;
+}
+
+/**
+ * Revalidate all key Next.js SEO caches immediately
+ */
+export function revalidateSeoPaths(slug?: string | null): void {
+  try {
+    revalidateTag('albums');
+    revalidateTag('packages');
+    revalidateTag('settings');
+
+    revalidatePath('/', 'page');
+    revalidatePath('/bo-suu-tap', 'page');
+    revalidatePath('/albums', 'page');
+    revalidatePath('/bang-gia', 'page');
+    revalidatePath('/sitemap.xml');
+
+    if (slug && slug.trim()) {
+      const cleanSlug = slug.trim();
+      revalidatePath(`/bo-suu-tap/${cleanSlug}`, 'page');
+      revalidatePath(`/albums/${cleanSlug}`, 'page');
+    }
+  } catch (err) {
+    console.warn('[SEO_REVALIDATE_WARNING]', err);
+  }
+}
+
+/**
+ * Request Google Indexing API for a single URL (with graceful fallback when credentials are unset)
+ */
+export async function requestGoogleUrlIndex(
+  url: string,
+  baseUrl?: string | null
+): Promise<GoogleIndexResult> {
+  const gscInspectUrl = buildGscInspectUrl(url, baseUrl);
+  const sa = parseGoogleIndexingCredentials();
+
+  if (!sa) {
+    return {
+      ok: true,
+      configured: false,
+      status: 'PENDING',
+      url,
+      message:
+        'Đã xóa sạch cache Next.js và cập nhật Sitemap.xml mới nhất. Biến GOOGLE_INDEXING_CREDENTIALS chưa được cấu hình — bấm "Mở Google Search Console" để gửi yêu cầu Index 1-click.',
+      gscInspectUrl,
+    };
+  }
+
+  try {
+    const accessToken = await fetchGoogleAccessToken(sa);
+    const res = await fetch(INDEXING_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        url,
+        type: 'URL_UPDATED',
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      const apiErr = data?.error?.message || `HTTP ${res.status}`;
+      return {
+        ok: false,
+        configured: true,
+        status: 'ERROR',
+        url,
+        httpStatus: res.status,
+        message: `Google Indexing API trả về lỗi: ${apiErr}`,
+        gscInspectUrl,
+      };
+    }
+
+    return {
+      ok: true,
+      configured: true,
+      status: 'INDEX_REQUESTED',
+      url,
+      httpStatus: res.status,
+      message: `⚡ Đã gửi yêu cầu Google Indexing API (URL_UPDATED) thành công cho ${url}!`,
+      gscInspectUrl,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      configured: true,
+      status: 'ERROR',
+      url,
+      message: `Lỗi kết nối Google Indexing API: ${err?.message || 'Unknown error'}`,
+      gscInspectUrl,
+    };
+  }
+}
+
+/**
+ * Request Google Indexing API for multiple URLs in sequence (reuses one OAuth token)
+ */
+export async function requestGoogleBatchIndex(
+  urls: string[],
+  baseUrl?: string | null
+): Promise<{
+  configured: boolean;
+  total: number;
+  succeeded: number;
+  failed: number;
+  results: GoogleIndexResult[];
+}> {
+  const uniqueUrls = Array.from(new Set(urls.filter(Boolean)));
+  const sa = parseGoogleIndexingCredentials();
+
+  if (!sa) {
+    return {
+      configured: false,
+      total: uniqueUrls.length,
+      succeeded: 0,
+      failed: 0,
+      results: uniqueUrls.map((url) => ({
+        ok: true,
+        configured: false,
+        status: 'PENDING',
+        url,
+        message: 'Đã làm mới cache & Sitemap.xml (chưa cấu hình GOOGLE_INDEXING_CREDENTIALS).',
+        gscInspectUrl: buildGscInspectUrl(url, baseUrl),
+      })),
+    };
+  }
+
+  let accessToken: string;
+  try {
+    accessToken = await fetchGoogleAccessToken(sa);
+  } catch (err: any) {
+    return {
+      configured: true,
+      total: uniqueUrls.length,
+      succeeded: 0,
+      failed: uniqueUrls.length,
+      results: uniqueUrls.map((url) => ({
+        ok: false,
+        configured: true,
+        status: 'ERROR',
+        url,
+        message: `Lỗi xác thực Google Service Account: ${err?.message || 'Unknown error'}`,
+        gscInspectUrl: buildGscInspectUrl(url, baseUrl),
+      })),
+    };
+  }
+
+  const results: GoogleIndexResult[] = [];
+  let succeeded = 0;
+  let failed = 0;
+
+  for (const url of uniqueUrls) {
+    const gscInspectUrl = buildGscInspectUrl(url, baseUrl);
+    try {
+      const res = await fetch(INDEXING_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ url, type: 'URL_UPDATED' }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        succeeded += 1;
+        results.push({
+          ok: true,
+          configured: true,
+          status: 'INDEX_REQUESTED',
+          url,
+          httpStatus: res.status,
+          message: 'Đã gửi URL_UPDATED thành công.',
+          gscInspectUrl,
+        });
+      } else {
+        failed += 1;
+        results.push({
+          ok: false,
+          configured: true,
+          status: 'ERROR',
+          url,
+          httpStatus: res.status,
+          message: data?.error?.message || `HTTP ${res.status}`,
+          gscInspectUrl,
+        });
+      }
+    } catch (err: any) {
+      failed += 1;
+      results.push({
+        ok: false,
+        configured: true,
+        status: 'ERROR',
+        url,
+        message: err?.message || 'Network error',
+        gscInspectUrl,
+      });
+    }
+  }
+
+  return {
+    configured: true,
+    total: uniqueUrls.length,
+    succeeded,
+    failed,
+    results,
+  };
+}

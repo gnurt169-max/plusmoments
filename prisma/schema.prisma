@@ -217,6 +217,10 @@ model Album {
   // Dynamic SEO Fields
   metaTitle       String?
   metaDescription String?
+  seoKeywords     String[]     @default([])
+  seoArticle      String?      @db.Text
+  lastIndexedAt   DateTime?
+  indexStatus     String?      // "INDEX_REQUESTED" | "PENDING"
 
   // Cinematic Highlight & Video Reels (YouTube / Vimeo)
   videoUrl        String?
