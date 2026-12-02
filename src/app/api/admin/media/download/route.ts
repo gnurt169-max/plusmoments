@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Dữ liệu request không hợp lệ' }, { status: 400 });
     }
 
-    const { ids, asZip } = body;
+    const { ids, asZip, orderedFacebookMode = false, slug = '' } = body;
     if (!ids || !Array.isArray(ids) || ids.length === 0) {
       return NextResponse.json({ error: 'Danh sách ID không hợp lệ' }, { status: 400 });
     }
@@ -121,26 +121,47 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Gather all target items to download (including direct local/remote URLs not registered in DB)
-    const foundUrls = new Set(mediaItems.map((m) => m.url));
-    const foundIds = new Set(mediaItems.map((m) => m.id));
+    // STRICTLY PRESERVE EXACT INPUT ORDER (0 -> ids.length - 1) instead of arbitrary DB query order
+    const byId = new Map<string, (typeof mediaItems)[0]>();
+    const byUrl = new Map<string, (typeof mediaItems)[0]>();
+    for (const m of mediaItems) {
+      byId.set(m.id, m);
+      byUrl.set(m.url, m);
+    }
 
-    const allItemsToDownload = [...mediaItems];
+    const allItemsToDownload: Array<{ id: string; name: string; url: string }> = [];
     for (const idOrUrl of ids) {
-      if (typeof idOrUrl === 'string' && !foundIds.has(idOrUrl) && !foundUrls.has(idOrUrl)) {
-        if (idOrUrl.startsWith('/') || idOrUrl.startsWith('http')) {
-          allItemsToDownload.push({
-            id: idOrUrl,
-            name: path.basename(idOrUrl.split('?')[0]),
-            url: idOrUrl,
-          } as any);
-        }
+      if (typeof idOrUrl !== 'string' || !idOrUrl.trim()) continue;
+      const trimmed = idOrUrl.trim();
+      const matched = byId.get(trimmed) || byUrl.get(trimmed);
+      if (matched) {
+        allItemsToDownload.push({
+          id: matched.id,
+          name: matched.name || path.basename(matched.url.split('?')[0]),
+          url: matched.url,
+        });
+      } else if (trimmed.startsWith('/') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        allItemsToDownload.push({
+          id: trimmed,
+          name: path.basename(trimmed.split('?')[0]),
+          url: trimmed,
+        });
       }
     }
 
     if (allItemsToDownload.length === 0) {
       return NextResponse.json({ error: 'Không tìm thấy tệp media nào' }, { status: 404 });
     }
+
+    // Sanitize album/post slug for sequential Facebook filenames
+    const cleanSlug = String(slug || 'plusmoments')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'd')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'plusmoments';
 
     // Initialize ZIP Archive Stream
     const archive = createZipArchive({ zlib: { level: 6 } });
@@ -169,20 +190,49 @@ export async function POST(req: NextRequest) {
       return uniqueName;
     };
 
-    // Append all media files into archive asynchronously
+    const resolveExtension = (url: string, name?: string): string => {
+      const fromUrl = path.extname(url.split('?')[0]).replace(/^\./, '').toLowerCase();
+      if (fromUrl && /^[a-z0-9]{2,5}$/.test(fromUrl)) return fromUrl;
+      const fromName = name ? path.extname(name).replace(/^\./, '').toLowerCase() : '';
+      if (fromName && /^[a-z0-9]{2,5}$/.test(fromName)) return fromName;
+      return 'webp';
+    };
+
+    // Base timestamp rounded back slightly so ascending +1 minute timestamps stay in the past/present
+    const baseTimestamp = Date.now() - allItemsToDownload.length * 60000;
+
+    // Append all media files sequentially (0 -> N-1) with deterministic 01-prefixed names & ascending timestamps
     (async () => {
       try {
-        for (const item of allItemsToDownload) {
-          const rawName = item.name || path.basename(item.url.split('?')[0]) || `media_${item.id}.webp`;
+        for (let index = 0; index < allItemsToDownload.length; index++) {
+          const item = allItemsToDownload[index];
+          const ext = resolveExtension(item.url, item.name);
+          const entryDate = new Date(baseTimestamp + index * 60000);
+
+          let rawName: string;
+          if (orderedFacebookMode) {
+            const prefix = String(index + 1).padStart(2, '0');
+            if (index === 0) {
+              rawName = `${prefix}_bia-chinh_${cleanSlug}.${ext}`;
+            } else if (index === 1) {
+              rawName = `${prefix}_anh-noi-bat_${cleanSlug}.${ext}`;
+            } else {
+              rawName = `${prefix}_anh-luoi_${cleanSlug}.${ext}`;
+            }
+          } else {
+            rawName = item.name || path.basename(item.url.split('?')[0]) || `media_${item.id}.${ext}`;
+          }
+
           const entryFilename = getSafeFilename(rawName);
 
-          // 1. Local file in /public
+          // 1. Local file in /public — read as Buffer so archiver strictly applies our ascending `entryDate`
           if (item.url.startsWith('/') || item.url.startsWith('/uploads/')) {
             const cleanPath = item.url.split('?')[0];
             const localPath = path.join(process.cwd(), 'public', cleanPath);
 
             if (fs.existsSync(localPath)) {
-              archive.file(localPath, { name: entryFilename });
+              const fileBuffer = await fs.promises.readFile(localPath);
+              archive.append(fileBuffer, { name: entryFilename, date: entryDate });
               continue;
             }
           }
@@ -193,7 +243,7 @@ export async function POST(req: NextRequest) {
               const response = await fetch(item.url);
               if (response.ok) {
                 const buffer = Buffer.from(await response.arrayBuffer());
-                archive.append(buffer, { name: entryFilename });
+                archive.append(buffer, { name: entryFilename, date: entryDate });
                 continue;
               }
             } catch (err) {

@@ -161,6 +161,7 @@ export function FacebookPostGeneratorModal({
   const [singleAttireContext, setSingleAttireContext] = useState<AttireContextType | undefined>(undefined);
   const [visionImagesCount, setVisionImagesCount] = useState<number>(0);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [reverseZipOrder, setReverseZipOrder] = useState(false);
   const [activeTab, setActiveTab] = useState<'content' | 'media'>('content');
 
   // Series Mode State
@@ -697,7 +698,7 @@ ${hashtags}`;
     }
   };
 
-  // Download active post images as ZIP
+  // Download active post images as ZIP (preserving exact #1 -> #N order with 01_ prefixes & ascending timestamps)
   const handleDownloadSelected = async () => {
     if (activePostImages.length === 0) {
       alert('Vui lòng chọn ít nhất 1 hình ảnh để tải về!');
@@ -705,12 +706,23 @@ ${hashtags}`;
     }
     try {
       setIsDownloading(true);
+      const orderedUrls = reverseZipOrder
+        ? [...activePostImages].reverse()
+        : [...activePostImages];
+      const cleanSlug = data.slug || 'facebook-media-pack';
+      const zipSlug =
+        mode === 'SERIES' && activeCluster
+          ? `${cleanSlug}-bai-${activeCluster.index}`
+          : cleanSlug;
+
       const res = await fetch('/api/admin/media/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ids: activePostImages,
+          ids: orderedUrls,
           asZip: true,
+          orderedFacebookMode: true,
+          slug: zipSlug,
         }),
       });
       if (!res.ok) throw new Error('Lỗi khi chuẩn bị file tải về.');
@@ -718,11 +730,10 @@ ${hashtags}`;
       const downloadUrl = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = downloadUrl;
-      const cleanSlug = data.slug || 'facebook-media-pack';
       a.download =
         mode === 'SERIES' && activeCluster
-          ? `PlusMoments_${cleanSlug}_Bai${activeCluster.index}_${activePostImages.length}anh.zip`
-          : `PlusMoments_${cleanSlug}_FB_Media.zip`;
+          ? `PlusMoments_${cleanSlug}_Bai${activeCluster.index}_${orderedUrls.length}anh${reverseZipOrder ? '_dao-nguoc' : ''}.zip`
+          : `PlusMoments_${cleanSlug}_FB_Media${reverseZipOrder ? '_dao-nguoc' : ''}.zip`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1505,48 +1516,72 @@ ${hashtags}`;
             )}
 
             {/* Media Action Buttons (ZIP + Copy links) */}
-            <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
-              <button
-                type="button"
-                disabled={activePostImages.length === 0 || isDownloading}
-                onClick={handleDownloadSelected}
-                className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium rounded-xl shadow-xs transition disabled:opacity-50 cursor-pointer"
-              >
-                {isDownloading ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Đang nén ZIP...</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3.5 h-3.5 text-amber-300" />
-                    <span>
-                      {mode === 'SERIES'
-                        ? `Tải gói ${activePostImages.length} ảnh bài này (.ZIP)`
-                        : `Tải ${activePostImages.length} ảnh đã chọn (.ZIP)`}
-                    </span>
-                  </>
-                )}
-              </button>
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-col sm:flex-row items-center gap-2">
+                <button
+                  type="button"
+                  disabled={activePostImages.length === 0 || isDownloading}
+                  onClick={handleDownloadSelected}
+                  className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium rounded-xl shadow-xs transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isDownloading ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Đang nén ZIP...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5 text-amber-300" />
+                      <span>
+                        {mode === 'SERIES'
+                          ? `Tải gói ${activePostImages.length} ảnh bài này (.ZIP)`
+                          : `Tải ${activePostImages.length} ảnh đã chọn (.ZIP)`}
+                      </span>
+                    </>
+                  )}
+                </button>
 
-              <button
-                type="button"
-                disabled={activePostImages.length === 0}
-                onClick={handleCopyImageLinks}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-stone-100 hover:bg-stone-200 text-charcoal-700 text-xs font-medium rounded-xl transition disabled:opacity-50 cursor-pointer"
-              >
-                {isCopiedLinks ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="text-emerald-700">Đã copy link!</span>
-                  </>
-                ) : (
-                  <>
-                    <Share2 className="w-3.5 h-3.5 text-stone-500" />
-                    <span>Copy link ảnh</span>
-                  </>
-                )}
-              </button>
+                <button
+                  type="button"
+                  disabled={activePostImages.length === 0}
+                  onClick={handleCopyImageLinks}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-stone-100 hover:bg-stone-200 text-charcoal-700 text-xs font-medium rounded-xl transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isCopiedLinks ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="text-emerald-700">Đã copy link!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5 text-stone-500" />
+                      <span>Copy link ảnh</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Reverse ZIP order option + Facebook drag-drop tip */}
+              <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5 text-[11px] text-stone-600">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={reverseZipOrder}
+                    onChange={(e) => setReverseZipOrder(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-amber-600 rounded cursor-pointer"
+                  />
+                  <span className="font-medium text-charcoal-800">
+                    Đảo thứ tự tải ZIP (dành cho trình duyệt/Finder upload ngược)
+                  </span>
+                </label>
+                <p className="text-[10.5px] text-stone-500 leading-relaxed">
+                  💡 <strong>Mẹo đăng chuẩn lưới:</strong> Mở thư mục giải nén, bấm chọn từ file{' '}
+                  <code className="px-1 py-0.2 rounded bg-white border border-stone-200 font-mono text-[10px] text-amber-900">
+                    01_bia-chinh
+                  </code>{' '}
+                  kéo thả vào Facebook để giữ đúng vị trí ảnh #1, #2 phía trên.
+                </p>
+              </div>
             </div>
           </div>
         </div>
