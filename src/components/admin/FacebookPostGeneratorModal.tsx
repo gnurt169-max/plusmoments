@@ -62,11 +62,15 @@ interface SeriesPhotoItem {
   chunkTitle?: string | null;
 }
 
+type AttireContextType = 'GOWN_SUIT' | 'AO_DAI_TRADITIONAL';
+
 interface FacebookSeriesCluster {
   id: string;
   index: number;
   themeTitle: string;
   semanticAngle: string;
+  attireContext?: AttireContextType;
+  attireLabel?: string;
   suggestedDate: string;
   suggestedDateLabel: string;
   images: string[];
@@ -74,6 +78,38 @@ interface FacebookSeriesCluster {
   matchedChunks: string[];
   status: 'DRAFT' | 'PUBLISHED';
   postContent: string;
+}
+
+function inferClientAttireContext(params: {
+  clusterAttire?: AttireContextType;
+  clusterTheme?: string;
+  clusterAngle?: string;
+  detectedCostumes?: string[];
+  albumTitle?: string;
+  albumConcept?: string;
+  albumDescription?: string;
+}): AttireContextType {
+  if (params.clusterAttire === 'GOWN_SUIT' || params.clusterAttire === 'AO_DAI_TRADITIONAL') {
+    return params.clusterAttire;
+  }
+  const gownSignals = ['váy cưới', 'soiree', 'vest', 'khăn voan', 'voan', 'tiệc cưới', 'tuxedo', 'pre-wedding', 'studio', 'lễ đường'];
+  const aoDaiSignals = ['áo dài', 'vu quy', 'gia tiên', 'lễ hỏi', 'mấn', 'bê tráp', 'mâm quả'];
+
+  const clusterStr = `${(params.detectedCostumes || []).join(' ')} ${params.clusterTheme || ''} ${params.clusterAngle || ''}`.toLowerCase();
+  const cGown = gownSignals.filter((k) => clusterStr.includes(k)).length;
+  const cAoDai = aoDaiSignals.filter((k) => clusterStr.includes(k)).length;
+  if (cGown > 0 && cGown >= cAoDai) return 'GOWN_SUIT';
+  if (cAoDai > cGown) return 'AO_DAI_TRADITIONAL';
+
+  const albumStr = `${params.albumTitle || ''} ${params.albumConcept || ''} ${params.albumDescription || ''}`.toLowerCase();
+  const aGown = gownSignals.filter((k) => albumStr.includes(k)).length;
+  const aAoDai = aoDaiSignals.filter((k) => albumStr.includes(k)).length;
+  if (aAoDai > 0 && aGown === 0) return 'AO_DAI_TRADITIONAL';
+  return 'GOWN_SUIT';
+}
+
+function formatAttireLabel(ctx: AttireContextType): string {
+  return ctx === 'AO_DAI_TRADITIONAL' ? 'Áo dài truyền thống' : 'Váy cưới & Vest';
 }
 
 interface FacebookPostGeneratorModalProps {
@@ -122,6 +158,8 @@ export function FacebookPostGeneratorModal({
   const [curationMap, setCurationMap] = useState<Record<string, { role: string; label: string; reason: string }>>({});
   const [chunksUsed, setChunksUsed] = useState<string[]>([]);
   const [detectedCostumes, setDetectedCostumes] = useState<string[]>([]);
+  const [singleAttireContext, setSingleAttireContext] = useState<AttireContextType | undefined>(undefined);
+  const [visionImagesCount, setVisionImagesCount] = useState<number>(0);
   const [isDownloading, setIsDownloading] = useState(false);
   const [activeTab, setActiveTab] = useState<'content' | 'media'>('content');
 
@@ -173,6 +211,56 @@ export function FacebookPostGeneratorModal({
   const activeCluster = seriesPosts[activeClusterIndex] || null;
   const activePostImages = mode === 'SERIES' ? activeCluster?.images || [] : selectedImages;
   const activePostText = mode === 'SERIES' ? activeCluster?.postContent || '' : postContent;
+
+  // Synchronized attireContext for both badge display and API request
+  const activeAttireContext: AttireContextType = useMemo(() => {
+    if (mode === 'SERIES' && activeCluster) {
+      return inferClientAttireContext({
+        clusterAttire: activeCluster.attireContext,
+        clusterTheme: activeCluster.themeTitle,
+        clusterAngle: activeCluster.semanticAngle,
+        detectedCostumes,
+        albumTitle: data.title,
+        albumConcept: data.concept || data.category,
+        albumDescription: `${data.summary || ''} ${data.description || ''}`,
+      });
+    }
+    return inferClientAttireContext({
+      clusterAttire: singleAttireContext,
+      detectedCostumes,
+      albumTitle: data.title,
+      albumConcept: data.concept || data.category,
+      albumDescription: `${data.summary || ''} ${data.description || ''}`,
+    });
+  }, [
+    mode,
+    activeCluster,
+    singleAttireContext,
+    detectedCostumes,
+    data.title,
+    data.concept,
+    data.category,
+    data.summary,
+    data.description,
+  ]);
+
+  const activeAttireLabel = formatAttireLabel(activeAttireContext);
+
+  const handleToggleAttireOverride = () => {
+    const nextCtx: AttireContextType =
+      activeAttireContext === 'GOWN_SUIT' ? 'AO_DAI_TRADITIONAL' : 'GOWN_SUIT';
+    if (mode === 'SERIES' && activeCluster) {
+      updateSeriesPosts((prev) =>
+        prev.map((post, idx) =>
+          idx === activeClusterIndex
+            ? { ...post, attireContext: nextCtx, attireLabel: formatAttireLabel(nextCtx) }
+            : post
+        )
+      );
+    } else {
+      setSingleAttireContext(nextCtx);
+    }
+  };
 
   // Persist seriesPosts to localStorage whenever modified
   const persistSeries = useCallback(
@@ -250,10 +338,7 @@ export function FacebookPostGeneratorModal({
       data.type === 'PACKAGE' ? 'bang-gia' : isAlbum ? 'bo-suu-tap' : 'blog'
     }/${data.slug || ''}`;
 
-    const isTraditionalOrAoDai =
-      `${data.title} ${postConcept} ${data.summary || ''} ${data.description || ''} ${clusterContext?.themeTitle || ''}`
-        .toLowerCase()
-        .match(/áo dài|vu quy|gia tiên|đính hôn|truyền thống/);
+    const isTraditionalOrAoDai = activeAttireContext === 'AO_DAI_TRADITIONAL';
 
     const icon = isTraditionalOrAoDai ? '🕊️' : '💍';
     const headlineText = clusterContext
@@ -325,6 +410,9 @@ ${hashtags}`;
         }
         if (Array.isArray(resData.chunksUsed)) setChunksUsed(resData.chunksUsed);
         if (Array.isArray(resData.detectedCostumes)) setDetectedCostumes(resData.detectedCostumes);
+        if (resData.attireContext === 'GOWN_SUIT' || resData.attireContext === 'AO_DAI_TRADITIONAL') {
+          setSingleAttireContext(resData.attireContext);
+        }
       }
     } catch {
       // Non-blocking
@@ -440,15 +528,15 @@ ${hashtags}`;
     }
   };
 
-  // Central RAG Copywriting Call (works for BOTH Single Mode and Series Cluster Mode!)
+  // Central RAG + Multimodal Vision Copywriting Call (works for BOTH Single Mode and Series Cluster Mode!)
   const generateWithRAG = async (toneToUse: ToneType = selectedTone) => {
     const isSeries = mode === 'SERIES' && activeCluster;
     try {
       setIsGeneratingAI(true);
       setLoadingStatusText(
         isSeries
-          ? `Đang lọc Knowledge Chunks cho "${activeCluster.themeTitle}" & viết bài #${activeCluster.index}...`
-          : 'Đang đọc dữ liệu Chunks & tối ưu bài viết...'
+          ? `AI Vision đang soi trực tiếp ${Math.min(activePostImages.length, 4)} ảnh cụm #${activeCluster.index} & lọc Knowledge Chunks (${activeAttireLabel})...`
+          : `AI Vision đang soi ảnh thật & lọc Knowledge Chunks (${activeAttireLabel})...`
       );
 
       const previousThemes = isSeries
@@ -476,6 +564,8 @@ ${hashtags}`;
           images: allImages,
           selectedImages: activePostImages,
           tone: toneToUse,
+          attireContext: activeAttireContext,
+          detectedAttire: activeAttireLabel,
           hotline: studioContact.hotline,
           address: studioContact.address,
           brandName: studioContact.brandName,
@@ -498,6 +588,15 @@ ${hashtags}`;
       }
 
       const generated = (resData.postContent || '').trim();
+      const verifiedAttire: AttireContextType | undefined =
+        resData.attireContext === 'GOWN_SUIT' || resData.attireContext === 'AO_DAI_TRADITIONAL'
+          ? resData.attireContext
+          : undefined;
+
+      if (typeof resData.visionImagesAnalyzed === 'number') {
+        setVisionImagesCount(resData.visionImagesAnalyzed);
+      }
+
       if (isSeries) {
         updateSeriesPosts((prev) =>
           prev.map((post, idx) =>
@@ -505,6 +604,10 @@ ${hashtags}`;
               ? {
                   ...post,
                   postContent: generated || post.postContent,
+                  themeTitle: resData.updatedThemeTitle || post.themeTitle,
+                  semanticAngle: resData.updatedSemanticAngle || post.semanticAngle,
+                  attireContext: verifiedAttire || post.attireContext || activeAttireContext,
+                  attireLabel: verifiedAttire ? formatAttireLabel(verifiedAttire) : post.attireLabel || activeAttireLabel,
                   matchedChunks:
                     Array.isArray(resData.chunksUsed) && resData.chunksUsed.length > 0
                       ? resData.chunksUsed
@@ -515,6 +618,7 @@ ${hashtags}`;
         );
       } else {
         if (generated) setPostContent(generated);
+        if (verifiedAttire) setSingleAttireContext(verifiedAttire);
         if (Array.isArray(resData.curatedPhotos) && resData.curatedPhotos.length > 0) {
           const map: Record<string, { role: string; label: string; reason: string }> = {};
           const curatedUrls: string[] = [];
@@ -857,6 +961,7 @@ ${hashtags}`;
                         setIsCopied(false);
                         setIsCopiedLinks(false);
                         setShowAddPhotoDrawer(false);
+                        setVisionImagesCount(0);
                       }}
                       className={`shrink-0 w-[210px] p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
                         isActive
@@ -1067,9 +1172,17 @@ ${hashtags}`;
                       <span>Khớp {activeChunksList.length} Knowledge Chunks</span>
                     </span>
                   )}
-                  {detectedCostumes.length > 0 && (
-                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-medium border border-amber-200">
-                      Trang phục: {detectedCostumes[0]}
+                  <button
+                    type="button"
+                    onClick={handleToggleAttireOverride}
+                    title="Bấm để chuyển đổi ngữ cảnh trang phục gửi xuống AI (Váy cưới & Vest ↔ Áo dài truyền thống)"
+                    className="px-2.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 text-[10px] font-semibold border border-amber-300/80 transition-colors cursor-pointer"
+                  >
+                    Trang phục: {activeAttireLabel} ↻
+                  </button>
+                  {visionImagesCount > 0 && (
+                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[10px] font-medium border border-indigo-200">
+                      👁️ Vision đã soi {visionImagesCount} ảnh thật
                     </span>
                   )}
                 </div>

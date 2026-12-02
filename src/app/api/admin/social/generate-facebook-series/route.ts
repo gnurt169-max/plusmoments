@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
+import {
+  AttireContext,
+  classifyAttireContext,
+  getAttireDisplayLabel,
+  hasAttireHallucination,
+  isChunkAllowedForAttire,
+} from '@/lib/facebook-attire-context';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +25,8 @@ export interface FacebookSeriesCluster {
   index: number; // 1-based
   themeTitle: string;
   semanticAngle: string;
+  attireContext: AttireContext;
+  attireLabel: string;
   suggestedDate: string; // YYYY-MM-DD
   suggestedDateLabel: string; // e.g. "04/12/2026"
   images: string[];
@@ -508,46 +517,45 @@ export async function POST(request: Request) {
       cursor += size;
     }
 
-    // 5. Optimize 5-Photo Facebook Grid inside every cluster
+    // 5. Optimize 5-Photo Facebook Grid & classify attireContext PER CLUSTER (zero cross-contamination)
     const optimizedClusters = rawClusters.map((items, idx) => {
       const { orderedUrls, photoRoles } = optimizeFacebook5PhotoGrid(
         items,
         coverImage || albumInDb?.coverImage
       );
 
-      // Extract real Knowledge Chunks belonging to photos in this cluster
+      const clusterRawText = items
+        .map((m) => `${m.chunkTitle} ${m.chunkGroup} ${m.aiContext} ${m.tags.join(' ')}`)
+        .join(' ');
+
+      const attireContext: AttireContext = classifyAttireContext({
+        clusterPhotosText: clusterRawText,
+        albumTitle: effectiveTitle,
+        albumConcept: effectiveConcept,
+        albumDescription: effectiveStory,
+      });
+
+      // Extract real Knowledge Chunks belonging strictly to photos in THIS cluster & matching attireContext
       const clusterChunkSnippets = Array.from(
         new Set(
           items
             .map((m) => [m.chunkTitle, m.aiContext].filter(Boolean).join(': '))
-            .filter((s) => s.length > 3)
+            .filter((s) => s.length > 3 && isChunkAllowedForAttire(s, attireContext))
         )
       ).slice(0, 6);
 
       return {
         index: idx + 1,
         items,
+        attireContext,
+        attireLabel: getAttireDisplayLabel(attireContext),
         orderedUrls,
         photoRoles,
         clusterChunkSnippets,
       };
     });
 
-    // 6. Generate Unique Semantic Theme Titles & Storytelling Angles via Gemini AI (with rich fallback)
-    const contextAll = `${effectiveTitle} ${effectiveConcept} ${effectiveStory} ${metaList
-      .map((m) => `${m.chunkTitle} ${m.aiContext}`)
-      .join(' ')}`.toLowerCase();
-    const isTraditional =
-      contextAll.includes('áo dài') ||
-      contextAll.includes('vu quy') ||
-      contextAll.includes('gia tiên') ||
-      contextAll.includes('truyền thống') ||
-      contextAll.includes('đính hôn');
-
-    const fallbackThemes = isTraditional
-      ? DEFAULT_EDITORIAL_THEMES_TRADITIONAL
-      : DEFAULT_EDITORIAL_THEMES_MODERN;
-
+    // 6. Generate Unique Semantic Theme Titles & Storytelling Angles via Gemini AI (with attire-safe fallback)
     let aiThemes: Array<{ themeTitle: string; semanticAngle: string }> = [];
 
     const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
@@ -572,12 +580,20 @@ export async function POST(request: Request) {
           const snippetText =
             c.clusterChunkSnippets.length > 0
               ? c.clusterChunkSnippets.slice(0, 3).join(' | ')
-              : `Cụm ${c.index}/${K} theo mạch thời gian (${c.orderedUrls.length} ảnh)`;
-          return `- Bài #${c.index} (${c.orderedUrls.length} ảnh): ${snippetText}`;
+              : `Cụm ${c.index}/${K} (${c.orderedUrls.length} ảnh)`;
+          return `- Bài #${c.index} (${c.orderedUrls.length} ảnh | TRANG PHỤC BẮT BUỘC: ${c.attireLabel}): ${snippetText}`;
         })
         .join('\n');
 
-      const dbKnowledgeContext = generalChunks
+      // Only pass general chunks that don't inject áo dài if all clusters are GOWN_SUIT
+      const hasAnyAoDaiCluster = optimizedClusters.some((c) => c.attireContext === 'AO_DAI_TRADITIONAL');
+      const filteredGeneralChunks = hasAnyAoDaiCluster
+        ? generalChunks
+        : generalChunks.filter((gc) =>
+            isChunkAllowedForAttire(`${gc.chunkTitle || ''} ${gc.aiContext || ''}`, 'GOWN_SUIT')
+          );
+
+      const dbKnowledgeContext = filteredGeneralChunks
         .slice(0, 8)
         .map((gc) => `• ${gc.chunkTitle || gc.chunkGroup || 'Chunk'}: ${(gc.aiContext || '').slice(0, 140)}`)
         .join('\n');
@@ -585,19 +601,17 @@ export async function POST(request: Request) {
       const prompt = `Bạn là Giám đốc Nội dung Fanpage của PlusMoments Wedding Studio (Luxury, Minimalist, Cinematic Art).
 Chúng tôi đang chia album cưới "${effectiveTitle}" (Cặp đôi: ${effectiveCouple}, Concept: ${effectiveConcept}, Địa điểm: ${effectiveLocation}) thành đúng ${K} bài đăng Fanpage Facebook bền vững rải rác trong 2–3 tuần (mỗi bài 5–8 ảnh).
 
-THÔNG TIN CÁC CỤM ẢNH ĐÃ GOM:
+THÔNG TIN CÁC CỤM ẢNH ĐÃ GOM (KÈM TRANG PHỤC THỰC TẾ CỦA TỪNG CỤM):
 ${clusterBriefs}
 
-KNOWLEDGE CHUNKS TỪ HỆ THỐNG:
+KNOWLEDGE CHUNKS ĐÃ LỌC TỪ HỆ THỐNG:
 ${dbKnowledgeContext || '(Sử dụng thông tin concept chính thức của album)'}
 
 QUY TẮC BẮT BUỘC:
 1. Đặt tên chủ đề ("themeTitle") và góc khai thác ngữ nghĩa ("semanticAngle") RIÊNG BIỆT, KHÔNG TRÙNG LẶP cho từng bài từ Bài #1 đến Bài #${K}.
-2. ${
-        isTraditional
-          ? 'Đây là album ÁO DÀI / LỄ VU QUY / GIA TIÊN TRUYỀN THỐNG: tuyệt đối không nhắc "váy cưới bồng bềnh" hay "váy trắng công chúa".'
-          : 'Bám sát đúng concept, trang phục và tinh thần điện ảnh của album.'
-      }
+2. LUẬT CẤM TRANG PHỤC TUYỆT ĐỐI:
+   - Với các bài có nhãn "Váy cưới & Vest": CẤM TUYỆT ĐỐI nhắc tới "áo dài", "lễ Vu Quy", "lễ gia tiên", "mấn", "mâm quả"! Chỉ mô tả váy cưới soiree, khăn voan, hoa cưới, vest chú rể, lễ đường/tiệc cưới/studio.
+   - Với các bài có nhãn "Áo dài truyền thống": CẤM nhắc tới "váy cưới soiree" hay "đuôi cá".
 3. Tuyệt đối không nhắc giá tiền số.
 4. Trả về DUY NHẤT JSON dạng:
 {
@@ -619,7 +633,7 @@ QUY TẮC BẮT BUỘC:
             body: JSON.stringify({
               contents: [{ role: 'user', parts: [{ text: prompt }] }],
               generationConfig: {
-                temperature: 0.75,
+                temperature: 0.72,
                 maxOutputTokens: 2048,
                 responseMimeType: 'application/json',
               },
@@ -644,15 +658,26 @@ QUY TẮC BẮT BUỘC:
       }
     }
 
-    // 7. Assemble final series clusters with 2-day spacing schedule
+    // 7. Assemble final series clusters with attire-verified themes, filtered chunks, and 2-day schedule
     const series: FacebookSeriesCluster[] = optimizedClusters.map((c, idx) => {
-      const fbTheme = fallbackThemes[idx % fallbackThemes.length];
+      const clusterFallbackPool =
+        c.attireContext === 'AO_DAI_TRADITIONAL'
+          ? DEFAULT_EDITORIAL_THEMES_TRADITIONAL
+          : DEFAULT_EDITORIAL_THEMES_MODERN;
+      const fbTheme = clusterFallbackPool[idx % clusterFallbackPool.length];
       const aiTheme = aiThemes[idx];
-      const cleanThemeTitle = (aiTheme?.themeTitle || fbTheme.title).trim();
-      const cleanAngle = (aiTheme?.semanticAngle || fbTheme.angle).trim();
+
+      // Post-validate AI theme against this cluster's attireContext
+      const rawTitle = (aiTheme?.themeTitle || '').trim();
+      const rawAngle = (aiTheme?.semanticAngle || '').trim();
+      const cleanThemeTitle =
+        rawTitle && !hasAttireHallucination(rawTitle, c.attireContext) ? rawTitle : fbTheme.title;
+      const cleanAngle =
+        rawAngle && !hasAttireHallucination(rawAngle, c.attireContext) ? rawAngle : fbTheme.angle;
+
       const dateInfo = formatDateOffset(idx * 2); // Spaced every 2 days
 
-      // Collect semantically matched chunks for this cluster
+      // Collect semantically matched chunks STRICTLY allowed for this cluster's attireContext
       const themeTokens = `${cleanThemeTitle} ${cleanAngle}`
         .toLowerCase()
         .split(/[\s,;:.!?&()\-–]+/)
@@ -660,8 +685,10 @@ QUY TẮC BẮT BUỘC:
 
       const matchedFromGeneral = generalChunks
         .filter((gc) => {
-          const txt = `${gc.chunkTitle || ''} ${gc.aiContext || ''}`.toLowerCase();
-          return themeTokens.some((tok) => txt.includes(tok));
+          const txt = `${gc.chunkTitle || ''} ${gc.aiContext || ''}`;
+          if (!isChunkAllowedForAttire(txt, c.attireContext)) return false;
+          const lower = txt.toLowerCase();
+          return themeTokens.some((tok) => lower.includes(tok));
         })
         .map((gc) => gc.chunkTitle || (gc.aiContext || '').slice(0, 80))
         .filter(Boolean);
@@ -675,6 +702,8 @@ QUY TẮC BẮT BUỘC:
         index: idx + 1,
         themeTitle: cleanThemeTitle,
         semanticAngle: cleanAngle,
+        attireContext: c.attireContext,
+        attireLabel: c.attireLabel,
         suggestedDate: dateInfo.iso,
         suggestedDateLabel: dateInfo.label,
         images: c.orderedUrls,
