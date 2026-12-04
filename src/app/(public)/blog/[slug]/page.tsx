@@ -63,17 +63,61 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-function formatHtmlOrMarkdown(raw: string): string {
+function extractTocHeadings(markdown: string): Array<{ id: string; text: string }> {
+  if (!markdown) return [];
+  const headings: Array<{ id: string; text: string }> = [];
+  const regex = /^##\s+(.+)$/gim;
+  let match: RegExpExecArray | null;
+  let idx = 1;
+  while ((match = regex.exec(markdown)) !== null) {
+    const clean = match[1].replace(/\*\*|\*/g, '').trim();
+    if (clean) {
+      headings.push({ id: `muc-${idx}`, text: clean });
+      idx += 1;
+    }
+  }
+  return headings;
+}
+
+function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number }): string {
   if (!raw) return '';
   let str = raw.trim();
 
-  // If text does not contain HTML tags, convert basic markdown formatting into HTML
+  // If text does not contain HTML tags, convert markdown formatting into luxurious HTML
   const hasHtml = /<[a-z][\s\S]*>/i.test(str);
   if (!hasHtml) {
-    // Markdown headers
-    str = str.replace(/^### (.*$)/gim, '<h3 class="font-serif text-xl sm:text-2xl font-light text-charcoal-900 mt-6 mb-3">$1</h3>');
-    str = str.replace(/^## (.*$)/gim, '<h2 class="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-8 mb-4 border-b border-stone-200/60 pb-2">$1</h2>');
-    str = str.replace(/^# (.*$)/gim, '<h2 class="font-serif text-3xl sm:text-4xl font-light text-charcoal-900 mt-8 mb-4">$1</h2>');
+    // Horizontal rules
+    str = str.replace(/^\s*---+\s*$/gim, '<hr class="my-8 border-stone-200/80" />');
+
+    // Blockquotes
+    str = str.replace(
+      /^>\s?(.*)$/gim,
+      '<blockquote class="my-5 pl-4 py-2 border-l-2 border-luxury-500 bg-champagne/30 rounded-r-xl text-charcoal-800 italic font-serif text-base leading-relaxed">$1</blockquote>'
+    );
+
+    // Markdown headers (with anchor IDs for Table of Contents)
+    str = str.replace(
+      /^###\s+(.*$)/gim,
+      '<h3 class="font-serif text-xl sm:text-2xl font-light text-charcoal-900 mt-7 mb-3">$1</h3>'
+    );
+    str = str.replace(/^##\s+(.*$)/gim, (_full, titleText: string) => {
+      const idx = headingCounter ? ++headingCounter.current : 1;
+      return `<h2 id="muc-${idx}" class="scroll-mt-28 font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-10 mb-4 border-b border-stone-200/70 pb-2.5">${titleText}</h2>`;
+    });
+    str = str.replace(
+      /^#\s+(.*$)/gim,
+      '<h2 class="font-serif text-3xl sm:text-4xl font-light text-charcoal-900 mt-10 mb-4">$1</h2>'
+    );
+
+    // Markdown links [text](url) -> internal/external styled anchors
+    str = str.replace(
+      /\[([^\]]+)\]\(([^)\s]+)\)/g,
+      (_m, label: string, href: string) => {
+        const isExternal = /^https?:\/\//i.test(href) && !href.includes('plusmoments.vn');
+        const targetAttrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
+        return `<a href="${href}"${targetAttrs} class="text-luxury-700 font-medium underline underline-offset-4 decoration-luxury-400/70 hover:text-luxury-900 hover:decoration-luxury-700 transition-colors">${label}</a>`;
+      }
+    );
 
     // Bold & italic
     str = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-charcoal-900">$1</strong>');
@@ -89,7 +133,13 @@ function formatHtmlOrMarkdown(raw: string): string {
       .map((p) => {
         const trimmed = p.trim();
         if (!trimmed) return '';
-        if (trimmed.startsWith('<h') || trimmed.startsWith('<ul') || trimmed.startsWith('<ol')) {
+        if (
+          trimmed.startsWith('<h') ||
+          trimmed.startsWith('<ul') ||
+          trimmed.startsWith('<ol') ||
+          trimmed.startsWith('<blockquote') ||
+          trimmed.startsWith('<hr')
+        ) {
           return trimmed;
         }
         return `<p class="text-stone-700 leading-relaxed mb-5 font-light text-base sm:text-[17px]">${trimmed.replace(/\n/g, '<br/>')}</p>`;
@@ -98,8 +148,8 @@ function formatHtmlOrMarkdown(raw: string): string {
   } else {
     // Enhance existing HTML tags with luxurious styling classes
     str = str
-      .replace(/<h2>/gi, '<h2 class="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-8 mb-4 border-b border-stone-200/60 pb-2">')
-      .replace(/<h3>/gi, '<h3 class="font-serif text-xl sm:text-2xl font-light text-charcoal-900 mt-6 mb-3">')
+      .replace(/<h2>/gi, '<h2 class="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-10 mb-4 border-b border-stone-200/70 pb-2.5">')
+      .replace(/<h3>/gi, '<h3 class="font-serif text-xl sm:text-2xl font-light text-charcoal-900 mt-7 mb-3">')
       .replace(/<p>/gi, '<p class="text-stone-700 leading-relaxed mb-5 font-light text-base sm:text-[17px]">')
       .replace(/<ul>/gi, '<ul class="list-disc pl-5 my-4 space-y-1.5 text-stone-700">')
       .replace(/<ol>/gi, '<ol class="list-decimal pl-5 my-4 space-y-1.5 text-stone-700">')
@@ -124,7 +174,9 @@ function renderContentWithImages(
   postTitle: string
 ) {
   const usedIndices = new Set<number>();
-  const pattern = /(?:\[image:(\d+)\])|(?:!\[(.*?)\]\((.*?)\))/g;
+  const headingCounter = { current: 0 };
+  // Match [image:N] OR ![alt](url) optionally followed on the next line by an italic *caption*
+  const pattern = /(?:\[image:(\d+)\])|(?:!\[(.*?)\]\((.*?)\)(?:\s*\n\s*\*([^*\n]+)\*)?)/g;
 
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -137,7 +189,9 @@ function renderContentWithImages(
         <div
           key={`text-${lastIndex}`}
           className="prose prose-stone max-w-none text-charcoal-800 leading-relaxed font-light"
-          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(formatHtmlOrMarkdown(textBefore)) }}
+          dangerouslySetInnerHTML={{
+            __html: DOMPurify.sanitize(formatHtmlOrMarkdown(textBefore, headingCounter)),
+          }}
         />
       );
     }
@@ -153,7 +207,7 @@ function renderContentWithImages(
         parts.push(
           <figure
             key={`sc-img-${match.index}`}
-            className="my-6 flex flex-col items-center w-full break-inside-avoid"
+            className="my-8 flex flex-col items-center w-full break-inside-avoid"
           >
             <div className={`w-full ${isPortrait ? 'max-w-md sm:max-w-lg' : 'max-w-3xl'}`}>
               <ProgressiveImage
@@ -180,18 +234,24 @@ function renderContentWithImages(
     } else if (match[2] !== undefined && match[3] !== undefined) {
       const mdAlt = match[2];
       const mdUrl = match[3];
+      const italicCaption = match[4]?.trim();
+      const matchedIdx = images.findIndex((im) => im.url === mdUrl);
+      if (matchedIdx >= 0) usedIndices.add(matchedIdx);
+      const matchedImg = matchedIdx >= 0 ? images[matchedIdx] : null;
+      const isPortrait = matchedImg?.orientation === 'portrait';
+
       parts.push(
         <figure
           key={`md-img-${match.index}`}
-          className="my-6 flex flex-col items-center w-full break-inside-avoid"
+          className="my-8 flex flex-col items-center w-full break-inside-avoid"
         >
-          <div className="w-full max-w-3xl">
+          <div className={`w-full ${isPortrait ? 'max-w-md sm:max-w-lg' : 'max-w-3xl'}`}>
             <ProgressiveImage
               src={mdUrl}
-              alt={mdAlt || postTitle}
-              orientation="landscape"
-              aspectRatio="3/2"
-              aspectClassName="aspect-[3/2]"
+              alt={mdAlt || matchedImg?.alt || postTitle}
+              orientation={matchedImg?.orientation || 'landscape'}
+              aspectRatio={isPortrait ? '3/4' : '3/2'}
+              aspectClassName={isPortrait ? 'aspect-[3/4]' : 'aspect-[3/2]'}
               priority={false}
               watermark
               watermarkText="PlusMoments Photography"
@@ -199,9 +259,9 @@ function renderContentWithImages(
               imageClassName="w-full h-full object-cover block"
             />
           </div>
-          {mdAlt && (
-            <figcaption className="mt-3 text-center text-xs sm:text-sm text-[#78716C] italic font-serif max-w-xl px-4">
-              {mdAlt}
+          {(italicCaption || mdAlt) && (
+            <figcaption className="mt-3 text-center text-xs sm:text-sm text-[#78716C] italic font-serif max-w-xl px-4 leading-relaxed">
+              {italicCaption || mdAlt}
             </figcaption>
           )}
         </figure>
@@ -217,7 +277,9 @@ function renderContentWithImages(
       <div
         key={`text-${lastIndex}`}
         className="prose prose-stone max-w-none text-charcoal-800 leading-relaxed font-light"
-        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(formatHtmlOrMarkdown(remainingText)) }}
+        dangerouslySetInnerHTML={{
+          __html: DOMPurify.sanitize(formatHtmlOrMarkdown(remainingText, headingCounter)),
+        }}
       />
     );
   }
@@ -391,17 +453,26 @@ export default async function BlogPostPage({ params }: Props) {
       : `https://plusmoments.vn${post.coverImage.startsWith('/') ? '' : '/'}${post.coverImage}`
     : undefined;
 
+  const tocHeadings = extractTocHeadings(post.content);
+  const wordCount = (post.content || '').split(/\s+/).filter(Boolean).length;
+  const postKeywords: string[] = Array.isArray((post as any).keywords) ? (post as any).keywords : [];
+
   const articleSchema = {
     '@context': 'https://schema.org',
-    '@type': 'Article',
+    '@type': 'BlogPosting',
     headline: post.title,
-    description: post.summary,
+    description: post.metaDescription || post.summary,
     image: absoluteCoverImage,
     datePublished: new Date(post.publishedAt).toISOString(),
     dateModified: new Date(post.updatedAt).toISOString(),
+    articleSection: post.category,
+    wordCount,
+    ...(postKeywords.length > 0 ? { keywords: postKeywords.join(', ') } : {}),
+    inLanguage: 'vi-VN',
     author: {
-      '@type': 'Person',
-      name: post.author,
+      '@type': 'Organization',
+      name: post.author || 'PlusMoments Editorial Team',
+      url: baseUrl,
     },
     publisher: {
       '@type': 'Organization',
@@ -501,6 +572,30 @@ export default async function BlogPostPage({ params }: Props) {
               {post.summary}
             </p>
 
+            {/* MỤC LỤC BÀI VIẾT (TABLE OF CONTENTS) */}
+            {tocHeadings.length >= 2 && (
+              <nav
+                aria-label="Mục lục bài viết"
+                className="not-prose my-6 p-5 rounded-2xl bg-[#FAF8F5] border border-[#E8E2D9] space-y-2.5"
+              >
+                <p className="text-[11px] uppercase tracking-[0.18em] font-semibold text-luxury-700">
+                  Mục Lục Bài Viết
+                </p>
+                <ol className="space-y-1.5 list-decimal pl-5 text-sm text-charcoal-700">
+                  {tocHeadings.map((h) => (
+                    <li key={h.id}>
+                      <a
+                        href={`#${h.id}`}
+                        className="hover:text-luxury-700 hover:underline underline-offset-4 transition-colors"
+                      >
+                        {h.text}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            )}
+
             {/* VIDEO ĐÍNH KÈM TRONG BÀI VIẾT (GOOGLE DRIVE VIDEOS) */}
             {(post as any).videoLinks && Array.isArray((post as any).videoLinks) && (post as any).videoLinks.length > 0 && (
               <div className="not-prose my-8 space-y-4">
@@ -523,6 +618,36 @@ export default async function BlogPostPage({ params }: Props) {
 
             <div className="space-y-6">
               {renderedContent}
+            </div>
+
+            {/* EDITORIAL AUTHOR SIGNATURE & SEO KEYWORDS */}
+            <div className="not-prose mt-10 pt-6 border-t border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-charcoal-900 text-champagne-gold font-serif font-bold text-sm flex items-center justify-center shrink-0">
+                  PM
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-charcoal-900">
+                    {post.author || 'PlusMoments Editorial Team'}
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    Ban Biên Tập Tạp Chí Cưới &amp; Nhiếp Ảnh Phóng Sự PlusMoments
+                  </p>
+                </div>
+              </div>
+
+              {postKeywords.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {postKeywords.slice(0, 6).map((kw) => (
+                    <span
+                      key={kw}
+                      className="px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[11px] border border-stone-200"
+                    >
+                      #{kw}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
