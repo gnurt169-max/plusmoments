@@ -93,13 +93,17 @@ export function resolveFacebookCredentials(config?: {
   fbPageId?: string | null;
   fbAccessToken?: string | null;
 } | null): { pageId: string; accessToken: string; source: 'config' | 'env' | 'none' } {
-  const cfgPage = config?.fbPageId?.trim() || '';
-  const cfgToken = config?.fbAccessToken?.trim() || '';
-  const envPage = process.env.FB_PAGE_ID?.trim() || '';
-  const envToken = process.env.FB_PAGE_ACCESS_TOKEN?.trim() || '';
+  // Always prioritize CMS database values (SocialAutoConfig) over .env fallback
+  const dbPageId = config?.fbPageId?.trim() || '';
+  const dbAccessToken = config?.fbAccessToken?.trim() || '';
+  const envPageId = process.env.FB_PAGE_ID?.trim() || '';
+  const envAccessToken =
+    process.env.FB_ACCESS_TOKEN?.trim() ||
+    process.env.FB_PAGE_ACCESS_TOKEN?.trim() ||
+    '';
 
-  const pageId = cfgPage || envPage;
-  const accessToken = cfgToken || envToken;
+  const pageId = dbPageId || envPageId;
+  const accessToken = dbAccessToken || envAccessToken;
 
   if (!pageId || !accessToken) {
     return { pageId, accessToken, source: 'none' };
@@ -107,15 +111,16 @@ export function resolveFacebookCredentials(config?: {
   return {
     pageId,
     accessToken,
-    source: cfgPage && cfgToken ? 'config' : 'env',
+    source: dbAccessToken ? 'config' : 'env',
   };
 }
 
 /**
- * Auto-exchange a User Access Token (or validate an existing Page Access Token)
- * by requesting `GET /{pageId}?fields=access_token,name`.
- * Facebook returns the Page's own `access_token` so multi-photo unpublished uploads
- * (`POST /{pageId}/photos` with `published=false`) act as the Page itself and avoid (#200).
+ * Inspect `rawToken` via `GET /me?fields=id,name` first:
+ * - If `me.id === pageId`: `rawToken` is ALREADY a direct Page Access Token -> use it directly
+ *   without calling the redundant `GET /{pageId}?fields=access_token` exchange step.
+ * - Otherwise (`rawToken` is a User Access Token): auto-exchange via `GET /{pageId}?fields=access_token,name`
+ *   to obtain the Page's own `access_token` so unpublished photo uploads act as the Page itself.
  */
 export async function resolvePageAccessToken(
   pageId: string,
@@ -126,6 +131,7 @@ export async function resolvePageAccessToken(
   pageId?: string;
   pageName?: string;
   exchanged?: boolean;
+  isDirectPageToken?: boolean;
   hasPageTokenField?: boolean;
   error?: string;
 }> {
@@ -139,11 +145,39 @@ export async function resolvePageAccessToken(
   }
 
   try {
-    const url = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+    // Step 1: Check token identity directly via GET /v24.0/me?fields=id,name
+    const meUrl = `https://graph.facebook.com/${GRAPH_API_VERSION}/me?fields=id,name&access_token=${encodeURIComponent(
+      cleanRawToken
+    )}`;
+    const meRes = await fetch(meUrl, { signal: AbortSignal.timeout(12000) });
+    const meData = await meRes.json().catch(() => ({}));
+
+    if (!meRes.ok || meData.error) {
+      return {
+        ok: false,
+        error: meData?.error?.message || `Graph API /me trả về HTTP ${meRes.status}`,
+      };
+    }
+
+    // If me.id matches fbPageId -> already a direct Page Access Token! Skip exchange step.
+    if (meData.id && String(meData.id) === cleanPageId) {
+      return {
+        ok: true,
+        effectiveToken: cleanRawToken,
+        pageId: String(meData.id),
+        pageName: meData.name || cleanPageId,
+        exchanged: false,
+        isDirectPageToken: true,
+        hasPageTokenField: true,
+      };
+    }
+
+    // Step 2: Token is a User Access Token -> auto-exchange for Page Access Token
+    const exchangeUrl = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
       cleanPageId
     )}?fields=access_token,name&access_token=${encodeURIComponent(cleanRawToken)}`;
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    const res = await fetch(exchangeUrl, { signal: AbortSignal.timeout(12000) });
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok || data.error) {
@@ -167,6 +201,7 @@ export async function resolvePageAccessToken(
       pageId: data.id ? String(data.id) : cleanPageId,
       pageName: data.name || cleanPageId,
       exchanged,
+      isDirectPageToken: false,
       hasPageTokenField: Boolean(returnedPageToken),
     };
   } catch (err: any) {
@@ -178,8 +213,9 @@ export async function resolvePageAccessToken(
 }
 
 /**
- * Test Facebook Graph API Page ID & Access Token connectivity,
- * auto-exchanging User Access Token -> Page Access Token and verifying Page identity + pages_manage_posts.
+ * Test Facebook Graph API Page ID & Access Token connectivity:
+ * - Uses direct Page Access Token immediately when `/me` matches `pageId`.
+ * - Auto-exchanges User Access Token -> Page Access Token when needed and checks `pages_manage_posts`.
  */
 export async function testFacebookConnection(pageId: string, accessToken: string): Promise<{
   ok: boolean;
@@ -197,29 +233,31 @@ export async function testFacebookConnection(pageId: string, accessToken: string
   }
 
   try {
-    // 1. Verify effectiveToken acts AS THE PAGE ITSELF (required for unpublished photo uploads)
-    const meRes = await fetch(
-      `https://graph.facebook.com/${GRAPH_API_VERSION}/me?fields=id,name&access_token=${encodeURIComponent(
-        resolved.effectiveToken
-      )}`,
-      { signal: AbortSignal.timeout(10000) }
-    );
-    const meData = await meRes.json().catch(() => ({}));
+    // 1. If not already verified as a direct Page Access Token, verify exchanged effectiveToken acts as the Page
+    if (!resolved.isDirectPageToken) {
+      const meRes = await fetch(
+        `https://graph.facebook.com/${GRAPH_API_VERSION}/me?fields=id,name&access_token=${encodeURIComponent(
+          resolved.effectiveToken
+        )}`,
+        { signal: AbortSignal.timeout(10000) }
+      );
+      const meData = await meRes.json().catch(() => ({}));
 
-    if (!meRes.ok || meData.error) {
-      return {
-        ok: false,
-        error:
-          meData?.error?.message ||
-          `Không thể xác thực Page Access Token (HTTP ${meRes.status}).`,
-      };
-    }
+      if (!meRes.ok || meData.error) {
+        return {
+          ok: false,
+          error:
+            meData?.error?.message ||
+            `Không thể xác thực Page Access Token (HTTP ${meRes.status}).`,
+        };
+      }
 
-    if (meData.id && String(meData.id) !== String(resolved.pageId)) {
-      return {
-        ok: false,
-        error: `Token hiện tại đang đại diện cho tài khoản cá nhân (ID: ${meData.id}) thay vì Fanpage (ID: ${resolved.pageId}). Không thể lấy Page Access Token tự động — hãy kiểm tra quyền quản trị Page và quyền pages_manage_posts / pages_show_list.`,
-      };
+      if (meData.id && String(meData.id) !== String(resolved.pageId)) {
+        return {
+          ok: false,
+          error: `Token hiện tại đang đại diện cho tài khoản cá nhân (ID: ${meData.id}) thay vì Fanpage (ID: ${resolved.pageId}). Không thể lấy Page Access Token tự động — hãy kiểm tra quyền quản trị Page và quyền pages_manage_posts / pages_show_list.`,
+        };
+      }
     }
 
     // 2. If user supplied a User Access Token that was exchanged, check pages_manage_posts permission explicitly
@@ -712,16 +750,21 @@ export async function publishPostToFacebookGraphAPI(
   configOverride?: { fbPageId?: string | null; fbAccessToken?: string | null } | null,
   triggerSource: 'CRON' | 'MANUAL' = 'CRON'
 ): Promise<{ ok: boolean; fbPostId?: string; error?: string; updatedPost: any }> {
-  const [config, setting] = await Promise.all([
-    configOverride ? Promise.resolve(configOverride) : getOrCreateSocialAutoConfig(),
+  const [dbConfig, setting] = await Promise.all([
+    getOrCreateSocialAutoConfig(),
     prisma.systemSetting.findUnique({ where: { id: 'default' } }),
   ]);
 
-  const { pageId, accessToken } = resolveFacebookCredentials(config);
+  const mergedConfig = {
+    fbPageId: configOverride?.fbPageId?.trim() || dbConfig.fbPageId,
+    fbAccessToken: configOverride?.fbAccessToken?.trim() || dbConfig.fbAccessToken,
+  };
+
+  const { pageId, accessToken } = resolveFacebookCredentials(mergedConfig);
 
   if (!pageId || !accessToken) {
     const errMsg =
-      'Chưa cấu hình Facebook Page ID hoặc Page Access Token (trong Cấu Hình Auto-Post hoặc biến môi trường FB_PAGE_ID / FB_PAGE_ACCESS_TOKEN).';
+      'Chưa cấu hình Facebook Page ID hoặc Page Access Token (trong Cấu Hình Auto-Post hoặc biến môi trường FB_PAGE_ID / FB_ACCESS_TOKEN).';
     const updatedPost = await prisma.scheduledSocialPost.update({
       where: { id: post.id },
       data: { status: 'FAILED', errorMessage: errMsg, triggerSource },

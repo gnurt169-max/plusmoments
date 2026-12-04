@@ -269,6 +269,7 @@ export async function POST(request: Request) {
       const accessToken = (
         body.fbAccessToken ||
         config.fbAccessToken ||
+        process.env.FB_ACCESS_TOKEN ||
         process.env.FB_PAGE_ACCESS_TOKEN ||
         ''
       ).trim();
