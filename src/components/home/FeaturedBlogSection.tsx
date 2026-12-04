@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Clock, Calendar } from 'lucide-react';
+import { ArrowRight, Calendar } from 'lucide-react';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
 
@@ -88,15 +88,6 @@ export function FeaturedBlogSection({ posts }: FeaturedBlogSectionProps) {
                       <Calendar className="w-3.5 h-3.5 text-[#6E5A49]" />
                       {formattedDate}
                     </span>
-                    {post.readingMinutes ? (
-                      <>
-                        <span>•</span>
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-[#6E5A49]" />
-                          {post.readingMinutes} phút đọc
-                        </span>
-                      </>
-                    ) : null}
                   </div>
 
                   <h3 className="text-lg font-serif font-medium text-[#1C1917] group-hover:text-[#6E5A49] transition-colors duration-200 line-clamp-2 leading-snug mb-3">

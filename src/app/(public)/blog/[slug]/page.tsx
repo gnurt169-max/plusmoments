@@ -10,7 +10,8 @@ import { ProtectedImage } from '@/components/common/ProtectedImage';
 import { SafeImage } from '@/components/common/SafeImage';
 import { LinkedPackageCard } from '@/components/common/LinkedPackageCard';
 import { isOptimizedUploadWebp } from '@/lib/image-utils';
-import { ArrowLeft, Clock, Calendar, User, Sparkles, Images } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Calendar, User, Sparkles, Images } from 'lucide-react';
+import { prisma } from '@/lib/prisma';
 import DOMPurify from 'isomorphic-dompurify';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import { ScrollProgressBar } from '@/components/ui/ScrollProgressBar';
@@ -171,7 +172,8 @@ function renderContentWithImages(
     height?: number | null;
     orientation?: 'landscape' | 'portrait';
   }>,
-  postTitle: string
+  postTitle: string,
+  photoAlbumCreditMap?: Map<string, { title: string; slug: string }>
 ) {
   const usedIndices = new Set<number>();
   const headingCounter = { current: 0 };
@@ -239,6 +241,7 @@ function renderContentWithImages(
       if (matchedIdx >= 0) usedIndices.add(matchedIdx);
       const matchedImg = matchedIdx >= 0 ? images[matchedIdx] : null;
       const isPortrait = matchedImg?.orientation === 'portrait';
+      const sourceAlbum = photoAlbumCreditMap?.get(mdUrl);
 
       parts.push(
         <figure
@@ -263,6 +266,16 @@ function renderContentWithImages(
             <figcaption className="mt-3 text-center text-xs sm:text-sm text-[#78716C] italic font-serif max-w-xl px-4 leading-relaxed">
               {italicCaption || mdAlt}
             </figcaption>
+          )}
+          {sourceAlbum && (
+            <Link
+              href={`/bo-suu-tap/${sourceAlbum.slug}`}
+              className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-luxury-700 hover:text-luxury-900 bg-champagne/50 hover:bg-champagne px-2.5 py-0.5 rounded-full border border-champagne-dark/30 transition-colors"
+            >
+              <Images className="w-3 h-3" />
+              <span>Xem bộ sưu tập: {sourceAlbum.title}</span>
+              <ArrowRight className="w-2.5 h-2.5" />
+            </Link>
           )}
         </figure>
       );
@@ -438,10 +451,84 @@ export default async function BlogPostPage({ params }: Props) {
 
   const resolvedImages = await resolveMediaListDimensions(post.images || []);
 
+  // Query related wedding albums (explicit relatedAlbumIds first, fallback to 3 latest published albums)
+  const explicitAlbumIds: string[] = Array.isArray((post as any).relatedAlbumIds)
+    ? (post as any).relatedAlbumIds.filter(Boolean)
+    : [];
+
+  let relatedAlbums: Array<{
+    id: string;
+    title: string;
+    slug: string;
+    coupleNames: string;
+    concept: string;
+    location: string;
+    coverImage: string;
+    media: Array<{ url: string }>;
+  }> = [];
+
+  try {
+    if (explicitAlbumIds.length > 0) {
+      relatedAlbums = await prisma.album.findMany({
+        where: { id: { in: explicitAlbumIds }, published: true },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          coupleNames: true,
+          concept: true,
+          location: true,
+          coverImage: true,
+          media: { select: { url: true }, take: 30 },
+        },
+      });
+    }
+
+    // Fallback or top-up to at least 2–3 published albums so no blog post is ever empty
+    if (relatedAlbums.length < 2) {
+      const existingIds = new Set(relatedAlbums.map((a) => a.id));
+      const fallbackAlbums = await prisma.album.findMany({
+        where: {
+          published: true,
+          ...(existingIds.size > 0 ? { id: { notIn: Array.from(existingIds) } } : {}),
+        },
+        orderBy: [{ featured: 'desc' }, { updatedAt: 'desc' }],
+        take: 3 - relatedAlbums.length,
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          coupleNames: true,
+          concept: true,
+          location: true,
+          coverImage: true,
+          media: { select: { url: true }, take: 20 },
+        },
+      });
+      relatedAlbums = [...relatedAlbums, ...fallbackAlbums];
+    }
+  } catch (err) {
+    console.warn('[BLOG_RELATED_ALBUMS_QUERY_WARNING]', err);
+  }
+
+  // Build map from photo URL -> source Album for subtle inline credit badge under inline photos
+  const photoAlbumCreditMap = new Map<string, { title: string; slug: string }>();
+  for (const album of relatedAlbums) {
+    if (album.coverImage) {
+      photoAlbumCreditMap.set(album.coverImage, { title: album.title, slug: album.slug });
+    }
+    for (const m of album.media || []) {
+      if (m.url) {
+        photoAlbumCreditMap.set(m.url, { title: album.title, slug: album.slug });
+      }
+    }
+  }
+
   const { parts: renderedContent, usedIndices } = renderContentWithImages(
     post.content,
     resolvedImages,
-    post.title
+    post.title,
+    photoAlbumCreditMap
   );
 
   const unusedImages = resolvedImages.filter((_, idx) => !usedIndices.has(idx));
@@ -543,10 +630,6 @@ export default async function BlogPostPage({ params }: Props) {
             <span className="flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5 text-luxury-500" />
               {formatDate(post.publishedAt)}
-            </span>
-            <span className="flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-luxury-500" />
-              {post.readingMinutes} phút đọc
             </span>
           </div>
         </div>
@@ -671,6 +754,79 @@ export default async function BlogPostPage({ params }: Props) {
             </section>
           )}
         </div>
+
+        {/* BỘ SƯU TẬP THỰC TẾ LIÊN QUAN */}
+        {relatedAlbums.length > 0 && (
+          <section className="pt-10 border-t border-champagne-dark/30 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-luxury-600 text-[11px] uppercase tracking-[0.2em] font-semibold">
+                  <Images className="w-3.5 h-3.5" />
+                  <span>Cảm Hứng Ảnh Cưới Thực Tế</span>
+                </div>
+                <h2 className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900">
+                  Bộ Sưu Tập Thực Tế Liên Quan
+                </h2>
+              </div>
+              <Link
+                href="/bo-suu-tap"
+                className="inline-flex items-center gap-1 text-xs font-medium text-luxury-700 hover:text-luxury-900 transition-colors"
+              >
+                <span>Xem tất cả bộ sưu tập</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div
+              className={`grid grid-cols-1 gap-6 ${
+                relatedAlbums.length === 2
+                  ? 'sm:grid-cols-2'
+                  : 'sm:grid-cols-2 lg:grid-cols-3'
+              }`}
+            >
+              {relatedAlbums.slice(0, 3).map((album) => (
+                <Link
+                  key={album.id}
+                  href={`/bo-suu-tap/${album.slug}`}
+                  className="group bg-white rounded-2xl overflow-hidden border border-[#E8E2D9] shadow-sm hover:shadow-luxury transition-all duration-300 flex flex-col"
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF8F5]">
+                    <ProgressiveImage
+                      src={album.coverImage || ''}
+                      alt={album.title}
+                      aspectRatio="4/3"
+                      aspectClassName="aspect-[4/3]"
+                      sizes="(max-width: 640px) 92vw, (max-width: 1024px) 45vw, 320px"
+                      className="w-full h-full"
+                      imageClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+                    />
+                    {album.concept && (
+                      <span className="absolute top-3 left-3 z-10 px-2.5 py-0.5 rounded-full bg-charcoal-900/80 backdrop-blur-xs text-[10px] uppercase tracking-wider text-champagne-light font-medium">
+                        {album.concept}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
+                    <div className="space-y-1">
+                      <p className="text-[11px] uppercase tracking-widest text-luxury-700 font-semibold">
+                        {album.coupleNames}
+                      </p>
+                      <h3 className="font-serif text-base sm:text-lg font-medium text-charcoal-900 group-hover:text-luxury-700 transition-colors line-clamp-2 leading-snug">
+                        {album.title}
+                      </h3>
+                    </div>
+
+                    <div className="pt-2 border-t border-stone-100 flex items-center justify-between text-xs font-semibold text-luxury-700 group-hover:text-luxury-900">
+                      <span>Xem trọn bộ ảnh</span>
+                      <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* LINKED PRICING PACKAGE (CROSS-SELL WIDGET) */}
         {post.package && (

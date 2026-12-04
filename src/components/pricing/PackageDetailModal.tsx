@@ -662,7 +662,6 @@ export function PackageDetailModal({
                               {post.title}
                             </h4>
                             <div className="flex items-center gap-2 mt-1 text-[11px] text-stone-500 font-light">
-                              {post.readingMinutes ? <span>{post.readingMinutes} phút đọc •</span> : null}
                               <span className="text-[#9A6436] font-medium group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-0.5">
                                 Đọc bài viết <ArrowRight className="w-3 h-3 inline" />
                               </span>

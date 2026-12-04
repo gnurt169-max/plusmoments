@@ -19,6 +19,7 @@ const ALLOWED_BLOG_FIELDS = [
   'published',
   'metaTitle',
   'metaDescription',
+  'relatedAlbumIds',
   'galleryImages',
   'videoLinks',
 ] as const;
@@ -80,6 +81,7 @@ export async function POST(request: Request) {
       images,
       postImages,
       packageId,
+      relatedAlbumIds,
       videoLinks,
     } = body;
 
@@ -115,6 +117,9 @@ export async function POST(request: Request) {
         published: published ?? true,
         metaTitle: metaTitle || null,
         metaDescription: metaDescription || null,
+        relatedAlbumIds: Array.isArray(relatedAlbumIds)
+          ? Array.from(new Set(relatedAlbumIds.map((id: any) => String(id || '').trim()).filter(Boolean)))
+          : [],
         galleryImages: Array.isArray(incomingImages) ? incomingImages : [],
         ...(Array.isArray(videoLinks) ? { videoLinks } : {}),
         ...packageRelation,
@@ -230,6 +235,11 @@ export async function PUT(request: Request) {
     }
     if (rawFields.published !== undefined) {
       updateData.published = Boolean(rawFields.published);
+    }
+    if (Array.isArray(rawFields.relatedAlbumIds)) {
+      updateData.relatedAlbumIds = Array.from(
+        new Set(rawFields.relatedAlbumIds.map((itemId: any) => String(itemId || '').trim()).filter(Boolean))
+      );
     }
 
     // 2. Prisma relation connect / disconnect syntax for ServicePackage

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { formatDate } from '@/lib/utils';
-import { Clock, ArrowRight } from 'lucide-react';
+import { Calendar, ArrowRight } from 'lucide-react';
 
 export interface BlogCardData {
   id: string;
@@ -52,15 +52,12 @@ export function BlogCard({ post, priority = false }: BlogCardProps) {
         </div>
 
         <div className="p-6 space-y-3">
-          <div className="flex items-center gap-4 text-[11px] text-stone-600 font-mono">
-            {post.readingMinutes && (
-              <span className="flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-[#7A6243]" />
-                {post.readingMinutes} phút đọc
-              </span>
-            )}
-            {post.publishedAt && <span>{formatDate(post.publishedAt)}</span>}
-          </div>
+          {post.publishedAt && (
+            <div className="flex items-center gap-1.5 text-[11px] text-stone-600 font-mono">
+              <Calendar className="w-3.5 h-3.5 text-[#7A6243]" />
+              <span>{formatDate(post.publishedAt)}</span>
+            </div>
+          )}
 
           <h2 className="font-serif text-xl font-light text-charcoal-900 group-hover:text-luxury-600 transition-colors line-clamp-2">
             <Link href={`/blog/${post.slug}`}>{post.title}</Link>
