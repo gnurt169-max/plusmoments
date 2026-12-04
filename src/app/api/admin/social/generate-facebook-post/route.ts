@@ -2,15 +2,21 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import {
-  AttireContext,
-  classifyAttireContext,
-  getAttireDisplayLabel,
-  hasAttireHallucination,
-  isChunkAllowedForAttire,
+  AI_CLICHE_BLACKLIST,
   loadClusterVisionParts,
-} from '@/lib/facebook-attire-context';
+  pickEditorialStyle,
+  weightedSampleChunks,
+  WeightedChunkItem,
+} from '@/lib/facebook-editorial-engine';
 
 export const dynamic = 'force-dynamic';
+
+export interface CuratedPhotoResult {
+  url: string;
+  role: string;
+  label: string;
+  reason: string;
+}
 
 function extractJsonObject(text: string): any {
   if (!text) return null;
@@ -33,15 +39,8 @@ function extractJsonObject(text: string): any {
   return null;
 }
 
-export interface CuratedPhotoResult {
-  url: string;
-  role: string;
-  label: string;
-  reason: string;
-}
-
 // -----------------------------------------------------------------------------
-// SMART 4-PHOTO SELECTION ALGORITHM (Based on Facebook 4-Photo Grid Rules)
+// SMART 4-PHOTO SELECTION ALGORITHM (Facebook Single-Post Grid Rules)
 // -----------------------------------------------------------------------------
 function curateFacebookPhotos(
   allImages: string[],
@@ -64,7 +63,7 @@ function curateFacebookPhotos(
         idx === 0
           ? 'Bìa #1 • Bìa chính ấn tượng'
           : idx === 1
-          ? 'Lưới #2 • Khoảnh khắc nghi lễ'
+          ? 'Lưới #2 • Khoảnh khắc tự nhiên'
           : idx === 2
           ? 'Lưới #3 • Cận cảnh cảm xúc'
           : 'Lưới #4 • Góc rộng kết thúc',
@@ -75,7 +74,7 @@ function curateFacebookPhotos(
           ? 'Khoảnh khắc tương tác tự nhiên'
           : idx === 2
           ? 'Cận cảnh nụ cười và ánh mắt hạnh phúc'
-          : 'Toàn cảnh ấm cúng khép lại câu chuyện',
+          : 'Toàn cảnh khép lại câu chuyện',
     }));
   }
 
@@ -87,127 +86,34 @@ function curateFacebookPhotos(
   const selectedSet = new Set<string>();
   const results: CuratedPhotoResult[] = [];
 
-  // 1. VỊ TRÍ 1: BÌA #1 (Cover Photo - Khung hình toàn cảnh / chân dung bắt mắt nhất)
-  let coverUrl = coverImage && allImages.includes(coverImage) ? coverImage : '';
-  if (!coverUrl) {
-    // Tìm ảnh có tỉ lệ đẹp hoặc context dâu rể
-    for (const url of allImages) {
-      const info = chunkMap.get(url);
-      const text = `${info?.chunkTitle || ''} ${info?.aiContext || ''}`.toLowerCase();
-      if (text.includes('cô dâu chú rể') || text.includes('hai bạn') || text.includes('toàn cảnh')) {
-        coverUrl = url;
-        break;
-      }
-    }
-  }
-  if (!coverUrl) coverUrl = allImages[0];
+  let coverUrl = coverImage && allImages.includes(coverImage) ? coverImage : allImages[0];
   selectedSet.add(coverUrl);
   results.push({
     url: coverUrl,
     role: 'Bìa #1',
     label: 'Bìa #1 • Toàn cảnh ấn tượng',
-    reason: 'Khung hình toàn cảnh/chân dung nổi bật của dâu rể, bố cục chuẩn tỷ lệ mở đầu bài đăng.',
+    reason: 'Khung hình tiêu điểm nổi bật mở đầu bài đăng.',
   });
 
-  // 2. VỊ TRÍ 2: LƯỚI #2 (Nghi lễ / Mạch cảm xúc - 1/3 đầu album)
-  let photo2Url = '';
-  const firstThird = allImages.slice(1, Math.max(2, Math.floor(allImages.length * 0.45)));
-  for (const url of firstThird) {
-    if (selectedSet.has(url)) continue;
-    const info = chunkMap.get(url);
-    const text = `${info?.chunkTitle || ''} ${info?.aiContext || ''}`.toLowerCase();
-    if (
-      text.includes('nghi lễ') ||
-      text.includes('gia tiên') ||
-      text.includes('vu quy') ||
-      text.includes('phụ dâu') ||
-      text.includes('bê tráp') ||
-      text.includes('trao nhẫn') ||
-      text.includes('bạn trẻ')
-    ) {
-      photo2Url = url;
-      break;
+  const pickAt = (ratio: number, role: string, label: string, reason: string) => {
+    const startIdx = Math.max(1, Math.floor((allImages.length - 1) * ratio));
+    let chosen = '';
+    for (let offset = 0; offset < allImages.length; offset++) {
+      const candidate = allImages[(startIdx + offset) % allImages.length];
+      if (!selectedSet.has(candidate)) {
+        chosen = candidate;
+        break;
+      }
     }
-  }
-  if (!photo2Url) {
-    const fallbackIdx = Math.max(1, Math.floor((allImages.length - 1) * 0.33));
-    photo2Url = allImages[fallbackIdx] || allImages[1];
-  }
-  selectedSet.add(photo2Url);
-  results.push({
-    url: photo2Url,
-    role: 'Lưới #2',
-    label: 'Lưới #2 • Khoảnh khắc nghi lễ',
-    reason: 'Ghi lại khoảnh khắc trang trọng, nghi lễ hôn phối hoặc tương tác tự nhiên đầy cảm xúc.',
-  });
+    if (chosen) {
+      selectedSet.add(chosen);
+      results.push({ url: chosen, role, label, reason });
+    }
+  };
 
-  // 3. VỊ TRÍ 3: LƯỚI #3 (Cận cảnh cảm xúc - giữa album)
-  let photo3Url = '';
-  const midRange = allImages.slice(
-    Math.floor(allImages.length * 0.3),
-    Math.max(3, Math.floor(allImages.length * 0.75))
-  );
-  for (const url of midRange) {
-    if (selectedSet.has(url)) continue;
-    const info = chunkMap.get(url);
-    const text = `${info?.chunkTitle || ''} ${info?.aiContext || ''}`.toLowerCase();
-    if (
-      text.includes('cận cảnh') ||
-      text.includes('ánh mắt') ||
-      text.includes('nụ cười') ||
-      text.includes('hôn') ||
-      text.includes('quạt') ||
-      text.includes('chi tiết') ||
-      text.includes('tình tứ') ||
-      text.includes('áo dài')
-    ) {
-      photo3Url = url;
-      break;
-    }
-  }
-  if (!photo3Url) {
-    const fallbackIdx = Math.max(2, Math.floor((allImages.length - 1) * 0.66));
-    photo3Url = allImages[fallbackIdx] || allImages[2];
-  }
-  selectedSet.add(photo3Url);
-  results.push({
-    url: photo3Url,
-    role: 'Lưới #3',
-    label: 'Lưới #3 • Cận cảnh cảm xúc',
-    reason: 'Cận cảnh ánh mắt hạnh phúc, nụ cười rạng rỡ và chi tiết trang phục tinh tế.',
-  });
-
-  // 4. VỊ TRÍ 4: LƯỚI #4 (Góc rộng kết thúc / Hậu trường / Chúc phúc - cuối album)
-  let photo4Url = '';
-  const lastSection = allImages.slice(Math.floor(allImages.length * 0.6));
-  for (const url of lastSection) {
-    if (selectedSet.has(url)) continue;
-    const info = chunkMap.get(url);
-    const text = `${info?.chunkTitle || ''} ${info?.aiContext || ''}`.toLowerCase();
-    if (
-      text.includes('chúc phúc') ||
-      text.includes('pháo') ||
-      text.includes('người thân') ||
-      text.includes('ôm') ||
-      text.includes('toàn cảnh') ||
-      text.includes('nắm tay') ||
-      text.includes('kết thúc')
-    ) {
-      photo4Url = url;
-      break;
-    }
-  }
-  if (!photo4Url) {
-    const fallbackIdx = allImages.length - 1;
-    photo4Url = allImages[fallbackIdx] || allImages[3];
-  }
-  selectedSet.add(photo4Url);
-  results.push({
-    url: photo4Url,
-    role: 'Lưới #4',
-    label: 'Lưới #4 • Góc rộng kết thúc',
-    reason: 'Góc máy toàn cảnh hoặc khoảnh khắc chúc phúc trọn vẹn, khép lại câu chuyện tình yêu.',
-  });
+  pickAt(0.3, 'Lưới #2', 'Lưới #2 • Nhịp điệu cảm xúc', 'Khoảnh khắc tương tác tự nhiên tiếp nối mạch truyện.');
+  pickAt(0.62, 'Lưới #3', 'Lưới #3 • Cận cảnh vi mô', 'Cận cảnh ánh mắt, nụ cười và cử chỉ tinh tế.');
+  pickAt(0.92, 'Lưới #4', 'Lưới #4 • Dư âm kết thúc', 'Khung hình giàu cảm xúc khép lại bài đăng.');
 
   return results;
 }
@@ -234,7 +140,6 @@ export async function POST(request: Request) {
       location,
       summary,
       description,
-      content,
       coverImage,
       images = [],
       selectedImages = [],
@@ -243,14 +148,13 @@ export async function POST(request: Request) {
       address: customAddress,
       brandName: customBrandName,
       onlyCuration = false,
-      // Series cluster-specific fields
+      // Series cluster & anti-template parameters
       clusterIndex,
       totalClusters,
       clusterTheme,
       clusterAngle,
       previousThemes = [],
-      attireContext: explicitAttireContext,
-      detectedAttire: detectedAttireHint,
+      lastEditorialStyleId,
     } = body;
 
     // 1. Fetch System Settings & Studio Identity
@@ -286,7 +190,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. RETRIEVE KNOWLEDGE CHUNKS (RAG) FROM DATABASE
+    // 3. Load Album & MediaFile Knowledge Chunks from Prisma
     let matchedMediaChunks: Array<{
       url: string;
       chunkTitle: string | null;
@@ -296,7 +200,6 @@ export async function POST(request: Request) {
       height: number | null;
     }> = [];
 
-    // Query MediaFiles corresponding to these image URLs
     if (rawImages.length > 0) {
       matchedMediaChunks = await prisma.mediaFile.findMany({
         where: { url: { in: rawImages } },
@@ -311,7 +214,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // If albumId or slug is present, also look up Album and its concepts
     let albumInDb: any = null;
     if (slug || albumId) {
       albumInDb = await prisma.album.findFirst({
@@ -328,7 +230,6 @@ export async function POST(request: Request) {
         for (const u of dbUrls) {
           if (!rawImages.includes(u)) rawImages.push(u);
         }
-        // Query additional media chunks if not already loaded
         const missingUrls = dbUrls.filter(
           (u: string) => !matchedMediaChunks.some((mc) => mc.url === u)
         );
@@ -349,103 +250,33 @@ export async function POST(request: Request) {
       }
     }
 
-    // Query relevant concept chunks if matching
     const conceptName = concept || albumInDb?.concept || category || '';
-    const relevantConceptTaxonomy = conceptName
-      ? await prisma.albumConcept.findFirst({
-          where: { name: { contains: conceptName, mode: 'insensitive' } },
-        })
-      : null;
 
-    // 4. SMART 4-PHOTO SELECTION (Facebook Grid Rules)
+    // 4. Curate Single-Post Photos
     const curatedPhotos = curateFacebookPhotos(
       rawImages,
       coverImage || albumInDb?.coverImage,
       matchedMediaChunks
     );
 
-    // Determine exact photos belonging to THIS post/cluster
     const targetClusterUrls: string[] =
       Array.isArray(selectedImages) && selectedImages.length > 0
         ? selectedImages.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0)
         : curatedPhotos.map((p) => p.url);
     const clusterImageSet = new Set<string>(targetClusterUrls);
 
-    // Filter media chunks strictly to THIS cluster's photos when available (prevents cross-cluster contamination)
-    const activeClusterMediaChunks =
-      clusterImageSet.size > 0
-        ? matchedMediaChunks.filter((m) => clusterImageSet.has(m.url))
-        : matchedMediaChunks;
-    const chunksForInsights =
-      activeClusterMediaChunks.length > 0 ? activeClusterMediaChunks : matchedMediaChunks;
-
-    // 5. EXTRACT VISUAL INSIGHTS STRICTLY FROM ACTIVE CLUSTER PHOTOS
-    const rawClusterTextParts: string[] = [];
-    let detectedCostumes: string[] = [];
-    let detectedProps: string[] = [];
-    let detectedScenes: string[] = [];
-
-    chunksForInsights.forEach((m) => {
-      if (m.chunkTitle) rawClusterTextParts.push(m.chunkTitle);
-      if (m.aiContext) rawClusterTextParts.push(m.aiContext);
-
-      const chunkData = m.aiContextChunk as any;
-      if (chunkData && typeof chunkData === 'object') {
-        if (chunkData.visualDescription) rawClusterTextParts.push(chunkData.visualDescription);
-        if (chunkData.mainSubject) rawClusterTextParts.push(chunkData.mainSubject);
-        if (Array.isArray(chunkData.tags)) {
-          chunkData.tags.forEach((t: string) => {
-            const tl = t.toLowerCase();
-            if (tl.includes('áo dài') || tl.includes('váy') || tl.includes('vest') || tl.includes('mấn') || tl.includes('soiree') || tl.includes('voan')) {
-              detectedCostumes.push(t);
-            } else if (tl.includes('hoa') || tl.includes('quạt') || tl.includes('nhẫn') || tl.includes('lì xì')) {
-              detectedProps.push(t);
-            } else if (tl.includes('vu quy') || tl.includes('gia tiên') || tl.includes('rạp') || tl.includes('studio') || tl.includes('ngoại cảnh') || tl.includes('tiệc') || tl.includes('lễ đường')) {
-              detectedScenes.push(t);
-            }
-          });
-        }
-      }
-    });
-
-    // STRICT ATTIRE CONTEXT CLASSIFICATION (GOWN_SUIT vs AO_DAI_TRADITIONAL)
-    const initialAttireContext: AttireContext = classifyAttireContext({
-      explicitAttire: explicitAttireContext,
-      clusterPhotosText: `${rawClusterTextParts.join(' ')} ${detectedCostumes.join(' ')}`,
-      clusterTitle: clusterTheme || '',
-      clusterAngle: clusterAngle || '',
-      detectedAttireHint: detectedAttireHint || '',
-      albumTitle: title || albumInDb?.title || '',
-      albumConcept: conceptName || '',
-      albumDescription: `${summary || ''} ${description || ''} ${albumInDb?.description || ''}`,
-    });
-
-    // Filter extracted costumes/scenes so badge never contradicts attireContext
-    detectedCostumes = Array.from(new Set(detectedCostumes)).filter((c) =>
-      isChunkAllowedForAttire(c, initialAttireContext)
-    );
-    detectedProps = Array.from(new Set(detectedProps)).filter((p) =>
-      isChunkAllowedForAttire(p, initialAttireContext)
-    );
-    detectedScenes = Array.from(new Set(detectedScenes)).filter((s) =>
-      isChunkAllowedForAttire(s, initialAttireContext)
-    );
-
-    // If request only asks for curation without copywriting generation, return immediately
     if (onlyCuration) {
-      const safePreviewChunks = chunksForInsights
+      const previewChunks = matchedMediaChunks
+        .filter((m) => clusterImageSet.size === 0 || clusterImageSet.has(m.url))
         .map((m) => m.chunkTitle || m.aiContext)
-        .filter((s): s is string => Boolean(s && isChunkAllowedForAttire(s, initialAttireContext)))
-        .slice(0, 5);
+        .filter((s): s is string => Boolean(s))
+        .slice(0, 4);
 
       return NextResponse.json({
         success: true,
         postContent: '',
         curatedPhotos,
-        chunksUsed: safePreviewChunks,
-        detectedCostumes,
-        attireContext: initialAttireContext,
-        attireLabel: getAttireDisplayLabel(initialAttireContext),
+        chunksUsed: previewChunks,
         contact: {
           hotline: effectiveHotline,
           address: effectiveAddress,
@@ -454,203 +285,210 @@ export async function POST(request: Request) {
       });
     }
 
-    // 6. HARD-FILTERED SEMANTIC KNOWLEDGE CHUNK RETRIEVAL (ZERO CROSS-ATTIRE CONTAMINATION)
-    const semanticQueryText = `${clusterTheme || ''} ${clusterAngle || ''} ${title || ''} ${conceptName || ''}`.toLowerCase();
-    const semanticTokens = Array.from(
-      new Set(
-        semanticQueryText
-          .split(/[\s,;:.!?&()\-–/]+/)
-          .filter((w) => w.length >= 3)
-      )
-    );
+    // 5. WEIGHTED RANDOM SAMPLING OF 3–5 KNOWLEDGE CHUNKS (FRESH MATERIAL PER POST)
+    const [generalDbChunks, testimonials, relevantConcept] = await Promise.all([
+      prisma.mediaFile.findMany({
+        where: { chunkStatus: 'CHUNKED', aiContext: { not: null } },
+        select: { url: true, chunkTitle: true, chunkGroup: true, aiContext: true },
+        take: 35,
+        orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.testimonial.findMany({
+        where: { published: true },
+        select: { coupleNames: true, quote: true },
+        take: 10,
+      }),
+      conceptName
+        ? prisma.albumConcept.findFirst({
+            where: { name: { contains: conceptName, mode: 'insensitive' } },
+          })
+        : Promise.resolve(null),
+    ]);
 
-    const generalDbChunks = await prisma.mediaFile.findMany({
-      where: {
-        chunkStatus: 'CHUNKED',
-        aiContext: { not: null },
-      },
-      select: {
-        url: true,
-        chunkTitle: true,
-        chunkGroup: true,
-        aiContext: true,
-        aiContextChunk: true,
-      },
-      take: 50,
-      orderBy: { updatedAt: 'desc' },
-    });
+    const chunkPool: WeightedChunkItem[] = [];
 
-    const scoredSemanticChunks: Array<{ text: string; score: number }> = [];
-
-    // 1) Active cluster's own photo chunks (strictly filtered by attireContext)
-    chunksForInsights.forEach((m) => {
-      const chunkObj = m.aiContextChunk as any;
-      const snippet = [m.chunkTitle, m.aiContext || chunkObj?.visualDescription]
-        .filter(Boolean)
-        .join(' — ')
-        .trim();
-      if (!snippet || !isChunkAllowedForAttire(snippet, initialAttireContext)) return;
-
-      const lower = snippet.toLowerCase();
-      let score = clusterImageSet.has(m.url) ? 12 : 4;
-      semanticTokens.forEach((tok) => {
-        if (lower.includes(tok)) score += 2;
+    // A. Chunks belonging directly to the selected photos of THIS cluster (highest weight)
+    matchedMediaChunks
+      .filter((m) => clusterImageSet.has(m.url))
+      .forEach((m) => {
+        const chunkObj = m.aiContextChunk as any;
+        const snippet = [m.chunkTitle, m.aiContext || chunkObj?.visualDescription]
+          .filter(Boolean)
+          .join(' — ')
+          .trim();
+        if (snippet) {
+          chunkPool.push({ text: snippet, weight: 10 });
+        }
       });
-      scoredSemanticChunks.push({ text: snippet, score });
+
+    // B. Brand philosophy, lighting, emotion, and customer experience chunks
+    if (setting?.brandBio) {
+      chunkPool.push({
+        text: `Triết lý nghệ thuật PlusMoments: ${setting.brandBio}`,
+        weight: 5,
+      });
+    }
+    if (relevantConcept?.name) {
+      chunkPool.push({
+        text: `Tinh thần concept: ${relevantConcept.name}`,
+        weight: 4,
+      });
+    }
+    if (albumInDb?.seoArticle) {
+      const paragraphs = String(albumInDb.seoArticle)
+        .split(/\n+/)
+        .map((p) => p.replace(/^#+\s*/, '').trim())
+        .filter((p) => p.length > 45);
+      paragraphs.slice(0, 6).forEach((p) => {
+        chunkPool.push({ text: p.slice(0, 240), weight: 4.5 });
+      });
+    }
+    testimonials.forEach((t) => {
+      if (t.quote && t.quote.trim().length > 20) {
+        chunkPool.push({
+          text: `Trải nghiệm khách hàng (${t.coupleNames || 'Dâu Rể'}): "${t.quote.trim().slice(0, 160)}"`,
+          weight: 3,
+        });
+      }
     });
 
-    // 2) Additional DB Knowledge Chunks — HARD EXCLUDE any chunk from opposite attire context!
+    // C. Semantically overlapping general chunks (moderate weight for fresh inspiration)
+    const queryTokens = `${clusterTheme || ''} ${clusterAngle || ''} ${conceptName || ''}`
+      .toLowerCase()
+      .split(/[\s,;:.!?&()\-–/]+/)
+      .filter((w) => w.length >= 3);
+
     generalDbChunks.forEach((gc) => {
+      if (clusterImageSet.has(gc.url)) return;
       const snippet = [gc.chunkTitle || gc.chunkGroup, gc.aiContext]
         .filter(Boolean)
         .join(' — ')
         .trim();
-      if (!snippet || !isChunkAllowedForAttire(snippet, initialAttireContext)) return;
-
+      if (!snippet) return;
       const lower = snippet.toLowerCase();
-      let score = 0;
-      semanticTokens.forEach((tok) => {
-        if (lower.includes(tok)) score += 2;
+      let overlap = 0;
+      queryTokens.forEach((tok) => {
+        if (lower.includes(tok)) overlap += 1;
       });
-      if (score >= 4) {
-        scoredSemanticChunks.push({ text: snippet, score });
+      if (overlap >= 2) {
+        chunkPool.push({ text: snippet.slice(0, 200), weight: 2 + overlap });
       }
     });
 
-    if (relevantConceptTaxonomy?.name && isChunkAllowedForAttire(relevantConceptTaxonomy.name, initialAttireContext)) {
-      scoredSemanticChunks.push({
-        text: `Concept chính thức tại PlusMoments Studio: ${relevantConceptTaxonomy.name}`,
-        score: 6,
-      });
-    }
-    if (albumInDb?.seoArticle && isChunkAllowedForAttire(String(albumInDb.seoArticle), initialAttireContext)) {
-      scoredSemanticChunks.push({
-        text: `Bài viết Editorial Album: ${String(albumInDb.seoArticle).slice(0, 320)}`,
-        score: 5,
-      });
-    }
-    if (setting?.brandBio && isChunkAllowedForAttire(setting.brandBio, initialAttireContext)) {
-      scoredSemanticChunks.push({
-        text: `Tuyên ngôn thương hiệu PlusMoments: ${setting.brandBio}`,
-        score: 6,
-      });
-    }
+    // Randomly sample 3–5 fresh Knowledge Chunks using weighted distribution
+    const sampledChunks = weightedSampleChunks(chunkPool, 3, 5);
 
-    scoredSemanticChunks.sort((a, b) => b.score - a.score);
-    const finalChunkHighlights = Array.from(
-      new Set(scoredSemanticChunks.map((c) => c.text))
-    ).slice(0, 8);
+    // 6. PICK 1 OF 6 ANTI-TEMPLATE EDITORIAL STORYTELLING STRUCTURES
+    const editorialStyle = pickEditorialStyle(
+      typeof clusterIndex === 'number' ? clusterIndex : undefined,
+      lastEditorialStyleId || null
+    );
 
-    const isTraditionalOrAoDai = initialAttireContext === 'AO_DAI_TRADITIONAL';
-    const isStudioMinimalist =
-      `${title || ''} ${conceptName || ''} ${clusterTheme || ''}`.toLowerCase().match(/studio|editorial|đen trắng|monochrome/) !== null;
+    // 7. LOAD UP TO 5 ACTUAL CLUSTER PHOTOS FOR DIRECT MULTIMODAL VISION INSPECTION
+    const visionParts = await loadClusterVisionParts(targetClusterUrls, 5);
 
-    // 7. LOAD 3–5 ACTUAL CLUSTER PHOTOS FOR MULTIMODAL VISION INSPECTION
-    const visionParts = await loadClusterVisionParts(targetClusterUrls, 4);
-
-    // 8. BUILD MULTIMODAL GEMINI PROMPT WITH STRICT NEGATIVE CONSTRAINTS
+    // 8. BUILD HUMAN-LIKE EDITORIAL PROMPT (NO FORCED ATTIRE TEMPLATE, STRICT CLICHÉ BLACKLIST)
     const effectiveTitle = title || albumInDb?.title || 'Bộ Sưu Tập Cưới Nghệ Thuật';
     const effectiveCouple = coupleNames || albumInDb?.coupleNames || 'Hai Bạn Uyên Ương';
-    const effectiveConcept = conceptName || albumInDb?.concept || (isTraditionalOrAoDai ? 'Lễ Vu Quy Truyền Thống' : 'Chụp Ảnh Cưới Cao Cấp');
-    const effectiveLocation = location || albumInDb?.location || (isTraditionalOrAoDai ? 'Tư Gia & Studio' : 'Studio & Tiệc Cưới');
+    const effectiveConcept = conceptName || albumInDb?.concept || 'Chụp Ảnh Cưới Cao Cấp';
+    const effectiveLocation = location || albumInDb?.location || 'PlusMoments Studio';
     const effectiveStory = (summary || description || albumInDb?.subtitle || albumInDb?.description || '').trim();
-    const postUrl = `https://plusmoments.vn/${type === 'PACKAGE' ? 'bang-gia' : type === 'BLOG' ? 'blog' : 'bo-suu-tap'}/${slug || albumInDb?.slug || ''}`;
+    const postUrl = `https://plusmoments.vn/${
+      type === 'PACKAGE' ? 'bang-gia' : type === 'BLOG' ? 'blog' : 'bo-suu-tap'
+    }/${slug || albumInDb?.slug || ''}`;
 
     let toneInstruction = '';
     if (tone === 'ROMANTIC') {
-      toneInstruction = 'Lãng mạn, ngọt ngào, thơ mộng, tập trung vào ánh mắt trao nhau và lời hẹn ước trăm năm.';
+      toneInstruction = 'Lãng mạn tinh tế, mềm mại, sâu lắng như những dòng ghi chép tình yêu có thật.';
     } else if (tone === 'MODERN') {
-      toneInstruction = 'Trẻ trung, hiện đại, tươi vui, bắt trend dâu rể thế hệ mới, tự nhiên không gượng gạo.';
+      toneInstruction = 'Trẻ trung, tự nhiên, hiện đại, gần gũi với cặp đôi thế hệ mới.';
     } else if (tone === 'CONCISE') {
-      toneInstruction = 'Súc tích, trực diện, nhấn mạnh cảm xúc cô đọng và lời kêu gọi inbox tư vấn.';
+      toneInstruction = 'Súc tích, gãy gọn, giàu sức gợi hình trong từng câu ngắn, đi thẳng vào cảm xúc.';
     } else {
-      toneInstruction = 'Sang trọng (Luxury), đậm chất điện ảnh (Cinematic Art), ngôn từ tinh tế, đẳng cấp vượt thời gian.';
+      toneInstruction = 'Sang trọng (Luxury Editorial), có chiều sâu điện ảnh, tiết chế mỹ từ, viết tự nhiên như biên tập viên tạp chí cưới.';
     }
 
-    const groundTruthChunksText =
-      finalChunkHighlights.length > 0
-        ? finalChunkHighlights.map((c, i) => `• Chunk ${i + 1}: ${c}`).join('\n')
-        : '• Tập trung mô tả trực tiếp theo hình ảnh đính kèm và phong cách thương hiệu PlusMoments Studio (Luxury, Minimalist, Cinematic Art).';
+    const chunksText =
+      sampledChunks.length > 0
+        ? sampledChunks.map((c, i) => `• Chất liệu ${i + 1}: ${c}`).join('\n')
+        : '• Dựa trực tiếp vào cảm nhận thị giác từ các bức ảnh thực tế đính kèm và tinh thần thương hiệu PlusMoments.';
 
-    const seriesClusterSection = clusterTheme
-      ? `\n=== NGỮ CẢNH CỤM BÀI TRONG CHUỖI BỀN VỮNG (BÀI #${clusterIndex || 1}${totalClusters ? `/${totalClusters}` : ''}) ===
-- Chủ đề cụm hiện tại: "${clusterTheme}"
-${clusterAngle ? `- Góc khai thác ngữ nghĩa: "${clusterAngle}"` : ''}
-- Số lượng ảnh trong cụm này: ${targetClusterUrls.length} ảnh (đã tối ưu 5 ảnh đầu theo lưới Facebook).
+    const seriesContextBlock = clusterTheme
+      ? `\n=== BỐI CẢNH BÀI ĐĂNG TRONG CHUỖI (BÀI #${clusterIndex || 1}${totalClusters ? `/${totalClusters}` : ''}) ===
+- Chủ đề gợi ý: "${clusterTheme}"
+${clusterAngle ? `- Góc khai thác: "${clusterAngle}"` : ''}
+- Số lượng ảnh thực tế của bài này: ${targetClusterUrls.length} ảnh.
 ${
   Array.isArray(previousThemes) && previousThemes.length > 0
-    ? `- Các chủ đề khác trong chuỗi (KHÔNG viết trùng ý/mở bài): ${previousThemes.slice(0, 8).join(' | ')}`
+    ? `- Chủ đề các bài khác trong chuỗi (TUYỆT ĐỐI không lặp ý hay cách mở bài): ${previousThemes.slice(0, 8).join(' | ')}`
     : ''
 }
-⚠️ BẮT BUỘC: Nếu tên chủ đề hoặc góc khai thác cũ bên trên bị ghi sai trang phục so với ẢNH THẬT bạn nhìn thấy, hãy TỰ ĐỘNG SỬA LẠI trong trường "updatedThemeTitle" và "updatedSemanticAngle" cho khớp 100% với trang phục thật trong ảnh!`
-      : `\n⚠️ LƯU Ý KINH DOANH: Tuyệt đối KHÔNG nêu con số giá tiền VNĐ hay phần trăm giảm giá, chỉ mời khách hàng inbox nhận tư vấn riêng.`;
+Nếu nhìn ảnh thật thấy bối cảnh khác chủ đề gợi ý, hãy cập nhật lại "updatedThemeTitle" và "updatedSemanticAngle" cho sát 100% với ảnh thật.`
+      : '';
 
-    const costumeInstruction = isTraditionalOrAoDai
-      ? '⚠️ NGỮ CẢNH TRANG PHỤC DỰ KIẾN: AO_DAI_TRADITIONAL (Áo dài & Lễ Vu Quy / Gia Tiên). Nếu ảnh đính kèm thực sự là áo dài truyền thống, tập trung ca ngợi tà áo dài & nghi lễ ấm cúng, CẤM nhắc váy cưới soiree/đuôi cá. (Tuy nhiên nếu nhìn ảnh thật thấy váy cưới trắng & vest thì PHẢI tuân theo ẢNH THẬT và đổi detectedAttire thành GOWN_SUIT!)'
-      : '⚠️ NGỮ CẢNH TRANG PHỤC DỰ KIẾN: GOWN_SUIT (Váy cưới Soiree & Vest chú rể). BẮT BUỘC mô tả đúng váy cưới trắng, khăn voan, bó hoa cưới, vest chú rể và không gian studio/tiệc cưới. CẤM TUYỆT ĐỐI nhắc tới "áo dài", "lễ Vu Quy", "lễ gia tiên", "mấn", "lễ hỏi", "mâm quả"! (Chỉ đổi sang AO_DAI_TRADITIONAL nếu nhìn trực tiếp ảnh thật thấy rõ áo dài truyền thống.)';
+    const systemInstruction = `Bạn là Creative Copywriter viết tay cho Fanpage Facebook của PlusMoments Wedding Studio (${effectiveAddress} - Hotline/Zalo: ${effectiveHotline}).
+Văn phong của bạn tự nhiên, giàu quan sát đời thật, có nhịp điệu mượt mà như biên tập viên tạp chí cưới cao cấp — KHÔNG viết kiểu AI rập khuôn, KHÔNG sến súa, KHÔNG liệt kê máy móc.
 
-    const systemInstruction = `Bạn là Giám đốc Sáng tạo và Trưởng bộ phận Copywriting Fanpage Facebook của PlusMoments Wedding Studio (${effectiveAddress} - Hotline/Zalo: ${effectiveHotline}).
-Tôn chỉ thương hiệu: Sang trọng (Luxury), Tinh tế, Giàu cảm xúc, Ngôn ngữ ánh sáng điện ảnh (Cinematic Art).
-
-LUẬT CẤM TUYỆT ĐỐI (NEGATIVE CONSTRAINT):
-TUYỆT ĐỐI mô tả đúng trang phục và bối cảnh nhìn thấy trong ảnh & dữ liệu album. Nếu là váy cưới và vest, CẤM nhắc tới áo dài, lễ Vu Quy hay lễ gia tiên (và ngược lại). Không sao chép ví dụ minh họa từ Knowledge Chunks nếu khác loại trang phục. TUYỆT ĐỐI không ghi số tiền VNĐ hay phần trăm giảm giá.`;
+QUY TẮC TỐI THƯỢNG:
+1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Chỉ miêu tả đúng bối cảnh, ánh sáng, biểu cảm, cử chỉ và trang phục thực sự nhìn thấy trong ảnh. Không suy diễn hay tự bịa những chi tiết không tồn tại trong ảnh.
+2. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI (KHÔNG ĐƯỢC DÙNG BẤT KỲ CỤM NÀO DƯỚI ĐÂY):
+${AI_CLICHE_BLACKLIST.map((phrase) => `   - "${phrase}"`).join('\n')}
+3. TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (không nhắc VNĐ, triệu đồng, % giảm giá). Chỉ mời cặp đôi inbox nhận tư vấn riêng.`;
 
     const userPrompt = `${
       visionParts.length > 0
-        ? `BƯỚC 1 — QUAN SÁT TRỰC TIẾP ${visionParts.length} ẢNH THỰC TẾ ĐÍNH KÈM CỦA CỤM BÀI NÀY:
-Hãy quan sát kỹ trang phục thật cô dâu & chú rể đang mặc trong ảnh (váy cưới trắng cúp ngực/trễ vai, khăn voan, hoa cưới cầm tay, vest đen/be hay áo dài đỏ/trắng; bối cảnh lễ đường/tiệc cưới/studio hay nhà gia tiên). MỌI chi tiết miêu tả trong bài viết PHẢI KHỚP 100% với những gì nhìn thấy trong ảnh thật!`
-        : 'BƯỚC 1 — BÁM SÁT ĐÚNG NGỮ CẢNH TRANG PHỤC & KNOWLEDGE CHUNKS ĐÃ LỌC BÊN DƯỚI.'
+        ? `Hãy quan sát thật kỹ ${visionParts.length} tấm ảnh thực tế đính kèm của cụm bài này — chú ý ánh mắt, nụ cười, cử chỉ tay, nguồn sáng, màu sắc và không gian thật trong ảnh rồi mới đặt bút viết.`
+        : 'Hãy bám sát thông tin bộ ảnh và các chất liệu tham khảo bên dưới để viết tự nhiên, giàu quan sát.'
     }
 
-=== THÔNG TIN ALBUM / BỘ ẢNH ===
-- Tiêu đề album: "${effectiveTitle}"
-- Dâu & Rể: "${effectiveCouple}"
+=== LỐI VIẾT & CẤU TRÚC MỞ BÀI BẮT BUỘC CHO BÀI NÀY ===
+- Lối viết được chọn: ${editorialStyle.label} (${editorialStyle.shortName})
+- Hướng dẫn triển khai: ${editorialStyle.promptGuide}
+- Giọng văn: ${toneInstruction}
+
+=== THÔNG TIN BỘ ẢNH ===
+- Album: "${effectiveTitle}"
+- Cặp đôi: "${effectiveCouple}"
 - Concept: "${effectiveConcept}"
 - Địa điểm: "${effectiveLocation}"
-${effectiveStory ? `- Lời tựa: "${effectiveStory.slice(0, 300)}"` : ''}
-- Phong cách giọng văn yêu cầu: ${toneInstruction}
+${effectiveStory ? `- Ghi chú album: "${effectiveStory.slice(0, 260)}"` : ''}
+${seriesContextBlock}
 
-=== KNOWLEDGE CHUNKS ĐÃ LỌC THEO ĐÚNG NGỮ CẢNH TRANG PHỤC ===
-${groundTruthChunksText}
-${detectedCostumes.length > 0 ? `- Trang phục ghi nhận: ${detectedCostumes.join(', ')}` : ''}
-${detectedProps.length > 0 ? `- Chi tiết & phụ kiện: ${detectedProps.join(', ')}` : ''}
-${detectedScenes.length > 0 ? `- Bối cảnh: ${detectedScenes.join(', ')}` : ''}
-${seriesClusterSection}
+=== CHẤT LIỆU KNOWLEDGE CHUNKS LẤY MẪU NGẪU NHIÊN (${sampledChunks.length} CHUNKS — CHỈ DÙNG LÀM CẢM HỨNG CÂU CHỮ, KHÔNG SAO CHÉP NẾU KHÁC ẢNH THẬT) ===
+${chunksText}
 
-${costumeInstruction}
-
-=== BỐ CỤC BÀI ĐĂNG FACEBOOK BẮT BUỘC (TRONG TRƯỜNG "postContent") ===
-1. Tiêu đề: 1 icon cảm xúc phù hợp + Tiêu đề truyền cảm hứng IN HOA (dưới 15 từ, ĐÚNG trang phục thực tế).
-2. Thân bài (2–3 đoạn tự sự điện ảnh): Kể câu chuyện tình yêu của ${effectiveCouple}, tái hiện chân thực cảm xúc, ánh sáng và đúng trang phục nhìn thấy trong ảnh.
-3. Khung thông tin bộ ảnh & CTA:
-📸 Thông tin bộ ảnh:
-• Dâu & Rể: ${effectiveCouple}
+=== BỐ CỤC BÀI ĐĂNG FACEBOOK HOÀN CHỈNH (TRONG TRƯỜNG "postContent") ===
+1. Tiêu đề: 1 icon tinh tế + Tiêu đề ngắn gọn IN HOA (dưới 14 từ, tự nhiên, gợi cảm xúc đúng ảnh thật).
+2. Thân bài (2–3 đoạn văn mạch lạc, nhịp câu ngắn-dài linh hoạt như người thật viết tay, mở bài đúng theo lối "${editorialStyle.shortName}", tuyệt đối không dính bất kỳ cụm từ nào trong Blacklist).
+3. Khung thông tin gọn gàng & CTA nhẹ nhàng:
+📸 ${effectiveTitle}
+• Cặp đôi: ${effectiveCouple}
 • Concept: ${effectiveConcept}
-• Nhiếp ảnh & Hậu kỳ: PlusMoments Team
 • Địa điểm: ${effectiveLocation}
 
-👉 Inbox ngay cho PlusMoments để cùng chúng mình thiết kế concept cưới độc bản dành riêng cho hai bạn trong mùa cưới này nhé! ✨
-4. Chữ ký Studio & 6-7 Hashtags chuẩn SEO khớp đúng trang phục:
+👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
+4. Chữ ký Studio & 5–6 Hashtags phù hợp đúng ảnh thật:
 ---
 💍 ${effectiveBrandName}
 Hotline / Zalo: ${effectiveHotline}
 Địa chỉ: ${effectiveAddress}
 Website: ${postUrl}
 
-(Chèn 6-7 hashtags phù hợp: nếu là váy cưới & vest dùng #PlusMoments #StudioAnhCuoi #AnhCuoiLuxury #ChupAnhCuoiTPHCM #VayCuoi #PreWeddingEditorial #PhongSuNgayCuoi; nếu là áo dài mới dùng #AoDaiCuoi #LeVuQuy)
+#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM ...
 
 === ĐỊNH DẠNG ĐẦU RA DUY NHẤT (JSON HỢP LỆ) ===
 {
-  "detectedAttire": "GOWN_SUIT hoặc AO_DAI_TRADITIONAL (dựa trên trang phục THẬT nhìn thấy trong ảnh)",
-  "updatedThemeTitle": "Tên chủ đề cụm bài ngắn gọn 5-10 từ khớp 100% trang phục thật trong ảnh",
-  "updatedSemanticAngle": "1 câu góc khai thác cảm xúc & hình ảnh khớp 100% trang phục thật trong ảnh",
-  "postContent": "Toàn bộ nội dung bài đăng Facebook hoàn chỉnh theo đúng 4 phần bên trên"
+  "updatedThemeTitle": "Tên chủ đề ngắn gọn 5-10 từ phản ánh đúng nhất ảnh thực tế của cụm này",
+  "updatedSemanticAngle": "1 câu mô tả góc khai thác cảm xúc & bối cảnh thực tế của cụm này",
+  "postContent": "Toàn bộ nội dung bài đăng Facebook hoàn chỉnh sẵn sàng đăng"
 }
-Chỉ trả về JSON thuần túy, không kèm văn bản giải thích bên ngoài JSON.`;
+Chỉ trả về JSON thuần túy, không kèm văn bản nào bên ngoài JSON.`;
 
-    // 9. CALL GEMINI MULTIMODAL API WITH MULTI-MODEL FALLBACK
+    // 9. CALL GEMINI MULTIMODAL WITH TEMPERATURE = 0.85 FOR NATURAL LEXICAL VARIETY
     const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
-    const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite').replace(/^models\//, '').trim();
+    const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
+      .replace(/^models\//, '')
+      .trim();
     const candidateModels = [
       preferredModel,
       'gemini-3.1-flash-lite',
@@ -663,9 +501,8 @@ Chỉ trả về JSON thuần túy, không kèm văn bản giải thích bên ng
     );
 
     let generatedPostContent = '';
-    let finalAttireContext: AttireContext = initialAttireContext;
-    let updatedThemeTitle: string | undefined = undefined;
-    let updatedSemanticAngle: string | undefined = undefined;
+    let updatedThemeTitle: string | undefined;
+    let updatedSemanticAngle: string | undefined;
     let usedModel = '';
 
     const requestParts: any[] = [...visionParts, { text: userPrompt }];
@@ -686,11 +523,11 @@ Chỉ trả về JSON thuần túy, không kèm văn bản giải thích bên ng
               },
               contents: [{ role: 'user', parts: requestParts }],
               generationConfig: {
-                temperature: setting?.geminiTemperature ?? 0.65,
+                temperature: 0.85,
                 responseMimeType: 'application/json',
               },
             }),
-            signal: AbortSignal.timeout(22000),
+            signal: AbortSignal.timeout(24000),
           });
 
           const data = await res.json().catch(() => null);
@@ -699,12 +536,6 @@ Chỉ trả về JSON thuần túy, không kèm văn bản giải thích bên ng
             const parsed = extractJsonObject(rawText);
             if (parsed && typeof parsed.postContent === 'string' && parsed.postContent.trim()) {
               generatedPostContent = parsed.postContent.trim();
-              if (
-                visionParts.length > 0 &&
-                (parsed.detectedAttire === 'GOWN_SUIT' || parsed.detectedAttire === 'AO_DAI_TRADITIONAL')
-              ) {
-                finalAttireContext = parsed.detectedAttire;
-              }
               if (typeof parsed.updatedThemeTitle === 'string' && parsed.updatedThemeTitle.trim()) {
                 updatedThemeTitle = parsed.updatedThemeTitle.trim();
               }
@@ -723,60 +554,31 @@ Chỉ trả về JSON thuần túy, không kèm văn bản giải thích bên ng
       }
     }
 
-    // 10. POST-VALIDATION ANTI-HALLUCINATION GUARD
-    if (generatedPostContent && hasAttireHallucination(generatedPostContent, finalAttireContext)) {
-      console.warn(
-        `[FACEBOOK_ATTIRE_GUARD] Detected attire mismatch against ${finalAttireContext}, falling back to clean template.`
-      );
-      generatedPostContent = '';
-    }
-    if (updatedThemeTitle && hasAttireHallucination(updatedThemeTitle, finalAttireContext)) {
-      updatedThemeTitle = undefined;
-    }
-    if (updatedSemanticAngle && hasAttireHallucination(updatedSemanticAngle, finalAttireContext)) {
-      updatedSemanticAngle = undefined;
-    }
-
-    const finalIsAoDai = finalAttireContext === 'AO_DAI_TRADITIONAL';
-    const finalAttireLabel = getAttireDisplayLabel(finalAttireContext);
-
-    // 11. HIGH-QUALITY ATTIRE-SAFE DETERMINISTIC FALLBACK
+    // 10. HUMAN-LIKE FALLBACK BY EDITORIAL STYLE (ZERO CLICHÉS)
     if (!generatedPostContent) {
-      const safeThemeTitle =
-        updatedThemeTitle ||
-        (clusterTheme && !hasAttireHallucination(clusterTheme, finalAttireContext) ? clusterTheme : '');
-      const safeAngle =
-        updatedSemanticAngle ||
-        (clusterAngle && !hasAttireHallucination(clusterAngle, finalAttireContext) ? clusterAngle : '');
+      const headline = (updatedThemeTitle || clusterTheme || effectiveTitle).toUpperCase();
+      const styleOpeners: Record<string, string> = {
+        PHOTOGRAPHER_POV: `Có những giây phút sau ống kính mà người chụp chỉ kịp bấm máy thật khẽ để không làm vỡ đi sự tự nhiên của ${effectiveCouple}. Chỉ một cái quay đầu nhìn nhau rất nhanh, nhưng đủ nói hết cảm giác hạnh phúc của ngày hôm ấy.`,
+        POETIC_HOOK: `Điều đẹp nhất ở một bộ ảnh cưới không nằm ở việc hai người đứng đúng góc máy nào, mà ở cách ${effectiveCouple} tự nhiên nghiêng về phía nhau mỗi khi ống kính vừa hạ xuống.`,
+        MICRO_MOMENT: `Một cái siết tay rất khẽ, ánh mắt cong lên khi cười và khoảng lặng dịu êm giữa hai người — những chi tiết tưởng nhỏ bé ấy lại là thứ khiến bộ ảnh của ${effectiveCouple} càng xem lâu càng thấy thương.`,
+        CINEMATIC_FRAME: `Mỗi khung hình của ${effectiveCouple} tại ${effectiveLocation} giống như một lát cắt chậm của bộ phim điện ảnh: ánh sáng vừa vặn, chuyển động tự nhiên và cảm xúc đi trước mọi sự sắp đặt.`,
+        INTIMATE_NOTE: `Gửi ${effectiveCouple}: mong rằng mười năm hay hai mươi năm nữa, khi mở lại những tấm ảnh này, hai bạn vẫn nhớ rõ tiếng cười và cảm giác nhẹ nhõm của ngày hôm nay.`,
+        CANDID_JOY: `Không kịch bản cầu kỳ, chẳng cần gồng mình tạo dáng — năng lượng rạng rỡ và những tràng cười giòn tan của ${effectiveCouple} đã tự làm nên sức sống cho cả cụm ảnh này.`,
+      };
 
-      const hookText = finalIsAoDai
-        ? `“Hạnh phúc ngày Vu Quy đong đầy trong nét duyên dáng của tà áo dài truyền thống, nơi từng ánh mắt trao nhau và nụ cười rạng rỡ của ${effectiveCouple} trở thành những hồi ức vô giá.”\n\nKhông gian gia tiên ấm cúng, trọn vẹn từng nghi thức thiêng liêng được PlusMoments nâng niu ghi lại bằng ngôn ngữ ánh sáng tự nhiên và cảm xúc chân thật nhất.`
-        : tone === 'ROMANTIC'
-        ? `“Có những khoảnh khắc chỉ diễn ra trong một cái chớp mắt, nhưng đủ để khiến hai trái tim rung động suốt cả cuộc đời.”\n\nTrong sắc trắng tinh khôi của chiếc váy cưới thanh lịch cùng bộ vest chỉn chu, tình yêu của ${effectiveCouple} tựa như một bản tình ca điện ảnh dịu êm được PlusMoments nâng niu ghi lại.`
-        : tone === 'MODERN'
-        ? `Tự nhiên, tinh tế và đậm chất riêng – đó chính là tinh thần mà ${effectiveCouple} cùng PlusMoments gửi gắm trong bộ ảnh cưới này tại ${effectiveLocation}!\n\nTừng chi tiết khăn voan, bó hoa cưới cầm tay và ánh nhìn hạnh phúc trong trang phục váy cưới & vest tạo nên những khung hình sang trọng không gượng gạo.`
-        : `Một câu chuyện tình yêu mang đậm dấu ấn điện ảnh và vẻ đẹp vượt thời gian của ${effectiveCouple}.\n\nKhông cần phô trương, sự sang trọng toát lên từ phom dáng váy cưới tinh tế, bộ vest lịch lãm và những ánh nhìn trao nhau đầy rung cảm dưới lăng kính nghệ thuật của PlusMoments.`;
+      const bodyLead = styleOpeners[editorialStyle.id] || styleOpeners.PHOTOGRAPHER_POV;
+      const angleLine = updatedSemanticAngle || clusterAngle || '';
 
-      const fallbackHashtags = finalIsAoDai
-        ? '#PlusMoments #AnhCuoiLuxury #LeVuQuy #LeGiaTien #AoDaiCuoi #PhongSuNgayCuoi #StudioAnhCuoi'
-        : '#PlusMoments #StudioAnhCuoi #AnhCuoiLuxury #PreWeddingEditorial #ChupAnhCuoiTPHCM #VayCuoi #PhongSuNgayCuoi';
+      generatedPostContent = `✨ ${headline}
 
-      const fallbackHeadline = safeThemeTitle
-        ? `${finalIsAoDai ? '🕊️' : '💍'} ${safeThemeTitle.toUpperCase()} | ${effectiveCouple.toUpperCase()}`
-        : `${finalIsAoDai ? '🕊️' : '💍'} ${effectiveTitle.toUpperCase()}`;
+${bodyLead}${angleLine ? `\n\n${angleLine}` : ''}
 
-      const angleParagraph = safeAngle ? `\n${safeAngle}\n` : '';
-
-      generatedPostContent = `${fallbackHeadline}
-
-${hookText}${angleParagraph}
-📸 Thông tin bộ ảnh:
-• Dâu & Rể: ${effectiveCouple}
+📸 ${effectiveTitle}
+• Cặp đôi: ${effectiveCouple}
 • Concept: ${effectiveConcept}
-• Nhiếp ảnh & Hậu kỳ: PlusMoments Team
 • Địa điểm: ${effectiveLocation}
 
-👉 Inbox ngay cho PlusMoments để cùng chúng mình thiết kế concept cưới độc bản dành riêng cho hai bạn trong mùa cưới này nhé! ✨
+👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
 
 ---
 💍 ${effectiveBrandName}
@@ -784,21 +586,20 @@ Hotline / Zalo: ${effectiveHotline}
 Địa chỉ: ${effectiveAddress}
 Website: ${postUrl}
 
-${fallbackHashtags}`;
+#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM #ChupAnhCuoiCaoCap #WeddingStorytelling`;
     }
 
     return NextResponse.json({
       success: true,
       postContent: generatedPostContent,
       curatedPhotos,
-      chunksUsed: finalChunkHighlights.slice(0, 6),
-      detectedCostumes: [finalAttireLabel],
-      attireContext: finalAttireContext,
-      attireLabel: finalAttireLabel,
+      chunksUsed: sampledChunks,
+      editorialStyleId: editorialStyle.id,
+      editorialStyleLabel: editorialStyle.label,
       updatedThemeTitle: updatedThemeTitle || null,
       updatedSemanticAngle: updatedSemanticAngle || null,
       visionImagesAnalyzed: visionParts.length,
-      modelUsed: usedModel || 'deterministic-fallback',
+      modelUsed: usedModel || 'editorial-fallback',
       contact: {
         hotline: effectiveHotline,
         address: effectiveAddress,

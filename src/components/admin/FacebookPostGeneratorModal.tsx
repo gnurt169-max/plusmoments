@@ -62,15 +62,13 @@ interface SeriesPhotoItem {
   chunkTitle?: string | null;
 }
 
-type AttireContextType = 'GOWN_SUIT' | 'AO_DAI_TRADITIONAL';
-
 interface FacebookSeriesCluster {
   id: string;
   index: number;
   themeTitle: string;
   semanticAngle: string;
-  attireContext?: AttireContextType;
-  attireLabel?: string;
+  editorialStyleId?: string;
+  editorialStyleLabel?: string;
   suggestedDate: string;
   suggestedDateLabel: string;
   images: string[];
@@ -78,38 +76,6 @@ interface FacebookSeriesCluster {
   matchedChunks: string[];
   status: 'DRAFT' | 'PUBLISHED';
   postContent: string;
-}
-
-function inferClientAttireContext(params: {
-  clusterAttire?: AttireContextType;
-  clusterTheme?: string;
-  clusterAngle?: string;
-  detectedCostumes?: string[];
-  albumTitle?: string;
-  albumConcept?: string;
-  albumDescription?: string;
-}): AttireContextType {
-  if (params.clusterAttire === 'GOWN_SUIT' || params.clusterAttire === 'AO_DAI_TRADITIONAL') {
-    return params.clusterAttire;
-  }
-  const gownSignals = ['váy cưới', 'soiree', 'vest', 'khăn voan', 'voan', 'tiệc cưới', 'tuxedo', 'pre-wedding', 'studio', 'lễ đường'];
-  const aoDaiSignals = ['áo dài', 'vu quy', 'gia tiên', 'lễ hỏi', 'mấn', 'bê tráp', 'mâm quả'];
-
-  const clusterStr = `${(params.detectedCostumes || []).join(' ')} ${params.clusterTheme || ''} ${params.clusterAngle || ''}`.toLowerCase();
-  const cGown = gownSignals.filter((k) => clusterStr.includes(k)).length;
-  const cAoDai = aoDaiSignals.filter((k) => clusterStr.includes(k)).length;
-  if (cGown > 0 && cGown >= cAoDai) return 'GOWN_SUIT';
-  if (cAoDai > cGown) return 'AO_DAI_TRADITIONAL';
-
-  const albumStr = `${params.albumTitle || ''} ${params.albumConcept || ''} ${params.albumDescription || ''}`.toLowerCase();
-  const aGown = gownSignals.filter((k) => albumStr.includes(k)).length;
-  const aAoDai = aoDaiSignals.filter((k) => albumStr.includes(k)).length;
-  if (aAoDai > 0 && aGown === 0) return 'AO_DAI_TRADITIONAL';
-  return 'GOWN_SUIT';
-}
-
-function formatAttireLabel(ctx: AttireContextType): string {
-  return ctx === 'AO_DAI_TRADITIONAL' ? 'Áo dài truyền thống' : 'Váy cưới & Vest';
 }
 
 interface FacebookPostGeneratorModalProps {
@@ -154,11 +120,11 @@ export function FacebookPostGeneratorModal({
   const [isCopied, setIsCopied] = useState(false);
   const [isCopiedLinks, setIsCopiedLinks] = useState(false);
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
-  const [loadingStatusText, setLoadingStatusText] = useState('Đang đọc dữ liệu Chunks & tối ưu bài viết...');
+  const [loadingStatusText, setLoadingStatusText] = useState('Đang đọc Knowledge Chunks & cảm nhận khung hình...');
   const [curationMap, setCurationMap] = useState<Record<string, { role: string; label: string; reason: string }>>({});
   const [chunksUsed, setChunksUsed] = useState<string[]>([]);
-  const [detectedCostumes, setDetectedCostumes] = useState<string[]>([]);
-  const [singleAttireContext, setSingleAttireContext] = useState<AttireContextType | undefined>(undefined);
+  const [singleStyleId, setSingleStyleId] = useState<string | null>(null);
+  const [singleStyleLabel, setSingleStyleLabel] = useState<string | null>(null);
   const [visionImagesCount, setVisionImagesCount] = useState<number>(0);
   const [isDownloading, setIsDownloading] = useState(false);
   const [reverseZipOrder, setReverseZipOrder] = useState(false);
@@ -170,7 +136,6 @@ export function FacebookPostGeneratorModal({
   const [isSplittingSeries, setIsSplittingSeries] = useState<boolean>(false);
   const [seriesError, setSeriesError] = useState<string | null>(null);
   const [showAddPhotoDrawer, setShowAddPhotoDrawer] = useState<boolean>(false);
-  const [targetPhotosPerPost, setTargetPhotosPerPost] = useState<number>(6);
 
   // Dynamic Studio Contact Info state
   const [studioContact, setStudioContact] = useState<{
@@ -212,56 +177,8 @@ export function FacebookPostGeneratorModal({
   const activeCluster = seriesPosts[activeClusterIndex] || null;
   const activePostImages = mode === 'SERIES' ? activeCluster?.images || [] : selectedImages;
   const activePostText = mode === 'SERIES' ? activeCluster?.postContent || '' : postContent;
-
-  // Synchronized attireContext for both badge display and API request
-  const activeAttireContext: AttireContextType = useMemo(() => {
-    if (mode === 'SERIES' && activeCluster) {
-      return inferClientAttireContext({
-        clusterAttire: activeCluster.attireContext,
-        clusterTheme: activeCluster.themeTitle,
-        clusterAngle: activeCluster.semanticAngle,
-        detectedCostumes,
-        albumTitle: data.title,
-        albumConcept: data.concept || data.category,
-        albumDescription: `${data.summary || ''} ${data.description || ''}`,
-      });
-    }
-    return inferClientAttireContext({
-      clusterAttire: singleAttireContext,
-      detectedCostumes,
-      albumTitle: data.title,
-      albumConcept: data.concept || data.category,
-      albumDescription: `${data.summary || ''} ${data.description || ''}`,
-    });
-  }, [
-    mode,
-    activeCluster,
-    singleAttireContext,
-    detectedCostumes,
-    data.title,
-    data.concept,
-    data.category,
-    data.summary,
-    data.description,
-  ]);
-
-  const activeAttireLabel = formatAttireLabel(activeAttireContext);
-
-  const handleToggleAttireOverride = () => {
-    const nextCtx: AttireContextType =
-      activeAttireContext === 'GOWN_SUIT' ? 'AO_DAI_TRADITIONAL' : 'GOWN_SUIT';
-    if (mode === 'SERIES' && activeCluster) {
-      updateSeriesPosts((prev) =>
-        prev.map((post, idx) =>
-          idx === activeClusterIndex
-            ? { ...post, attireContext: nextCtx, attireLabel: formatAttireLabel(nextCtx) }
-            : post
-        )
-      );
-    } else {
-      setSingleAttireContext(nextCtx);
-    }
-  };
+  const activeStyleLabel =
+    mode === 'SERIES' ? activeCluster?.editorialStyleLabel || null : singleStyleLabel;
 
   // Persist seriesPosts to localStorage whenever modified
   const persistSeries = useCallback(
@@ -325,50 +242,37 @@ export function FacebookPostGeneratorModal({
     };
   }, [isOpen, hotline, address, brandName]);
 
-  // Generate standard fallback template (no public numeric prices!)
+  // Human-like editorial fallback template (no clichés, no forced attire, no public numeric prices)
   const generateTemplate = (
-    tone: ToneType = selectedTone,
     contact = studioContact,
     clusterContext?: FacebookSeriesCluster | null
   ) => {
     const isAlbum = data.type === 'ALBUM';
-    const postConcept = data.concept || data.category || 'Pre-Wedding Luxury';
-    const postLocation = data.location || 'Studio & Ngoại cảnh';
-    const coupleOrTitle = data.coupleNames || data.title || 'Hai bạn uyên ương';
+    const postConcept = data.concept || data.category || 'Chụp Ảnh Cưới Cao Cấp';
+    const postLocation = data.location || 'PlusMoments Studio';
+    const coupleOrTitle = data.coupleNames || data.title || 'Hai bạn';
     const postUrl = `https://plusmoments.vn/${
       data.type === 'PACKAGE' ? 'bang-gia' : isAlbum ? 'bo-suu-tap' : 'blog'
     }/${data.slug || ''}`;
 
-    const isTraditionalOrAoDai = activeAttireContext === 'AO_DAI_TRADITIONAL';
-
-    const icon = isTraditionalOrAoDai ? '🕊️' : '💍';
     const headlineText = clusterContext
-      ? `${clusterContext.themeTitle.toUpperCase()} | ${coupleOrTitle.toUpperCase()}`
-      : (data.title || 'Khoảnh Khắc Tình Yêu Đẹp Nhất').toUpperCase();
+      ? clusterContext.themeTitle.toUpperCase()
+      : (data.title || 'KHOẢNH KHẮC TÌNH YÊU').toUpperCase();
 
     const openingHook = clusterContext
-      ? `${clusterContext.semanticAngle}\n\nTừng khung hình của ${coupleOrTitle} tại ${postLocation} được đội ngũ PlusMoments nâng niu bằng ngôn ngữ ánh sáng tinh tế và cảm xúc chân thật nhất.`
-      : isTraditionalOrAoDai
-      ? `“Hạnh phúc ngày Vu Quy đong đầy trong sắc màu duyên dáng của tà áo dài truyền thống, nơi từng ánh mắt trao nhau và nụ cười rạng rỡ của ${coupleOrTitle} trở thành hồi ức vô giá.”`
-      : tone === 'ROMANTIC'
-      ? `“Có những khoảnh khắc chỉ diễn ra trong một cái chớp mắt, nhưng đủ để khiến hai trái tim rung động suốt cả cuộc đời.”\n\nTình yêu của ${coupleOrTitle} tựa như một bản tình ca êm dịu được PlusMoments ghi lại trọn vẹn từng nhịp đập cảm xúc.`
-      : `Một câu chuyện tình yêu mang đậm dấu ấn điện ảnh và vẻ đẹp vượt thời gian của ${coupleOrTitle}.`;
+      ? `Có những giây phút sau ống kính mà người chụp chỉ kịp bấm máy thật khẽ để giữ trọn vẹn cảm xúc tự nhiên của ${coupleOrTitle}.\n\n${clusterContext.semanticAngle}`
+      : `Điều đẹp nhất ở một bộ ảnh cưới không nằm ở việc hai người đứng đúng góc máy nào, mà ở cách ${coupleOrTitle} tự nhiên nghiêng về phía nhau mỗi khi ống kính vừa hạ xuống.`;
 
-    const hashtags = isTraditionalOrAoDai
-      ? '#PlusMoments #AnhCuoiLuxury #LeVuQuy #LeGiaTien #AoDaiCuoi #PhongSuNgayCuoi #StudioAnhCuoi'
-      : '#PlusMoments #StudioAnhCuoi #AnhCuoiLuxury #PreWeddingEditorial #ChupAnhCuoiTPHCM #PhongSuNgayCuoi';
-
-    return `${icon} ${headlineText}
+    return `✨ ${headlineText}
 
 ${openingHook}
 
-📸 Thông tin bộ ảnh:
-• Dâu & Rể: ${coupleOrTitle}
+📸 ${data.title || 'Bộ Sưu Tập Cưới'}
+• Cặp đôi: ${coupleOrTitle}
 • Concept: ${postConcept}
-• Nhiếp ảnh & Hậu kỳ: PlusMoments Team
 • Địa điểm: ${postLocation}
 
-👉 Inbox ngay cho PlusMoments để nhận tư vấn riêng và thiết kế concept cưới độc bản dành riêng cho hai bạn trong mùa cưới này nhé! ✨
+👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
 
 ---
 💍 ${contact.brandName}
@@ -376,7 +280,7 @@ Hotline / Zalo: ${contact.hotline}
 Địa chỉ: ${contact.address}
 Website: ${postUrl}
 
-${hashtags}`;
+#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM #ChupAnhCuoiCaoCap #WeddingStorytelling`;
   };
 
   // Pre-fetch single-mode curation in background without filling textarea
@@ -410,74 +314,66 @@ ${hashtags}`;
           setSelectedImages(curatedUrls);
         }
         if (Array.isArray(resData.chunksUsed)) setChunksUsed(resData.chunksUsed);
-        if (Array.isArray(resData.detectedCostumes)) setDetectedCostumes(resData.detectedCostumes);
-        if (resData.attireContext === 'GOWN_SUIT' || resData.attireContext === 'AO_DAI_TRADITIONAL') {
-          setSingleAttireContext(resData.attireContext);
-        }
       }
     } catch {
       // Non-blocking
     }
   }, [data.albumId, data.id, data.slug, data.title, data.type, data.concept, data.category, data.coverImage, allImages]);
 
-  // Split Album into Semantic Series via AI API
-  const generateSemanticSeries = useCallback(
-    async (customPhotosPerPost?: number) => {
-      if (allImages.length === 0) {
-        setSeriesError('Album chưa có ảnh nào để chia chuỗi bài đăng.');
-        return;
+  // Split Album into Dynamic Context-Based Series (5–8 variable photos per post)
+  const generateSemanticSeries = useCallback(async () => {
+    if (allImages.length === 0) {
+      setSeriesError('Album chưa có ảnh nào để chia chuỗi bài đăng.');
+      return;
+    }
+    try {
+      setIsSplittingSeries(true);
+      setSeriesError(null);
+      const res = await fetch('/api/admin/social/generate-facebook-series', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          albumId: data.albumId || data.id,
+          slug: data.slug,
+          title: data.title,
+          concept: data.concept || data.category,
+          category: data.category,
+          coupleNames: data.coupleNames,
+          location: data.location,
+          summary: data.summary || data.description,
+          description: data.description,
+          coverImage: data.coverImage,
+          images: allImages,
+        }),
+      });
+      const resData = await res.json();
+      if (!res.ok || !resData.success || !Array.isArray(resData.series)) {
+        throw new Error(resData.error || 'Không thể chia chuỗi bài đăng AI.');
       }
-      try {
-        setIsSplittingSeries(true);
-        setSeriesError(null);
-        const res = await fetch('/api/admin/social/generate-facebook-series', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            albumId: data.albumId || data.id,
-            slug: data.slug,
-            title: data.title,
-            concept: data.concept || data.category,
-            category: data.category,
-            coupleNames: data.coupleNames,
-            location: data.location,
-            summary: data.summary || data.description,
-            description: data.description,
-            coverImage: data.coverImage,
-            images: allImages,
-            targetPhotosPerPost: customPhotosPerPost || targetPhotosPerPost,
-          }),
-        });
-        const resData = await res.json();
-        if (!res.ok || !resData.success || !Array.isArray(resData.series)) {
-          throw new Error(resData.error || 'Không thể chia chuỗi bài đăng AI.');
-        }
-        setSeriesPosts(resData.series);
-        setActiveClusterIndex(0);
-        persistSeries(resData.series);
-      } catch (err: any) {
-        setSeriesError(err?.message || 'Lỗi khi chia chuỗi bài đăng.');
-      } finally {
-        setIsSplittingSeries(false);
-      }
-    },
-    [
-      allImages,
-      data.albumId,
-      data.id,
-      data.slug,
-      data.title,
-      data.concept,
-      data.category,
-      data.coupleNames,
-      data.location,
-      data.summary,
-      data.description,
-      data.coverImage,
-      targetPhotosPerPost,
-      persistSeries,
-    ]
-  );
+      setSeriesPosts(resData.series);
+      setActiveClusterIndex(0);
+      setVisionImagesCount(0);
+      persistSeries(resData.series);
+    } catch (err: any) {
+      setSeriesError(err?.message || 'Lỗi khi chia chuỗi bài đăng.');
+    } finally {
+      setIsSplittingSeries(false);
+    }
+  }, [
+    allImages,
+    data.albumId,
+    data.id,
+    data.slug,
+    data.title,
+    data.concept,
+    data.category,
+    data.coupleNames,
+    data.location,
+    data.summary,
+    data.description,
+    data.coverImage,
+    persistSeries,
+  ]);
 
   // Initialize modal state on open
   useEffect(() => {
@@ -487,6 +383,9 @@ ${hashtags}`;
     setShowAddPhotoDrawer(false);
     setSeriesError(null);
     setPostContent(''); // Blank by default
+    setVisionImagesCount(0);
+    setSingleStyleId(null);
+    setSingleStyleLabel(null);
     setSelectedImages(allImages.slice(0, Math.min(5, allImages.length)));
     fetchCurationOnly();
 
@@ -506,7 +405,6 @@ ${hashtags}`;
 
     if (restoredSeries.length > 0) {
       setSeriesPosts(restoredSeries);
-      // Focus the first unpublished post automatically so Admin knows what to post next
       const nextUnpublishedIdx = restoredSeries.findIndex((p) => p.status !== 'PUBLISHED');
       setActiveClusterIndex(nextUnpublishedIdx >= 0 ? nextUnpublishedIdx : 0);
     } else {
@@ -514,7 +412,6 @@ ${hashtags}`;
       setActiveClusterIndex(0);
     }
 
-    // Default to SINGLE mode on open (or stay clean; user can click Series tab anytime)
     setMode('SINGLE');
   }, [isOpen, storageKey, allImages, fetchCurationOnly]);
 
@@ -524,20 +421,21 @@ ${hashtags}`;
     setIsCopied(false);
     setIsCopiedLinks(false);
     setShowAddPhotoDrawer(false);
+    setVisionImagesCount(0);
     if (nextMode === 'SERIES' && seriesPosts.length === 0 && !isSplittingSeries) {
       generateSemanticSeries();
     }
   };
 
-  // Central RAG + Multimodal Vision Copywriting Call (works for BOTH Single Mode and Series Cluster Mode!)
+  // Central RAG + Multimodal Vision + Anti-Template Copywriting Call
   const generateWithRAG = async (toneToUse: ToneType = selectedTone) => {
     const isSeries = mode === 'SERIES' && activeCluster;
     try {
       setIsGeneratingAI(true);
       setLoadingStatusText(
         isSeries
-          ? `AI Vision đang soi trực tiếp ${Math.min(activePostImages.length, 4)} ảnh cụm #${activeCluster.index} & lọc Knowledge Chunks (${activeAttireLabel})...`
-          : `AI Vision đang soi ảnh thật & lọc Knowledge Chunks (${activeAttireLabel})...`
+          ? `AI Vision đang cảm nhận ${Math.min(activePostImages.length, 5)} ảnh cụm #${activeCluster.index} & xoay vòng Knowledge Chunks...`
+          : 'AI Vision đang cảm nhận khung hình & xoay vòng Knowledge Chunks...'
       );
 
       const previousThemes = isSeries
@@ -545,6 +443,13 @@ ${hashtags}`;
             .filter((_, idx) => idx !== activeClusterIndex)
             .map((p) => p.themeTitle)
         : [];
+
+      // If rewriting existing content, pass previous styleId so AI picks a genuinely DIFFERENT storytelling structure
+      const excludeStyleId = activePostText.trim()
+        ? isSeries
+          ? activeCluster.editorialStyleId || null
+          : singleStyleId
+        : null;
 
       const res = await fetch('/api/admin/social/generate-facebook-post', {
         method: 'POST',
@@ -560,17 +465,14 @@ ${hashtags}`;
           location: data.location,
           summary: data.summary || data.description,
           description: data.description,
-          content: data.content,
           coverImage: data.coverImage,
           images: allImages,
           selectedImages: activePostImages,
           tone: toneToUse,
-          attireContext: activeAttireContext,
-          detectedAttire: activeAttireLabel,
+          lastEditorialStyleId: excludeStyleId,
           hotline: studioContact.hotline,
           address: studioContact.address,
           brandName: studioContact.brandName,
-          // Cluster-specific context
           ...(isSeries
             ? {
                 clusterIndex: activeCluster.index,
@@ -589,11 +491,6 @@ ${hashtags}`;
       }
 
       const generated = (resData.postContent || '').trim();
-      const verifiedAttire: AttireContextType | undefined =
-        resData.attireContext === 'GOWN_SUIT' || resData.attireContext === 'AO_DAI_TRADITIONAL'
-          ? resData.attireContext
-          : undefined;
-
       if (typeof resData.visionImagesAnalyzed === 'number') {
         setVisionImagesCount(resData.visionImagesAnalyzed);
       }
@@ -607,8 +504,8 @@ ${hashtags}`;
                   postContent: generated || post.postContent,
                   themeTitle: resData.updatedThemeTitle || post.themeTitle,
                   semanticAngle: resData.updatedSemanticAngle || post.semanticAngle,
-                  attireContext: verifiedAttire || post.attireContext || activeAttireContext,
-                  attireLabel: verifiedAttire ? formatAttireLabel(verifiedAttire) : post.attireLabel || activeAttireLabel,
+                  editorialStyleId: resData.editorialStyleId || post.editorialStyleId,
+                  editorialStyleLabel: resData.editorialStyleLabel || post.editorialStyleLabel,
                   matchedChunks:
                     Array.isArray(resData.chunksUsed) && resData.chunksUsed.length > 0
                       ? resData.chunksUsed
@@ -619,7 +516,8 @@ ${hashtags}`;
         );
       } else {
         if (generated) setPostContent(generated);
-        if (verifiedAttire) setSingleAttireContext(verifiedAttire);
+        if (resData.editorialStyleId) setSingleStyleId(resData.editorialStyleId);
+        if (resData.editorialStyleLabel) setSingleStyleLabel(resData.editorialStyleLabel);
         if (Array.isArray(resData.curatedPhotos) && resData.curatedPhotos.length > 0) {
           const map: Record<string, { role: string; label: string; reason: string }> = {};
           const curatedUrls: string[] = [];
@@ -633,10 +531,9 @@ ${hashtags}`;
       }
 
       if (Array.isArray(resData.chunksUsed)) setChunksUsed(resData.chunksUsed);
-      if (Array.isArray(resData.detectedCostumes)) setDetectedCostumes(resData.detectedCostumes);
     } catch (err: any) {
       console.warn('[FACEBOOK_RAG_GEN_WARN]:', err);
-      const fallback = generateTemplate(toneToUse, studioContact, isSeries ? activeCluster : null);
+      const fallback = generateTemplate(studioContact, isSeries ? activeCluster : null);
       if (isSeries) {
         updateSeriesPosts((prev) =>
           prev.map((post, idx) => (idx === activeClusterIndex ? { ...post, postContent: fallback } : post))
@@ -839,7 +736,7 @@ ${hashtags}`;
           ? '📱 Trợ Lý Đăng Bài Fanpage - Bài Viết Cẩm Nang'
           : '📱 Trợ Lý Đăng Bài Fanpage Facebook PlusMoments'
       }
-      subtitle="Phân tích Knowledge Chunks ngữ nghĩa, tối ưu lưới ảnh Facebook và chia chuỗi bài đăng bền vững 2–3 tuần."
+      subtitle="Phân cụm ảnh linh hoạt 5–8 ảnh/bài theo diễn biến thực tế, xoay vòng Knowledge Chunks & viết bài tự nhiên chuẩn tạp chí."
     >
       <div className="space-y-5">
         {/* TOP MODE SWITCHER BAR */}
@@ -875,7 +772,7 @@ ${hashtags}`;
               <Grid2x2 className={`w-4 h-4 shrink-0 ${mode === 'SERIES' ? 'text-amber-300' : 'text-amber-600'}`} />
               <div className="text-left flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span>Chuỗi Bài Bền Vững (5–8 ảnh/bài)</span>
+                  <span>Chuỗi Bài Bền Vững (Biến thiên 5–8 ảnh/bài)</span>
                   {allImages.length >= 10 && (
                     <span
                       className={`text-[9px] uppercase tracking-wider px-1.5 py-0.2 rounded-full font-bold ${
@@ -889,7 +786,7 @@ ${hashtags}`;
                   )}
                 </div>
                 <div className={`text-[10px] font-normal ${mode === 'SERIES' ? 'text-stone-300' : 'text-stone-500'}`}>
-                  AI gom cụm ngữ nghĩa {allImages.length} ảnh thành chuỗi đăng 2–3 tuần
+                  Phân cụm động theo bối cảnh {allImages.length} ảnh thành lộ trình 2–3 tuần
                 </div>
               </div>
             </button>
@@ -911,38 +808,26 @@ ${hashtags}`;
                       Đã đăng {publishedSeriesCount}/{seriesPosts.length} bài
                     </span>
                     <span className="text-[11px] text-stone-500 font-mono">
-                      ({allImages.length} ảnh • 5–8 ảnh/bài)
+                      ({allImages.length} ảnh • 5–8 ảnh linh hoạt/bài)
                     </span>
                   </>
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label="Số ảnh mục tiêu mỗi bài"
-                  value={targetPhotosPerPost}
-                  onChange={(e) => setTargetPhotosPerPost(Number(e.target.value))}
-                  className="px-2.5 py-1.5 text-[11px] font-medium bg-white border border-stone-300 rounded-lg text-charcoal-800"
-                >
-                  <option value={5}>~5 ảnh/bài</option>
-                  <option value={6}>~6 ảnh/bài (Chuẩn)</option>
-                  <option value={7}>~7 ảnh/bài</option>
-                  <option value={8}>~8 ảnh/bài</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={isSplittingSeries}
-                  onClick={() => generateSemanticSeries(targetPhotosPerPost)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-charcoal-900 hover:bg-charcoal-800 text-amber-200 rounded-lg text-[11px] font-semibold shadow-2xs transition cursor-pointer disabled:opacity-50"
-                >
-                  {isSplittingSeries ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  )}
-                  <span>{isSplittingSeries ? 'AI đang chia cụm...' : 'Chia Lại Chuỗi AI'}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={isSplittingSeries}
+                onClick={() => generateSemanticSeries()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-charcoal-900 hover:bg-charcoal-800 text-amber-200 rounded-lg text-[11px] font-semibold shadow-2xs transition cursor-pointer disabled:opacity-50"
+                title="AI phân tích lại diễn biến bối cảnh & chia chuỗi biến thiên tự nhiên 5–8 ảnh/bài"
+              >
+                {isSplittingSeries ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>{isSplittingSeries ? 'AI đang chia cụm...' : 'Chia Lại Chuỗi AI (5–8 ảnh động)'}</span>
+              </button>
             </div>
 
             {seriesError && (
@@ -955,7 +840,7 @@ ${hashtags}`;
               <div className="py-8 flex flex-col items-center justify-center gap-2 text-xs text-amber-900">
                 <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
                 <span className="font-medium">
-                  AI đang đọc Knowledge Chunks & gom cụm ngữ nghĩa {allImages.length} ảnh theo quy tắc lưới 5 ảnh Facebook...
+                  AI đang phân cụm động 5–8 ảnh/bài theo diễn biến bối cảnh & xoay vòng 6 lối viết tạp chí...
                 </span>
               </div>
             ) : seriesPosts.length > 0 ? (
@@ -974,7 +859,7 @@ ${hashtags}`;
                         setShowAddPhotoDrawer(false);
                         setVisionImagesCount(0);
                       }}
-                      className={`shrink-0 w-[210px] p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
+                      className={`shrink-0 w-[215px] p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
                         isActive
                           ? 'bg-white border-amber-500 ring-2 ring-amber-500/25 shadow-sm'
                           : isPublished
@@ -1002,7 +887,7 @@ ${hashtags}`;
                         {cluster.themeTitle}
                       </p>
                       <div className="flex items-center justify-between text-[10px] text-stone-500 font-mono pt-0.5 border-t border-stone-100">
-                        <span>{cluster.images.length} ảnh</span>
+                        <span className="font-semibold text-amber-800">{cluster.images.length} ảnh</span>
                         <span>📅 {cluster.suggestedDateLabel.slice(0, 5)}</span>
                       </div>
                     </button>
@@ -1042,7 +927,7 @@ ${hashtags}`;
         {/* MAIN BODY: 2-COLUMN WORKSPACE */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* =====================================================================
-              LEFT COLUMN: COPYWRITING + KNOWLEDGE CHUNKS
+              LEFT COLUMN: HUMAN-LIKE EDITORIAL COPYWRITING
           ===================================================================== */}
           <div className={`space-y-4 ${activeTab === 'content' ? 'block' : 'hidden lg:block'} lg:col-span-7`}>
             {/* ACTIVE CLUSTER BRIEF CARD (SERIES MODE ONLY) */}
@@ -1052,14 +937,14 @@ ${hashtags}`;
                   <div className="space-y-0.5 flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="px-2 py-0.5 rounded-md bg-charcoal-900 text-amber-300 text-[10px] font-bold uppercase">
-                        Bài #{activeCluster.index}/{seriesPosts.length}
+                        Bài #{activeCluster.index}/{seriesPosts.length} • {activeCluster.images.length} ảnh
                       </span>
                       <h4 className="font-serif text-sm font-semibold text-charcoal-900">
                         {activeCluster.themeTitle}
                       </h4>
                     </div>
                     <p className="text-[11px] text-stone-600 leading-relaxed">
-                      <strong className="text-stone-800">Góc khai thác ngữ nghĩa:</strong> {activeCluster.semanticAngle}
+                      <strong className="text-stone-800">Góc khai thác:</strong> {activeCluster.semanticAngle}
                     </p>
                   </div>
 
@@ -1183,17 +1068,14 @@ ${hashtags}`;
                       <span>Khớp {activeChunksList.length} Knowledge Chunks</span>
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={handleToggleAttireOverride}
-                    title="Bấm để chuyển đổi ngữ cảnh trang phục gửi xuống AI (Váy cưới & Vest ↔ Áo dài truyền thống)"
-                    className="px-2.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 text-[10px] font-semibold border border-amber-300/80 transition-colors cursor-pointer"
-                  >
-                    Trang phục: {activeAttireLabel} ↻
-                  </button>
+                  {activeStyleLabel && (
+                    <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 text-[10px] font-medium border border-stone-200">
+                      ✍️ {activeStyleLabel}
+                    </span>
+                  )}
                   {visionImagesCount > 0 && (
                     <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[10px] font-medium border border-indigo-200">
-                      👁️ Vision đã soi {visionImagesCount} ảnh thật
+                      👁️ Vision đã xem {visionImagesCount} ảnh thật
                     </span>
                   )}
                 </div>
@@ -1214,7 +1096,7 @@ ${hashtags}`;
                 className="w-full p-4 text-xs font-sans text-charcoal-900 bg-white border border-stone-300 rounded-2xl shadow-inner focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 leading-relaxed font-normal"
                 placeholder={
                   mode === 'SERIES' && activeCluster
-                    ? `Ô nội dung đang trống cho Bài #${activeCluster.index} (${activeCluster.themeTitle}). Tự gõ tay hoặc bấm "✨ AI Viết Bài Theo Chủ Đề Cụm Này" để AI đọc đúng Knowledge Chunks khớp chủ đề...`
+                    ? `Ô nội dung đang trống cho Bài #${activeCluster.index} (${activeCluster.themeTitle}). Tự gõ tay hoặc bấm "✨ AI Viết Bài Theo Chủ Đề Cụm Này" để AI xem ảnh thật và viết tự nhiên theo phong cách tạp chí...`
                     : `Nhập nội dung bài đăng Fanpage tại đây, hoặc chọn giọng văn và bấm "✨ AI Viết Bài"...`
                 }
               />
@@ -1226,7 +1108,7 @@ ${hashtags}`;
                 type="button"
                 onClick={() =>
                   handleContentChange(
-                    generateTemplate(selectedTone, studioContact, mode === 'SERIES' ? activeCluster : null)
+                    generateTemplate(studioContact, mode === 'SERIES' ? activeCluster : null)
                   )
                 }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-xl transition cursor-pointer"
@@ -1265,7 +1147,7 @@ ${hashtags}`;
               RIGHT COLUMN: FACEBOOK 5-PHOTO GRID & MEDIA CURATION
           ===================================================================== */}
           <div className={`space-y-4 ${activeTab === 'media' ? 'block' : 'hidden lg:block'} lg:col-span-5`}>
-            {/* LIVE FACEBOOK 5-PHOTO GRID PREVIEW (FOR SERIES MODE OR >= 5 SELECTED PHOTOS) */}
+            {/* LIVE FACEBOOK 5-PHOTO GRID PREVIEW */}
             {activePostImages.length >= 2 && (
               <div className="p-3.5 bg-stone-900 text-stone-200 rounded-2xl space-y-2.5 shadow-sm border border-stone-800">
                 <div className="flex items-center justify-between gap-2">
