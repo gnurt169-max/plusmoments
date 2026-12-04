@@ -112,38 +112,170 @@ export function resolveFacebookCredentials(config?: {
 }
 
 /**
- * Test Facebook Graph API Page ID & Access Token connectivity
+ * Auto-exchange a User Access Token (or validate an existing Page Access Token)
+ * by requesting `GET /{pageId}?fields=access_token,name`.
+ * Facebook returns the Page's own `access_token` so multi-photo unpublished uploads
+ * (`POST /{pageId}/photos` with `published=false`) act as the Page itself and avoid (#200).
  */
-export async function testFacebookConnection(pageId: string, accessToken: string): Promise<{
+export async function resolvePageAccessToken(
+  pageId: string,
+  rawToken: string
+): Promise<{
   ok: boolean;
-  pageName?: string;
+  effectiveToken?: string;
   pageId?: string;
+  pageName?: string;
+  exchanged?: boolean;
+  hasPageTokenField?: boolean;
   error?: string;
 }> {
-  if (!pageId.trim() || !accessToken.trim()) {
-    return { ok: false, error: 'Vui lòng nhập đầy đủ Facebook Page ID và Page Access Token.' };
+  const cleanPageId = pageId.trim();
+  const cleanRawToken = rawToken.trim();
+  if (!cleanPageId || !cleanRawToken) {
+    return {
+      ok: false,
+      error: 'Vui lòng nhập đầy đủ Facebook Page ID và Access Token.',
+    };
   }
+
   try {
     const url = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
-      pageId.trim()
-    )}?fields=id,name&access_token=${encodeURIComponent(accessToken.trim())}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      cleanPageId
+    )}?fields=access_token,name&access_token=${encodeURIComponent(cleanRawToken)}`;
+
+    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
     const data = await res.json().catch(() => ({}));
+
     if (!res.ok || data.error) {
       return {
         ok: false,
         error: data?.error?.message || `Graph API trả về HTTP ${res.status}`,
       };
     }
+
+    const returnedPageToken =
+      typeof data.access_token === 'string' && data.access_token.trim()
+        ? data.access_token.trim()
+        : '';
+
+    const effectiveToken = returnedPageToken || cleanRawToken;
+    const exchanged = Boolean(returnedPageToken && returnedPageToken !== cleanRawToken);
+
     return {
       ok: true,
-      pageId: data.id,
-      pageName: data.name || pageId,
+      effectiveToken,
+      pageId: data.id ? String(data.id) : cleanPageId,
+      pageName: data.name || cleanPageId,
+      exchanged,
+      hasPageTokenField: Boolean(returnedPageToken),
     };
   } catch (err: any) {
     return {
       ok: false,
       error: err?.message || 'Lỗi kết nối tới Facebook Graph API.',
+    };
+  }
+}
+
+/**
+ * Test Facebook Graph API Page ID & Access Token connectivity,
+ * auto-exchanging User Access Token -> Page Access Token and verifying Page identity + pages_manage_posts.
+ */
+export async function testFacebookConnection(pageId: string, accessToken: string): Promise<{
+  ok: boolean;
+  pageName?: string;
+  pageId?: string;
+  tokenExchanged?: boolean;
+  error?: string;
+}> {
+  const resolved = await resolvePageAccessToken(pageId, accessToken);
+  if (!resolved.ok || !resolved.effectiveToken || !resolved.pageId) {
+    return {
+      ok: false,
+      error: resolved.error || 'Kết nối Facebook Graph API thất bại.',
+    };
+  }
+
+  try {
+    // 1. Verify effectiveToken acts AS THE PAGE ITSELF (required for unpublished photo uploads)
+    const meRes = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/me?fields=id,name&access_token=${encodeURIComponent(
+        resolved.effectiveToken
+      )}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    const meData = await meRes.json().catch(() => ({}));
+
+    if (!meRes.ok || meData.error) {
+      return {
+        ok: false,
+        error:
+          meData?.error?.message ||
+          `Không thể xác thực Page Access Token (HTTP ${meRes.status}).`,
+      };
+    }
+
+    if (meData.id && String(meData.id) !== String(resolved.pageId)) {
+      return {
+        ok: false,
+        error: `Token hiện tại đang đại diện cho tài khoản cá nhân (ID: ${meData.id}) thay vì Fanpage (ID: ${resolved.pageId}). Không thể lấy Page Access Token tự động — hãy kiểm tra quyền quản trị Page và quyền pages_manage_posts / pages_show_list.`,
+      };
+    }
+
+    // 2. If user supplied a User Access Token that was exchanged, check pages_manage_posts permission explicitly
+    if (resolved.exchanged) {
+      try {
+        const permRes = await fetch(
+          `https://graph.facebook.com/${GRAPH_API_VERSION}/me/permissions?access_token=${encodeURIComponent(
+            accessToken.trim()
+          )}`,
+          { signal: AbortSignal.timeout(8000) }
+        );
+        const permData = await permRes.json().catch(() => ({}));
+        if (permRes.ok && Array.isArray(permData?.data)) {
+          const managePosts = permData.data.find(
+            (p: any) => p?.permission === 'pages_manage_posts' && p?.status === 'granted'
+          );
+          if (!managePosts) {
+            return {
+              ok: false,
+              error:
+                'Token đã kết nối được Fanpage nhưng thiếu quyền "pages_manage_posts". Vui lòng cấp quyền pages_manage_posts & pages_read_engagement rồi thử lại.',
+            };
+          }
+        }
+      } catch {
+        // Non-fatal if /me/permissions is restricted for this token type
+      }
+    }
+
+    // 3. Verify the Page Access Token can access the Page feed endpoint (validates pages_read_engagement / pages_manage_posts)
+    const feedCheckRes = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+        resolved.pageId
+      )}/feed?limit=1&access_token=${encodeURIComponent(resolved.effectiveToken)}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    const feedCheckData = await feedCheckRes.json().catch(() => ({}));
+    if (!feedCheckRes.ok || feedCheckData.error) {
+      const errCode = feedCheckData?.error?.code;
+      const errMsg = feedCheckData?.error?.message || `HTTP ${feedCheckRes.status}`;
+      return {
+        ok: false,
+        error: `Page Token không đủ quyền thao tác bài viết trên Fanpage (${errCode ? `#${errCode}: ` : ''}${errMsg}). Vui lòng kiểm tra quyền pages_manage_posts & pages_read_engagement.`,
+      };
+    }
+
+    return {
+      ok: true,
+      pageId: resolved.pageId,
+      pageName: resolved.pageName || resolved.pageId,
+      tokenExchanged: Boolean(resolved.exchanged),
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Lỗi xác thực quyền đăng bài Fanpage trên Facebook Graph API.',
     };
   }
 }
@@ -599,6 +731,18 @@ export async function publishPostToFacebookGraphAPI(
   const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
 
   try {
+    // Step 0: Auto-resolve Page Access Token from rawToken via GET /{pageId}?fields=access_token,name
+    // Prevents (#200) "Unpublished posts must be posted to a page as the page itself" when a User Access Token is stored.
+    const tokenResolution = await resolvePageAccessToken(pageId, accessToken);
+    if (!tokenResolution.ok || !tokenResolution.effectiveToken) {
+      throw new Error(
+        `Không thể lấy Page Access Token cho Fanpage ${pageId}: ${
+          tokenResolution.error || 'Token không hợp lệ hoặc thiếu quyền quản trị Page.'
+        }`
+      );
+    }
+    const effectiveToken = tokenResolution.effectiveToken;
+
     // Step 1: Sequentially upload each image unpublished to preserve exact 5-photo grid order
     const mediaFbIds: string[] = [];
 
@@ -612,7 +756,7 @@ export async function publishPostToFacebookGraphAPI(
           body: JSON.stringify({
             url: absoluteUrl,
             published: false,
-            access_token: accessToken,
+            access_token: effectiveToken,
           }),
           signal: AbortSignal.timeout(20000),
         }
@@ -629,7 +773,7 @@ export async function publishPostToFacebookGraphAPI(
     // Step 2: Publish multi-photo feed post with attached_media
     const feedPayload: Record<string, any> = {
       message: post.caption,
-      access_token: accessToken,
+      access_token: effectiveToken,
     };
     if (mediaFbIds.length > 0) {
       feedPayload.attached_media = mediaFbIds.map((id) => ({ media_fbid: id }));

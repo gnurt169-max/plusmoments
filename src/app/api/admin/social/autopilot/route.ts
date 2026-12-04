@@ -185,7 +185,10 @@ export async function POST(request: Request) {
         success: true,
         pageId: testRes.pageId,
         pageName: testRes.pageName,
-        message: `✅ Kết nối thành công tới Fanpage "${testRes.pageName}" (ID: ${testRes.pageId})!`,
+        tokenExchanged: testRes.tokenExchanged,
+        message: testRes.tokenExchanged
+          ? `✅ Kết nối thành công tới Fanpage "${testRes.pageName}" (ID: ${testRes.pageId}) — Đã tự động quy đổi sang Page Access Token & xác thực quyền pages_manage_posts!`
+          : `✅ Kết nối thành công tới Fanpage "${testRes.pageName}" (ID: ${testRes.pageId}) — Page Access Token & quyền pages_manage_posts hợp lệ!`,
       });
     }
 
