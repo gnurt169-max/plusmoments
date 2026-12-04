@@ -1,0 +1,781 @@
+import { prisma } from '@/lib/prisma';
+import {
+  AI_CLICHE_BLACKLIST,
+  EDITORIAL_STYLES,
+  loadClusterVisionParts,
+  pickEditorialStyle,
+  weightedSampleChunks,
+  WeightedChunkItem,
+} from '@/lib/facebook-editorial-engine';
+
+const GRAPH_API_VERSION = 'v24.0';
+const DEFAULT_BASE_URL = 'https://plusmoments.vn';
+
+export const SLOT_THEMES: Record<number, { label: string; angle: string }> = {
+  1: {
+    label: 'Khung Sáng • Cảm Hứng & Nghệ Thuật Ánh Sáng',
+    angle:
+      'Mở đầu ngày mới nhẹ nhàng, tập trung vào nguồn sáng tự nhiên, bố cục tinh tế và cảm giác tươi mới tràn đầy năng lượng hạnh phúc.',
+  },
+  2: {
+    label: 'Khung Trưa • Câu Chuyện Bộ Ảnh & Khoảnh Khắc Tự Nhiên',
+    angle:
+      'Kể một lát cắt đời thật về cảm xúc tương tác, nụ cười tự nhiên và sự gắn kết tự nhiên của cặp đôi trong bộ ảnh.',
+  },
+  3: {
+    label: 'Khung Tối • Dấu Ấn Thương Hiệu & Tư Vấn Concept Riêng',
+    angle:
+      'Lắng đọng sâu sắc buổi tối, tôn vinh dấu ấn thẩm mỹ của PlusMoments và mời các cặp đôi nhắn tin trò chuyện để thiết kế concept cưới riêng.',
+  },
+};
+
+function getCanonicalBaseUrl(customBase?: string | null): string {
+  return (customBase || process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_BASE_URL).replace(/\/+$/, '');
+}
+
+function toAbsolutePhotoUrl(url: string, baseUrl: string): string {
+  const trimmed = (url || '').trim();
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  return `${baseUrl}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+}
+
+/**
+ * Get current date string (YYYY-MM-DD) and UTC day boundaries for Asia/Ho_Chi_Minh (+07:00)
+ */
+export function getVietnamDayBounds(referenceDate: Date = new Date()): {
+  dateStr: string;
+  startUtc: Date;
+  endUtc: Date;
+} {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const dateStr = formatter.format(referenceDate); // e.g., "2026-12-04"
+  const startUtc = new Date(`${dateStr}T00:00:00+07:00`);
+  const endUtc = new Date(`${dateStr}T23:59:59.999+07:00`);
+  return { dateStr, startUtc, endUtc };
+}
+
+/**
+ * Convert HH:MM (Vietnam time) on a given YYYY-MM-DD into a Date object
+ */
+export function buildVietnamScheduledDate(timeHHMM: string, dateStr?: string): Date {
+  const effectiveDate = dateStr || getVietnamDayBounds().dateStr;
+  const cleanTime = /^\d{2}:\d{2}$/.test(timeHHMM.trim()) ? timeHHMM.trim() : '08:30';
+  const parsed = new Date(`${effectiveDate}T${cleanTime}:00+07:00`);
+  return isNaN(parsed.getTime()) ? new Date(`${effectiveDate}T08:30:00+07:00`) : parsed;
+}
+
+export async function getOrCreateSocialAutoConfig() {
+  let config = await prisma.socialAutoConfig.findUnique({
+    where: { id: 'default' },
+  });
+  if (!config) {
+    config = await prisma.socialAutoConfig.create({
+      data: {
+        id: 'default',
+        isEnabled: true,
+        postsPerDay: 3,
+        scheduleTimes: ['08:30', '13:30', '20:00'],
+        autoPublishToFb: false,
+      },
+    });
+  }
+  return config;
+}
+
+export function resolveFacebookCredentials(config?: {
+  fbPageId?: string | null;
+  fbAccessToken?: string | null;
+} | null): { pageId: string; accessToken: string; source: 'config' | 'env' | 'none' } {
+  const cfgPage = config?.fbPageId?.trim() || '';
+  const cfgToken = config?.fbAccessToken?.trim() || '';
+  const envPage = process.env.FB_PAGE_ID?.trim() || '';
+  const envToken = process.env.FB_PAGE_ACCESS_TOKEN?.trim() || '';
+
+  const pageId = cfgPage || envPage;
+  const accessToken = cfgToken || envToken;
+
+  if (!pageId || !accessToken) {
+    return { pageId, accessToken, source: 'none' };
+  }
+  return {
+    pageId,
+    accessToken,
+    source: cfgPage && cfgToken ? 'config' : 'env',
+  };
+}
+
+/**
+ * Test Facebook Graph API Page ID & Access Token connectivity
+ */
+export async function testFacebookConnection(pageId: string, accessToken: string): Promise<{
+  ok: boolean;
+  pageName?: string;
+  pageId?: string;
+  error?: string;
+}> {
+  if (!pageId.trim() || !accessToken.trim()) {
+    return { ok: false, error: 'Vui lòng nhập đầy đủ Facebook Page ID và Page Access Token.' };
+  }
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(
+      pageId.trim()
+    )}?fields=id,name&access_token=${encodeURIComponent(accessToken.trim())}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) {
+      return {
+        ok: false,
+        error: data?.error?.message || `Graph API trả về HTTP ${res.status}`,
+      };
+    }
+    return {
+      ok: true,
+      pageId: data.id,
+      pageName: data.name || pageId,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Lỗi kết nối tới Facebook Graph API.',
+    };
+  }
+}
+
+/**
+ * Select 5–8 cohesive photos from an album's candidate pool & optimize first 5 for Facebook Grid
+ */
+function selectAndOrderAutopilotPhotos(
+  candidates: Array<{
+    url: string;
+    width?: number | null;
+    height?: number | null;
+    chunkTitle?: string | null;
+    aiContext?: string | null;
+    orderIndex: number;
+  }>,
+  preferredCount?: number
+): string[] {
+  if (candidates.length <= 5) {
+    return candidates.map((c) => c.url);
+  }
+
+  // Random variable count in [5, 6, 7, 8]
+  const possibleCounts = [5, 6, 7, 8].filter((n) => n <= candidates.length);
+  const targetCount =
+    preferredCount && preferredCount >= 5 && preferredCount <= 8 && preferredCount <= candidates.length
+      ? preferredCount
+      : possibleCounts[Math.floor(Math.random() * possibleCounts.length)] || Math.min(6, candidates.length);
+
+  // Pick a random contiguous narrative window so photos share the same scene/emotional arc
+  const maxStart = Math.max(0, candidates.length - targetCount);
+  const startIdx = Math.floor(Math.random() * (maxStart + 1));
+  const slice = candidates.slice(startIdx, startIdx + targetCount);
+
+  // Optimize first 5 for Facebook 5-Photo Grid (#1, #2 top wide/hero; #3, #4, #5 square/close-up)
+  const scoreTop = (item: (typeof slice)[0]) => {
+    let score = 0;
+    const w = item.width || 0;
+    const h = item.height || 0;
+    if (w > 0 && h > 0) {
+      const ratio = w / h;
+      if (ratio >= 1.15 && ratio <= 1.85) score += 20;
+      else if (ratio >= 0.72 && ratio <= 1.15) score += 10;
+    }
+    const txt = `${item.chunkTitle || ''} ${item.aiContext || ''}`.toLowerCase();
+    if (txt.includes('toàn cảnh') || txt.includes('cô dâu chú rể') || txt.includes('cinematic')) {
+      score += 15;
+    }
+    return score;
+  };
+
+  const scoreSquare = (item: (typeof slice)[0]) => {
+    let score = 0;
+    const txt = `${item.chunkTitle || ''} ${item.aiContext || ''}`.toLowerCase();
+    if (
+      txt.includes('cận cảnh') ||
+      txt.includes('ánh mắt') ||
+      txt.includes('nụ cười') ||
+      txt.includes('cảm xúc') ||
+      txt.includes('chi tiết')
+    ) {
+      score += 20;
+    }
+    return score;
+  };
+
+  const pool = [...slice];
+  pool.sort((a, b) => scoreTop(b) - scoreTop(a) || a.orderIndex - b.orderIndex);
+  const top2 = pool.splice(0, 2);
+  pool.sort((a, b) => scoreSquare(b) - scoreSquare(a) || a.orderIndex - b.orderIndex);
+  const grid3 = pool.splice(0, Math.min(3, pool.length));
+  pool.sort((a, b) => a.orderIndex - b.orderIndex);
+
+  return [...top2, ...grid3, ...pool].map((i) => i.url);
+}
+
+/**
+ * Generate a single high-quality, anti-repeat, chunk-aware Facebook post using Multimodal Vision
+ */
+export async function generateSingleAutoPost(
+  slotIndex: number,
+  scheduledFor: Date,
+  options?: {
+    excludeChunks?: string[];
+    excludeAlbumIds?: string[];
+    existingPostId?: string;
+    keepExistingImages?: string[];
+    forceAlbumId?: string | null;
+    excludeStyleId?: string | null;
+  }
+) {
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  // 1. Query recent 30-day ScheduledSocialPost to prevent repeating recently posted images
+  const [recentPosts, publishedAlbums, setting, generalDbChunks, testimonials] = await Promise.all([
+    prisma.scheduledSocialPost.findMany({
+      where: { createdAt: { gte: thirtyDaysAgo } },
+      select: { id: true, imageUrls: true, albumId: true },
+    }),
+    prisma.album.findMany({
+      where: { published: true },
+      include: {
+        media: { orderBy: { orderIndex: 'asc' } },
+      },
+    }),
+    prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+    prisma.mediaFile.findMany({
+      where: { chunkStatus: 'CHUNKED', aiContext: { not: null } },
+      select: { url: true, chunkTitle: true, chunkGroup: true, aiContext: true },
+      take: 40,
+      orderBy: { updatedAt: 'desc' },
+    }),
+    prisma.testimonial.findMany({
+      where: { published: true },
+      select: { coupleNames: true, quote: true },
+      take: 10,
+    }),
+  ]);
+
+  if (publishedAlbums.length === 0) {
+    throw new Error('Chưa có Album nào được xuất bản trong hệ thống để tạo bài tự động.');
+  }
+
+  const usedImageSet = new Set<string>();
+  recentPosts.forEach((p) => {
+    if (options?.existingPostId && p.id === options.existingPostId) return;
+    (p.imageUrls || []).forEach((u) => usedImageSet.add(u));
+  });
+
+  // 2. Choose an eligible album (preferring albums not used in today's other slots & with >= 5 unused photos)
+  const excludeAlbumSet = new Set(options?.excludeAlbumIds || []);
+  let selectedAlbum: (typeof publishedAlbums)[0] | null = null;
+  let chosenImageUrls: string[] = [];
+
+  if (options?.forceAlbumId) {
+    selectedAlbum = publishedAlbums.find((a) => a.id === options.forceAlbumId) || null;
+  }
+
+  if (options?.keepExistingImages && options.keepExistingImages.length > 0 && selectedAlbum) {
+    chosenImageUrls = options.keepExistingImages;
+  } else {
+    // Rank albums by having >= 5 unused photos and not used earlier today
+    const albumWithUnused = publishedAlbums.map((album) => {
+      const allAlbumUrls: Array<{ url: string; orderIndex: number }> = [];
+      const seen = new Set<string>();
+      if (album.coverImage && album.coverImage.trim()) {
+        seen.add(album.coverImage.trim());
+        allAlbumUrls.push({ url: album.coverImage.trim(), orderIndex: 0 });
+      }
+      (album.media || []).forEach((m, idx) => {
+        if (m.url && m.url.trim() && !seen.has(m.url.trim())) {
+          seen.add(m.url.trim());
+          allAlbumUrls.push({ url: m.url.trim(), orderIndex: idx + 1 });
+        }
+      });
+
+      const unused = allAlbumUrls.filter((item) => !usedImageSet.has(item.url));
+      return {
+        album,
+        allAlbumUrls,
+        unused,
+        notUsedToday: !excludeAlbumSet.has(album.id),
+      };
+    });
+
+    const tier1 = albumWithUnused.filter((a) => a.notUsedToday && a.unused.length >= 5);
+    const tier2 = albumWithUnused.filter((a) => a.unused.length >= 5);
+    const tier3 = albumWithUnused.filter((a) => a.notUsedToday && a.allAlbumUrls.length >= 5);
+    const tier4 = albumWithUnused.filter((a) => a.allAlbumUrls.length > 0);
+
+    const pickPool =
+      tier1.length > 0 ? tier1 : tier2.length > 0 ? tier2 : tier3.length > 0 ? tier3 : tier4;
+
+    const picked = selectedAlbum
+      ? albumWithUnused.find((a) => a.album.id === selectedAlbum!.id) || pickPool[0]
+      : pickPool[Math.floor(Math.random() * pickPool.length)];
+
+    selectedAlbum = picked.album;
+    const candidateSource = picked.unused.length >= 5 ? picked.unused : picked.allAlbumUrls;
+
+    // Fetch MediaFile chunks/dimensions for candidate images
+    const mediaMetaRows = await prisma.mediaFile.findMany({
+      where: { url: { in: candidateSource.map((c) => c.url) } },
+      select: { url: true, width: true, height: true, chunkTitle: true, aiContext: true },
+    });
+    const metaMap = new Map(mediaMetaRows.map((m) => [m.url, m]));
+
+    const enrichedCandidates = candidateSource.map((c) => {
+      const m = metaMap.get(c.url);
+      return {
+        url: c.url,
+        orderIndex: c.orderIndex,
+        width: m?.width ?? null,
+        height: m?.height ?? null,
+        chunkTitle: m?.chunkTitle ?? null,
+        aiContext: m?.aiContext ?? null,
+      };
+    });
+
+    chosenImageUrls = selectAndOrderAutopilotPhotos(enrichedCandidates);
+  }
+
+  if (!selectedAlbum || chosenImageUrls.length === 0) {
+    throw new Error('Không tìm thấy ảnh hợp lệ từ các Album để tạo bài tự động.');
+  }
+
+  // 3. Weighted random sampling of 3–5 Knowledge Chunks (non-overlapping with earlier slots today)
+  const excludeChunkSet = new Set((options?.excludeChunks || []).map((c) => c.toLowerCase()));
+  const selectedPhotoChunks = await prisma.mediaFile.findMany({
+    where: { url: { in: chosenImageUrls } },
+    select: { url: true, chunkTitle: true, aiContext: true, aiContextChunk: true },
+  });
+
+  const chunkPool: WeightedChunkItem[] = [];
+  selectedPhotoChunks.forEach((m) => {
+    const obj = (m.aiContextChunk || {}) as any;
+    const text = [m.chunkTitle, m.aiContext || obj?.visualDescription].filter(Boolean).join(' — ').trim();
+    if (text && !excludeChunkSet.has(text.toLowerCase())) {
+      chunkPool.push({ text, weight: 10 });
+    }
+  });
+
+  if (setting?.brandBio && !excludeChunkSet.has(`triết lý plusmoments: ${setting.brandBio}`.toLowerCase())) {
+    chunkPool.push({ text: `Triết lý PlusMoments: ${setting.brandBio}`, weight: 4.5 });
+  }
+  if (selectedAlbum.seoArticle) {
+    const paras = selectedAlbum.seoArticle
+      .split(/\n+/)
+      .map((p) => p.replace(/^#+\s*/, '').trim())
+      .filter((p) => p.length > 45 && !excludeChunkSet.has(p.slice(0, 220).toLowerCase()));
+    paras.slice(0, 5).forEach((p) => {
+      chunkPool.push({ text: p.slice(0, 220), weight: 4 });
+    });
+  }
+  testimonials.forEach((t) => {
+    if (!t.quote) return;
+    const txt = `Trải nghiệm cặp đôi ${t.coupleNames || ''}: "${t.quote.trim().slice(0, 150)}"`;
+    if (!excludeChunkSet.has(txt.toLowerCase())) {
+      chunkPool.push({ text: txt, weight: 3 });
+    }
+  });
+  generalDbChunks.forEach((gc) => {
+    const txt = [gc.chunkTitle || gc.chunkGroup, gc.aiContext].filter(Boolean).join(' — ').trim();
+    if (txt && !excludeChunkSet.has(txt.toLowerCase())) {
+      chunkPool.push({ text: txt.slice(0, 200), weight: 2 });
+    }
+  });
+
+  const sampledChunks = weightedSampleChunks(chunkPool, 3, 5);
+
+  // 4. Pick Slot Mood + Distinct Editorial Style
+  const slotMood = SLOT_THEMES[((slotIndex - 1) % 3) + 1] || SLOT_THEMES[1];
+  const editorialStyle = pickEditorialStyle(
+    slotIndex + Math.floor(Math.random() * EDITORIAL_STYLES.length),
+    options?.excludeStyleId || null
+  );
+
+  // 5. Load up to 5 real images into Gemini Multimodal Vision
+  const visionParts = await loadClusterVisionParts(chosenImageUrls, 5);
+
+  const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
+  const albumUrl = `${baseUrl}/bo-suu-tap/${selectedAlbum.slug}`;
+  const effectiveHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901577993';
+  const effectiveAddress =
+    setting?.studioAddress?.trim() || setting?.address?.trim() || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
+  const effectiveBrandName = 'PLUS MOMENTS - WEDDING PICTURES & FILMS';
+
+  const systemInstruction = `Bạn là Creative Copywriter chuyên nghiệp viết bài hằng ngày cho Fanpage Facebook của PlusMoments Wedding Studio (${effectiveAddress} — Hotline/Zalo: ${effectiveHotline}).
+Văn phong tự nhiên, tinh tế, đời thật như biên tập viên tạp chí cưới cao cấp — tuyệt đối không viết kiểu AI rập khuôn.
+
+QUY TẮC BẮT BUỘC:
+1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Mô tả chân thật đúng ánh mắt, cử chỉ, ánh sáng, không gian và trang phục thực tế nhìn thấy trong ảnh. Tuyệt đối không bịa sai trang phục hoặc bối cảnh không tồn tại trong ảnh.
+2. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI (KHÔNG ĐƯỢC DÙNG):
+${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}
+3. TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (không nhắc VNĐ, triệu đồng, % giảm giá). Chỉ mời cặp đôi inbox nhận tư vấn concept cưới riêng.`;
+
+  const userPrompt = `${
+    visionParts.length > 0
+      ? `Quan sát kỹ ${visionParts.length} tấm ảnh thật đính kèm rồi mới viết bài để từng câu chữ khớp 100% với bối cảnh thực tế.`
+      : 'Dựa vào thông tin album và các chất liệu bên dưới để viết bài giàu cảm xúc tự nhiên.'
+  }
+
+=== KHUNG GIỜ & LỐI VIẾT CHO BÀI NÀY ===
+- Khung giờ: Bài #${slotIndex} — ${slotMood.label}
+- Sắc thái khung giờ: ${slotMood.angle}
+- Lối mở bài & nhịp văn bắt buộc: ${editorialStyle.label} (${editorialStyle.shortName}) — ${editorialStyle.promptGuide}
+
+=== THÔNG TIN BỘ ẢNH ===
+- Tên Album: "${selectedAlbum.title}"
+- Cặp đôi: "${selectedAlbum.coupleNames}"
+- Concept: "${selectedAlbum.concept}"
+- Địa điểm: "${selectedAlbum.location}"
+${selectedAlbum.description ? `- Ghi chú: "${selectedAlbum.description.slice(0, 220)}"` : ''}
+
+=== KNOWLEDGE CHUNKS NGẪU NHIÊN (${sampledChunks.length} CHUNKS — LÀM CẢM HỨNG CÂU CHỮ) ===
+${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') : '• Viết trực tiếp theo cảm nhận thị giác từ ảnh thực tế.'}
+
+=== BỐ CỤC BÀI ĐĂNG FACEBOOK ===
+1. 1 icon tinh tế + Tiêu đề ngắn gọn IN HOA (dưới 14 từ, tự nhiên, đúng ảnh thật).
+2. 2–3 đoạn văn mạch lạc, giàu quan sát, nhịp câu ngắn-dài tự nhiên theo đúng lối "${editorialStyle.shortName}".
+3. Thông tin gọn & CTA:
+📸 ${selectedAlbum.title}
+• Cặp đôi: ${selectedAlbum.coupleNames}
+• Concept: ${selectedAlbum.concept}
+• Địa điểm: ${selectedAlbum.location}
+
+👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
+4. Chữ ký & 5–6 Hashtags phù hợp:
+---
+💍 ${effectiveBrandName}
+Hotline / Zalo: ${effectiveHotline}
+Địa chỉ: ${effectiveAddress}
+Website: ${albumUrl}
+
+#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM #ChupAnhCuoiCaoCap #WeddingStorytelling
+
+Chỉ trả về trực tiếp nội dung bài đăng Facebook hoàn chỉnh (plain text), không bọc markdown codeblock, không giải thích thừa.`;
+
+  // 6. Call Gemini Multimodal API (temperature = 0.85)
+  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
+    .replace(/^models\//, '')
+    .trim();
+  const candidateModels = [
+    preferredModel,
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.8-flash',
+  ].filter(
+    (m, idx, arr) =>
+      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
+  );
+
+  let generatedCaption = '';
+  const requestParts: any[] = [...visionParts, { text: userPrompt }];
+
+  if (apiKey) {
+    for (const modelName of candidateModels) {
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          modelName
+        )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: 'user', parts: requestParts }],
+            generationConfig: { temperature: 0.85 },
+          }),
+          signal: AbortSignal.timeout(24000),
+        });
+
+        const raw = await res.json().catch(() => null);
+        const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+        if (res.ok && textOut) {
+          generatedCaption = textOut.replace(/^```(?:\w+)?\n?/, '').replace(/\n?```$/, '').trim();
+          break;
+        }
+      } catch (err: any) {
+        console.warn(`[AUTOPILOT_GEMINI] Model ${modelName} failed:`, err?.message);
+      }
+    }
+  }
+
+  if (!generatedCaption) {
+    generatedCaption = `✨ ${selectedAlbum.title.toUpperCase()}
+
+Có những khoảnh khắc sau ống kính mà người chụp chỉ kịp bấm máy thật khẽ để giữ nguyên vẹn nụ cười và ánh mắt tự nhiên của ${selectedAlbum.coupleNames}. ${slotMood.angle}
+
+📸 ${selectedAlbum.title}
+• Cặp đôi: ${selectedAlbum.coupleNames}
+• Concept: ${selectedAlbum.concept}
+• Địa điểm: ${selectedAlbum.location}
+
+👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
+
+---
+💍 ${effectiveBrandName}
+Hotline / Zalo: ${effectiveHotline}
+Địa chỉ: ${effectiveAddress}
+Website: ${albumUrl}
+
+#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM #ChupAnhCuoiCaoCap #WeddingStorytelling`;
+  }
+
+  // 7. Save or Update ScheduledSocialPost in PostgreSQL
+  if (options?.existingPostId) {
+    return await prisma.scheduledSocialPost.update({
+      where: { id: options.existingPostId },
+      data: {
+        albumId: selectedAlbum.id,
+        albumTitle: selectedAlbum.title,
+        albumSlug: selectedAlbum.slug,
+        caption: generatedCaption,
+        imageUrls: chosenImageUrls,
+        chunksUsed: sampledChunks,
+        styleLabel: editorialStyle.label,
+        status: 'READY',
+        errorMessage: null,
+      },
+    });
+  }
+
+  return await prisma.scheduledSocialPost.create({
+    data: {
+      albumId: selectedAlbum.id,
+      albumTitle: selectedAlbum.title,
+      albumSlug: selectedAlbum.slug,
+      slotIndex,
+      scheduledFor,
+      caption: generatedCaption,
+      imageUrls: chosenImageUrls,
+      chunksUsed: sampledChunks,
+      styleLabel: editorialStyle.label,
+      status: 'READY',
+    },
+  });
+}
+
+/**
+ * Publish a ScheduledSocialPost directly to Facebook Page via Graph API v24.0
+ * Step 1: Upload each photo unpublished (/{page-id}/photos with published=false)
+ * Step 2: Publish multi-photo post (/{page-id}/feed with attached_media)
+ */
+export async function publishPostToFacebookGraphAPI(
+  post: {
+    id: string;
+    caption: string;
+    imageUrls: string[];
+  },
+  configOverride?: { fbPageId?: string | null; fbAccessToken?: string | null } | null
+): Promise<{ ok: boolean; fbPostId?: string; error?: string; updatedPost: any }> {
+  const [config, setting] = await Promise.all([
+    configOverride ? Promise.resolve(configOverride) : getOrCreateSocialAutoConfig(),
+    prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+  ]);
+
+  const { pageId, accessToken } = resolveFacebookCredentials(config);
+
+  if (!pageId || !accessToken) {
+    const errMsg =
+      'Chưa cấu hình Facebook Page ID hoặc Page Access Token (trong Cấu Hình Auto-Post hoặc biến môi trường FB_PAGE_ID / FB_PAGE_ACCESS_TOKEN).';
+    const updatedPost = await prisma.scheduledSocialPost.update({
+      where: { id: post.id },
+      data: { status: 'FAILED', errorMessage: errMsg },
+    });
+    return { ok: false, error: errMsg, updatedPost };
+  }
+
+  const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
+
+  try {
+    // Step 1: Sequentially upload each image unpublished to preserve exact 5-photo grid order
+    const mediaFbIds: string[] = [];
+
+    for (const rawUrl of post.imageUrls || []) {
+      const absoluteUrl = toAbsolutePhotoUrl(rawUrl, baseUrl);
+      const photoRes = await fetch(
+        `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(pageId)}/photos`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: absoluteUrl,
+            published: false,
+            access_token: accessToken,
+          }),
+          signal: AbortSignal.timeout(20000),
+        }
+      );
+
+      const photoData = await photoRes.json().catch(() => ({}));
+      if (!photoRes.ok || !photoData.id) {
+        const apiErr = photoData?.error?.message || `Upload ảnh thất bại (HTTP ${photoRes.status})`;
+        throw new Error(`Lỗi upload ảnh lên Facebook: ${apiErr}`);
+      }
+      mediaFbIds.push(String(photoData.id));
+    }
+
+    // Step 2: Publish multi-photo feed post with attached_media
+    const feedPayload: Record<string, any> = {
+      message: post.caption,
+      access_token: accessToken,
+    };
+    if (mediaFbIds.length > 0) {
+      feedPayload.attached_media = mediaFbIds.map((id) => ({ media_fbid: id }));
+    }
+
+    const feedRes = await fetch(
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/${encodeURIComponent(pageId)}/feed`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(feedPayload),
+        signal: AbortSignal.timeout(20000),
+      }
+    );
+
+    const feedData = await feedRes.json().catch(() => ({}));
+    if (!feedRes.ok || !feedData.id) {
+      const apiErr = feedData?.error?.message || `Đăng bài thất bại (HTTP ${feedRes.status})`;
+      throw new Error(`Lỗi đăng bài lên Fanpage: ${apiErr}`);
+    }
+
+    const fbPostId = String(feedData.id);
+    const updatedPost = await prisma.scheduledSocialPost.update({
+      where: { id: post.id },
+      data: {
+        status: 'PUBLISHED',
+        fbPostId,
+        errorMessage: null,
+      },
+    });
+
+    return { ok: true, fbPostId, updatedPost };
+  } catch (err: any) {
+    const errorMessage = err?.message || 'Lỗi không xác định khi gọi Facebook Graph API.';
+    const updatedPost = await prisma.scheduledSocialPost.update({
+      where: { id: post.id },
+      data: {
+        status: 'FAILED',
+        errorMessage,
+      },
+    });
+    return { ok: false, error: errorMessage, updatedPost };
+  }
+}
+
+/**
+ * Main daily autopilot runner:
+ * 1. Ensures today (Asia/Ho_Chi_Minh) has `postsPerDay` (default 3) scheduled posts
+ * 2. If `autoPublishToFb` is true, publishes any READY post whose `scheduledFor <= now`
+ */
+export async function runDailyAutopilotTick(options?: {
+  forceGenerateOnly?: boolean;
+  ignoreEnabledFlag?: boolean;
+}) {
+  const config = await getOrCreateSocialAutoConfig();
+  const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
+
+  if (!config.isEnabled && !options?.ignoreEnabledFlag) {
+    return {
+      skipped: true,
+      reason: 'Auto-Post đang tắt trong cấu hình.',
+      vietnamDate: dateStr,
+      generatedCount: 0,
+      publishedCount: 0,
+      failedCount: 0,
+      posts: [],
+    };
+  }
+
+  const postsPerDay = Math.min(6, Math.max(1, config.postsPerDay || 3));
+  const defaultTimes = ['08:30', '13:30', '20:00'];
+  const scheduleTimes =
+    Array.isArray(config.scheduleTimes) && config.scheduleTimes.length > 0
+      ? config.scheduleTimes
+      : defaultTimes;
+
+  // 1. Check existing posts for today (Asia/Ho_Chi_Minh)
+  const existingToday = await prisma.scheduledSocialPost.findMany({
+    where: {
+      scheduledFor: { gte: startUtc, lte: endUtc },
+    },
+    orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
+  });
+
+  const existingSlotSet = new Set(existingToday.map((p) => p.slotIndex));
+  const usedChunksToday: string[] = existingToday.flatMap((p) => p.chunksUsed || []);
+  const usedAlbumsToday: string[] = existingToday
+    .map((p) => p.albumId)
+    .filter((id): id is string => Boolean(id));
+
+  let generatedCount = 0;
+
+  for (let slot = 1; slot <= postsPerDay; slot++) {
+    if (existingSlotSet.has(slot)) continue;
+    const slotTime = scheduleTimes[slot - 1] || defaultTimes[(slot - 1) % defaultTimes.length];
+    const scheduledFor = buildVietnamScheduledDate(slotTime, dateStr);
+
+    const created = await generateSingleAutoPost(slot, scheduledFor, {
+      excludeChunks: usedChunksToday,
+      excludeAlbumIds: usedAlbumsToday,
+    });
+    generatedCount += 1;
+    if (created.albumId) usedAlbumsToday.push(created.albumId);
+    if (Array.isArray(created.chunksUsed)) usedChunksToday.push(...created.chunksUsed);
+  }
+
+  // Reload today's full queue
+  let todayPosts = await prisma.scheduledSocialPost.findMany({
+    where: {
+      scheduledFor: { gte: startUtc, lte: endUtc },
+    },
+    orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
+  });
+
+  // 2. If autoPublishToFb is enabled (and not generate-only), publish due READY posts
+  let publishedCount = 0;
+  let failedCount = 0;
+  const now = new Date();
+
+  if (config.autoPublishToFb && !options?.forceGenerateOnly) {
+    const duePosts = todayPosts.filter(
+      (p) => p.status === 'READY' && p.scheduledFor.getTime() <= now.getTime()
+    );
+
+    for (const post of duePosts) {
+      const res = await publishPostToFacebookGraphAPI(post, config);
+      if (res.ok) publishedCount += 1;
+      else failedCount += 1;
+    }
+
+    if (duePosts.length > 0) {
+      todayPosts = await prisma.scheduledSocialPost.findMany({
+        where: {
+          scheduledFor: { gte: startUtc, lte: endUtc },
+        },
+        orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
+      });
+    }
+  }
+
+  return {
+    skipped: false,
+    vietnamDate: dateStr,
+    generatedCount,
+    publishedCount,
+    failedCount,
+    posts: todayPosts,
+  };
+}

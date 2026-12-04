@@ -725,5 +725,41 @@ model InvitationRsvp {
   @@index([createdAt])
 }
 
+// -----------------------------------------------------------------------------
+// 17. DAILY FACEBOOK FANPAGE AUTO-POSTING ENGINE (AUTOPILOT)
+// -----------------------------------------------------------------------------
+model SocialAutoConfig {
+  id              String   @id @default("default")
+  isEnabled       Boolean  @default(true)
+  postsPerDay     Int      @default(3)
+  scheduleTimes   String[] @default(["08:30", "13:30", "20:00"])
+  autoPublishToFb Boolean  @default(false)
+  fbPageId        String?
+  fbAccessToken   String?  @db.Text
+  updatedAt       DateTime @updatedAt
+}
+
+model ScheduledSocialPost {
+  id           String   @id @default(cuid())
+  albumId      String?
+  albumTitle   String?
+  albumSlug    String?
+  slotIndex    Int      // 1, 2, hoặc 3 trong ngày
+  scheduledFor DateTime
+  caption      String   @db.Text
+  imageUrls    String[]
+  chunksUsed   String[] @default([])
+  styleLabel   String?
+  status       String   @default("READY") // "READY" | "PUBLISHED" | "FAILED"
+  fbPostId     String?
+  errorMessage String?  @db.Text
+  createdAt    DateTime @default(now())
+
+  @@index([scheduledFor])
+  @@index([status])
+  @@index([albumId])
+}
+
+
 
 

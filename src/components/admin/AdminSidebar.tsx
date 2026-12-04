@@ -24,6 +24,7 @@ import {
   Target,
   Heart,
   Sparkles,
+  CalendarClock,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
 
@@ -46,6 +47,7 @@ const navItems: NavItem[] = [
   { name: 'Thiệp Cưới Online', href: '/admin/invitations', icon: Heart, roles: ['SUPER_ADMIN', 'ADMIN', 'USER'] },
 
   // Operational ADMIN & SUPER_ADMIN only
+  { name: 'Auto-Post Fanpage', href: '/admin/social-autopilot', icon: CalendarClock, roles: ['SUPER_ADMIN', 'ADMIN'], badge: '3/NGÀY' },
   { name: 'Quản Lý Trang Chủ', href: '/admin/home', icon: HomeIcon, roles: ['SUPER_ADMIN', 'ADMIN'] },
   { name: 'Đánh Giá Dâu Rể', href: '/admin/testimonials', icon: MessageSquareHeart, roles: ['SUPER_ADMIN', 'ADMIN'] },
   { name: 'Quản Lý Gói Dịch Vụ', href: '/admin/packages', icon: Sparkles, roles: ['SUPER_ADMIN', 'ADMIN'] },

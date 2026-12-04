@@ -23,6 +23,7 @@ const routeTitleMap: Record<string, string> = {
   '/admin/home': 'Quản Lý Trang Chủ',
   '/admin/testimonials': 'Đánh Giá Dâu Rể',
   '/admin/albums': 'Bộ Sưu Tập Album',
+  '/admin/social-autopilot': 'Auto-Post Fanpage (3 Bài/Ngày)',
   '/admin/media': 'Kho Lưu Trữ Media',
   '/admin/packages': 'Quản Lý Gói Dịch Vụ',
   '/admin/orders': 'Đơn Hàng & Đặt Cọc VietQR',
