@@ -29,7 +29,7 @@ export async function GET() {
     const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
     const sevenDaysAgo = new Date(startUtc.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-    const [todayPosts, recentHistory] = await Promise.all([
+    const [todayPostsRaw, recentHistoryRaw] = await Promise.all([
       prisma.scheduledSocialPost.findMany({
         where: { scheduledFor: { gte: startUtc, lte: endUtc } },
         orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
@@ -40,6 +40,39 @@ export async function GET() {
         take: 18,
       }),
     ]);
+
+    // Enrich posts with authoritative album.slug & album.title from Album table
+    const albumIds = Array.from(
+      new Set(
+        [...todayPostsRaw, ...recentHistoryRaw]
+          .map((p) => p.albumId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    const albumMap = new Map<string, { slug: string; title: string }>();
+    if (albumIds.length > 0) {
+      const albums = await prisma.album.findMany({
+        where: { id: { in: albumIds } },
+        select: { id: true, slug: true, title: true },
+      });
+      albums.forEach((a) => albumMap.set(a.id, { slug: a.slug, title: a.title }));
+    }
+
+    const enrichPost = <T extends { albumId: string | null; albumSlug: string | null; albumTitle: string | null }>(
+      p: T
+    ): T => {
+      if (!p.albumId) return p;
+      const matched = albumMap.get(p.albumId);
+      if (!matched) return p;
+      return {
+        ...p,
+        albumSlug: matched.slug || p.albumSlug,
+        albumTitle: p.albumTitle || matched.title,
+      };
+    };
+
+    const todayPosts = todayPostsRaw.map(enrichPost);
+    const recentHistory = recentHistoryRaw.map(enrichPost);
 
     const baseUrl = (setting?.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
     const cronSecret =
@@ -57,6 +90,7 @@ export async function GET() {
       recentHistory,
       fbConnectionReady: fbCreds.source !== 'none',
       fbCredsSource: fbCreds.source,
+      effectiveFbPageId: fbCreds.pageId || '',
       cronCommand: `*/15 * * * * curl -s "${baseUrl}/api/cron/social-autopost?secret=${cronSecret}"`,
       cronEndpointUrl: `${baseUrl}/api/cron/social-autopost?secret=${cronSecret}`,
     });

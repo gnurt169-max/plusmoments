@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import {
   Sparkles,
   Clock,
@@ -25,6 +24,9 @@ import {
   Plug,
   Shuffle,
   Facebook,
+  Settings,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 interface SocialAutoConfig {
@@ -62,7 +64,8 @@ interface AutopilotResponse {
   todayPosts: ScheduledSocialPost[];
   recentHistory: ScheduledSocialPost[];
   fbConnectionReady: boolean;
-  fbCredsSource: 'db' | 'env' | 'none';
+  fbCredsSource: 'config' | 'db' | 'env' | 'none';
+  effectiveFbPageId?: string;
   cronCommand: string;
   cronEndpointUrl: string;
   error?: string;
@@ -112,8 +115,10 @@ export default function AdminSocialAutopilotPage() {
   const [todayPosts, setTodayPosts] = useState<ScheduledSocialPost[]>([]);
   const [recentHistory, setRecentHistory] = useState<ScheduledSocialPost[]>([]);
   const [fbConnectionReady, setFbConnectionReady] = useState(false);
-  const [fbCredsSource, setFbCredsSource] = useState<'db' | 'env' | 'none'>('none');
+  const [fbCredsSource, setFbCredsSource] = useState<'config' | 'db' | 'env' | 'none'>('none');
+  const [effectiveFbPageId, setEffectiveFbPageId] = useState('');
   const [cronCommand, setCronCommand] = useState('');
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // Editable Config State
   const [isEnabled, setIsEnabled] = useState(true);
@@ -163,6 +168,7 @@ export default function AdminSocialAutopilotPage() {
       setRecentHistory(data.recentHistory || []);
       setFbConnectionReady(Boolean(data.fbConnectionReady));
       setFbCredsSource(data.fbCredsSource || 'none');
+      setEffectiveFbPageId(data.effectiveFbPageId || data.config?.fbPageId || '');
       setCronCommand(data.cronCommand || '');
 
       if (data.config) {
@@ -507,7 +513,7 @@ export default function AdminSocialAutopilotPage() {
               >
                 <Facebook className="w-3 h-3" />
                 {fbConnectionReady
-                  ? `Graph API Sẵn Sàng (${fbCredsSource === 'db' ? 'Cấu hình CMS' : 'Biến .env'})`
+                  ? `Graph API Sẵn Sàng (${fbCredsSource === 'env' ? 'Biến .env' : 'Cấu hình CMS'})`
                   : 'Chưa kết nối FB Graph API (Chế độ Duyệt & Tải ZIP)'}
               </span>
             </div>
@@ -608,230 +614,289 @@ export default function AdminSocialAutopilotPage() {
         </div>
       )}
 
-      {/* QUICK CONFIGURATION + CRON PANEL */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* CONFIG FORM (7 COLS) */}
-        <div className="xl:col-span-7 bg-white rounded-2xl border border-stone-200 shadow-xs p-5 space-y-5">
-          <div className="flex items-center justify-between border-b border-stone-100 pb-3.5">
-            <div>
-              <h2 className="font-serif font-bold text-stone-900 text-base">
-                Cấu Hình Lịch Tự Động & Kết Nối Fanpage
-              </h2>
-              <p className="text-xs text-stone-500 mt-0.5">
-                Hỗ trợ 2 chế độ: Tự động soạn sẵn để duyệt / tải ZIP, hoặc Tự động đăng thẳng qua Facebook Graph API v24.0.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleSaveConfig}
-              disabled={savingConfig}
-              className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+      {/* COMPACT 1-LINE STATUS BAR FOR CONFIG & CRON JOB (COLLAPSED BY DEFAULT) */}
+      <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
+        <div className="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-stone-700">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-stone-900">
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  isEnabled ? 'bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]' : 'bg-stone-400'
+                }`}
+              />
+              <span>Lịch tự động: {isEnabled ? 'Đang bật' : 'Đang tắt'}</span>
+            </span>
+            <span className="text-stone-500">
+              ({postsPerDay} bài/ngày:{' '}
+              <span className="font-mono font-semibold text-stone-800">
+                {scheduleTimes.join(' • ')}
+              </span>
+              )
+            </span>
+            <span className="text-stone-300 hidden sm:inline">•</span>
+            <span className="inline-flex items-center gap-1 text-stone-600">
+              <span>Fanpage ID:</span>
+              <span className="font-mono font-semibold text-stone-900">
+                {effectiveFbPageId || fbPageId || 'Chưa kết nối'}
+              </span>
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                autoPublishToFb
+                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                  : 'bg-stone-100 text-stone-600 border-stone-200'
+              }`}
             >
-              {savingConfig ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5 text-amber-400" />}
-              <span>Lưu Cấu Hình</span>
-            </button>
+              {autoPublishToFb ? 'Auto-Publish FB: Bật' : 'Chế độ duyệt thủ công'}
+            </span>
           </div>
 
-          {/* TOGGLES */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 cursor-pointer hover:border-stone-300 transition-colors">
-              <input
-                type="checkbox"
-                checked={isEnabled}
-                onChange={(e) => setIsEnabled(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-stone-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-              />
-              <div>
-                <span className="block text-xs font-semibold text-stone-900">
-                  Bật Tự Động Soạn Bài Hằng Ngày
-                </span>
-                <span className="block text-[11px] text-stone-500 mt-0.5">
-                  Cron job mỗi ngày sẽ tự động sinh đủ {postsPerDay} bài theo khung giờ vàng.
-                </span>
-              </div>
-            </label>
-
-            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 cursor-pointer hover:border-stone-300 transition-colors">
-              <input
-                type="checkbox"
-                checked={autoPublishToFb}
-                onChange={(e) => setAutoPublishToFb(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-stone-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-              />
-              <div>
-                <span className="block text-xs font-semibold text-stone-900">
-                  Tự Động Đăng Thẳng Lên Facebook
-                </span>
-                <span className="block text-[11px] text-stone-500 mt-0.5">
-                  Đến giờ hẹn, Cron sẽ tự đẩy ảnh & caption qua Graph API. Tắt nếu muốn duyệt thủ công.
-                </span>
-              </div>
-            </label>
-          </div>
-
-          {/* SCHEDULE TIMES */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-amber-600" />
-                <span>Khung Giờ Vàng Đăng Bài (Giờ Việt Nam • UTC+7)</span>
-              </label>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-stone-500">Số bài/ngày:</span>
-                <select
-                  value={postsPerDay}
-                  onChange={(e) => handlePostsPerDayChange(Number(e.target.value))}
-                  className="text-xs font-semibold border border-stone-200 rounded-lg px-2 py-1 bg-white text-stone-900 focus:outline-none focus:border-amber-500"
-                >
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <option key={n} value={n}>
-                      {n} bài/ngày
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {scheduleTimes.map((timeVal, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-stone-200 bg-white"
-                >
-                  <span className="text-xs font-semibold text-stone-600">Bài #{idx + 1}</span>
-                  <input
-                    type="time"
-                    value={timeVal}
-                    onChange={(e) => handleTimeChange(idx, e.target.value)}
-                    className="text-xs font-mono font-bold text-stone-900 focus:outline-none cursor-pointer"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* FACEBOOK PAGE CREDENTIALS */}
-          <div className="pt-3 border-t border-stone-100 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
-                <Facebook className="w-3.5 h-3.5 text-blue-600" />
-                <span>Kết Nối Facebook Graph API (Page ID & Page Access Token)</span>
-              </h3>
-              <button
-                type="button"
-                onClick={handleTestConnection}
-                disabled={testingFb}
-                className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {testingFb ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plug className="w-3 h-3" />}
-                <span>Test Kết Nối FB</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-stone-600 mb-1">
-                  Facebook Page ID
-                </label>
-                <input
-                  type="text"
-                  value={fbPageId}
-                  onChange={(e) => setFbPageId(e.target.value)}
-                  placeholder="VD: 109876543210987 (hoặc để trống nếu dùng .env)"
-                  className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-stone-600 mb-1">
-                  Page Access Token (Quyền pages_manage_posts)
-                </label>
-                <div className="relative">
-                  <input
-                    type={showToken ? 'text' : 'password'}
-                    value={fbAccessToken}
-                    onChange={(e) => setFbAccessToken(e.target.value)}
-                    placeholder="EAAG... (Long-lived Page Access Token)"
-                    className="w-full pl-3 pr-9 py-2 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-amber-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowToken((v) => !v)}
-                    aria-label={showToken ? 'Ẩn token' : 'Hiện token'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
-                  >
-                    {showToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen((prev) => !prev)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-colors cursor-pointer shrink-0 ${
+              isSettingsOpen
+                ? 'bg-stone-900 text-white border-stone-900 hover:bg-stone-800'
+                : 'bg-stone-50 text-stone-800 border-stone-200 hover:bg-stone-100 hover:border-stone-300'
+            }`}
+          >
+            <Settings className={`w-3.5 h-3.5 ${isSettingsOpen ? 'text-amber-400' : 'text-stone-600'}`} />
+            <span>Cấu Hình &amp; Cron Job</span>
+            {isSettingsOpen ? (
+              <ChevronUp className="w-3.5 h-3.5 opacity-80" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+            )}
+          </button>
         </div>
 
-        {/* CRON JOB PANEL (5 COLS) */}
-        <div className="xl:col-span-5 bg-white rounded-2xl border border-stone-200 shadow-xs p-5 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3.5">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-stone-900 text-amber-400">
-                  <Terminal className="w-4 h-4" />
-                </div>
+        {/* EXPANDABLE QUICK CONFIGURATION + CRON PANEL */}
+        {isSettingsOpen && (
+          <div className="p-5 pt-4 border-t border-stone-200 bg-stone-50/50 grid grid-cols-1 xl:grid-cols-12 gap-5">
+            {/* CONFIG FORM (7 COLS) */}
+            <div className="xl:col-span-7 bg-white rounded-2xl border border-stone-200 shadow-xs p-5 space-y-5">
+              <div className="flex items-center justify-between border-b border-stone-100 pb-3.5">
                 <div>
                   <h2 className="font-serif font-bold text-stone-900 text-base">
-                    Cài Đặt Cron Job trên aaPanel
+                    Cấu Hình Lịch Tự Động & Kết Nối Fanpage
                   </h2>
-                  <p className="text-[11px] text-stone-500">
-                    Chạy tự động mỗi 15 phút để tạo bài & canh đúng giờ vàng VN
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Hỗ trợ 2 chế độ: Tự động soạn sẵn để duyệt / tải ZIP, hoặc Tự động đăng thẳng qua Facebook Graph API v24.0.
                   </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveConfig}
+                  disabled={savingConfig}
+                  className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {savingConfig ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5 text-amber-400" />}
+                  <span>Lưu Cấu Hình</span>
+                </button>
+              </div>
+
+              {/* TOGGLES */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-start gap-3 p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 cursor-pointer hover:border-stone-300 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={isEnabled}
+                    onChange={(e) => setIsEnabled(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-stone-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
+                  />
+                  <div>
+                    <span className="block text-xs font-semibold text-stone-900">
+                      Bật Tự Động Soạn Bài Hằng Ngày
+                    </span>
+                    <span className="block text-[11px] text-stone-500 mt-0.5">
+                      Cron job mỗi ngày sẽ tự động sinh đủ {postsPerDay} bài theo khung giờ vàng.
+                    </span>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 cursor-pointer hover:border-stone-300 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={autoPublishToFb}
+                    onChange={(e) => setAutoPublishToFb(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-stone-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <div>
+                    <span className="block text-xs font-semibold text-stone-900">
+                      Tự Động Đăng Thẳng Lên Facebook
+                    </span>
+                    <span className="block text-[11px] text-stone-500 mt-0.5">
+                      Đến giờ hẹn, Cron sẽ tự đẩy ảnh & caption qua Graph API. Tắt nếu muốn duyệt thủ công.
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              {/* SCHEDULE TIMES */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Khung Giờ Vàng Đăng Bài (Giờ Việt Nam • UTC+7)</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-stone-500">Số bài/ngày:</span>
+                    <select
+                      value={postsPerDay}
+                      onChange={(e) => handlePostsPerDayChange(Number(e.target.value))}
+                      className="text-xs font-semibold border border-stone-200 rounded-lg px-2 py-1 bg-white text-stone-900 focus:outline-none focus:border-amber-500"
+                    >
+                      {[1, 2, 3, 4, 5, 6].map((n) => (
+                        <option key={n} value={n}>
+                          {n} bài/ngày
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {scheduleTimes.map((timeVal, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-stone-200 bg-white"
+                    >
+                      <span className="text-xs font-semibold text-stone-600">Bài #{idx + 1}</span>
+                      <input
+                        type="time"
+                        value={timeVal}
+                        onChange={(e) => handleTimeChange(idx, e.target.value)}
+                        className="text-xs font-mono font-bold text-stone-900 focus:outline-none cursor-pointer"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* FACEBOOK PAGE CREDENTIALS */}
+              <div className="pt-3 border-t border-stone-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
+                    <Facebook className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Kết Nối Facebook Graph API (Page ID & Page Access Token)</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleTestConnection}
+                    disabled={testingFb}
+                    className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {testingFb ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plug className="w-3 h-3" />}
+                    <span>Test Kết Nối FB</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-stone-600 mb-1">
+                      Facebook Page ID
+                    </label>
+                    <input
+                      type="text"
+                      value={fbPageId}
+                      onChange={(e) => setFbPageId(e.target.value)}
+                      placeholder="VD: 688979630957776 (hoặc để trống nếu dùng .env)"
+                      className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-stone-600 mb-1">
+                      Page Access Token (Quyền pages_manage_posts)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showToken ? 'text' : 'password'}
+                        value={fbAccessToken}
+                        onChange={(e) => setFbAccessToken(e.target.value)}
+                        placeholder="EAAG... (Long-lived Page Access Token)"
+                        className="w-full pl-3 pr-9 py-2 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowToken((v) => !v)}
+                        aria-label={showToken ? 'Ẩn token' : 'Hiện token'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                      >
+                        {showToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-stone-600 uppercase tracking-wider">
-                  Lệnh Cron Job (Copy 1-Click)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopyText('cron-cmd', cronCommand)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-semibold transition-colors cursor-pointer"
-                >
-                  {copiedId === 'cron-cmd' ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-600" />
-                      <span className="text-emerald-700">Đã Copy!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" />
-                      <span>Copy Lệnh</span>
-                    </>
-                  )}
-                </button>
+            {/* CRON JOB PANEL (5 COLS) */}
+            <div className="xl:col-span-5 bg-white rounded-2xl border border-stone-200 shadow-xs p-5 flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between border-b border-stone-100 pb-3.5">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-xl bg-stone-900 text-amber-400">
+                      <Terminal className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h2 className="font-serif font-bold text-stone-900 text-base">
+                        Cài Đặt Cron Job trên aaPanel
+                      </h2>
+                      <p className="text-[11px] text-stone-500">
+                        Chạy tự động mỗi 15 phút để tạo bài & canh đúng giờ vàng VN
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-stone-600 uppercase tracking-wider">
+                      Lệnh Cron Job (Copy 1-Click)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText('cron-cmd', cronCommand)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      {copiedId === 'cron-cmd' ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          <span className="text-emerald-700">Đã Copy!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy Lệnh</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <pre className="p-3 rounded-xl bg-stone-950 text-amber-300 text-[11px] font-mono overflow-x-auto whitespace-pre-wrap break-all leading-relaxed border border-stone-800">
+                    {cronCommand || '*/15 * * * * curl -s "https://plusmoments.vn/api/cron/social-autopost?secret=..."'}
+                  </pre>
+                </div>
+
+                <ol className="text-xs text-stone-600 space-y-1.5 list-decimal pl-4 leading-relaxed">
+                  <li>
+                    Vào <strong>aaPanel → Cron → Add Task</strong>, chọn Type: <code className="px-1 py-0.5 bg-stone-100 rounded text-[11px]">Shell Script</code>.
+                  </li>
+                  <li>
+                    Chọn chu kỳ <strong>Every 15 Minutes</strong> và dán lệnh <code className="px-1 py-0.5 bg-stone-100 rounded text-[11px]">curl -s &quot;...&quot;</code> vào Script Content.
+                  </li>
+                  <li>
+                    Đảm bảo đặt biến <code className="px-1 py-0.5 bg-stone-100 rounded text-[11px]">CRON_SECRET</code> trong <code className="px-1 py-0.5 bg-stone-100 rounded text-[11px]">.env</code> trên VPS để bảo mật tuyệt đối.
+                  </li>
+                </ol>
               </div>
-              <pre className="p-3 rounded-xl bg-stone-950 text-amber-300 text-[11px] font-mono overflow-x-auto whitespace-pre-wrap break-all leading-relaxed border border-stone-800">
-                {cronCommand || '*/15 * * * * curl -s "https://plusmoments.vn/api/cron/social-autopost?secret=..."'}
-              </pre>
+
+              <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 text-[11px] text-amber-900 leading-relaxed">
+                <strong>Cơ chế chống trùng ảnh 30 ngày:</strong> Mỗi lần chọn ảnh, hệ thống tự động loại trừ toàn bộ ảnh đã nằm trong <code className="font-mono bg-white px-1 rounded">ScheduledSocialPost</code> của 30 ngày gần nhất và chỉ gom ảnh cùng bối cảnh ngữ nghĩa.
+              </div>
             </div>
-
-            <ol className="text-xs text-stone-600 space-y-1.5 list-decimal pl-4 leading-relaxed">
-              <li>
-                Vào <strong>aaPanel → Cron → Add Task</strong>, chọn Type: <code className="px-1 py-0.5 bg-stone-100 rounded text-[11px]">Shell Script</code>.
-              </li>
-              <li>
-                Chọn chu kỳ <strong>Every 15 Minutes</strong> và dán lệnh <code className="px-1 py-0.5 bg-stone-100 rounded text-[11px]">curl -s &quot;...&quot;</code> vào Script Content.
-              </li>
-              <li>
-                Đảm bảo đặt biến <code className="px-1 py-0.5 bg-stone-100 rounded text-[11px]">CRON_SECRET</code> trong <code className="px-1 py-0.5 bg-stone-100 rounded text-[11px]">.env</code> trên VPS để bảo mật tuyệt đối.
-              </li>
-            </ol>
           </div>
-
-          <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 text-[11px] text-amber-900 leading-relaxed">
-            <strong>Cơ chế chống trùng ảnh 30 ngày:</strong> Mỗi lần chọn ảnh, hệ thống tự động loại trừ toàn bộ ảnh đã nằm trong <code className="font-mono bg-white px-1 rounded">ScheduledSocialPost</code> của 30 ngày gần nhất và chỉ gom ảnh cùng bối cảnh ngữ nghĩa.
-          </div>
-        </div>
+        )}
       </div>
 
       {/* TODAY'S QUEUE CARDS */}
@@ -930,13 +995,17 @@ export default function AdminSocialAutopilotPage() {
 
                     <div className="flex flex-wrap items-center gap-2">
                       {post.albumTitle && (
-                        <Link
-                          href={post.albumId ? `/admin/albums/${post.albumId}` : '/admin/albums'}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-[11px] font-medium text-stone-700 hover:border-amber-400 hover:text-stone-950 transition-colors"
+                        <a
+                          href={post.albumSlug ? `/bo-suu-tap/${post.albumSlug}` : '/bo-suu-tap'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Mở trang bộ sưu tập công khai trên website"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-[11px] font-medium text-stone-700 hover:border-amber-400 hover:text-stone-950 transition-colors"
                         >
-                          <Images className="w-3 h-3 text-amber-600" />
+                          <Images className="w-3 h-3 text-amber-600 shrink-0" />
                           <span className="truncate max-w-[200px]">{post.albumTitle}</span>
-                        </Link>
+                          <ExternalLink className="w-3 h-3 text-stone-400 shrink-0" />
+                        </a>
                       )}
 
                       {post.fbPostId && (
@@ -1230,7 +1299,19 @@ export default function AdminSocialAutopilotPage() {
                       {formatVietnamDateTime(item.scheduledFor)} (Bài #{item.slotIndex})
                     </td>
                     <td className="px-4 py-2.5 text-stone-800 font-medium max-w-[260px] truncate">
-                      {item.albumTitle || 'Bộ sưu tập PlusMoments'}
+                      {item.albumSlug ? (
+                        <a
+                          href={`/bo-suu-tap/${item.albumSlug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-amber-700 hover:underline inline-flex items-center gap-1"
+                        >
+                          <span className="truncate">{item.albumTitle || 'Bộ sưu tập PlusMoments'}</span>
+                          <ExternalLink className="w-3 h-3 text-stone-400 shrink-0" />
+                        </a>
+                      ) : (
+                        item.albumTitle || 'Bộ sưu tập PlusMoments'
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-stone-600">{item.imageUrls?.length || 0} ảnh</td>
                     <td className="px-4 py-2.5">
