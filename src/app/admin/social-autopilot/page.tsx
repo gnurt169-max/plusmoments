@@ -27,6 +27,16 @@ import {
   Settings,
   ChevronDown,
   ChevronUp,
+  Search,
+  History,
+  Calendar,
+  Bot,
+  MousePointerClick,
+  FileText,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
 
 interface SocialAutoConfig {
@@ -52,9 +62,25 @@ interface ScheduledSocialPost {
   styleLabel: string | null;
   status: 'READY' | 'PUBLISHED' | 'FAILED' | string;
   fbPostId: string | null;
+  publishedAt?: string | null;
+  triggerSource?: 'CRON' | 'MANUAL' | string | null;
   errorMessage: string | null;
   createdAt: string;
-  updatedAt: string;
+  updatedAt?: string;
+}
+
+interface HistoryPayload {
+  items: ScheduledSocialPost[];
+  total: number;
+  totalAll: number;
+  counts: {
+    all: number;
+    published: number;
+    failed: number;
+  };
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 interface AutopilotResponse {
@@ -63,6 +89,7 @@ interface AutopilotResponse {
   config: SocialAutoConfig;
   todayPosts: ScheduledSocialPost[];
   recentHistory: ScheduledSocialPost[];
+  history?: HistoryPayload;
   fbConnectionReady: boolean;
   fbCredsSource: 'config' | 'db' | 'env' | 'none';
   effectiveFbPageId?: string;
@@ -113,12 +140,26 @@ export default function AdminSocialAutopilotPage() {
   const [loading, setLoading] = useState(true);
   const [vietnamDate, setVietnamDate] = useState('');
   const [todayPosts, setTodayPosts] = useState<ScheduledSocialPost[]>([]);
-  const [recentHistory, setRecentHistory] = useState<ScheduledSocialPost[]>([]);
   const [fbConnectionReady, setFbConnectionReady] = useState(false);
   const [fbCredsSource, setFbCredsSource] = useState<'config' | 'db' | 'env' | 'none'>('none');
   const [effectiveFbPageId, setEffectiveFbPageId] = useState('');
   const [cronCommand, setCronCommand] = useState('');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  // Active Tab & History/Logs State
+  const [activeTab, setActiveTab] = useState<'queue' | 'history'>('queue');
+  const [historyItems, setHistoryItems] = useState<ScheduledSocialPost[]>([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyTotalAll, setHistoryTotalAll] = useState(0);
+  const [historyCounts, setHistoryCounts] = useState({ all: 0, published: 0, failed: 0 });
+  const [historyStatus, setHistoryStatus] = useState<'ALL' | 'PUBLISHED' | 'FAILED'>('ALL');
+  const [historySearchInput, setHistorySearchInput] = useState('');
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotalPages, setHistoryTotalPages] = useState(1);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [viewingPost, setViewingPost] = useState<ScheduledSocialPost | null>(null);
+  const HISTORY_LIMIT = 20;
 
   // Editable Config State
   const [isEnabled, setIsEnabled] = useState(true);
@@ -155,6 +196,54 @@ export default function AdminSocialAutopilotPage() {
     });
   }, []);
 
+  const applyHistoryPayload = useCallback((h?: HistoryPayload) => {
+    if (!h) return;
+    setHistoryItems(h.items || []);
+    setHistoryTotal(h.total || 0);
+    setHistoryTotalAll(h.totalAll ?? h.total ?? 0);
+    if (h.counts) setHistoryCounts(h.counts);
+    setHistoryPage(h.page || 1);
+    setHistoryTotalPages(h.totalPages || 1);
+  }, []);
+
+  const fetchHistory = useCallback(
+    async (opts?: {
+      status?: 'ALL' | 'PUBLISHED' | 'FAILED';
+      search?: string;
+      page?: number;
+    }) => {
+      const targetStatus = opts?.status ?? historyStatus;
+      const targetSearch = opts?.search ?? historySearch;
+      const targetPage = opts?.page ?? historyPage;
+
+      setHistoryLoading(true);
+      try {
+        const params = new URLSearchParams({
+          view: 'history',
+          status: targetStatus,
+          page: String(targetPage),
+          limit: String(HISTORY_LIMIT),
+        });
+        if (targetSearch.trim()) {
+          params.set('search', targetSearch.trim());
+        }
+        const res = await fetch(`/api/admin/social/autopilot?${params.toString()}`, {
+          cache: 'no-store',
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Không thể tải lịch sử đăng bài.');
+        }
+        applyHistoryPayload(data.history);
+      } catch (err: any) {
+        showBanner('error', err?.message || 'Lỗi tải lịch sử đăng bài.');
+      } finally {
+        setHistoryLoading(false);
+      }
+    },
+    [applyHistoryPayload, historyPage, historySearch, historyStatus, showBanner]
+  );
+
   const fetchData = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/social/autopilot', { cache: 'no-store' });
@@ -165,7 +254,12 @@ export default function AdminSocialAutopilotPage() {
 
       setVietnamDate(data.vietnamDate || '');
       setTodayPosts(data.todayPosts || []);
-      setRecentHistory(data.recentHistory || []);
+      if (data.history) {
+        applyHistoryPayload(data.history);
+      } else if (data.recentHistory) {
+        setHistoryItems(data.recentHistory);
+        setHistoryTotalAll(data.recentHistory.length);
+      }
       setFbConnectionReady(Boolean(data.fbConnectionReady));
       setFbCredsSource(data.fbCredsSource || 'none');
       setEffectiveFbPageId(data.effectiveFbPageId || data.config?.fbPageId || '');
@@ -192,11 +286,29 @@ export default function AdminSocialAutopilotPage() {
     } finally {
       setLoading(false);
     }
-  }, [showBanner, syncDrafts]);
+  }, [applyHistoryPayload, showBanner, syncDrafts]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Debounce history search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (historySearchInput !== historySearch) {
+        setHistorySearch(historySearchInput);
+        setHistoryPage(1);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [historySearchInput, historySearch]);
+
+  // Fetch filtered/paginated history when tab or filters change
+  useEffect(() => {
+    if (activeTab === 'history') {
+      fetchHistory({ status: historyStatus, search: historySearch, page: historyPage });
+    }
+  }, [activeTab, historyStatus, historySearch, historyPage, fetchHistory]);
 
   const handlePostsPerDayChange = (newCount: number) => {
     const clamped = Math.min(6, Math.max(1, newCount));
@@ -350,8 +462,11 @@ export default function AdminSocialAutopilotPage() {
       });
       const data = await res.json();
       if (data.post) {
-        setTodayPosts((prev) => prev.map((p) => (p.id === post.id ? data.post : p)));
+        setTodayPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...data.post } : p)));
+        setHistoryItems((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...data.post } : p)));
       }
+      // Refresh history counts & logs silently so Tab 2 reflects the latest execution status
+      fetchHistory().catch(() => {});
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Đăng bài lên Facebook thất bại.');
       }
@@ -899,18 +1014,80 @@ export default function AdminSocialAutopilotPage() {
         )}
       </div>
 
-      {/* TODAY'S QUEUE CARDS */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="font-serif font-bold text-lg text-stone-900">
-              Hàng Đợi Bài Đăng Hôm Nay ({todayPosts.length} bài)
-            </h2>
-            <p className="text-xs text-stone-500">
-              Xem trước bố cục lưới 5 ảnh Facebook, chỉnh sửa nội dung, tải gói ZIP chuẩn thứ tự 01–08 hoặc đăng trực tiếp lên Fanpage.
-            </p>
-          </div>
+      {/* 2-TAB SWITCHER: TODAY'S QUEUE vs PUBLISHING HISTORY & EXECUTION LOGS */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-0">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('queue')}
+            className={`relative px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl flex items-center gap-2 transition-colors cursor-pointer border border-b-0 ${
+              activeTab === 'queue'
+                ? 'bg-white text-stone-950 border-stone-200 -mb-px shadow-2xs'
+                : 'bg-stone-100/70 text-stone-500 border-transparent hover:text-stone-800 hover:bg-stone-100'
+            }`}
+          >
+            <Calendar className={`w-4 h-4 ${activeTab === 'queue' ? 'text-amber-600' : 'text-stone-400'}`} />
+            <span>Hàng Đợi Hôm Nay</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                activeTab === 'queue'
+                  ? 'bg-amber-100 text-amber-900'
+                  : 'bg-stone-200/80 text-stone-600'
+              }`}
+            >
+              {todayPosts.length} bài
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('history')}
+            className={`relative px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl flex items-center gap-2 transition-colors cursor-pointer border border-b-0 ${
+              activeTab === 'history'
+                ? 'bg-white text-stone-950 border-stone-200 -mb-px shadow-2xs'
+                : 'bg-stone-100/70 text-stone-500 border-transparent hover:text-stone-800 hover:bg-stone-100'
+            }`}
+          >
+            <History className={`w-4 h-4 ${activeTab === 'history' ? 'text-amber-600' : 'text-stone-400'}`} />
+            <span>Lịch Sử &amp; Log Đã Đăng</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                activeTab === 'history'
+                  ? 'bg-stone-900 text-amber-300'
+                  : 'bg-stone-200/80 text-stone-600'
+              }`}
+            >
+              {historyTotalAll}
+            </span>
+          </button>
         </div>
+
+        {activeTab === 'history' && (
+          <button
+            type="button"
+            onClick={() => fetchHistory()}
+            disabled={historyLoading}
+            className="mb-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-200 text-stone-700 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${historyLoading ? 'animate-spin' : ''}`} />
+            <span>Tải lại log</span>
+          </button>
+        )}
+      </div>
+
+      {/* TAB 1: TODAY'S QUEUE CARDS */}
+      {activeTab === 'queue' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="font-serif font-bold text-lg text-stone-900">
+                Hàng Đợi Bài Đăng Hôm Nay ({todayPosts.length} bài)
+              </h2>
+              <p className="text-xs text-stone-500">
+                Xem trước bố cục lưới 5 ảnh Facebook, chỉnh sửa nội dung, tải gói ZIP chuẩn thứ tự 01–08 hoặc đăng trực tiếp lên Fanpage.
+              </p>
+            </div>
+          </div>
 
         {loading ? (
           <div className="bg-white rounded-2xl border border-stone-200 p-12 flex flex-col items-center justify-center text-stone-500 gap-3">
@@ -1265,89 +1442,486 @@ export default function AdminSocialAutopilotPage() {
             })}
           </div>
         )}
-      </div>
+        </div>
+      )}
 
-      {/* RECENT 7-DAY HISTORY */}
-      {recentHistory.length > 0 && (
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between">
-            <div>
-              <h2 className="font-serif font-bold text-stone-900 text-base">
-                Lịch Sử Auto-Post 7 Ngày Gần Nhất
-              </h2>
-              <p className="text-[11px] text-stone-500">
-                Toàn bộ ảnh trong lịch sử này được tự động đưa vào danh sách chống trùng 30 ngày.
+      {/* TAB 2: PUBLISHING HISTORY & CRON EXECUTION LOGS */}
+      {activeTab === 'history' && (
+        <div className="space-y-4">
+          {/* FILTER & SEARCH TOOLBAR */}
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {/* STATUS FILTER PILLS */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryStatus('ALL');
+                  setHistoryPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  historyStatus === 'ALL'
+                    ? 'bg-stone-900 text-white border-stone-900'
+                    : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
+                }`}
+              >
+                <span>Tất cả</span>
+                <span className="font-mono text-[11px] opacity-80">({historyCounts.all})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryStatus('PUBLISHED');
+                  setHistoryPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  historyStatus === 'PUBLISHED'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Đã đăng FB</span>
+                <span className="font-mono text-[11px] opacity-85">({historyCounts.published})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryStatus('FAILED');
+                  setHistoryPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  historyStatus === 'FAILED'
+                    ? 'bg-red-600 text-white border-red-600'
+                    : 'bg-red-50/70 text-red-800 border-red-200 hover:bg-red-100'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Lỗi đăng bài</span>
+                <span className="font-mono text-[11px] opacity-85">({historyCounts.failed})</span>
+              </button>
+            </div>
+
+            {/* SEARCH BOX */}
+            <div className="relative w-full lg:w-96">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={historySearchInput}
+                onChange={(e) => setHistorySearchInput(e.target.value)}
+                placeholder="Tìm theo tên Album, nội dung bài viết hoặc mã lỗi..."
+                className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50/60 focus:bg-white focus:outline-none focus:border-amber-500 transition-colors"
+              />
+              {historySearchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistorySearchInput('');
+                    setHistorySearch('');
+                    setHistoryPage(1);
+                  }}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* HISTORY EXECUTION LOG LIST */}
+          {historyLoading ? (
+            <div className="bg-white rounded-2xl border border-stone-200 p-12 flex flex-col items-center justify-center text-stone-500 gap-3">
+              <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
+              <span className="text-xs font-medium">Đang tải lịch sử &amp; log thực thi...</span>
+            </div>
+          ) : historyItems.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-dashed border-stone-300 p-12 text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto">
+                <History className="w-6 h-6" />
+              </div>
+              <h3 className="font-serif font-bold text-stone-900 text-base">
+                Chưa có bản ghi lịch sử nào phù hợp
+              </h3>
+              <p className="text-xs text-stone-500 max-w-md mx-auto">
+                Khi Cron tự động chạy hoặc Admin bấm đăng bài lên Facebook, toàn bộ thời gian thực thi, liên kết bài viết Facebook và mã lỗi (nếu có) sẽ được lưu tại đây.
               </p>
             </div>
-            <span className="text-xs font-mono text-stone-400">{recentHistory.length} bài gần nhất</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-stone-50 text-[11px] text-stone-500 uppercase tracking-wider border-b border-stone-200">
-                  <th className="px-4 py-2.5 font-semibold">Thời Gian (VN)</th>
-                  <th className="px-4 py-2.5 font-semibold">Album</th>
-                  <th className="px-4 py-2.5 font-semibold">Số Ảnh</th>
-                  <th className="px-4 py-2.5 font-semibold">Trạng Thái</th>
-                  <th className="px-4 py-2.5 font-semibold">Liên Kết FB</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100 text-xs">
-                {recentHistory.map((item) => (
-                  <tr key={item.id} className="hover:bg-stone-50/70">
-                    <td className="px-4 py-2.5 font-mono text-stone-700 whitespace-nowrap">
-                      {formatVietnamDateTime(item.scheduledFor)} (Bài #{item.slotIndex})
-                    </td>
-                    <td className="px-4 py-2.5 text-stone-800 font-medium max-w-[260px] truncate">
-                      {item.albumSlug ? (
-                        <a
-                          href={`/bo-suu-tap/${item.albumSlug}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="hover:text-amber-700 hover:underline inline-flex items-center gap-1"
-                        >
-                          <span className="truncate">{item.albumTitle || 'Bộ sưu tập PlusMoments'}</span>
-                          <ExternalLink className="w-3 h-3 text-stone-400 shrink-0" />
-                        </a>
-                      ) : (
-                        item.albumTitle || 'Bộ sưu tập PlusMoments'
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-stone-600">{item.imageUrls?.length || 0} ảnh</td>
-                    <td className="px-4 py-2.5">
-                      {item.status === 'PUBLISHED' ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold">
-                          Đã đăng FB
-                        </span>
-                      ) : item.status === 'FAILED' ? (
-                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[11px] font-semibold">
-                          Lỗi
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
-                          Sẵn sàng
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {item.fbPostId ? (
-                        <a
-                          href={`https://www.facebook.com/${item.fbPostId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-blue-600 hover:underline font-medium"
-                        >
-                          <span>{item.fbPostId}</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      ) : (
-                        <span className="text-stone-400">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          ) : (
+            <div className="space-y-3">
+              {historyItems.map((item) => {
+                const busy = busyPostAction[item.id];
+                const execTimeIso = item.publishedAt || item.scheduledFor;
+                const isManual = item.triggerSource === 'MANUAL';
+                const previewThumbs = (item.imageUrls || []).slice(0, 5);
+                const extraPhotos = Math.max(0, (item.imageUrls || []).length - 5);
+
+                return (
+                  <div
+                    key={item.id}
+                    className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden hover:border-stone-300 transition-colors"
+                  >
+                    <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-start gap-4">
+                      {/* LEFT: EXECUTION TIME + TRIGGER SOURCE + THUMBNAIL STRIP */}
+                      <div className="lg:w-72 shrink-0 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stone-900 text-amber-300 text-[11px] font-mono font-bold">
+                            <Clock className="w-3 h-3" />
+                            {formatVietnamDateTime(execTimeIso)}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-600 text-[10px] font-mono font-semibold border border-stone-200">
+                            Bài #{item.slotIndex}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isManual ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                              <MousePointerClick className="w-3 h-3" />
+                              Đăng Thủ Công
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-semibold">
+                              <Bot className="w-3 h-3" />
+                              Cron Tự Động
+                            </span>
+                          )}
+
+                          {item.publishedAt && (
+                            <span className="text-[10px] text-stone-400">
+                              Lịch hẹn: {formatVietnamTime(item.scheduledFor)}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* 5-PHOTO MINI THUMBNAIL STRIP */}
+                        {previewThumbs.length > 0 && (
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            {previewThumbs.map((url, idx) => (
+                              <button
+                                key={`${item.id}-thumb-${idx}`}
+                                type="button"
+                                onClick={() => setLightboxUrl(url)}
+                                className="relative w-12 h-12 rounded-lg overflow-hidden border border-stone-200 bg-stone-100 shrink-0 cursor-pointer hover:border-amber-500 transition-colors"
+                              >
+                                <img
+                                  src={url}
+                                  alt={`Ảnh #${idx + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                                {idx === 4 && extraPhotos > 0 && (
+                                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                                    <span className="text-white text-[11px] font-bold">
+                                      +{extraPhotos}
+                                    </span>
+                                  </div>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* CENTER: ALBUM LINK + 2-LINE CAPTION PREVIEW + ERROR DETAILS */}
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={item.albumSlug ? `/bo-suu-tap/${item.albumSlug}` : '/bo-suu-tap'}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-800 hover:border-amber-400 hover:text-stone-950 transition-colors max-w-full"
+                          >
+                            <Images className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                            <span className="truncate">
+                              {item.albumTitle || 'Bộ sưu tập PlusMoments'}
+                            </span>
+                            <ExternalLink className="w-3 h-3 text-stone-400 shrink-0" />
+                          </a>
+
+                          <span className="text-[11px] text-stone-400 font-mono">
+                            {item.imageUrls?.length || 0} ảnh
+                          </span>
+
+                          {item.styleLabel && (
+                            <span className="text-[11px] text-stone-500 bg-stone-100 px-2 py-0.5 rounded-md truncate max-w-[200px]">
+                              {item.styleLabel}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* 2-LINE CAPTION SUMMARY + VIEW FULL BUTTON */}
+                        <div className="space-y-1.5">
+                          <p className="text-xs text-stone-700 leading-relaxed line-clamp-2 whitespace-pre-line">
+                            {item.caption}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setViewingPost(item)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline cursor-pointer"
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span>Xem toàn văn</span>
+                            </button>
+                            <span className="text-stone-300">•</span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyText(`hist-copy-${item.id}`, item.caption)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 hover:text-stone-900 cursor-pointer"
+                            >
+                              {copiedId === `hist-copy-${item.id}` ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  <span className="text-emerald-700">Đã copy caption</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copy caption</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* ERROR LOG BOX IF FAILED */}
+                        {item.status === 'FAILED' && item.errorMessage && (
+                          <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-800 flex items-start gap-2">
+                            <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
+                            <span className="break-words leading-relaxed">
+                              <strong>Log lỗi Graph API:</strong> {item.errorMessage}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* RIGHT: STATUS BADGE & DIRECT ACTION */}
+                      <div className="lg:w-48 shrink-0 flex flex-row lg:flex-col items-center lg:items-end justify-between lg:justify-start gap-2 pt-2 lg:pt-0 border-t lg:border-t-0 border-stone-100">
+                        {item.status === 'PUBLISHED' ? (
+                          <>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Đã đăng FB
+                            </span>
+                            {item.fbPostId && (
+                              <a
+                                href={`https://www.facebook.com/${item.fbPostId}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors"
+                              >
+                                <span>Xem bài trên FB</span>
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+                          </>
+                        ) : item.status === 'FAILED' ? (
+                          <>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-100 text-red-800 border border-red-200 text-xs font-semibold">
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                              Lỗi
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handlePublishNow(item)}
+                              disabled={Boolean(busy)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {busy === 'publishing' ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                              )}
+                              <span>Thử Đăng Lại</span>
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold">
+                              <Clock className="w-3.5 h-3.5" />
+                              Chưa đăng
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handlePublishNow(item)}
+                              disabled={Boolean(busy)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {busy === 'publishing' ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Send className="w-3.5 h-3.5" />
+                              )}
+                              <span>Đăng Lên FB</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* PAGINATION BAR */}
+              <div className="bg-white rounded-2xl border border-stone-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-xs text-stone-500">
+                  Hiển thị{' '}
+                  <strong className="text-stone-800">
+                    {(historyPage - 1) * HISTORY_LIMIT + 1} –{' '}
+                    {Math.min(historyPage * HISTORY_LIMIT, historyTotal)}
+                  </strong>{' '}
+                  trong tổng số <strong className="text-stone-800">{historyTotal}</strong> bản ghi
+                </span>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={historyPage <= 1 || historyLoading}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Trang trước</span>
+                  </button>
+
+                  <span className="px-2.5 py-1 rounded-lg bg-stone-100 text-xs font-mono font-semibold text-stone-700">
+                    {historyPage} / {historyTotalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={historyPage >= historyTotalPages || historyLoading}
+                    onClick={() => setHistoryPage((p) => Math.min(historyTotalPages, p + 1))}
+                    className="px-3 py-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <span>Trang sau</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* FULL CAPTION MODAL FOR HISTORY LOG ITEMS */}
+      {viewingPost && (
+        <div
+          onClick={() => setViewingPost(null)}
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-stone-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-stone-900 text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] font-mono font-bold">
+                    {formatVietnamDateTime(viewingPost.publishedAt || viewingPost.scheduledFor)}
+                  </span>
+                  <span className="text-[11px] text-stone-300">
+                    {viewingPost.triggerSource === 'MANUAL' ? '👆 Đăng Thủ Công' : '🤖 Cron Tự Động'}
+                  </span>
+                </div>
+                <h3 className="font-serif font-bold text-sm sm:text-base text-white truncate mt-1">
+                  {viewingPost.albumTitle || 'Chi Tiết Bài Đăng Fanpage'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingPost(null)}
+                aria-label="Đóng"
+                className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              {viewingPost.imageUrls && viewingPost.imageUrls.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {viewingPost.imageUrls.map((url, idx) => (
+                    <button
+                      key={`${viewingPost.id}-modal-img-${idx}`}
+                      type="button"
+                      onClick={() => setLightboxUrl(url)}
+                      className="relative w-20 h-20 rounded-xl overflow-hidden border border-stone-200 shrink-0 cursor-pointer hover:border-amber-500"
+                    >
+                      <img src={url} alt={`Ảnh #${idx + 1}`} className="w-full h-full object-cover" />
+                      <span className="absolute top-1 left-1 px-1 rounded bg-black/70 text-white text-[10px] font-mono">
+                        #{idx + 1}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {viewingPost.errorMessage && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+                  <strong>Chi tiết lỗi Graph API:</strong> {viewingPost.errorMessage}
+                </div>
+              )}
+
+              <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-[13px] text-stone-800 leading-relaxed whitespace-pre-wrap">
+                {viewingPost.caption}
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-stone-50 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyText(`modal-copy-${viewingPost.id}`, viewingPost.caption)}
+                  className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedId === `modal-copy-${viewingPost.id}` ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Đã Copy Nội Dung</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Copy Toàn Bộ Nội Dung</span>
+                    </>
+                  )}
+                </button>
+
+                {viewingPost.imageUrls?.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadZip(viewingPost)}
+                    disabled={Boolean(busyPostAction[viewingPost.id])}
+                    className="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Tải Gói Ảnh (.ZIP)</span>
+                  </button>
+                )}
+
+                {viewingPost.fbPostId && (
+                  <a
+                    href={`https://www.facebook.com/${viewingPost.fbPostId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <span>Xem bài trên FB</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setViewingPost(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-200/70 cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
           </div>
         </div>
       )}

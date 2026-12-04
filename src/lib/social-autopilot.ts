@@ -709,7 +709,8 @@ export async function publishPostToFacebookGraphAPI(
     caption: string;
     imageUrls: string[];
   },
-  configOverride?: { fbPageId?: string | null; fbAccessToken?: string | null } | null
+  configOverride?: { fbPageId?: string | null; fbAccessToken?: string | null } | null,
+  triggerSource: 'CRON' | 'MANUAL' = 'CRON'
 ): Promise<{ ok: boolean; fbPostId?: string; error?: string; updatedPost: any }> {
   const [config, setting] = await Promise.all([
     configOverride ? Promise.resolve(configOverride) : getOrCreateSocialAutoConfig(),
@@ -723,7 +724,7 @@ export async function publishPostToFacebookGraphAPI(
       'Chưa cấu hình Facebook Page ID hoặc Page Access Token (trong Cấu Hình Auto-Post hoặc biến môi trường FB_PAGE_ID / FB_PAGE_ACCESS_TOKEN).';
     const updatedPost = await prisma.scheduledSocialPost.update({
       where: { id: post.id },
-      data: { status: 'FAILED', errorMessage: errMsg },
+      data: { status: 'FAILED', errorMessage: errMsg, triggerSource },
     });
     return { ok: false, error: errMsg, updatedPost };
   }
@@ -764,8 +765,9 @@ export async function publishPostToFacebookGraphAPI(
 
       const photoData = await photoRes.json().catch(() => ({}));
       if (!photoRes.ok || !photoData.id) {
+        const fbCode = photoData?.error?.code ? `(#${photoData.error.code}${photoData?.error?.error_subcode ? `/${photoData.error.error_subcode}` : ''}) ` : '';
         const apiErr = photoData?.error?.message || `Upload ảnh thất bại (HTTP ${photoRes.status})`;
-        throw new Error(`Lỗi upload ảnh lên Facebook: ${apiErr}`);
+        throw new Error(`Lỗi upload ảnh lên Facebook: ${fbCode}${apiErr}`);
       }
       mediaFbIds.push(String(photoData.id));
     }
@@ -791,8 +793,9 @@ export async function publishPostToFacebookGraphAPI(
 
     const feedData = await feedRes.json().catch(() => ({}));
     if (!feedRes.ok || !feedData.id) {
+      const fbCode = feedData?.error?.code ? `(#${feedData.error.code}${feedData?.error?.error_subcode ? `/${feedData.error.error_subcode}` : ''}) ` : '';
       const apiErr = feedData?.error?.message || `Đăng bài thất bại (HTTP ${feedRes.status})`;
-      throw new Error(`Lỗi đăng bài lên Fanpage: ${apiErr}`);
+      throw new Error(`Lỗi đăng bài lên Fanpage: ${fbCode}${apiErr}`);
     }
 
     const fbPostId = String(feedData.id);
@@ -801,6 +804,8 @@ export async function publishPostToFacebookGraphAPI(
       data: {
         status: 'PUBLISHED',
         fbPostId,
+        publishedAt: new Date(),
+        triggerSource,
         errorMessage: null,
       },
     });
@@ -812,6 +817,7 @@ export async function publishPostToFacebookGraphAPI(
       where: { id: post.id },
       data: {
         status: 'FAILED',
+        triggerSource,
         errorMessage,
       },
     });
@@ -899,7 +905,7 @@ export async function runDailyAutopilotTick(options?: {
     );
 
     for (const post of duePosts) {
-      const res = await publishPostToFacebookGraphAPI(post, config);
+      const res = await publishPostToFacebookGraphAPI(post, config, 'CRON');
       if (res.ok) publishedCount += 1;
       else failedCount += 1;
     }

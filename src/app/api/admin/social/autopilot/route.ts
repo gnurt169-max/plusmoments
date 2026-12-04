@@ -14,65 +14,129 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
     }
 
-    const [config, setting] = await Promise.all([
-      getOrCreateSocialAutoConfig(),
-      prisma.systemSetting.findUnique({ where: { id: 'default' } }),
-    ]);
+    const { searchParams } = new URL(request.url);
+    const view = (searchParams.get('view') || '').trim().toLowerCase();
+    const statusFilter = (searchParams.get('status') || 'ALL').trim().toUpperCase();
+    const search = (searchParams.get('search') || '').trim();
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const limit = Math.min(50, Math.max(5, Number(searchParams.get('limit')) || 20));
 
     const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
-    const sevenDaysAgo = new Date(startUtc.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-    const [todayPostsRaw, recentHistoryRaw] = await Promise.all([
-      prisma.scheduledSocialPost.findMany({
-        where: { scheduledFor: { gte: startUtc, lte: endUtc } },
-        orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
-      }),
-      prisma.scheduledSocialPost.findMany({
-        where: { scheduledFor: { gte: sevenDaysAgo, lt: startUtc } },
-        orderBy: { scheduledFor: 'desc' },
-        take: 18,
-      }),
-    ]);
+    // Build history query scope: all processed posts (PUBLISHED/FAILED) or posts from previous days
+    const baseHistoryCondition: any = {
+      OR: [{ status: { in: ['PUBLISHED', 'FAILED'] } }, { scheduledFor: { lt: startUtc } }],
+    };
 
-    // Enrich posts with authoritative album.slug & album.title from Album table
-    const albumIds = Array.from(
-      new Set(
-        [...todayPostsRaw, ...recentHistoryRaw]
-          .map((p) => p.albumId)
-          .filter((id): id is string => Boolean(id))
-      )
-    );
-    const albumMap = new Map<string, { slug: string; title: string }>();
-    if (albumIds.length > 0) {
+    let statusWhere: any = baseHistoryCondition;
+    if (statusFilter === 'PUBLISHED') {
+      statusWhere = { status: 'PUBLISHED' };
+    } else if (statusFilter === 'FAILED') {
+      statusWhere = { status: 'FAILED' };
+    }
+
+    const historyWhere: any = search
+      ? {
+          AND: [
+            statusWhere,
+            {
+              OR: [
+                { albumTitle: { contains: search, mode: 'insensitive' } },
+                { caption: { contains: search, mode: 'insensitive' } },
+                { fbPostId: { contains: search, mode: 'insensitive' } },
+                { errorMessage: { contains: search, mode: 'insensitive' } },
+              ],
+            },
+          ],
+        }
+      : statusWhere;
+
+    const enrichPostsWithAlbums = async <
+      T extends { albumId: string | null; albumSlug: string | null; albumTitle: string | null }
+    >(
+      posts: T[]
+    ): Promise<T[]> => {
+      const albumIds = Array.from(
+        new Set(posts.map((p) => p.albumId).filter((id): id is string => Boolean(id)))
+      );
+      if (albumIds.length === 0) return posts;
       const albums = await prisma.album.findMany({
         where: { id: { in: albumIds } },
         select: { id: true, slug: true, title: true },
       });
-      albums.forEach((a) => albumMap.set(a.id, { slug: a.slug, title: a.title }));
-    }
-
-    const enrichPost = <T extends { albumId: string | null; albumSlug: string | null; albumTitle: string | null }>(
-      p: T
-    ): T => {
-      if (!p.albumId) return p;
-      const matched = albumMap.get(p.albumId);
-      if (!matched) return p;
-      return {
-        ...p,
-        albumSlug: matched.slug || p.albumSlug,
-        albumTitle: p.albumTitle || matched.title,
-      };
+      const albumMap = new Map(albums.map((a) => [a.id, { slug: a.slug, title: a.title }]));
+      return posts.map((p) => {
+        if (!p.albumId) return p;
+        const matched = albumMap.get(p.albumId);
+        if (!matched) return p;
+        return {
+          ...p,
+          albumSlug: matched.slug || p.albumSlug,
+          albumTitle: p.albumTitle || matched.title,
+        };
+      });
     };
 
-    const todayPosts = todayPostsRaw.map(enrichPost);
-    const recentHistory = recentHistoryRaw.map(enrichPost);
+    const [
+      historyRaw,
+      historyFilteredTotal,
+      historyAllCount,
+      historyPublishedCount,
+      historyFailedCount,
+    ] = await Promise.all([
+      prisma.scheduledSocialPost.findMany({
+        where: historyWhere,
+        orderBy: [{ publishedAt: 'desc' }, { scheduledFor: 'desc' }, { createdAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.scheduledSocialPost.count({ where: historyWhere }),
+      prisma.scheduledSocialPost.count({ where: baseHistoryCondition }),
+      prisma.scheduledSocialPost.count({ where: { status: 'PUBLISHED' } }),
+      prisma.scheduledSocialPost.count({ where: { status: 'FAILED' } }),
+    ]);
+
+    const historyItems = await enrichPostsWithAlbums(historyRaw);
+    const historyPayload = {
+      items: historyItems,
+      total: historyFilteredTotal,
+      totalAll: historyAllCount,
+      counts: {
+        all: historyAllCount,
+        published: historyPublishedCount,
+        failed: historyFailedCount,
+      },
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(historyFilteredTotal / limit)),
+    };
+
+    // Fast path when UI specifically fetches paginated/filtered history tab
+    if (view === 'history') {
+      return NextResponse.json({
+        success: true,
+        vietnamDate: dateStr,
+        history: historyPayload,
+      });
+    }
+
+    const [config, setting, todayPostsRaw] = await Promise.all([
+      getOrCreateSocialAutoConfig(),
+      prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+      prisma.scheduledSocialPost.findMany({
+        where: { scheduledFor: { gte: startUtc, lte: endUtc } },
+        orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
+      }),
+    ]);
+
+    const todayPosts = await enrichPostsWithAlbums(todayPostsRaw);
 
     const baseUrl = (setting?.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
     const cronSecret =
@@ -87,7 +151,8 @@ export async function GET() {
       vietnamDate: dateStr,
       config,
       todayPosts,
-      recentHistory,
+      recentHistory: historyItems,
+      history: historyPayload,
       fbConnectionReady: fbCreds.source !== 'none',
       fbCredsSource: fbCreds.source,
       effectiveFbPageId: fbCreds.pageId || '',
@@ -235,7 +300,7 @@ export async function POST(request: Request) {
       if (!post) {
         return NextResponse.json({ success: false, error: 'Không tìm thấy bài đăng.' }, { status: 404 });
       }
-      const res = await publishPostToFacebookGraphAPI(post);
+      const res = await publishPostToFacebookGraphAPI(post, undefined, 'MANUAL');
       if (!res.ok) {
         return NextResponse.json(
           { success: false, error: res.error, post: res.updatedPost },

@@ -750,12 +750,15 @@ model ScheduledSocialPost {
   imageUrls    String[]
   chunksUsed   String[] @default([])
   styleLabel   String?
-  status       String   @default("READY") // "READY" | "PUBLISHED" | "FAILED"
-  fbPostId     String?
-  errorMessage String?  @db.Text
-  createdAt    DateTime @default(now())
+  status        String    @default("READY") // "READY" | "PUBLISHED" | "FAILED"
+  fbPostId      String?
+  publishedAt   DateTime?
+  triggerSource String?   @default("CRON") // "CRON" | "MANUAL"
+  errorMessage  String?   @db.Text
+  createdAt     DateTime  @default(now())
 
   @@index([scheduledFor])
+  @@index([publishedAt])
   @@index([status])
   @@index([albumId])
 }
