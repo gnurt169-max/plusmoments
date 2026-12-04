@@ -26,11 +26,17 @@ export function getCanonicalBaseUrl(customBase?: string | null): string {
   return raw.replace(/\/+$/, '');
 }
 
-export function buildGscInspectUrl(targetUrl: string, baseUrl?: string | null): string {
+export function buildGscInspectUrl(targetUrl?: string | null, baseUrl?: string | null): string {
   const cleanBase = getCanonicalBaseUrl(baseUrl);
-  return `https://search.google.com/search-console/inspect?resource_id=${encodeURIComponent(
-    `${cleanBase}/`
-  )}&id=${encodeURIComponent(targetUrl)}`;
+  let domainHost = 'plusmoments.vn';
+  try {
+    domainHost = new URL(cleanBase).hostname.replace(/^www\./i, '');
+  } catch {
+    domainHost = 'plusmoments.vn';
+  }
+  const resourceId = encodeURIComponent(`sc-domain:${domainHost}`);
+  const targetInspectUrl = encodeURIComponent((targetUrl && targetUrl.trim()) || cleanBase);
+  return `https://search.google.com/search-console/inspect?resource_id=${resourceId}&id=${targetInspectUrl}&hl=vi`;
 }
 
 export function parseGoogleIndexingCredentials(): GoogleServiceAccount | null {

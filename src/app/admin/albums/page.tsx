@@ -100,6 +100,7 @@ export default function AdminAlbumsPage() {
   const [indexBanner, setIndexBanner] = useState<{
     message: string;
     configured: boolean;
+    urlToInspect?: string;
     gscInspectUrl?: string;
     sitemapUrl?: string;
   } | null>(null);
@@ -721,7 +722,25 @@ export default function AdminAlbumsPage() {
     }
   };
 
+  const buildGscInspectLink = (urlToInspect?: string) => {
+    const resourceId = encodeURIComponent('sc-domain:plusmoments.vn');
+    const targetInspectUrl = encodeURIComponent(urlToInspect || 'https://plusmoments.vn');
+    return `https://search.google.com/search-console/inspect?resource_id=${resourceId}&id=${targetInspectUrl}&hl=vi`;
+  };
+
+  const copyInspectUrlToClipboard = (urlToInspect: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(urlToInspect)
+        .then(() => {
+          showToast(`📋 Đã copy URL vào bộ nhớ tạm: ${urlToInspect}`);
+        })
+        .catch(() => {});
+    }
+  };
+
   const handleRequestAlbumIndex = async (album: AlbumItem) => {
+    const albumPublicUrl = `https://plusmoments.vn/bo-suu-tap/${album.slug}`;
     try {
       setIndexingAlbumId(album.id);
       const res = await fetch('/api/admin/seo/request-index', {
@@ -740,17 +759,19 @@ export default function AdminAlbumsPage() {
             : a
         )
       );
+      const inspectUrlTarget = data.url || albumPublicUrl;
       setIndexBanner({
         message: data.message,
         configured: Boolean(data.configured),
-        gscInspectUrl: data.gscInspectUrl,
-        sitemapUrl: data.sitemapUrl,
+        urlToInspect: inspectUrlTarget,
+        gscInspectUrl: buildGscInspectLink(inspectUrlTarget),
+        sitemapUrl: data.sitemapUrl || 'https://plusmoments.vn/sitemap.xml',
       });
-      showToast(
-        data.configured
-          ? `⚡ Đã gửi Google Index cho "${album.title}"!`
-          : `⚡ Đã làm mới Cache & Sitemap cho "${album.title}"!`
-      );
+      if (!data.configured) {
+        copyInspectUrlToClipboard(inspectUrlTarget);
+      } else {
+        showToast(`⚡ Đã gửi Google Index cho "${album.title}"!`);
+      }
     } catch (err: any) {
       alert(err.message || 'Lỗi khi gửi yêu cầu Google Index.');
     } finally {
@@ -759,6 +780,7 @@ export default function AdminAlbumsPage() {
   };
 
   const handleReindexAllPages = async () => {
+    const homeUrl = 'https://plusmoments.vn';
     try {
       setIsReindexingAll(true);
       const res = await fetch('/api/admin/seo/request-index', {
@@ -777,11 +799,13 @@ export default function AdminAlbumsPage() {
             : a
         )
       );
+      const inspectUrlTarget = data.url || homeUrl;
       setIndexBanner({
         message: data.message,
         configured: Boolean(data.configured),
-        gscInspectUrl: data.gscInspectUrl,
-        sitemapUrl: data.sitemapUrl,
+        urlToInspect: inspectUrlTarget,
+        gscInspectUrl: buildGscInspectLink(inspectUrlTarget),
+        sitemapUrl: data.sitemapUrl || 'https://plusmoments.vn/sitemap.xml',
       });
       showToast(data.message);
     } catch (err: any) {
@@ -953,28 +977,27 @@ export default function AdminAlbumsPage() {
             <div className="space-y-1">
               <p className="font-medium leading-relaxed">{indexBanner.message}</p>
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                {indexBanner.gscInspectUrl && (
-                  <a
-                    href={indexBanner.gscInspectUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 font-semibold transition-colors"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    <span>Mở Google Search Console URL Inspection (1-Click)</span>
-                  </a>
-                )}
-                {indexBanner.sitemapUrl && (
-                  <a
-                    href={indexBanner.sitemapUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-stone-700 hover:bg-stone-100 font-medium transition-colors"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    <span>Xem Sitemap.xml</span>
-                  </a>
-                )}
+                <a
+                  href={indexBanner.gscInspectUrl || buildGscInspectLink(indexBanner.urlToInspect)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() =>
+                    copyInspectUrlToClipboard(indexBanner.urlToInspect || 'https://plusmoments.vn')
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 font-semibold transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Mở Google Search Console URL Inspection (1-Click)</span>
+                </a>
+                <a
+                  href={indexBanner.sitemapUrl || 'https://plusmoments.vn/sitemap.xml'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-stone-700 hover:bg-stone-100 font-medium transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Xem Sitemap.xml</span>
+                </a>
               </div>
             </div>
           </div>
@@ -1140,6 +1163,18 @@ export default function AdminAlbumsPage() {
                               )}
                               <span className="hidden xl:inline">Index</span>
                             </button>
+                            <a
+                              href={buildGscInspectLink(`https://plusmoments.vn/bo-suu-tap/${album.slug}`)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() =>
+                                copyInspectUrlToClipboard(`https://plusmoments.vn/bo-suu-tap/${album.slug}`)
+                              }
+                              className="p-1.5 text-amber-700 hover:text-amber-900 hover:bg-amber-50 rounded-lg transition-colors"
+                              title="Mở Google Search Console URL Inspection (1-Click) & tự động copy URL album"
+                            >
+                              <SearchCheck className="w-4 h-4" />
+                            </a>
                             <a
                               href={`/bo-suu-tap/${album.slug}`}
                               target="_blank"

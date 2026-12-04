@@ -72,6 +72,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         mode: 'all',
+        url: baseUrl,
         configured: batch.configured,
         status: nextStatus,
         totalUrls: batch.total,
