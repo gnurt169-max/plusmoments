@@ -29,48 +29,62 @@ import {
   SearchCheck,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
+import {
+  hasModulePermission,
+  type RouteAccessScope,
+} from '@/lib/rbac';
 
 interface NavItem {
   name: string;
   href: string;
   icon: any;
-  roles: ('SUPER_ADMIN' | 'ADMIN' | 'USER')[];
-  isExclusiveTrunglnm?: boolean;
+  scope: RouteAccessScope;
   badge?: string;
 }
 
 const navItems: NavItem[] = [
-  // Common for all 3 roles (SUPER_ADMIN, ADMIN, USER)
-  { name: 'Tổng Quan', href: '/admin', icon: LayoutDashboard, roles: ['SUPER_ADMIN', 'ADMIN', 'USER'] },
-  { name: 'Bộ Sưu Tập Album', href: '/admin/albums', icon: ImageIcon, roles: ['SUPER_ADMIN', 'ADMIN', 'USER'] },
-  { name: 'Cẩm Nang Cưới', href: '/admin/blog', icon: BookOpen, roles: ['SUPER_ADMIN', 'ADMIN', 'USER'] },
-  { name: 'Kho Lưu Trữ Media', href: '/admin/media', icon: FolderArchive, roles: ['SUPER_ADMIN', 'ADMIN', 'USER'] },
-  { name: 'Trả Ảnh Khách (Proofing)', href: '/admin/proofing', icon: CheckSquare, roles: ['SUPER_ADMIN', 'ADMIN', 'USER'] },
-  { name: 'Thiệp Cưới Online', href: '/admin/invitations', icon: Heart, roles: ['SUPER_ADMIN', 'ADMIN', 'USER'] },
+  // Shared safe routes for all authenticated CMS members
+  { name: 'Tổng Quan', href: '/admin', icon: LayoutDashboard, scope: 'SHARED' },
 
-  // Operational ADMIN & SUPER_ADMIN only
-  { name: 'Auto-Post Fanpage', href: '/admin/social-autopilot', icon: CalendarClock, roles: ['SUPER_ADMIN', 'ADMIN'], badge: '3/NGÀY' },
-  { name: 'Quản Lý Trang Chủ', href: '/admin/home', icon: HomeIcon, roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { name: 'Đánh Giá Dâu Rể', href: '/admin/testimonials', icon: MessageSquareHeart, roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { name: 'Quản Lý Gói Dịch Vụ', href: '/admin/packages', icon: Sparkles, roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { name: 'Đơn Hàng & Đặt Cọc', href: '/admin/orders', icon: CreditCard, roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { name: 'Lịch Đỏ - Xanh', href: '/admin/calendar', icon: CalendarDays, roles: ['SUPER_ADMIN', 'ADMIN'], badge: 'EKIP' },
-  { name: 'Studio & Chi Nhánh', href: '/admin/locations', icon: MapPin, roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { name: 'Khách Hàng (Leads)', href: '/admin/leads', icon: Users, roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { name: 'Cấu Hình Thông Báo', href: '/admin/notifications', icon: BellRing, roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { name: 'Kiểm Tra Google Index', href: '/admin/seo-index', icon: SearchCheck, roles: ['SUPER_ADMIN', 'ADMIN'], badge: 'SEO' },
-  { name: 'Cài Đặt & Tracking SEO', href: '/admin/settings', icon: SettingsIcon, roles: ['SUPER_ADMIN', 'ADMIN'] },
+  // Module 1: HOMEPAGE
+  { name: 'Quản Lý Trang Chủ', href: '/admin/home', icon: HomeIcon, scope: 'HOMEPAGE' },
+  { name: 'Đánh Giá Dâu Rể', href: '/admin/testimonials', icon: MessageSquareHeart, scope: 'HOMEPAGE' },
 
-  // SUPER_ADMIN & ADMIN
-  { name: 'Quản Trị Người Dùng', href: '/admin/users', icon: ShieldCheck, roles: ['SUPER_ADMIN', 'ADMIN'] },
+  // Module 2: ALBUMS
+  { name: 'Bộ Sưu Tập Album', href: '/admin/albums', icon: ImageIcon, scope: 'ALBUMS' },
+  { name: 'Trả Ảnh Khách (Proofing)', href: '/admin/proofing', icon: CheckSquare, scope: 'ALBUMS' },
 
-  // EXCLUSIVE SUPER_ADMIN ONLY (trunglnm)
+  // Module 3: PACKAGES
+  { name: 'Quản Lý Gói Dịch Vụ', href: '/admin/packages', icon: Sparkles, scope: 'PACKAGES' },
+  { name: 'Đơn Hàng & Đặt Cọc', href: '/admin/orders', icon: CreditCard, scope: 'PACKAGES' },
+
+  // Module 4: BLOG
+  { name: 'Cẩm Nang Cưới', href: '/admin/blog', icon: BookOpen, scope: 'BLOG' },
+
+  // Module 5: INVITATIONS
+  { name: 'Thiệp Cưới Online', href: '/admin/invitations', icon: Heart, scope: 'INVITATIONS' },
+
+  // Module 6: CONTACT & CALENDAR
+  { name: 'Khách Hàng (Leads)', href: '/admin/leads', icon: Users, scope: 'CONTACT' },
+  { name: 'Lịch Đỏ - Xanh', href: '/admin/calendar', icon: CalendarDays, scope: 'CONTACT', badge: 'EKIP' },
+  { name: 'Studio & Chi Nhánh', href: '/admin/locations', icon: MapPin, scope: 'CONTACT' },
+
+  // Shared Media Library
+  { name: 'Kho Lưu Trữ Media', href: '/admin/media', icon: FolderArchive, scope: 'SHARED' },
+
+  // Strict ADMIN_ONLY zones
+  { name: 'Auto-Post Fanpage', href: '/admin/social-autopilot', icon: CalendarClock, scope: 'ADMIN_ONLY', badge: '3/NGÀY' },
+  { name: 'Cấu Hình Thông Báo', href: '/admin/notifications', icon: BellRing, scope: 'ADMIN_ONLY' },
+  { name: 'Kiểm Tra Google Index', href: '/admin/seo-index', icon: SearchCheck, scope: 'ADMIN_ONLY', badge: 'SEO' },
+  { name: 'Cài Đặt & Tracking SEO', href: '/admin/settings', icon: SettingsIcon, scope: 'ADMIN_ONLY' },
+  { name: 'Quản Trị Người Dùng', href: '/admin/users', icon: ShieldCheck, scope: 'ADMIN_ONLY' },
+
+  // Exclusive SUPER_ADMIN ONLY
   {
     name: 'Chiến Dịch Google Ads',
     href: '/admin/google-ads-guide',
     icon: Target,
-    roles: ['SUPER_ADMIN'],
-    isExclusiveTrunglnm: true,
+    scope: 'SUPER_ADMIN_ONLY',
     badge: 'SUPER ADMIN',
   },
 ];
@@ -81,7 +95,9 @@ export function AdminSidebar() {
   const [currentUser, setCurrentUser] = useState<{
     username?: string;
     email?: string | null;
-    role?: 'SUPER_ADMIN' | 'ADMIN' | 'USER';
+    role?: string;
+    permissions?: string[];
+    displayLabel?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -111,19 +127,11 @@ export function AdminSidebar() {
     }
   };
 
-  const isSuperAdminTrunglnm = Boolean(
-    currentUser?.username?.toLowerCase() === 'trunglnm' ||
-    currentUser?.email?.toLowerCase().startsWith('trunglnm')
-  );
-
   const visibleNavItems = navItems.filter((item) => {
-    if (item.isExclusiveTrunglnm && !isSuperAdminTrunglnm) {
-      return false;
+    if (!currentUser) {
+      return item.scope === 'SHARED';
     }
-    if (!currentUser?.role) {
-      return item.roles.includes('USER');
-    }
-    return item.roles.includes(currentUser.role);
+    return hasModulePermission(currentUser, item.scope);
   });
 
   const sidebarContent = (

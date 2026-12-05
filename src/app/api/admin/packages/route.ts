@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession, assertRole } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 import { exportDatabaseToSeedFiles } from '@/lib/seed-exporter';
 import { regenerateLlmsTxt } from '@/lib/llms-generator';
@@ -70,8 +70,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    const authCheck = assertRole(session, [AdminRole.ADMIN, AdminRole.SUPER_ADMIN]);
+    const authCheck = await requirePermission('PACKAGES');
     if (!authCheck.authorized) return authCheck.response;
 
     const body = await request.json();
@@ -211,8 +210,7 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getAdminSession();
-    const authCheck = assertRole(session, [AdminRole.ADMIN, AdminRole.SUPER_ADMIN]);
+    const authCheck = await requirePermission('PACKAGES');
     if (!authCheck.authorized) return authCheck.response;
 
     const body = await request.json();
@@ -344,8 +342,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getAdminSession();
-    const authCheck = assertRole(session, [AdminRole.ADMIN, AdminRole.SUPER_ADMIN]);
+    const authCheck = await requirePermission('PACKAGES');
     if (!authCheck.authorized) return authCheck.response;
 
     const { searchParams } = new URL(request.url);

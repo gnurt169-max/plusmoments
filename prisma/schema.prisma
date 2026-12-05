@@ -10,6 +10,7 @@ generator client {
 enum AdminRole {
   SUPER_ADMIN
   ADMIN
+  EDITOR
   USER
 }
 
@@ -20,6 +21,8 @@ model AdminUser {
   email        String?    @unique
   passwordHash String
   role         AdminRole  @default(USER)
+  permissions  String[]   @default([]) // Module RBAC: ["HOMEPAGE", "ALBUMS", "PACKAGES", "BLOG", "INVITATIONS", "CONTACT"]
+  displayLabel String?    // VD: "Phụ trách Bộ Sưu Tập", "Phụ trách Cẩm Nang Cưới"
   isActive     Boolean    @default(true)
   lastLoginAt  DateTime?
   createdAt    DateTime   @default(now())

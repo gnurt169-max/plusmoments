@@ -122,27 +122,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    const userRole = (session.role as string) || 'USER';
-
-    // 2. STRICT ROLE-BASED ACCESS CONTROL (RBAC)
-    // A. Role: USER (Editor / Content Creator)
-    // Only permitted: /admin (Dashboard Overview), /admin/albums/:path*, /admin/blog/:path*, /admin/media/:path*
-    if (userRole === 'USER') {
-      const allowedUserPrefixes = [
-        '/admin/albums',
-        '/admin/blog',
-        '/admin/media',
-      ];
-      const isDashboardRoot = pathname === '/admin';
-      const isPermitted = isDashboardRoot || allowedUserPrefixes.some((prefix) => pathname.startsWith(prefix));
-
-      if (!isPermitted) {
-        // Block USER from /admin/settings, /admin/packages, /admin/leads, /admin/users, /admin/notifications, /admin/home, etc.
-        const forbiddenUrl = new URL('/admin', request.url);
-        forbiddenUrl.searchParams.set('error', '403_forbidden');
-        return NextResponse.redirect(forbiddenUrl);
-      }
-    }
+    // 2. Module-level RBAC is enforced with live DB permissions inside
+    // src/app/admin/layout.tsx (renders polite 403 UI) & requirePermission() in API routes.
 
     return applyCspToResponse(
       NextResponse.next({

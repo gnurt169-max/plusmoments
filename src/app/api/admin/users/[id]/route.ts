@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { sanitizePermissions } from '@/lib/rbac';
 import { AdminRole } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
@@ -17,10 +18,9 @@ interface RouteContext {
  */
 export async function PUT(request: Request, { params }: RouteContext) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const { id } = params;
     const targetUser = await prisma.adminUser.findUnique({
@@ -37,11 +37,13 @@ export async function PUT(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'Bạn không có quyền chỉnh sửa tài khoản này' }, { status: 403 });
     }
 
-    // If caller is ADMIN, they can only manage USER accounts
+    // If caller is ADMIN, they can manage EDITOR & USER accounts (plus self)
     if (session.role === AdminRole.ADMIN) {
-      if (targetUser.role !== AdminRole.USER && session.userId !== targetUser.id) {
+      const isScopedMember =
+        targetUser.role === AdminRole.EDITOR || targetUser.role === AdminRole.USER;
+      if (!isScopedMember && session.userId !== targetUser.id) {
         return NextResponse.json(
-          { error: 'Bạn chỉ có quyền quản lý tài khoản người dùng thông thường (USER).' },
+          { error: 'Bạn chỉ có quyền quản lý tài khoản Thành Viên Phân Hệ (EDITOR).' },
           { status: 403 }
         );
       }
@@ -50,7 +52,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
     }
 
     const body = await request.json();
-    const { fullName, email, role, isActive } = body;
+    const { fullName, email, role, isActive, permissions, displayLabel } = body;
 
     const updateData: any = {};
 
@@ -64,14 +66,34 @@ export async function PUT(request: Request, { params }: RouteContext) {
 
     // Role modification check
     if (role && role !== targetUser.role) {
-      if (session.role !== AdminRole.SUPER_ADMIN) {
-        return NextResponse.json({ error: 'Chỉ Super Admin mới có quyền phân quyền vai trò' }, { status: 403 });
+      const isAdminSwitchingEditorUser =
+        session.role === AdminRole.ADMIN &&
+        (role === AdminRole.EDITOR || role === AdminRole.USER) &&
+        (targetUser.role === AdminRole.EDITOR || targetUser.role === AdminRole.USER);
+
+      if (session.role !== AdminRole.SUPER_ADMIN && !isAdminSwitchingEditorUser) {
+        return NextResponse.json({ error: 'Chỉ Super Admin mới có quyền thay đổi cấp bậc Quản Trị' }, { status: 403 });
       }
       // Never downgrade trunglnm
       if (targetUser.username === 'trunglnm' && role !== AdminRole.SUPER_ADMIN) {
         return NextResponse.json({ error: 'Không thể hạ cấp vai trò của tài khoản Super Admin mặc định' }, { status: 403 });
       }
       updateData.role = role;
+    }
+
+    if (permissions !== undefined) {
+      const effectiveRole = updateData.role || targetUser.role;
+      updateData.permissions =
+        effectiveRole === AdminRole.SUPER_ADMIN || effectiveRole === AdminRole.ADMIN
+          ? []
+          : sanitizePermissions(permissions);
+    }
+
+    if (displayLabel !== undefined) {
+      updateData.displayLabel =
+        typeof displayLabel === 'string' && displayLabel.trim()
+          ? displayLabel.trim().slice(0, 100)
+          : null;
     }
 
     // Active status modification check
@@ -105,6 +127,8 @@ export async function PUT(request: Request, { params }: RouteContext) {
         fullName: true,
         email: true,
         role: true,
+        permissions: true,
+        displayLabel: true,
         isActive: true,
         lastLoginAt: true,
         updatedAt: true,
@@ -132,15 +156,9 @@ export async function PATCH(request: Request, context: RouteContext) {
  */
 export async function DELETE(_request: Request, { params }: RouteContext) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    }
-
-    // RBAC: SUPER_ADMIN and ADMIN can delete accounts
-    if (session.role !== AdminRole.SUPER_ADMIN && session.role !== AdminRole.ADMIN) {
-      return NextResponse.json({ error: 'Bạn không có quyền xóa tài khoản' }, { status: 403 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const { id } = params;
     const targetUser = await prisma.adminUser.findUnique({
@@ -156,11 +174,11 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'Tài khoản Super Admin tối cao không thể bị xóa' }, { status: 403 });
     }
 
-    // Scoped restriction for ADMIN: can only delete role USER
+    // Scoped restriction for ADMIN: can only delete EDITOR / USER
     if (session.role === AdminRole.ADMIN) {
-      if (targetUser.role !== AdminRole.USER) {
+      if (targetUser.role !== AdminRole.EDITOR && targetUser.role !== AdminRole.USER) {
         return NextResponse.json(
-          { error: 'Bạn chỉ có quyền quản lý tài khoản người dùng thông thường (USER).' },
+          { error: 'Bạn chỉ có quyền xóa tài khoản Thành Viên Phân Hệ (EDITOR).' },
           { status: 403 }
         );
       }

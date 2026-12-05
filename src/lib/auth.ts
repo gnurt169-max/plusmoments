@@ -3,6 +3,12 @@ import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { AdminRole } from '@prisma/client';
+import {
+  hasModulePermission,
+  sanitizePermissions,
+  type ModulePermission,
+  type RouteAccessScope,
+} from '@/lib/rbac';
 
 export interface SessionUser {
   userId: string;
@@ -10,6 +16,8 @@ export interface SessionUser {
   fullName: string;
   email?: string | null;
   role: AdminRole;
+  permissions?: ModulePermission[];
+  displayLabel?: string | null;
 }
 
 export const SESSION_COOKIE_NAME = 'admin_session';
@@ -104,6 +112,8 @@ export async function createSessionToken(user: SessionUser): Promise<string> {
     fullName: user.fullName,
     email: user.email || null,
     role: user.role,
+    permissions: sanitizePermissions(user.permissions),
+    displayLabel: user.displayLabel || null,
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -125,6 +135,8 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
       fullName: payload.fullName as string,
       email: (payload.email as string) || null,
       role: payload.role as AdminRole,
+      permissions: sanitizePermissions(payload.permissions),
+      displayLabel: (payload.displayLabel as string) || null,
     };
   } catch {
     return null;
@@ -143,6 +155,82 @@ export async function getAdminSession(): Promise<SessionUser | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Loads fresh role, permissions, displayLabel and active status from PostgreSQL
+ * so permission edits take effect immediately without waiting for JWT expiry.
+ */
+export async function getFreshAdminSession(): Promise<SessionUser | null> {
+  const session = await getAdminSession();
+  if (!session) return null;
+
+  try {
+    const { prisma } = await import('@/lib/prisma');
+    const dbUser = await prisma.adminUser.findUnique({
+      where: { id: session.userId },
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        email: true,
+        role: true,
+        permissions: true,
+        displayLabel: true,
+        isActive: true,
+      },
+    });
+    if (!dbUser || !dbUser.isActive) return null;
+
+    return {
+      userId: dbUser.id,
+      username: dbUser.username,
+      fullName: dbUser.fullName,
+      email: dbUser.email,
+      role: dbUser.role,
+      permissions: sanitizePermissions(dbUser.permissions),
+      displayLabel: dbUser.displayLabel,
+    };
+  } catch {
+    return session;
+  }
+}
+
+/**
+ * Enforces module-level permission in Admin API Route Handlers.
+ * Returns HTTP 401 if unauthenticated, or HTTP 403 if lacking required scope.
+ */
+export async function requirePermission(
+  scope: RouteAccessScope
+): Promise<
+  | { authorized: true; session: SessionUser }
+  | { authorized: false; response: NextResponse }
+> {
+  const session = await getFreshAdminSession();
+  if (!session) {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        { success: false, error: 'Chưa đăng nhập hoặc phiên làm việc đã hết hạn.' },
+        { status: 401 }
+      ),
+    };
+  }
+
+  if (!hasModulePermission(session, scope)) {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        {
+          success: false,
+          error: 'Bạn không có quyền thực hiện thao tác trên phân hệ này.',
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { authorized: true, session };
 }
 
 /**

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import {
   getTodayVietnamParts,
   normalizeDemandLevel,
@@ -10,20 +10,10 @@ import { getWeddingCalendarMonthData } from '@/lib/wedding-calendar-server';
 
 export const dynamic = 'force-dynamic';
 
-async function requireAdmin() {
-  const session = await getAdminSession();
-  if (!session || (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN')) {
-    return null;
-  }
-  return session;
-}
-
 export async function GET(request: NextRequest) {
   try {
-    const session = await requireAdmin();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('CONTACT');
+    if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const today = getTodayVietnamParts();
@@ -55,10 +45,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await requireAdmin();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('CONTACT');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json();
     const dateKey = typeof body.dateKey === 'string' ? body.dateKey.trim() : '';
@@ -125,10 +113,8 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await requireAdmin();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('CONTACT');
+    if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const dateKey = (searchParams.get('dateKey') || '').trim();

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { parseVietnamWeddingDate } from '@/lib/utils';
 import { generateRandomSlug, buildVietQrUrl } from '@/lib/invitations/templates';
 
@@ -27,10 +27,8 @@ function generatePasscode(): string {
 
 export async function GET() {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập quản trị' }, { status: 401 });
-    }
+    const auth = await requirePermission('INVITATIONS');
+    if (!auth.authorized) return auth.response;
 
     const invitations = await prisma.weddingInvitation.findMany({
       orderBy: { createdAt: 'desc' },
@@ -63,10 +61,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập quản trị' }, { status: 401 });
-    }
+    const auth = await requirePermission('INVITATIONS');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json();
     const {

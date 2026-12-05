@@ -17,21 +17,26 @@ import {
 } from 'lucide-react';
 import { AdminNotificationBell } from '@/components/admin/AdminNotificationBell';
 import { useAdminNav } from '@/context/AdminNavContext';
+import { formatUserRoleBadge, isFullAdminRole } from '@/lib/rbac';
 
 const routeTitleMap: Record<string, string> = {
   '/admin': 'Tổng Quan Dashboard',
   '/admin/home': 'Quản Lý Trang Chủ',
   '/admin/testimonials': 'Đánh Giá Dâu Rể',
   '/admin/albums': 'Bộ Sưu Tập Album',
+  '/admin/proofing': 'Trả Ảnh Khách (Proofing)',
+  '/admin/invitations': 'Thiệp Cưới Online',
   '/admin/social-autopilot': 'Auto-Post Fanpage (3 Bài/Ngày)',
   '/admin/media': 'Kho Lưu Trữ Media',
   '/admin/packages': 'Quản Lý Gói Dịch Vụ',
   '/admin/orders': 'Đơn Hàng & Đặt Cọc VietQR',
+  '/admin/calendar': 'Lịch Đỏ – Lịch Xanh Ekip',
   '/admin/blog': 'Cẩm Nang Cưới',
   '/admin/locations': 'Studio & Chi Nhánh',
   '/admin/leads': 'Khách Hàng (Leads)',
   '/admin/notifications': 'Cấu Hình Thông Báo',
-  '/admin/users': 'Quản Lý Tài Khoản Admin',
+  '/admin/seo-index': 'Kiểm Tra Google Index',
+  '/admin/users': 'Quản Lý Tài Khoản & Phân Quyền',
   '/admin/settings': 'Cài Đặt & Tracking SEO',
 };
 
@@ -40,6 +45,8 @@ interface CurrentUser {
   username: string;
   fullName: string;
   role: string;
+  permissions?: string[];
+  displayLabel?: string | null;
 }
 
 export function AdminHeader() {
@@ -58,22 +65,23 @@ export function AdminHeader() {
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   useEffect(() => {
-    // 1. Fetch current user session
+    // 1. Fetch current user session (with live role & module permissions)
     fetch('/api/auth/me')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.user) {
           setCurrentUser(data.user);
-        }
-      })
-      .catch(() => {});
-
-    // 2. Fetch system settings to check maintenance mode
-    fetch('/api/admin/settings')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.settings?.isMaintenanceMode) {
-          setIsMaintenanceMode(true);
+          // 2. Only full admins query system settings for maintenance pill
+          if (isFullAdminRole(data.user.role)) {
+            fetch('/api/admin/settings')
+              .then((r) => (r.ok ? r.json() : null))
+              .then((s) => {
+                if (s?.settings?.isMaintenanceMode) {
+                  setIsMaintenanceMode(true);
+                }
+              })
+              .catch(() => {});
+          }
         }
       })
       .catch(() => {});
@@ -233,11 +241,7 @@ export function AdminHeader() {
               <span
                 className={`text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.2 rounded border ${roleBadgeColor}`}
               >
-                {currentUser?.role === 'SUPER_ADMIN'
-                  ? 'Super Admin'
-                  : currentUser?.role === 'ADMIN'
-                  ? 'Admin'
-                  : 'User (Editor)'}
+                {formatUserRoleBadge(currentUser)}
               </span>
             </div>
           </div>

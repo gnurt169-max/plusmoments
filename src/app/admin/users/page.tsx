@@ -16,17 +16,60 @@ import {
   Loader2,
   ShieldAlert,
   Crown,
+  Copy,
+  Check,
+  Sparkles,
+  X,
 } from 'lucide-react';
+import {
+  MODULE_PRESETS,
+  MODULE_PRESET_MAP,
+  sanitizePermissions,
+  type ModulePermission,
+} from '@/lib/rbac';
 
 interface AdminUserItem {
   id: string;
   username: string;
   fullName: string;
   email: string | null;
-  role: 'SUPER_ADMIN' | 'ADMIN' | 'USER';
+  role: 'SUPER_ADMIN' | 'ADMIN' | 'EDITOR' | 'USER';
+  permissions: ModulePermission[];
+  displayLabel: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
+}
+
+interface HandoverCredentials {
+  fullName: string;
+  username: string;
+  email?: string | null;
+  password?: string;
+  role: string;
+  permissions: ModulePermission[];
+  displayLabel?: string | null;
+}
+
+function buildHandoverText(cred: HandoverCredentials): string {
+  const permsText =
+    cred.role === 'ADMIN' || cred.role === 'SUPER_ADMIN'
+      ? 'Toàn quyền Quản Trị Tổng (ADMIN)'
+      : cred.permissions.length > 0
+        ? cred.permissions.map((p) => MODULE_PRESET_MAP[p]?.label || p).join(', ')
+        : 'Tổng Quan & Kho Media';
+
+  const lines = [
+    '✦ THÔNG TIN ĐĂNG NHẬP QUẢN TRỊ PLUSMOMENTS.VN',
+    '• Đường dẫn đăng nhập: https://plusmoments.vn/admin/login',
+    `• Thành viên: ${cred.fullName}${cred.displayLabel ? ` (${cred.displayLabel})` : ''}`,
+    `• Tên đăng nhập: ${cred.username}`,
+    ...(cred.email ? [`• Email: ${cred.email}`] : []),
+    `• Mật khẩu tạm: ${cred.password || '(Dùng mật khẩu đã cấp hoặc liên hệ Admin đặt lại)'}`,
+    `• Phân hệ được giao: ${permsText}`,
+    '• Lưu ý: Vui lòng đổi mật khẩu ngay sau lần đăng nhập đầu tiên.',
+  ];
+  return lines.join('\n');
 }
 
 export default function AdminUsersPage() {
@@ -35,6 +78,10 @@ export default function AdminUsersPage() {
   const [currentUsername, setCurrentUsername] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Handover banner after creating user or resetting password
+  const [recentHandover, setRecentHandover] = useState<HandoverCredentials | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -47,13 +94,17 @@ export default function AdminUsersPage() {
   const [formFullName, setFormFullName] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formPassword, setFormPassword] = useState('');
-  const [formRole, setFormRole] = useState<'ADMIN' | 'USER' | 'SUPER_ADMIN'>('USER');
+  const [formRole, setFormRole] = useState<'ADMIN' | 'EDITOR' | 'SUPER_ADMIN'>('EDITOR');
+  const [formPermissions, setFormPermissions] = useState<ModulePermission[]>(['ALBUMS']);
+  const [formDisplayLabel, setFormDisplayLabel] = useState('Phụ trách Bộ Sưu Tập Album');
   const [createSubmitting, setCreateSubmitting] = useState(false);
 
   // Edit form state
   const [editFullName, setEditFullName] = useState('');
   const [editEmail, setEditEmail] = useState('');
-  const [editRole, setEditRole] = useState<'ADMIN' | 'USER' | 'SUPER_ADMIN'>('USER');
+  const [editRole, setEditRole] = useState<'ADMIN' | 'EDITOR' | 'USER' | 'SUPER_ADMIN'>('EDITOR');
+  const [editPermissions, setEditPermissions] = useState<ModulePermission[]>([]);
+  const [editDisplayLabel, setEditDisplayLabel] = useState('');
   const [editSubmitting, setEditSubmitting] = useState(false);
 
   // Reset password state
@@ -67,12 +118,18 @@ export default function AdminUsersPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/users');
+      const res = await fetch('/api/admin/users', { cache: 'no-store' });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || 'Không thể tải danh sách tài khoản.');
       } else {
-        setUsers(data.users || []);
+        setUsers(
+          (data.users || []).map((u: any) => ({
+            ...u,
+            permissions: sanitizePermissions(u.permissions),
+            displayLabel: u.displayLabel || null,
+          }))
+        );
         setCurrentUserRole(data.currentUserRole || 'ADMIN');
         setCurrentUsername(data.currentUsername || '');
       }
@@ -87,10 +144,51 @@ export default function AdminUsersPage() {
     fetchUsers();
   }, []);
 
-  // Handle Create User
+  const copyCredentials = async (cred: HandoverCredentials, key: string) => {
+    const text = buildHandoverText(cred);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(key);
+      setTimeout(() => setCopiedId(null), 2400);
+    } catch {
+      alert('Không thể truy cập clipboard. Vui lòng copy thủ công.');
+    }
+  };
+
+  const applyCreatePreset = (perm: ModulePermission) => {
+    const preset = MODULE_PRESET_MAP[perm];
+    setFormRole('EDITOR');
+    setFormPermissions([perm]);
+    setFormDisplayLabel(preset.defaultDisplayLabel);
+  };
+
+  const toggleCreatePermission = (perm: ModulePermission) => {
+    setFormPermissions((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]
+    );
+  };
+
+  const applyEditPreset = (perm: ModulePermission) => {
+    const preset = MODULE_PRESET_MAP[perm];
+    setEditRole('EDITOR');
+    setEditPermissions([perm]);
+    setEditDisplayLabel(preset.defaultDisplayLabel);
+  };
+
+  const toggleEditPermission = (perm: ModulePermission) => {
+    setEditPermissions((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]
+    );
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (createSubmitting) return;
+
+    if (formRole === 'EDITOR' && formPermissions.length === 0) {
+      alert('Vui lòng chọn ít nhất 1 phân hệ cho thành viên EDITOR.');
+      return;
+    }
 
     setCreateSubmitting(true);
     try {
@@ -103,18 +201,31 @@ export default function AdminUsersPage() {
           email: formEmail,
           password: formPassword,
           role: formRole,
+          permissions: formRole === 'EDITOR' ? formPermissions : [],
+          displayLabel: formDisplayLabel,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         alert(data.error || 'Tạo tài khoản thất bại');
       } else {
+        setRecentHandover({
+          fullName: formFullName.trim(),
+          username: formUsername.trim().toLowerCase(),
+          email: formEmail.trim() || null,
+          password: formPassword,
+          role: formRole,
+          permissions: formRole === 'EDITOR' ? formPermissions : [],
+          displayLabel: formDisplayLabel.trim() || null,
+        });
         setIsCreateModalOpen(false);
         setFormUsername('');
         setFormFullName('');
         setFormEmail('');
         setFormPassword('');
-        setFormRole('USER');
+        setFormRole('EDITOR');
+        setFormPermissions(['ALBUMS']);
+        setFormDisplayLabel('Phụ trách Bộ Sưu Tập Album');
         fetchUsers();
       }
     } catch {
@@ -124,19 +235,25 @@ export default function AdminUsersPage() {
     }
   };
 
-  // Open Edit Modal
   const openEditModal = (user: AdminUserItem) => {
     setSelectedUser(user);
     setEditFullName(user.fullName);
     setEditEmail(user.email || '');
     setEditRole(user.role);
+    setEditPermissions(sanitizePermissions(user.permissions));
+    setEditDisplayLabel(user.displayLabel || '');
     setIsEditModalOpen(true);
   };
 
-  // Handle Edit User
   const handleEditUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUser || editSubmitting) return;
+
+    const isScoped = editRole === 'EDITOR' || editRole === 'USER';
+    if (isScoped && editPermissions.length === 0) {
+      alert('Vui lòng chọn ít nhất 1 phân hệ cho thành viên.');
+      return;
+    }
 
     setEditSubmitting(true);
     try {
@@ -147,6 +264,8 @@ export default function AdminUsersPage() {
           fullName: editFullName,
           email: editEmail,
           role: editRole,
+          permissions: isScoped ? editPermissions : [],
+          displayLabel: editDisplayLabel,
         }),
       });
       const data = await res.json();
@@ -164,123 +283,42 @@ export default function AdminUsersPage() {
     }
   };
 
-  // Handle Toggle Active
   const handleToggleActive = async (user: AdminUserItem) => {
     if (user.username === 'trunglnm') {
       alert('Tài khoản Super Admin mặc định luôn phải ở trạng thái hoạt động.');
       return;
     }
-    if (currentUserRole === 'ADMIN' && user.role !== 'USER') {
-      alert('Bạn chỉ có quyền quản lý trạng thái tài khoản người dùng thông thường (USER).');
+    if (currentUserRole === 'ADMIN' && user.role !== 'EDITOR' && user.role !== 'USER') {
+      alert('Bạn chỉ có quyền quản lý trạng thái tài khoản Thành Viên Phân Hệ (EDITOR).');
       return;
     }
-    const newStatus = !user.isActive;
     try {
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isActive: newStatus }),
+        body: JSON.stringify({ isActive: !user.isActive }),
       });
-      if (res.ok) {
-        fetchUsers();
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Lỗi cập nhật trạng thái');
       } else {
-        const data = await res.json();
-        alert(data.error || 'Không thể đổi trạng thái');
+        fetchUsers();
       }
     } catch {
-      alert('Lỗi mạng');
+      alert('Lỗi mạng khi cập nhật trạng thái');
     }
   };
 
-  // Open Reset Password Modal
-  const openResetPasswordModal = (user: AdminUserItem) => {
-    setSelectedUser(user);
-    setNewPassword('');
-    setConfirmPassword('');
-    setResetError(null);
-    setResetSuccess(null);
-    setIsResetPasswordModalOpen(true);
-  };
-
-  // Handle Reset Password Submit
-  const handleResetPassword = async (e?: React.FormEvent | React.MouseEvent) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    if (resetSubmitting) return;
-
-    setResetError(null);
-    setResetSuccess(null);
-
-    if (!selectedUser || !selectedUser.id) {
-      setResetError('Lỗi: Không xác định được ID tài khoản cần đổi mật khẩu.');
-      return;
-    }
-
-    if (!newPassword || newPassword.length < 6) {
-      setResetError('Mật khẩu mới phải có ít nhất 6 ký tự.');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setResetError('Mật khẩu xác nhận không khớp.');
-      return;
-    }
-
-    setResetSubmitting(true);
-    try {
-      const res = await fetch(`/api/admin/users/${selectedUser.id}/reset-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newPassword, password: newPassword }),
-      });
-
-      const responseText = await res.text();
-      let data: any = {};
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        data = { error: responseText };
-      }
-
-      if (!res.ok) {
-        setResetError(data.error || `HTTP ${res.status}: ${responseText || 'Đặt lại mật khẩu thất bại.'}`);
-      } else {
-        setResetSuccess(data.message || 'Đã cập nhật mật khẩu mới thành công!');
-        setTimeout(() => {
-          setIsResetPasswordModalOpen(false);
-          setSelectedUser(null);
-          setResetSuccess(null);
-        }, 1200);
-      }
-    } catch (err: any) {
-      setResetError(`Lỗi kết nối máy chủ: ${err?.message || 'Không thể gửi yêu cầu'}`);
-    } finally {
-      setResetSubmitting(false);
-    }
-  };
-
-  // Handle Delete User
   const handleDeleteUser = async (user: AdminUserItem) => {
     if (user.username === 'trunglnm') {
-      alert('Tài khoản Super Admin mặc định được bảo vệ tuyệt đối và không thể bị xóa.');
+      alert('Không thể xóa tài khoản Super Admin tối cao.');
       return;
     }
-
-    if (currentUserRole === 'ADMIN' && user.role !== 'USER') {
-      alert('Bạn chỉ có quyền xóa tài khoản người dùng thông thường (USER).');
+    if (!confirm(`Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản "${user.username}" (${user.fullName})?`)) {
       return;
     }
-
-    if (!confirm(`Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản "${user.fullName}" (@${user.username})?`)) {
-      return;
-    }
-
     try {
-      const res = await fetch(`/api/admin/users/${user.id}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(`/api/admin/users/${user.id}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) {
         alert(data.error || 'Xóa tài khoản thất bại');
@@ -292,238 +330,371 @@ export default function AdminUsersPage() {
     }
   };
 
-  const isSuperAdmin = currentUserRole === 'SUPER_ADMIN';
+  const openResetPasswordModal = (user: AdminUserItem) => {
+    setSelectedUser(user);
+    setNewPassword('');
+    setConfirmPassword('');
+    setResetError(null);
+    setResetSuccess(null);
+    setIsResetPasswordModalOpen(true);
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedUser || resetSubmitting) return;
+    setResetError(null);
+    setResetSuccess(null);
+
+    if (newPassword.length < 6) {
+      setResetError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setResetError('Mật khẩu xác nhận không khớp.');
+      return;
+    }
+
+    setResetSubmitting(true);
+    try {
+      const res = await fetch(`/api/admin/users/${selectedUser.id}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setResetError(data.error || 'Đặt lại mật khẩu thất bại.');
+      } else {
+        setResetSuccess('Đặt lại mật khẩu thành công!');
+        setRecentHandover({
+          fullName: selectedUser.fullName,
+          username: selectedUser.username,
+          email: selectedUser.email,
+          password: newPassword,
+          role: selectedUser.role,
+          permissions: selectedUser.permissions,
+          displayLabel: selectedUser.displayLabel,
+        });
+        setTimeout(() => {
+          setIsResetPasswordModalOpen(false);
+          setSelectedUser(null);
+        }, 900);
+      }
+    } catch {
+      setResetError('Lỗi mạng khi đặt lại mật khẩu.');
+    } finally {
+      setResetSubmitting(false);
+    }
+  };
+
+  const canManageTarget = (user: AdminUserItem) => {
+    if (user.username === 'trunglnm') return currentUsername === 'trunglnm';
+    if (currentUserRole === 'SUPER_ADMIN') return true;
+    return user.role === 'EDITOR' || user.role === 'USER';
+  };
 
   return (
-    <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
-      {/* PAGE HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-200">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-luxury-600" />
-            <h1 className="text-2xl font-serif font-medium text-stone-900 tracking-tight">
-              Quản Lý Tài Khoản Quản Trị
-            </h1>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+      {/* HEADER */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Phân Quyền Theo Phân Hệ • Nhóm 7 Thành Viên</span>
           </div>
-          <p className="text-xs text-stone-500 font-light">
-            Phân quyền vai trò và quản lý nhân sự truy cập Hệ thống Quản trị PlusMoments.
+          <h1 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] mt-1">
+            Quản Trị Người Dùng &amp; Phân Quyền CMS
+          </h1>
+          <p className="text-xs sm:text-sm text-[#57534E] font-light mt-0.5">
+            Cấp quyền chuyên trách cho từng thành viên theo 6 phân hệ và sao chép thông tin đăng nhập gửi Zalo chỉ trong 1 chạm.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => {
-            setFormRole('USER');
-            setIsCreateModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 text-white text-xs uppercase tracking-wider font-semibold shadow-md transition-all cursor-pointer self-start sm:self-auto"
+          onClick={() => setIsCreateModalOpen(true)}
+          className="self-start md:self-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider transition-colors shadow-sm cursor-pointer"
         >
-          <UserPlus className="w-4 h-4 text-champagne-gold" />
-          <span>{isSuperAdmin ? 'Thêm Quản Trị Viên' : 'Thêm Người Dùng (USER)'}</span>
+          <UserPlus className="w-4 h-4" />
+          <span>Thêm Thành Viên Mới</span>
         </button>
       </div>
 
-      {error && (
-        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 shrink-0 text-red-600" />
-          <span>{error}</span>
+      {/* RECENT CREDENTIALS HANDOVER BANNER */}
+      {recentHandover && (
+        <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/40 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#A68256] font-semibold">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Sẵn Sàng Bàn Giao Tài Khoản Qua Zalo</span>
+            </div>
+            <p className="text-sm font-medium text-[#1C1917]">
+              {recentHandover.fullName} — <code className="font-mono text-xs bg-[#F3EDE4] px-1.5 py-0.5 rounded">{recentHandover.username}</code>
+              {recentHandover.password && (
+                <>
+                  {' • '}Mật khẩu tạm:{' '}
+                  <code className="font-mono text-xs bg-[#F3EDE4] px-1.5 py-0.5 rounded text-[#8B1E1E]">
+                    {recentHandover.password}
+                  </code>
+                </>
+              )}
+            </p>
+            <p className="text-xs text-[#57534E]">
+              {recentHandover.role === 'ADMIN' || recentHandover.role === 'SUPER_ADMIN'
+                ? 'Toàn quyền Quản Trị Tổng'
+                : `Phân hệ: ${recentHandover.permissions.map((p) => MODULE_PRESET_MAP[p]?.label).join(', ')}`}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => copyCredentials(recentHandover, 'recent-banner')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              {copiedId === 'recent-banner' ? (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>Đã Copy Gửi Zalo!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  <span>📋 Copy Thông Tin Đăng Nhập</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRecentHandover(null)}
+              aria-label="Đóng thông báo bàn giao"
+              className="p-2 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
+      {/* 6 MODULE PRESETS QUICK OVERVIEW STRIP */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        {MODULE_PRESETS.map((preset) => {
+          const count = users.filter(
+            (u) => (u.role === 'EDITOR' || u.role === 'USER') && u.permissions.includes(preset.id)
+          ).length;
+          return (
+            <div
+              key={preset.id}
+              className="rounded-xl bg-white border border-stone-200/80 p-3 flex flex-col justify-between gap-1.5"
+            >
+              <span className="text-[11px] font-semibold text-[#1C1917]">{preset.label}</span>
+              <span className="text-[10px] text-stone-500">
+                {count > 0 ? `${count} thành viên phụ trách` : 'Chưa gán riêng'}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
       {/* USERS TABLE */}
-      <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3 text-stone-400">
-            <Loader2 className="w-6 h-6 animate-spin text-luxury-600" />
-            <p className="text-xs">Đang tải danh sách tài khoản...</p>
-          </div>
-        ) : users.length === 0 ? (
-          <div className="py-16 text-center text-stone-400 text-xs">
-            Chưa có tài khoản nào được tạo.
-          </div>
-        ) : (
+      {error ? (
+        <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-2.5">
+          <ShieldAlert className="w-5 h-5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      ) : loading ? (
+        <div className="py-20 flex items-center justify-center gap-2 text-sm text-stone-500">
+          <Loader2 className="w-5 h-5 animate-spin text-[#A68256]" />
+          <span>Đang tải danh sách thành viên...</span>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-stone-50/80 border-b border-stone-200 text-stone-500 font-semibold uppercase tracking-wider text-[11px]">
-                  <th className="py-3.5 px-4 sm:px-6">Họ Tên & Tên Đăng Nhập</th>
-                  <th className="py-3.5 px-4">Email Liên Hệ</th>
-                  <th className="py-3.5 px-4">Vai Trò</th>
-                  <th className="py-3.5 px-4">Trạng Thái</th>
-                  <th className="py-3.5 px-4">Đăng Nhập Gần Nhất</th>
-                  <th className="py-3.5 px-4 text-right">Thao Tác</th>
+                <tr className="border-b border-stone-200 bg-[#FAF7F2] text-[11px] uppercase tracking-wider text-stone-500">
+                  <th className="py-3.5 px-5 font-semibold">Thành Viên</th>
+                  <th className="py-3.5 px-4 font-semibold">Vai Trò &amp; Phân Hệ</th>
+                  <th className="py-3.5 px-4 font-semibold">Trạng Thái</th>
+                  <th className="py-3.5 px-4 font-semibold">Đăng Nhập Gần Nhất</th>
+                  <th className="py-3.5 px-5 font-semibold text-right">Thao Tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100 text-stone-700">
-                {users.map((u) => {
-                  const isOwner = u.username === 'trunglnm';
-                  const isCurrent = u.username === currentUsername;
-                  const canToggleActive = isSuperAdmin ? !isOwner : (currentUserRole === 'ADMIN' && u.role === 'USER');
-                  const canResetPassword = isSuperAdmin || (currentUserRole === 'ADMIN' && u.role === 'USER');
-                  const canEdit = isSuperAdmin || (currentUserRole === 'ADMIN' && (u.role === 'USER' || isCurrent));
-                  const canDelete = (isSuperAdmin && !isOwner && !isCurrent) || (currentUserRole === 'ADMIN' && u.role === 'USER');
+              <tbody className="divide-y divide-stone-100 text-xs">
+                {users.map((user) => {
+                  const isMaster = user.role === 'SUPER_ADMIN' || user.role === 'ADMIN';
+                  const manageable = canManageTarget(user);
 
                   return (
-                    <tr
-                      key={u.id}
-                      className={`hover:bg-stone-50/60 transition-colors ${
-                        isOwner ? 'bg-amber-50/20' : ''
-                      }`}
-                    >
-                      {/* Name & Username */}
-                      <td className="py-4 px-4 sm:px-6">
+                    <tr key={user.id} className="hover:bg-[#FAF7F2]/50 transition-colors">
+                      <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <div
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                              isOwner
-                                ? 'bg-amber-100 text-amber-900 border border-amber-300 shadow-xs'
-                                : 'bg-stone-100 text-stone-700'
-                            }`}
-                          >
-                            {isOwner ? (
-                              <Crown className="w-4 h-4 text-amber-700" />
-                            ) : (
-                              u.fullName.charAt(0).toUpperCase()
-                            )}
+                          <div className="w-9 h-9 rounded-full bg-[#1C1917] text-[#D4B996] font-serif font-semibold text-xs flex items-center justify-center shrink-0">
+                            {user.fullName
+                              .split(' ')
+                              .map((n) => n[0])
+                              .join('')
+                              .slice(-2)
+                              .toUpperCase()}
                           </div>
                           <div>
-                            <div className="font-semibold text-stone-900 flex items-center gap-1.5">
-                              <span>{u.fullName}</span>
-                              {isOwner && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">
-                                  Tối Cao
-                                </span>
-                              )}
-                              {isCurrent && (
-                                <span className="text-[10px] text-stone-400 font-normal">
-                                  (Bạn)
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-stone-400 font-mono text-[11px]">
-                              @{u.username}
-                            </span>
+                            <p className="font-semibold text-[#1C1917] text-sm leading-tight">
+                              {user.fullName}
+                            </p>
+                            <p className="text-[11px] text-stone-500 font-mono mt-0.5">
+                              @{user.username}
+                              {user.email ? ` • ${user.email}` : ''}
+                            </p>
+                            {user.displayLabel && (
+                              <p className="text-[11px] text-[#A68256] mt-0.5 font-medium">
+                                {user.displayLabel}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
 
-                      {/* Email */}
                       <td className="py-4 px-4">
-                        {u.email ? (
-                          <span className="text-stone-600 flex items-center gap-1.5">
-                            <Mail className="w-3.5 h-3.5 text-stone-400" />
-                            {u.email}
+                        <div className="space-y-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${
+                              user.role === 'SUPER_ADMIN'
+                                ? 'bg-amber-50 text-amber-900 border-amber-300'
+                                : user.role === 'ADMIN'
+                                  ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
+                                  : 'bg-[#F3EDE4] text-[#856740] border-[#A68256]/35'
+                            }`}
+                          >
+                            {user.role === 'SUPER_ADMIN' && <Crown className="w-3 h-3" />}
+                            {user.role === 'SUPER_ADMIN'
+                              ? 'Super Admin'
+                              : user.role === 'ADMIN'
+                                ? 'Quản Trị Tổng (ADMIN)'
+                                : 'Thành Viên (EDITOR)'}
                           </span>
-                        ) : (
-                          <span className="text-stone-300 italic">Chưa liên kết</span>
-                        )}
+
+                          {isMaster ? (
+                            <p className="text-[11px] text-stone-500">Toàn quyền tất cả phân hệ</p>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {user.permissions.length > 0 ? (
+                                user.permissions.map((perm) => {
+                                  const preset = MODULE_PRESET_MAP[perm];
+                                  return (
+                                    <span
+                                      key={perm}
+                                      className={`px-2 py-0.5 rounded-md border text-[10px] font-medium ${preset.colorClass}`}
+                                    >
+                                      {preset.label}
+                                    </span>
+                                  );
+                                })
+                              ) : (
+                                <span className="text-[11px] text-stone-400 italic">
+                                  Chưa gán phân hệ
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </td>
 
-                      {/* Role Badge */}
                       <td className="py-4 px-4">
-                        {u.role === 'SUPER_ADMIN' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100/90 text-amber-900 border border-amber-300 text-[10px] font-semibold tracking-wide">
-                            <Crown className="w-3 h-3 text-amber-700" />
-                            Super Admin
-                          </span>
-                        ) : u.role === 'ADMIN' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-semibold tracking-wide">
-                            <ShieldCheck className="w-3 h-3 text-blue-600" />
-                            Quản Trị Viên
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-semibold tracking-wide">
-                            Người Dùng (USER)
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          disabled={!manageable}
+                          onClick={() => handleToggleActive(user)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                            user.isActive
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-stone-100 text-stone-500 border-stone-200'
+                          } ${manageable ? 'cursor-pointer hover:opacity-80' : 'opacity-60 cursor-not-allowed'}`}
+                        >
+                          {user.isActive ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Hoạt động</span>
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Đã khóa</span>
+                            </>
+                          )}
+                        </button>
                       </td>
 
-                      {/* Active Status */}
-                      <td className="py-4 px-4">
-                        {isOwner || !canToggleActive ? (
-                          <span className={`inline-flex items-center gap-1 font-medium ${u.isActive ? 'text-emerald-700' : 'text-stone-400'}`}>
-                            {u.isActive ? (
-                              <>
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>{isOwner ? 'Vĩnh viễn mở' : 'Hoạt động'}</span>
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="w-3.5 h-3.5 text-stone-400" />
-                                <span>Đã khóa</span>
-                              </>
-                            )}
-                          </span>
-                        ) : (
+                      <td className="py-4 px-4 text-stone-500">
+                        <span className="inline-flex items-center gap-1.5 text-[11px]">
+                          <Clock className="w-3.5 h-3.5 text-stone-400" />
+                          {user.lastLoginAt
+                            ? new Date(user.lastLoginAt).toLocaleString('vi-VN')
+                            : 'Chưa đăng nhập'}
+                        </span>
+                      </td>
+
+                      <td className="py-4 px-5">
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => handleToggleActive(u)}
-                            className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
+                            onClick={() =>
+                              copyCredentials(
+                                {
+                                  fullName: user.fullName,
+                                  username: user.username,
+                                  email: user.email,
+                                  role: user.role,
+                                  permissions: user.permissions,
+                                  displayLabel: user.displayLabel,
+                                },
+                                user.id
+                              )
+                            }
+                            title="Copy thông tin đăng nhập gửi Zalo"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#F3EDE4] border border-[#A68256]/30 text-[#1C1917] text-[11px] font-medium transition-colors cursor-pointer"
                           >
-                            {u.isActive ? (
+                            {copiedId === user.id ? (
                               <>
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                <span className="text-emerald-700 font-medium">Hoạt động</span>
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                <span className="text-emerald-700">Đã Copy</span>
                               </>
                             ) : (
                               <>
-                                <XCircle className="w-3.5 h-3.5 text-stone-400" />
-                                <span className="text-stone-400 font-medium">Đã khóa</span>
+                                <Copy className="w-3.5 h-3.5 text-[#A68256]" />
+                                <span className="hidden xl:inline">Copy Login</span>
                               </>
                             )}
                           </button>
-                        )}
-                      </td>
 
-                      {/* Last Login */}
-                      <td className="py-4 px-4 text-stone-500">
-                        {u.lastLoginAt ? (
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-stone-400" />
-                            {new Date(u.lastLoginAt).toLocaleString('vi-VN')}
-                          </span>
-                        ) : (
-                          <span className="text-stone-300 italic">Chưa đăng nhập</span>
-                        )}
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-4 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* Reset Password Button */}
-                          {canResetPassword && (
-                            <button
-                              type="button"
-                              onClick={() => openResetPasswordModal(u)}
-                              title="Đặt lại mật khẩu"
-                              className="p-1.5 rounded-lg text-stone-400 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
-                            >
-                              <KeyRound className="w-4 h-4" />
-                            </button>
-                          )}
-
-                          {/* Edit Button */}
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(u)}
-                              title="Chỉnh sửa thông tin"
-                              className="p-1.5 rounded-lg text-stone-400 hover:text-luxury-600 hover:bg-luxury-50 transition-colors cursor-pointer"
-                            >
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-                          )}
-
-                          {/* Delete Button */}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteUser(u)}
-                              title="Xóa tài khoản"
-                              className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          {manageable && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(user)}
+                                title="Chỉnh sửa phân quyền"
+                                className="p-1.5 rounded-lg text-stone-600 hover:text-[#1C1917] hover:bg-stone-100 transition-colors cursor-pointer"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openResetPasswordModal(user)}
+                                title="Đặt lại mật khẩu"
+                                className="p-1.5 rounded-lg text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
+                              >
+                                <KeyRound className="w-4 h-4" />
+                              </button>
+                              {user.username !== currentUsername && user.username !== 'trunglnm' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUser(user)}
+                                  title="Xóa tài khoản"
+                                  className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </td>
@@ -533,301 +704,504 @@ export default function AdminUsersPage() {
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* MODAL 1: CREATE USER */}
+      {/* =====================================================================
+          CREATE USER MODAL (WITH 6 ONE-CLICK PRESETS + CHECKBOXES)
+      ===================================================================== */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-stone-200">
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <h2 className="text-lg font-serif font-medium text-stone-900">
-                Thêm Quản Trị Viên Mới
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="text-stone-400 hover:text-stone-600 text-lg leading-none cursor-pointer"
-              >
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateUser} className="space-y-4 text-xs">
-              <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Tên đăng nhập *</label>
-                <div className="relative">
-                  <User className="w-3.5 h-3.5 absolute left-3 top-3 text-stone-400" />
-                  <input
-                    type="text"
-                    required
-                    placeholder="ví dụ: editor01"
-                    value={formUsername}
-                    onChange={(e) => setFormUsername(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Họ và tên *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="ví dụ: Nguyễn Văn A"
-                  value={formFullName}
-                  onChange={(e) => setFormFullName(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Email (tùy chọn)</label>
-                <input
-                  type="email"
-                  placeholder="nguyenvana@gmail.com"
-                  value={formEmail}
-                  onChange={(e) => setFormEmail(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Mật khẩu khởi tạo *</label>
-                <div className="relative">
-                  <Lock className="w-3.5 h-3.5 absolute left-3 top-3 text-stone-400" />
-                  <input
-                    type="password"
-                    required
-                    placeholder="Tối thiểu 6 ký tự"
-                    value={formPassword}
-                    onChange={(e) => setFormPassword(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="create-user-role-select" className="block font-semibold text-stone-700">Vai trò phân quyền *</label>
-                {currentUserRole === 'ADMIN' ? (
-                  <div className="px-3 py-2.5 bg-stone-100 border border-stone-200 rounded-xl text-stone-600 text-xs flex items-center justify-between">
-                    <span>Người Dùng (USER)</span>
-                    <span className="text-[10px] text-stone-400 italic">Quản trị viên chỉ có thể tạo USER</span>
-                  </div>
-                ) : (
-                  <select
-                    id="create-user-role-select"
-                    aria-label="Vai trò phân quyền"
-                    value={formRole}
-                    onChange={(e) => setFormRole(e.target.value as any)}
-                    className="w-full px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                  >
-                    <option value="USER">Người Dùng (USER - Soạn bài viết, album, xem media)</option>
-                    <option value="ADMIN">Quản Trị Viên (ADMIN - Quản lý nội dung, gói cưới, leads)</option>
-                    {isSuperAdmin && (
-                      <option value="SUPER_ADMIN">Super Administrator (SUPER_ADMIN - Tối cao)</option>
-                    )}
-                  </select>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 cursor-pointer font-medium"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={createSubmitting}
-                  className="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 text-white font-medium shadow-md cursor-pointer disabled:opacity-50"
-                >
-                  {createSubmitting ? 'Đang tạo...' : 'Tạo Tài Khoản'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: EDIT USER */}
-      {isEditModalOpen && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-stone-200">
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <h2 className="text-lg font-serif font-medium text-stone-900">
-                Chỉnh Sửa Tài Khoản: @{selectedUser.username}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsEditModalOpen(false)}
-                className="text-stone-400 hover:text-stone-600 text-lg leading-none cursor-pointer"
-              >
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleEditUser} className="space-y-4 text-xs">
-              <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Họ và tên *</label>
-                <input
-                  type="text"
-                  required
-                  value={editFullName}
-                  onChange={(e) => setEditFullName(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Email</label>
-                <input
-                  type="email"
-                  value={editEmail}
-                  onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                />
-              </div>
-
-              {isSuperAdmin && selectedUser.username !== 'trunglnm' && (
-                <div className="space-y-1">
-                  <label htmlFor="edit-user-role-select" className="block font-semibold text-stone-700">Vai trò phân quyền</label>
-                  <select
-                    id="edit-user-role-select"
-                    aria-label="Vai trò phân quyền"
-                    value={editRole}
-                    onChange={(e) => setEditRole(e.target.value as any)}
-                    className="w-full px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                  >
-                    <option value="USER">Người Dùng (USER)</option>
-                    <option value="ADMIN">Quản Trị Viên (ADMIN)</option>
-                    <option value="SUPER_ADMIN">Super Administrator (SUPER_ADMIN)</option>
-                  </select>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setIsEditModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 cursor-pointer font-medium"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={editSubmitting}
-                  className="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 text-white font-medium shadow-md cursor-pointer disabled:opacity-50"
-                >
-                  {editSubmitting ? 'Đang lưu...' : 'Lưu Thay Đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 3: RESET PASSWORD */}
-      {isResetPasswordModalOpen && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-stone-200">
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <div className="space-y-0.5">
-                <h2 className="text-lg font-serif font-medium text-stone-900">
-                  Đặt Lại Mật Khẩu
-                </h2>
-                <p className="text-[11px] text-stone-500">
-                  Tài khoản: <strong className="text-stone-800">@{selectedUser.username}</strong> ({selectedUser.fullName})
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto"
+        >
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden my-8">
+            <div className="px-6 py-4 bg-[#1C1917] text-[#FAF7F2] flex items-center justify-between">
+              <div>
+                <h3 className="font-serif text-lg font-normal">Thêm Thành Viên Mới</h3>
+                <p className="text-[11px] text-stone-400">
+                  Chọn vai trò &amp; phân hệ phụ trách cho thành viên trong nhóm 7 người.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setIsResetPasswordModalOpen(false)}
-                className="text-stone-400 hover:text-stone-600 text-lg leading-none cursor-pointer"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-white cursor-pointer"
               >
-                ×
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleResetPassword} className="space-y-4 text-xs">
+            <form onSubmit={handleCreateUser} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                    Họ &amp; Tên Thành Viên *
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={formFullName}
+                      onChange={(e) => setFormFullName(e.target.value)}
+                      placeholder="VD: Minh Anh"
+                      className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                    Tên Đăng Nhập (Username) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    value={formUsername}
+                    onChange={(e) => setFormUsername(e.target.value)}
+                    placeholder="VD: minhanh_albums"
+                    className="w-full px-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                    Email Liên Hệ
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      value={formEmail}
+                      onChange={(e) => setFormEmail(e.target.value)}
+                      placeholder="ten@plusmoments.vn"
+                      className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                    Mật Khẩu Tạm (Tối thiểu 6 ký tự) *
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      minLength={6}
+                      value={formPassword}
+                      onChange={(e) => setFormPassword(e.target.value)}
+                      placeholder="VD: Plus@2026"
+                      className="w-full pl-9 pr-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* ROLE SELECTOR */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-stone-700">
+                  Cấp Bậc Vai Trò
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setFormRole('EDITOR')}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      formRole === 'EDITOR'
+                        ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
+                        : 'bg-[#FAF7F2] text-stone-700 border-stone-200 hover:border-[#A68256]'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold">Thành Viên Phân Hệ (EDITOR)</p>
+                    <p className={`text-[11px] mt-0.5 ${formRole === 'EDITOR' ? 'text-stone-300' : 'text-stone-500'}`}>
+                      Chỉ thấy và thao tác đúng phân hệ được cấp quyền + Kho Media.
+                    </p>
+                  </button>
+
+                  {currentUserRole === 'SUPER_ADMIN' && (
+                    <button
+                      type="button"
+                      onClick={() => setFormRole('ADMIN')}
+                      className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        formRole === 'ADMIN'
+                          ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
+                          : 'bg-[#FAF7F2] text-stone-700 border-stone-200 hover:border-[#A68256]'
+                      }`}
+                    >
+                      <p className="text-xs font-semibold">Quản Trị Tổng (ADMIN)</p>
+                      <p className={`text-[11px] mt-0.5 ${formRole === 'ADMIN' ? 'text-stone-300' : 'text-stone-500'}`}>
+                        Toàn quyền tất cả 6 phân hệ, SEO, Fanpage và quản lý thành viên.
+                      </p>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 6 ONE-CLICK PRESETS + CHECKBOXES FOR EDITOR */}
+              {formRole === 'EDITOR' && (
+                <div className="rounded-2xl bg-[#FAF7F2] border border-[#A68256]/25 p-4 space-y-4">
+                  <div className="space-y-2">
+                    <p className="text-[11px] uppercase tracking-wider font-semibold text-[#A68256]">
+                      ✦ Chọn Nhanh 1-Click Theo 6 Vai Trò Nhóm
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {MODULE_PRESETS.map((preset) => {
+                        const isSolePreset =
+                          formPermissions.length === 1 && formPermissions[0] === preset.id;
+                        return (
+                          <button
+                            key={`cp-${preset.id}`}
+                            type="button"
+                            onClick={() => applyCreatePreset(preset.id)}
+                            className={`px-3 py-2 rounded-xl border text-left text-xs font-medium transition-all cursor-pointer ${
+                              isSolePreset
+                                ? 'bg-[#A68256] text-white border-[#A68256]'
+                                : 'bg-white text-stone-700 border-stone-200 hover:border-[#A68256]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-3 border-t border-[#A68256]/20">
+                    <p className="text-[11px] font-semibold text-stone-700">
+                      Hoặc kết hợp nhiều phân hệ (Checkbox chi tiết):
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {MODULE_PRESETS.map((preset) => {
+                        const checked = formPermissions.includes(preset.id);
+                        return (
+                          <label
+                            key={`cc-${preset.id}`}
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-white border-[#A68256]'
+                                : 'bg-white/60 border-stone-200/80 hover:bg-white'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleCreatePermission(preset.id)}
+                              className="mt-0.5 accent-[#A68256]"
+                            />
+                            <div>
+                              <span className="block text-xs font-semibold text-[#1C1917]">
+                                {preset.label}
+                              </span>
+                              <span className="block text-[10px] text-stone-500 leading-snug">
+                                {preset.description}
+                              </span>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-700 mb-1">
+                      Ghi Chú Vai Trò (Display Label)
+                    </label>
+                    <input
+                      type="text"
+                      value={formDisplayLabel}
+                      onChange={(e) => setFormDisplayLabel(e.target.value)}
+                      placeholder="VD: Phụ trách Bộ Sưu Tập Album"
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-100 cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={createSubmitting}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {createSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Tạo Tài Khoản</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          EDIT USER & PERMISSIONS MODAL
+      ===================================================================== */}
+      {isEditModalOpen && selectedUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto"
+        >
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden my-8">
+            <div className="px-6 py-4 bg-[#1C1917] text-[#FAF7F2] flex items-center justify-between">
+              <div>
+                <h3 className="font-serif text-lg font-normal">
+                  Chỉnh Sửa Quyền — {selectedUser.fullName}
+                </h3>
+                <p className="text-[11px] text-stone-400 font-mono">@{selectedUser.username}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditUser} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                    Họ &amp; Tên
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editFullName}
+                    onChange={(e) => setEditFullName(e.target.value)}
+                    className="w-full px-3 py-2.5 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className="w-full px-3 py-2.5 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                  />
+                </div>
+              </div>
+
+              {currentUserRole === 'SUPER_ADMIN' && selectedUser.username !== 'trunglnm' && (
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-stone-700">
+                    Vai Trò Hệ Thống
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditRole('EDITOR')}
+                      className={`p-3 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
+                        editRole === 'EDITOR' || editRole === 'USER'
+                          ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                          : 'bg-[#FAF7F2] text-stone-700 border-stone-200'
+                      }`}
+                    >
+                      Thành Viên Phân Hệ (EDITOR)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditRole('ADMIN')}
+                      className={`p-3 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
+                        editRole === 'ADMIN'
+                          ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                          : 'bg-[#FAF7F2] text-stone-700 border-stone-200'
+                      }`}
+                    >
+                      Quản Trị Tổng (ADMIN)
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(editRole === 'EDITOR' || editRole === 'USER') && (
+                <div className="rounded-2xl bg-[#FAF7F2] border border-[#A68256]/25 p-4 space-y-4">
+                  <div className="space-y-2">
+                    <p className="text-[11px] uppercase tracking-wider font-semibold text-[#A68256]">
+                      ✦ 1-Click Preset 6 Phân Hệ
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {MODULE_PRESETS.map((preset) => {
+                        const isSole =
+                          editPermissions.length === 1 && editPermissions[0] === preset.id;
+                        return (
+                          <button
+                            key={`ep-${preset.id}`}
+                            type="button"
+                            onClick={() => applyEditPreset(preset.id)}
+                            className={`px-3 py-2 rounded-xl border text-left text-xs font-medium cursor-pointer ${
+                              isSole
+                                ? 'bg-[#A68256] text-white border-[#A68256]'
+                                : 'bg-white text-stone-700 border-stone-200 hover:border-[#A68256]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-[#A68256]/20">
+                    {MODULE_PRESETS.map((preset) => {
+                      const checked = editPermissions.includes(preset.id);
+                      return (
+                        <label
+                          key={`ec-${preset.id}`}
+                          className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer ${
+                            checked ? 'bg-white border-[#A68256]' : 'bg-white/60 border-stone-200/80'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleEditPermission(preset.id)}
+                            className="mt-0.5 accent-[#A68256]"
+                          />
+                          <div>
+                            <span className="block text-xs font-semibold text-[#1C1917]">
+                              {preset.label}
+                            </span>
+                            <span className="block text-[10px] text-stone-500">
+                              {preset.description}
+                            </span>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-700 mb-1">
+                      Ghi Chú Vai Trò (Display Label)
+                    </label>
+                    <input
+                      type="text"
+                      value={editDisplayLabel}
+                      onChange={(e) => setEditDisplayLabel(e.target.value)}
+                      placeholder="VD: Phụ trách Cẩm Nang Cưới"
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-100 cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSubmitting}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {editSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Lưu Phân Quyền</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          RESET PASSWORD MODAL
+      ===================================================================== */}
+      {isResetPasswordModalOpen && selectedUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
+            <div className="px-6 py-4 bg-[#1C1917] text-[#FAF7F2] flex items-center justify-between">
+              <div>
+                <h3 className="font-serif text-lg font-normal">Đặt Lại Mật Khẩu</h3>
+                <p className="text-[11px] text-stone-400 font-mono">@{selectedUser.username}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsResetPasswordModalOpen(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleResetPassword} className="p-6 space-y-4">
               {resetError && (
-                <div className="p-3 text-xs bg-red-50 border border-red-200 text-red-700 rounded-xl flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 shrink-0 text-red-600" />
-                  <span>{resetError}</span>
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                  {resetError}
                 </div>
               )}
-
               {resetSuccess && (
-                <div className="p-3 text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                  <span>{resetSuccess}</span>
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+                  {resetSuccess}
                 </div>
               )}
 
-              <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Mật khẩu mới (Tối thiểu 6 ký tự) *</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="password"
-                    required
-                    placeholder="Tối thiểu 6 ký tự"
-                    value={newPassword}
-                    onChange={(e) => {
-                      setNewPassword(e.target.value);
-                      if (resetError) setResetError(null);
-                    }}
-                    className="w-full pl-9 pr-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                  Mật Khẩu Mới (Tối thiểu 6 ký tự)
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                />
               </div>
 
-              <div className="space-y-1">
-                <label className="block font-semibold text-stone-700">Xác nhận mật khẩu mới *</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="password"
-                    required
-                    placeholder="Nhập lại mật khẩu mới"
-                    value={confirmPassword}
-                    onChange={(e) => {
-                      setConfirmPassword(e.target.value);
-                      if (resetError) setResetError(null);
-                    }}
-                    className="w-full pl-9 pr-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-600"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                  Nhập Lại Mật Khẩu Mới
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3">
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsResetPasswordModalOpen(false)}
-                  disabled={resetSubmitting}
-                  className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 cursor-pointer font-medium"
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-100 cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
-                  type="button"
-                  onClick={handleResetPassword}
+                  type="submit"
                   disabled={resetSubmitting}
-                  className="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-stone-800 text-white font-medium shadow-md cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
-                  {resetSubmitting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Đang lưu mật khẩu...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-champagne-gold" />
-                      <span>Lưu Mật Khẩu</span>
-                    </>
-                  )}
+                  {resetSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Cập Nhật Mật Khẩu</span>
                 </button>
               </div>
             </form>
@@ -837,4 +1211,3 @@ export default function AdminUsersPage() {
     </div>
   );
 }
-

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession, hashPassword } from '@/lib/auth';
+import { requirePermission, hashPassword } from '@/lib/auth';
+import { sanitizePermissions } from '@/lib/rbac';
 import { AdminRole } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
@@ -12,15 +13,9 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET() {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Chưa đăng nhập hoặc phiên đã hết hạn' }, { status: 401 });
-    }
-
-    // RBAC: SUPER_ADMIN and ADMIN can view users list
-    if (session.role !== AdminRole.SUPER_ADMIN && session.role !== AdminRole.ADMIN) {
-      return NextResponse.json({ error: 'Bạn không có quyền quản lý người dùng' }, { status: 403 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     let users;
     if (session.role === AdminRole.ADMIN) {
@@ -36,6 +31,8 @@ export async function GET() {
           fullName: true,
           email: true,
           role: true,
+          permissions: true,
+          displayLabel: true,
           isActive: true,
           lastLoginAt: true,
           createdAt: true,
@@ -59,6 +56,8 @@ export async function GET() {
           fullName: true,
           email: true,
           role: true,
+          permissions: true,
+          displayLabel: true,
           isActive: true,
           lastLoginAt: true,
           createdAt: true,
@@ -83,23 +82,18 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    }
-
-    if (session.role !== AdminRole.SUPER_ADMIN && session.role !== AdminRole.ADMIN) {
-      return NextResponse.json({ error: 'Bạn không có quyền tạo tài khoản' }, { status: 403 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const body = await request.json();
-    const { username, fullName, email, password, role } = body;
+    const { username, fullName, email, password, role, permissions, displayLabel } = body;
 
-    // Role restrictions for ADMIN
+    // Role restrictions for ADMIN (can create EDITOR / USER accounts)
     if (session.role === AdminRole.ADMIN) {
-      if (role && role !== AdminRole.USER) {
+      if (role && role !== AdminRole.EDITOR && role !== AdminRole.USER) {
         return NextResponse.json(
-          { error: 'Bạn chỉ có quyền tạo tài khoản người dùng thông thường (USER).' },
+          { error: 'Bạn chỉ có quyền tạo tài khoản Thành Viên Phân Hệ (EDITOR).' },
           { status: 403 }
         );
       }
@@ -125,17 +119,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Mật khẩu phải có ít nhất 6 ký tự' }, { status: 400 });
     }
 
-    // Role restrictions
-    let targetRole: AdminRole = AdminRole.USER;
+    // Role resolution
+    let targetRole: AdminRole = AdminRole.EDITOR;
     if (session.role === AdminRole.ADMIN) {
-      targetRole = AdminRole.USER;
+      targetRole = role === AdminRole.USER ? AdminRole.USER : AdminRole.EDITOR;
     } else if (role === AdminRole.SUPER_ADMIN) {
       targetRole = AdminRole.SUPER_ADMIN;
     } else if (role === AdminRole.ADMIN) {
       targetRole = AdminRole.ADMIN;
-    } else {
+    } else if (role === AdminRole.USER) {
       targetRole = AdminRole.USER;
+    } else {
+      targetRole = AdminRole.EDITOR;
     }
+
+    const cleanPermissions =
+      targetRole === AdminRole.SUPER_ADMIN || targetRole === AdminRole.ADMIN
+        ? []
+        : sanitizePermissions(permissions);
+
+    const cleanDisplayLabel =
+      typeof displayLabel === 'string' && displayLabel.trim()
+        ? displayLabel.trim().slice(0, 100)
+        : null;
 
     // Check duplicate username
     const existing = await prisma.adminUser.findUnique({
@@ -155,6 +161,8 @@ export async function POST(request: Request) {
         email: email && typeof email === 'string' && email.trim() ? email.trim() : null,
         passwordHash,
         role: targetRole,
+        permissions: cleanPermissions,
+        displayLabel: cleanDisplayLabel,
         isActive: true,
       },
       select: {
@@ -163,6 +171,8 @@ export async function POST(request: Request) {
         fullName: true,
         email: true,
         role: true,
+        permissions: true,
+        displayLabel: true,
         isActive: true,
         createdAt: true,
       },

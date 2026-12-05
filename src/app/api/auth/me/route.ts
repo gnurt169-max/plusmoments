@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth';
+import { getFreshAdminSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const session = await getAdminSession();
+    const session = await getFreshAdminSession();
     if (!session) {
       return NextResponse.json({ success: false, user: null }, { status: 401 });
     }
@@ -21,4 +21,3 @@ export async function GET() {
     );
   }
 }
-

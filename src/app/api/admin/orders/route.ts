@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getAdminSession();
-    if (!session || (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('PACKAGES');
+    if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
@@ -63,10 +61,8 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const session = await getAdminSession();
-    if (!session || (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('PACKAGES');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json();
     const { id, status, notes } = body;

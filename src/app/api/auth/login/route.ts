@@ -60,13 +60,15 @@ export async function POST(request: Request) {
       data: { lastLoginAt: new Date() },
     });
 
-    // 5. Generate signed JWT session token
+    // 5. Generate signed JWT session token (including granular permissions & displayLabel)
     const token = await createSessionToken({
       userId: user.id,
       username: user.username,
       fullName: user.fullName,
       email: user.email,
       role: user.role,
+      permissions: (user.permissions || []) as any,
+      displayLabel: user.displayLabel || null,
     });
 
     // 6. Set HTTP-only cookie (secure: false on localhost, secure: true on production HTTPS)
@@ -89,6 +91,8 @@ export async function POST(request: Request) {
         fullName: user.fullName,
         email: user.email,
         role: user.role,
+        permissions: user.permissions || [],
+        displayLabel: user.displayLabel || null,
       },
     });
   } catch (error: any) {

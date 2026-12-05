@@ -6,25 +6,36 @@ import { BackgroundImportWidget } from '@/components/admin/BackgroundImportWidge
 import { AdminMediaJobBanner } from '@/components/admin/AdminMediaJobBanner';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { AdminHeader } from '@/components/admin/AdminHeader';
+import { AdminForbiddenView } from '@/components/admin/AdminForbiddenView';
+import { getFreshAdminSession } from '@/lib/auth';
+import {
+  canAccessAdminPath,
+  getRequiredScopeForAdminPath,
+} from '@/lib/rbac';
 
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const headersList = headers();
-  const pathname = headersList.get('x-pathname');
+  const pathname = headersList.get('x-pathname') || '/admin';
 
   // If on login page, render clean full-page without admin sidebar & header
   if (pathname === '/admin/login') {
     return <>{children}</>;
   }
 
+  // Layer 2 Server Route Guard: check live DB role & module permissions
+  const session = await getFreshAdminSession();
+  const isAuthorizedForRoute = session ? canAccessAdminPath(session, pathname) : true;
+  const requiredScope = getRequiredScopeForAdminPath(pathname);
+
   return (
     <MediaImportProvider>
       <AdminNavProvider>
         <div className="flex h-screen w-screen overflow-hidden bg-[#F8F7F4] text-stone-900 font-sans">
-          {/* RESPONSIVE SIDEBAR */}
+          {/* RESPONSIVE SIDEBAR (Layer 1 UI Filtering) */}
           <AdminSidebar />
 
           {/* RIGHT CONTENT COLUMN */}
@@ -34,7 +45,15 @@ export default function AdminLayout({
 
             {/* SCROLLABLE MAIN CONTENT AREA */}
             <main id="main-content" className="flex-1 overflow-y-auto bg-[#F8F7F4]">
-              {children}
+              {session && !isAuthorizedForRoute ? (
+                <AdminForbiddenView
+                  user={session}
+                  requiredScope={requiredScope}
+                  attemptedPath={pathname}
+                />
+              ) : (
+                children
+              )}
             </main>
           </div>
         </div>
