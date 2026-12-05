@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import Link from 'next/link';
 import {
   SearchCheck,
   RefreshCw,
@@ -16,6 +17,7 @@ import {
   StopCircle,
   Sparkles,
   Check,
+  Settings,
 } from 'lucide-react';
 
 interface UrlAuditItem {
@@ -87,6 +89,8 @@ export default function AdminSeoIndexAuditorPage() {
     indexedPercent: 0,
   });
   const [configured, setConfigured] = useState<boolean>(true);
+  const [credentialSource, setCredentialSource] = useState<'ENV' | 'DATABASE' | 'NONE'>('NONE');
+  const [serviceAccountEmail, setServiceAccountEmail] = useState<string | null>(null);
   const [siteUrl, setSiteUrl] = useState<string>('sc-domain:plusmoments.vn');
   const [loading, setLoading] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
@@ -119,6 +123,8 @@ export default function AdminSeoIndexAuditorPage() {
     if (Array.isArray(data.items)) setItems(data.items);
     if (data.stats) setStats(data.stats);
     if (typeof data.configured === 'boolean') setConfigured(data.configured);
+    if (typeof data.credentialSource === 'string') setCredentialSource(data.credentialSource);
+    if (data.serviceAccountEmail !== undefined) setServiceAccountEmail(data.serviceAccountEmail);
     if (typeof data.siteUrl === 'string') setSiteUrl(data.siteUrl);
   };
 
@@ -381,6 +387,11 @@ export default function AdminSeoIndexAuditorPage() {
               </h1>
               <p className="text-xs text-stone-500 mt-0.5">
                 Giám sát trạng thái lập chỉ mục qua Google Search Console URL Inspection API ({siteUrl}) và ép Index hàng loạt.
+                {configured && serviceAccountEmail && (
+                  <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[10px]">
+                    ✓ {credentialSource === 'ENV' ? '.env' : 'Database'} • {serviceAccountEmail}
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -467,13 +478,21 @@ export default function AdminSeoIndexAuditorPage() {
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <div className="font-semibold">
-                Chế độ kiểm tra thủ công (Chưa cấu hình biến môi trường <code className="px-1 py-0.5 rounded bg-amber-100">GOOGLE_INDEXING_CREDENTIALS</code>)
+                Chế độ kiểm tra thủ công (Chưa cấu hình Google Service Account JSON)
               </div>
               <p className="text-amber-900/80 leading-relaxed">
-                Để quét tự động bằng Google URL Inspection API, hãy dán Service Account JSON (đã cấp quyền Owner/Full trên <code>{siteUrl}</code>) vào biến <code>GOOGLE_INDEXING_CREDENTIALS</code> trên server. Ngay lúc này bạn vẫn có thể bấm <strong>Soi trên GSC ↗</strong>, <strong>Tìm trên Google ↗</strong> và bấm trực tiếp vào nhãn trạng thái để tự đánh dấu từng URL.
+                Bạn có thể dán trực tiếp file <strong>Google Service Account JSON</strong> (đã cấp quyền Owner trên <code>{siteUrl}</code>) ngay trong mục <strong>Cài Đặt &amp; Tracking SEO</strong> mà không cần sửa file <code>.env</code> trên VPS, hoặc bấm <strong>Soi GSC ↗</strong> / <strong>Google ↗</strong> để kiểm tra thủ công từng dòng.
               </p>
             </div>
           </div>
+
+          <Link
+            href="/admin/settings?tab=seo#google-service-account"
+            className="shrink-0 h-9 px-4 rounded-xl bg-stone-900 hover:bg-[#8C6D46] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <Settings className="w-3.5 h-3.5 text-amber-300" />
+            <span>Dán Service Account JSON Ngay</span>
+          </Link>
         </div>
       )}
 

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { revalidatePath, revalidateTag } from 'next/cache';
+import { prisma } from '@/lib/prisma';
 
 export interface GoogleServiceAccount {
   client_email: string;
@@ -71,8 +72,8 @@ export function buildGscInspectUrl(targetUrl?: string | null, baseUrl?: string |
   return `https://search.google.com/search-console/inspect?resource_id=${resourceId}&id=${targetInspectUrl}&hl=vi`;
 }
 
-export function parseGoogleIndexingCredentials(): GoogleServiceAccount | null {
-  const raw = process.env.GOOGLE_INDEXING_CREDENTIALS?.trim();
+export function parseServiceAccountJsonString(rawInput?: string | null): GoogleServiceAccount | null {
+  const raw = rawInput?.trim();
   if (!raw) return null;
 
   let jsonString = raw;
@@ -104,9 +105,43 @@ export function parseGoogleIndexingCredentials(): GoogleServiceAccount | null {
       };
     }
   } catch (err) {
-    console.error('[GOOGLE_INDEXING] Failed to parse GOOGLE_INDEXING_CREDENTIALS:', err);
+    console.error('[GOOGLE_INDEXING] Failed to parse Service Account JSON:', err);
   }
   return null;
+}
+
+export function parseGoogleIndexingCredentials(): GoogleServiceAccount | null {
+  return parseServiceAccountJsonString(process.env.GOOGLE_INDEXING_CREDENTIALS);
+}
+
+/**
+ * Resolves Google Service Account credentials with safe priority:
+ * 1) Environment variable `GOOGLE_INDEXING_CREDENTIALS` (highest priority)
+ * 2) Database fallback `SystemSetting.googleServiceAccountJson`
+ */
+export async function resolveGoogleIndexingCredentials(): Promise<{
+  account: GoogleServiceAccount | null;
+  source: 'ENV' | 'DATABASE' | 'NONE';
+}> {
+  const fromEnv = parseServiceAccountJsonString(process.env.GOOGLE_INDEXING_CREDENTIALS);
+  if (fromEnv) {
+    return { account: fromEnv, source: 'ENV' };
+  }
+
+  try {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { id: 'default' },
+      select: { googleServiceAccountJson: true },
+    });
+    const fromDb = parseServiceAccountJsonString(setting?.googleServiceAccountJson);
+    if (fromDb) {
+      return { account: fromDb, source: 'DATABASE' };
+    }
+  } catch (err) {
+    console.warn('[GOOGLE_INDEXING] Could not read DB googleServiceAccountJson:', err);
+  }
+
+  return { account: null, source: 'NONE' };
 }
 
 export function isGoogleIndexingConfigured(): boolean {
@@ -205,7 +240,7 @@ export async function requestGoogleUrlIndex(
   baseUrl?: string | null
 ): Promise<GoogleIndexResult> {
   const gscInspectUrl = buildGscInspectUrl(url, baseUrl);
-  const sa = parseGoogleIndexingCredentials();
+  const { account: sa } = await resolveGoogleIndexingCredentials();
 
   if (!sa) {
     return {
@@ -283,7 +318,7 @@ export async function requestGoogleBatchIndex(
   results: GoogleIndexResult[];
 }> {
   const uniqueUrls = Array.from(new Set(urls.filter(Boolean)));
-  const sa = parseGoogleIndexingCredentials();
+  const { account: sa } = await resolveGoogleIndexingCredentials();
 
   if (!sa) {
     return {
@@ -404,7 +439,7 @@ export async function inspectGoogleUrlsBatch(
 }> {
   const siteUrl = getGscSiteUrl(baseUrl);
   const uniqueUrls = Array.from(new Set(urls.map((u) => u.trim()).filter(Boolean))).slice(0, 10);
-  const sa = parseGoogleIndexingCredentials();
+  const { account: sa } = await resolveGoogleIndexingCredentials();
 
   if (!sa) {
     return {
@@ -412,7 +447,7 @@ export async function inspectGoogleUrlsBatch(
       siteUrl,
       results: [],
       message:
-        'Chưa cấu hình biến môi trường GOOGLE_INDEXING_CREDENTIALS (Service Account JSON). Bạn vẫn có thể bấm "Soi trên GSC" / "Tìm trên Google" hoặc tự đánh dấu trạng thái từng URL.',
+        'Chưa cấu hình Google Service Account JSON (trong .env hoặc Cài Đặt & Tracking SEO). Hãy dán file JSON trong phần Cài Đặt SEO hoặc bấm "Soi trên GSC" / "Tìm trên Google".',
     };
   }
 
@@ -524,4 +559,104 @@ export async function inspectGoogleUrlsBatch(
     siteUrl,
     results,
   };
+}
+
+/**
+ * Validates Service Account JSON & tests real connectivity against Google Search Console URL Inspection API.
+ */
+export async function testGoogleSearchConsoleConnection(
+  overrideJson?: string | null,
+  baseUrl?: string | null
+): Promise<{
+  ok: boolean;
+  source: 'OVERRIDE' | 'ENV' | 'DATABASE' | 'NONE';
+  clientEmail?: string;
+  siteUrl: string;
+  verdict?: string;
+  coverageState?: string;
+  message: string;
+}> {
+  const cleanBase = getCanonicalBaseUrl(baseUrl);
+  const siteUrl = getGscSiteUrl(cleanBase);
+
+  let sa: GoogleServiceAccount | null = null;
+  let source: 'OVERRIDE' | 'ENV' | 'DATABASE' | 'NONE' = 'NONE';
+
+  if (overrideJson && overrideJson.trim()) {
+    sa = parseServiceAccountJsonString(overrideJson);
+    if (!sa) {
+      return {
+        ok: false,
+        source: 'OVERRIDE',
+        siteUrl,
+        message:
+          'Nội dung Google Service Account JSON không hợp lệ (cần có đủ client_email và private_key chuẩn JSON của Google Cloud).',
+      };
+    }
+    source = 'OVERRIDE';
+  } else {
+    const resolved = await resolveGoogleIndexingCredentials();
+    sa = resolved.account;
+    source = resolved.source;
+  }
+
+  if (!sa) {
+    return {
+      ok: false,
+      source: 'NONE',
+      siteUrl,
+      message: 'Chưa tìm thấy Google Service Account JSON trong .env hoặc cơ sở dữ liệu.',
+    };
+  }
+
+  try {
+    const accessToken = await fetchGoogleAccessTokenWithScope(
+      sa,
+      `${WEBMASTERS_READONLY_SCOPE} ${INDEXING_SCOPE}`
+    );
+
+    const res = await fetch(URL_INSPECTION_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        inspectionUrl: cleanBase,
+        siteUrl,
+        languageCode: 'vi',
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const errMsg = data?.error?.message || `HTTP ${res.status}`;
+      return {
+        ok: false,
+        source,
+        clientEmail: sa.client_email,
+        siteUrl,
+        message: `Xác thực OAuth thành công (${sa.client_email}), nhưng GSC trả về lỗi: ${errMsg}. Hãy chắc chắn bạn đã thêm email "${sa.client_email}" làm Chủ sở hữu (Owner) trên tài sản "${siteUrl}" trong Google Search Console.`,
+      };
+    }
+
+    const indexStatus = data?.inspectionResult?.indexStatusResult || {};
+    return {
+      ok: true,
+      source,
+      clientEmail: sa.client_email,
+      siteUrl,
+      verdict: indexStatus.verdict || 'UNKNOWN',
+      coverageState: indexStatus.coverageState || '',
+      message: `Kết nối Google Search Console thành công (${sa.client_email}) trên ${siteUrl}! Trang chủ: ${indexStatus.coverageState || indexStatus.verdict || 'OK'}.`,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      source,
+      clientEmail: sa.client_email,
+      siteUrl,
+      message: `Không thể kết nối tới Google OAuth/GSC: ${err?.message || 'Unknown error'}`,
+    };
+  }
 }

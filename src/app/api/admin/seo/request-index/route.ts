@@ -42,6 +42,8 @@ export async function POST(request: Request) {
         `${baseUrl}`,
         `${baseUrl}/bo-suu-tap`,
         `${baseUrl}/bang-gia`,
+        `${baseUrl}/blog`,
+        `${baseUrl}/thiep-cuoi-online`,
         `${baseUrl}/lien-he`,
       ];
       const albumUrls = publishedAlbums.map((a) => `${baseUrl}/bo-suu-tap/${a.slug}`);

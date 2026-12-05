@@ -42,6 +42,7 @@ import {
   Type,
   RotateCcw,
   Download,
+  Upload,
 } from 'lucide-react';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/common/BrandLogo';
@@ -153,6 +154,12 @@ export default function AdminSettingsPage() {
 
   // Pinecone Vector DB state
   const [showPineconeKey, setShowPineconeKey] = useState(false);
+
+  // Google Search Console / Indexing Service Account JSON state
+  const [gscSource, setGscSource] = useState<'ENV' | 'DATABASE' | 'NONE'>('NONE');
+  const [gscEmail, setGscEmail] = useState<string>('');
+  const [testingGsc, setTestingGsc] = useState(false);
+  const [gscTestResult, setGscTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [testingPinecone, setTestingPinecone] = useState(false);
   const [pineconeTestResult, setPineconeTestResult] = useState<{
     success: boolean;
@@ -193,6 +200,7 @@ export default function AdminSettingsPage() {
     defaultMetaDescription: '',
     defaultOgImage: '',
     canonicalBaseUrl: '',
+    googleServiceAccountJson: '',
 
     // Ads Tracking
     gtmId: '',
@@ -362,6 +370,7 @@ export default function AdminSettingsPage() {
             defaultMetaDescription: s.defaultMetaDescription || '',
             defaultOgImage: s.defaultOgImage || '',
             canonicalBaseUrl: s.canonicalBaseUrl || '',
+            googleServiceAccountJson: s.googleServiceAccountJson || '',
 
             gtmId: s.gtmId || s.googleTagManagerId || '',
             googleTagManagerId: s.googleTagManagerId || s.gtmId || '',
@@ -463,6 +472,12 @@ export default function AdminSettingsPage() {
               s.maintenanceNotice ||
               'PlusMoments đang tiến hành nâng cấp hệ thống định kỳ. Chúng tôi sẽ trở lại trong ít phút.',
           });
+          if (s.googleServiceAccountSource) {
+            setGscSource(s.googleServiceAccountSource);
+          }
+          if (typeof s.googleServiceAccountEmail === 'string') {
+            setGscEmail(s.googleServiceAccountEmail);
+          }
         } else {
           setErrorMessage(data.error || 'Không thể đọc cấu hình.');
         }
@@ -883,6 +898,61 @@ export default function AdminSettingsPage() {
     } finally {
       setDownloadingBackup(false);
     }
+  };
+
+  const handleSaveAndTestGsc = async () => {
+    try {
+      setTestingGsc(true);
+      setGscTestResult(null);
+      const res = await fetch('/api/admin/seo/index-audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save-and-test-credentials',
+          googleServiceAccountJson: formData.googleServiceAccountJson || '',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setGscTestResult({
+          ok: false,
+          message: data.error || 'Không thể lưu hoặc kiểm tra kết nối GSC.',
+        });
+        return;
+      }
+      if (data.credentialSource) setGscSource(data.credentialSource);
+      if (typeof data.serviceAccountEmail === 'string') {
+        setGscEmail(data.serviceAccountEmail);
+      } else if (data.testResult?.clientEmail) {
+        setGscEmail(data.testResult.clientEmail);
+      }
+      setGscTestResult({
+        ok: Boolean(data.testResult?.ok),
+        message: data.testResult?.message || data.message || 'Đã lưu cấu hình GSC.',
+      });
+    } catch (err: any) {
+      setGscTestResult({
+        ok: false,
+        message: 'Lỗi kết nối: ' + (err?.message || 'Unknown error'),
+      });
+    } finally {
+      setTestingGsc(false);
+    }
+  };
+
+  const handleLoadGscJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      if (content.trim()) {
+        setFormData((prev) => ({ ...prev, googleServiceAccountJson: content.trim() }));
+        setGscTestResult(null);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   if (loading) {
@@ -2774,6 +2844,125 @@ export default function AdminSettingsPage() {
                 {formData.defaultMetaDescription ||
                   'Studio chụp ảnh cưới cao cấp PlusMoments tại TP.HCM. Phong cách ảnh cưới Pre-Wedding điện ảnh...'}
               </p>
+            </div>
+
+            {/* Google Search Console & Indexing API Service Account JSON */}
+            <div
+              id="google-service-account"
+              className="p-6 bg-[#FAF8F5] rounded-2xl border border-[#8C6D46]/25 space-y-4"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-200/80 pb-3.5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-sm font-semibold text-stone-900">
+                      Google Service Account JSON (URL Inspection &amp; Indexing API)
+                    </h4>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${
+                        gscSource === 'ENV'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : gscSource === 'DATABASE'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-stone-100 text-stone-500 border-stone-200'
+                      }`}
+                    >
+                      {gscSource === 'ENV'
+                        ? 'Đang dùng .env'
+                        : gscSource === 'DATABASE'
+                          ? 'Đang dùng Database'
+                          : 'Chưa cấu hình'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-500 mt-1 leading-relaxed">
+                    Dán trực tiếp nội dung file JSON của Google Service Account (đã thêm quyền Owner trên <code className="px-1 py-0.5 bg-white rounded border border-stone-200">sc-domain:plusmoments.vn</code>) để dùng ngay mà không cần chỉnh file <code>.env</code> trên VPS. Hệ thống tự động ưu tiên biến <code>GOOGLE_INDEXING_CREDENTIALS</code> nếu có, ngược lại sẽ đọc từ đây.
+                  </p>
+                  {gscEmail && (
+                    <p className="text-[11px] text-emerald-700 font-mono mt-1">
+                      Service Account đang hoạt động: <strong>{gscEmail}</strong>
+                    </p>
+                  )}
+                </div>
+
+                <Link
+                  href="/admin/seo-index"
+                  className="shrink-0 h-9 px-3.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 text-xs font-medium inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#8C6D46]" />
+                  <span>Mở Kiểm Tra Index</span>
+                </Link>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-stone-700">
+                    Nội dung Google Service Account JSON
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white hover:bg-stone-100 border border-stone-300 text-[11px] font-medium text-stone-700 cursor-pointer">
+                    <Upload className="w-3 h-3 text-[#8C6D46]" />
+                    <span>Chọn file .json từ máy</span>
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      className="hidden"
+                      onChange={handleLoadGscJsonFile}
+                    />
+                  </label>
+                </div>
+
+                <textarea
+                  rows={5}
+                  value={formData.googleServiceAccountJson || ''}
+                  onChange={(e) =>
+                    setFormData({ ...formData, googleServiceAccountJson: e.target.value })
+                  }
+                  placeholder={'{\n  "type": "service_account",\n  "project_id": "...",\n  "private_key": "-----BEGIN PRIVATE KEY-----\\n...",\n  "client_email": "...@...iam.gserviceaccount.com"\n}'}
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs font-mono text-stone-800 placeholder:text-stone-400 focus:border-[#8C6D46] focus:outline-none leading-relaxed"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  disabled={testingGsc}
+                  onClick={handleSaveAndTestGsc}
+                  className="h-10 px-5 rounded-xl bg-stone-900 hover:bg-[#8C6D46] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  {testingGsc ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />
+                  )}
+                  <span>
+                    {testingGsc
+                      ? 'Đang Lưu & Kiểm Tra GSC...'
+                      : 'Lưu & Kiểm Tra Kết Nối GSC'}
+                  </span>
+                </button>
+
+                {formData.googleServiceAccountJson && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormData({ ...formData, googleServiceAccountJson: '' })
+                    }
+                    className="text-xs text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Xóa JSON khỏi ô nhập
+                  </button>
+                )}
+              </div>
+
+              {gscTestResult && (
+                <div
+                  className={`p-3.5 rounded-xl border text-xs leading-relaxed ${
+                    gscTestResult.ok
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {gscTestResult.message}
+                </div>
+              )}
             </div>
           </div>
         )}

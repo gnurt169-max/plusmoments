@@ -103,6 +103,9 @@ model SystemSetting {
   tiktokUrl               String?
   youtubeUrl              String?
 
+  // Google Search Console & Indexing API Service Account JSON (fallback nếu .env chưa cấu hình)
+  googleServiceAccountJson String? @db.Text
+
   // Google Drive Media Integration & Auto WebP Pipeline
   driveFolderUrl          String?  @default("")
   driveFolderId           String?  @default("")

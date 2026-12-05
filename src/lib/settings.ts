@@ -80,6 +80,7 @@ async function fetchSystemSettingsFromDb() {
       instagramUrl: 'https://instagram.com/plusmoments.vn',
       tiktokUrl: 'https://tiktok.com/@plusmoments.vn',
       youtubeUrl: 'https://youtube.com/@plusmoments.vn',
+      googleServiceAccountJson: '',
       driveFolderUrl: '',
       driveFolderId: '',
       googleDriveApiKey: '',

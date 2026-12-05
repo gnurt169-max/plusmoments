@@ -5,10 +5,13 @@ import { getSystemSettings } from '@/lib/settings';
 import {
   getCanonicalBaseUrl,
   getGscSiteUrl,
-  isGoogleIndexingConfigured,
+  resolveGoogleIndexingCredentials,
+  parseServiceAccountJsonString,
   inspectGoogleUrlsBatch,
   requestGoogleBatchIndex,
+  testGoogleSearchConsoleConnection,
 } from '@/lib/google-indexing';
+import { revalidateTag } from 'next/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -140,8 +143,12 @@ async function loadAuditSnapshot(baseUrl: string) {
   const canonicalIssues = rows.filter((r) => r.canonicalMismatch).length;
   const indexedPercent = total > 0 ? Math.round((indexed / total) * 100) : 0;
 
+  const { account, source } = await resolveGoogleIndexingCredentials();
+
   return {
-    configured: isGoogleIndexingConfigured(),
+    configured: Boolean(account),
+    credentialSource: source,
+    serviceAccountEmail: account?.client_email || null,
     baseUrl,
     siteUrl: getGscSiteUrl(baseUrl),
     stats: {
@@ -330,6 +337,53 @@ export async function POST(request: Request) {
         success: true,
         action: 'mark-manual',
         message: isIndexed ? 'Đã đánh dấu URL là Đã Index.' : 'Đã đánh dấu URL là Chưa Index.',
+        ...snapshot,
+      });
+    }
+
+    // 5. SAVE GOOGLE SERVICE ACCOUNT JSON TO DB & TEST LIVE GSC CONNECTION
+    if (action === 'save-and-test-credentials' || action === 'test-credentials') {
+      const rawJson =
+        typeof body.googleServiceAccountJson === 'string'
+          ? body.googleServiceAccountJson.trim()
+          : '';
+
+      if (action === 'save-and-test-credentials') {
+        if (rawJson) {
+          const parsed = parseServiceAccountJsonString(rawJson);
+          if (!parsed) {
+            return NextResponse.json(
+              {
+                success: false,
+                error:
+                  'File Google Service Account JSON không đúng định dạng (thiếu client_email hoặc private_key).',
+              },
+              { status: 400 }
+            );
+          }
+        }
+
+        await prisma.systemSetting.upsert({
+          where: { id: 'default' },
+          update: { googleServiceAccountJson: rawJson || null },
+          create: { id: 'default', googleServiceAccountJson: rawJson || null },
+        });
+        try {
+          revalidateTag('settings');
+        } catch {}
+      }
+
+      const testRes = await testGoogleSearchConsoleConnection(
+        rawJson || undefined,
+        baseUrl
+      );
+      const snapshot = await loadAuditSnapshot(baseUrl);
+
+      return NextResponse.json({
+        success: true,
+        action,
+        testResult: testRes,
+        message: testRes.message,
         ...snapshot,
       });
     }

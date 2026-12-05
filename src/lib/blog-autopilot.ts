@@ -620,7 +620,7 @@ ${photoBlocks[3] || ''}`,
 
   // 5. Finalize fields, enforce inline images/links, guarantee unique slug
   const finalTitle = String(parsed.title || '').trim().slice(0, 120);
-  const rawSlug = slugifyVietnamese(String(parsed.slug || finalTitle)) || `cam-nang-cuoi-${dateStr}`;
+  const rawSlug = slugifyVietnamese(String(parsed.slug || finalTitle)) || `blog-${dateStr}`;
   let finalSlug = rawSlug;
   const existingWithSlug = await prisma.blogPost.findUnique({ where: { slug: finalSlug }, select: { id: true } });
   if (existingWithSlug) {
@@ -688,8 +688,6 @@ ${photoBlocks[3] || ''}`,
     revalidateTag('blogs');
     revalidatePath('/blog');
     revalidatePath(`/blog/${created.slug}`);
-    revalidatePath('/cam-nang-cuoi');
-    revalidatePath(`/cam-nang-cuoi/${created.slug}`);
     revalidatePath('/sitemap.xml');
     await regenerateLlmsTxt().catch(() => {});
   } catch (err) {

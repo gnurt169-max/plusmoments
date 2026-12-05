@@ -8,6 +8,7 @@ import { syncBankSettingsToSeeds } from '@/lib/seed-sync';
 import { getAdminSession, assertRole } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 import { resolveGoogleMapsUrl } from '@/lib/maps-converter';
+import { resolveGoogleIndexingCredentials } from '@/lib/google-indexing';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,9 @@ export async function GET() {
       settings[key] = val === null || val === undefined ? '' : val;
     }
     settings.ga4Id = settings.googleAnalyticsId || '';
+    const gscCreds = await resolveGoogleIndexingCredentials();
+    settings.googleServiceAccountSource = gscCreds.source;
+    settings.googleServiceAccountEmail = gscCreds.account?.client_email || '';
 
     // RBAC: If ADMIN, hide sensitive API Keys & Maintenance data
     if (authCheck.session.role === AdminRole.ADMIN) {
@@ -119,6 +123,7 @@ export async function PUT(request: Request) {
       'instagramUrl',
       'tiktokUrl',
       'youtubeUrl',
+      'googleServiceAccountJson',
       'driveFolderUrl',
       'driveFolderId',
       'googleDriveApiKey',

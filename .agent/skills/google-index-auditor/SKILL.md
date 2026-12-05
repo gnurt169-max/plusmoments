@@ -17,9 +17,9 @@ Mọi phiên kiểm tra Index phải gom đầy đủ 100% URL công khai thực
 
 | Nhóm URL (`group`) | Đường Dẫn Chuẩn (`canonicalBaseUrl` = `https://plusmoments.vn`) | Nguồn Truy Vấn Database |
 | :--- | :--- | :--- |
-| **Core Pages (`CORE`)** | `/`, `/bo-suu-tap`, `/bang-gia`, `/blog` (và `/cam-nang-cuoi`), `/thiep-cuoi-online`, `/lien-he` | Tĩnh theo cấu trúc App Router & `sitemap.ts` |
+| **Core Pages (`CORE`)** | `/`, `/bo-suu-tap`, `/bang-gia`, `/blog`, `/thiep-cuoi-online`, `/lien-he` | Tĩnh theo cấu trúc App Router & `sitemap.ts` |
 | **Bộ Sưu Tập (`ALBUM`)** | `/bo-suu-tap/[slug]` | `prisma.album.findMany({ where: { published: true } })` |
-| **Cẩm Nang Cưới (`BLOG`)** | `/blog/[slug]` (đồng bộ canonical với `/cam-nang-cuoi/[slug]`) | `prisma.blogPost.findMany({ where: { published: true } })` |
+| **Cẩm Nang Cưới (`BLOG`)** | `/blog/[slug]` (route chuẩn duy nhất, không dùng `/cam-nang-cuoi`) | `prisma.blogPost.findMany({ where: { published: true } })` |
 | **Thiệp Cưới Mẫu (`INVITATION`)** | `/thiep-cuoi/[slug]` | `prisma.weddingInvitation.findMany({ where: { isPublished: true } })` (ưu tiên `mau-thiep-*` và thiệp công khai) |
 
 > **Nguyên tắc Canonical nhất quán:** URL đưa đi kiểm tra phải trùng khớp tuyệt đối với thẻ `<link rel="canonical">` và `<loc>` trong `sitemap.xml` (không thừa dấu `/` ở cuối, luôn dùng `https://plusmoments.vn`).
