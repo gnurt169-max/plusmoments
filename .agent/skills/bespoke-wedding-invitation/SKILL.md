@@ -12,6 +12,7 @@ Luôn phối hợp đồng bộ với:
 - Chuyển động điện ảnh 60fps: **[.agent/skills/luxury-motion-design/SKILL.md](../luxury-motion-design/SKILL.md)**
 - Trưng bày ảnh cưới Zero-Crop & Cinema Lightbox: **[.agent/skills/luxury-album-exhibition/SKILL.md](../luxury-album-exhibition/SKILL.md)**
 - Sinh & trình diễn Thiệp Mẫu từ Album thật: **[.agent/skills/curated-invitation-showcase/SKILL.md](../curated-invitation-showcase/SKILL.md)**
+- Trang tổng quan Thiệp Cưới Online (`/thiep-cuoi`): **[.agent/skills/bespoke-invitation-atelier-hub/SKILL.md](../bespoke-invitation-atelier-hub/SKILL.md)**
 
 ---
 

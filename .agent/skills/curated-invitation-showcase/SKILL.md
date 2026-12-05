@@ -9,6 +9,7 @@ Skill này chuẩn hóa quy trình sinh tự động, quản trị và trình di
 
 Luôn phối hợp đồng bộ với:
 - Quy chuẩn Thiệp Cưới Haute Couture 7 chương: **[.agent/skills/bespoke-wedding-invitation/SKILL.md](../bespoke-wedding-invitation/SKILL.md)**
+- Quy chuẩn trang tổng quan `/thiep-cuoi`: **[.agent/skills/bespoke-invitation-atelier-hub/SKILL.md](../bespoke-invitation-atelier-hub/SKILL.md)**
 - Kiến trúc thị giác Quiet Luxury: **[.agent/skills/editorial-luxury-ui/SKILL.md](../editorial-luxury-ui/SKILL.md)**
 - Chuyển động điện ảnh 60fps: **[.agent/skills/luxury-motion-design/SKILL.md](../luxury-motion-design/SKILL.md)**
 
