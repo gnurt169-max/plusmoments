@@ -22,10 +22,17 @@ export async function GET(request: NextRequest) {
       includeAdminDetails: false,
     });
 
-    return NextResponse.json({
-      success: true,
-      data,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, max-age=0',
+        },
+      }
+    );
   } catch (error) {
     console.error('[GET /api/calendar] Error:', error);
     return NextResponse.json(

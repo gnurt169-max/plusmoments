@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   CalendarDays,
@@ -52,10 +52,17 @@ export function WeddingDemandCalendar({
   const { contact } = useContact();
   const today = useMemo(() => getTodayVietnamParts(), []);
 
-  const [year, setYear] = useState<number>(initialData?.year ?? today.year);
-  const [month, setMonth] = useState<number>(initialData?.month ?? today.month);
+  const [viewMonth, setViewMonth] = useState<{ year: number; month: number }>({
+    year: initialData?.year ?? today.year,
+    month: initialData?.month ?? today.month,
+  });
+  const { year, month } = viewMonth;
   const [summary, setSummary] = useState<WeddingCalendarMonthSummary | null>(initialData ?? null);
   const [loading, setLoading] = useState<boolean>(!initialData);
+  const requestSeqRef = useRef<number>(0);
+  const loadedKeyRef = useRef<string | null>(
+    initialData ? `${initialData.year}-${initialData.month}` : null
+  );
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => {
     if (initialData) {
       const todayDay = initialData.days.find((d) => d.isToday);
@@ -72,11 +79,16 @@ export function WeddingDemandCalendar({
   const zaloBaseUrl = contact.zaloUrl || `https://zalo.me/${cleanPhone}`;
 
   const fetchMonth = useCallback(async (targetYear: number, targetMonth: number) => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
-      const res = await fetch(`/api/calendar?year=${targetYear}&month=${targetMonth}`);
+      const res = await fetch(`/api/calendar?year=${targetYear}&month=${targetMonth}`, {
+        cache: 'no-store',
+      });
       const json = await res.json();
+      if (seq !== requestSeqRef.current) return;
       if (json.success && json.data) {
+        loadedKeyRef.current = `${json.data.year}-${json.data.month}`;
         setSummary(json.data);
         setSelectedDateKey((prev) => {
           const exists = json.data.days.some((d: WeddingCalendarDay) => d.dateKey === prev);
@@ -86,18 +98,24 @@ export function WeddingDemandCalendar({
         });
       }
     } catch (err) {
-      console.error('[WeddingDemandCalendar] Fetch error:', err);
+      if (seq === requestSeqRef.current) {
+        console.error('[WeddingDemandCalendar] Fetch error:', err);
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (initialData && year === initialData.year && month === initialData.month && summary) {
+    const requestedKey = `${year}-${month}`;
+    // Only skip fetch if the currently rendered summary ALREADY matches the requested (year, month)
+    if (loadedKeyRef.current === requestedKey) {
       return;
     }
     fetchMonth(year, month);
-  }, [year, month, initialData, fetchMonth]);
+  }, [year, month, fetchMonth]);
 
   const selectedDay = useMemo(() => {
     if (!summary) return null;
@@ -111,21 +129,19 @@ export function WeddingDemandCalendar({
   }, [summary]);
 
   const handlePrevMonth = () => {
-    if (month === 1) {
-      setYear((y) => y - 1);
-      setMonth(12);
-    } else {
-      setMonth((m) => m - 1);
-    }
+    setViewMonth((prev) =>
+      prev.month === 1
+        ? { year: prev.year - 1, month: 12 }
+        : { year: prev.year, month: prev.month - 1 }
+    );
   };
 
   const handleNextMonth = () => {
-    if (month === 12) {
-      setYear((y) => y + 1);
-      setMonth(1);
-    } else {
-      setMonth((m) => m + 1);
-    }
+    setViewMonth((prev) =>
+      prev.month === 12
+        ? { year: prev.year + 1, month: 1 }
+        : { year: prev.year, month: prev.month + 1 }
+    );
   };
 
   const handleHoldClick = (day: WeddingCalendarDay) => {

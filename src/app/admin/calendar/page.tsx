@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   CalendarDays,
@@ -35,10 +35,14 @@ const DEMAND_OPTIONS: { level: DemandLevel; label: string; dot: string }[] = [
 
 export default function AdminWeddingCalendarPage() {
   const today = useMemo(() => getTodayVietnamParts(), []);
-  const [year, setYear] = useState<number>(today.year);
-  const [month, setMonth] = useState<number>(today.month);
+  const [viewMonth, setViewMonth] = useState<{ year: number; month: number }>({
+    year: today.year,
+    month: today.month,
+  });
+  const { year, month } = viewMonth;
   const [summary, setSummary] = useState<WeddingCalendarMonthSummary | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const requestSeqRef = useRef<number>(0);
   const [selectedDateKey, setSelectedDateKey] = useState<string>(today.dateKey);
 
   // Inspector form state
@@ -50,12 +54,14 @@ export default function AdminWeddingCalendarPage() {
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const fetchMonth = useCallback(async (y: number, m: number) => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const res = await fetch(`/api/admin/calendar?year=${y}&month=${m}`, {
         cache: 'no-store',
       });
       const json = await res.json();
+      if (seq !== requestSeqRef.current) return;
       if (json.success && json.data) {
         setSummary(json.data);
         setSelectedDateKey((prev) => {
@@ -66,9 +72,13 @@ export default function AdminWeddingCalendarPage() {
         });
       }
     } catch (err) {
-      console.error('Failed to load calendar:', err);
+      if (seq === requestSeqRef.current) {
+        console.error('Failed to load calendar:', err);
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -90,26 +100,23 @@ export default function AdminWeddingCalendarPage() {
   }, [selectedDay]);
 
   const handlePrevMonth = () => {
-    if (month === 1) {
-      setYear((y) => y - 1);
-      setMonth(12);
-    } else {
-      setMonth((m) => m - 1);
-    }
+    setViewMonth((prev) =>
+      prev.month === 1
+        ? { year: prev.year - 1, month: 12 }
+        : { year: prev.year, month: prev.month - 1 }
+    );
   };
 
   const handleNextMonth = () => {
-    if (month === 12) {
-      setYear((y) => y + 1);
-      setMonth(1);
-    } else {
-      setMonth((m) => m + 1);
-    }
+    setViewMonth((prev) =>
+      prev.month === 12
+        ? { year: prev.year + 1, month: 1 }
+        : { year: prev.year, month: prev.month + 1 }
+    );
   };
 
   const handleJumpToday = () => {
-    setYear(today.year);
-    setMonth(today.month);
+    setViewMonth({ year: today.year, month: today.month });
     setSelectedDateKey(today.dateKey);
   };
 
