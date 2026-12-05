@@ -11,6 +11,7 @@ Luôn phối hợp đồng bộ với:
 - Kiến trúc thị giác Quiet Luxury: **[.agent/skills/editorial-luxury-ui/SKILL.md](../editorial-luxury-ui/SKILL.md)**
 - Chuyển động điện ảnh 60fps: **[.agent/skills/luxury-motion-design/SKILL.md](../luxury-motion-design/SKILL.md)**
 - Lịch Đỏ – Lịch Xanh tra cứu ngày đẹp: **[.agent/skills/wedding-demand-calendar/SKILL.md](../wedding-demand-calendar/SKILL.md)**
+- Giao diện Ấn Phẩm Lịch Nghệ Thuật: **[.agent/skills/luxury-almanac-calendar-ui/SKILL.md](../luxury-almanac-calendar-ui/SKILL.md)**
 
 ---
 

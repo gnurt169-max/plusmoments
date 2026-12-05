@@ -8,6 +8,7 @@ description: Quy chuẩn thiết kế và triển khai tính năng Lịch Đỏ 
 Skill này chuẩn hóa toàn bộ kiến trúc thuật toán, hệ thống màu sắc Quiet Luxury, dữ liệu quản trị và trải nghiệm chuyển đổi hai chiều cho tính năng **Lịch Đỏ – Lịch Xanh (Tra Cứu Ngày Đẹp & Mức Độ Nhu Cầu Chụp Ảnh Cưới)** trên **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**.
 
 Luôn phối hợp đồng bộ với:
+- Giao diện Ấn Phẩm Lịch Nghệ Thuật: **[.agent/skills/luxury-almanac-calendar-ui/SKILL.md](../luxury-almanac-calendar-ui/SKILL.md)**
 - Kiến trúc thị giác Quiet Luxury: **[.agent/skills/editorial-luxury-ui/SKILL.md](../editorial-luxury-ui/SKILL.md)**
 - Trải nghiệm di động & Thumb-Zone UX: **[.agent/skills/mobile-luxury-ux/SKILL.md](../mobile-luxury-ux/SKILL.md)**
 - Chuyển động điện ảnh 60fps: **[.agent/skills/luxury-motion-design/SKILL.md](../luxury-motion-design/SKILL.md)**
