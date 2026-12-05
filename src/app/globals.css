@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --background: #FAF8F5;
+    --background: #FAF7F2;
     --foreground: #1C1917;
     --font-serif: var(--font-playfair);
     --font-sans: var(--font-montserrat);

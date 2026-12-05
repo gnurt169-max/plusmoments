@@ -251,83 +251,96 @@ export function BrandPhilosophySection({
         ];
 
   return (
-    <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="bg-[#FAF7F2] rounded-3xl border border-[#C5A070]/30 px-6 sm:px-12 py-12 sm:py-16 shadow-[0_16px_50px_rgba(28,25,23,0.04)] space-y-10">
-        {/* Heading + Self-Drawing Gold Hairline */}
-        <div className="text-center max-w-2xl mx-auto space-y-4">
-          <motion.p
-            initial={{ opacity: 0, y: 10 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={LUXURY_VIEWPORT}
-            transition={{ duration: 0.7, ease: LUXURY_EASE }}
-            className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#A68256]"
-          >
-            Triết Lý &amp; Dấu Ấn Thương Hiệu
-          </motion.p>
-
-          <h2 className="font-serif text-2xl sm:text-4xl font-light text-[#1C1917] leading-snug">
-            <EditorialLineReveal
-              lines={['Lưu Giữ Rung Cảm Thuần Khiết,', 'Vượt Qua Mọi Xu Hướng Thoáng Qua']}
-            />
-          </h2>
-
-          <ChampagneDivider className="w-28 mx-auto my-2" delay={0.18} />
-
-          <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={LUXURY_VIEWPORT}
-            transition={{ duration: 0.8, delay: 0.15, ease: LUXURY_EASE }}
-            className="text-xs sm:text-sm text-stone-600 font-light leading-relaxed"
-          >
-            {brandBio?.trim() ||
-              'Tại PlusMoments, mỗi bộ ảnh cưới không chạy theo khuôn mẫu dàn dựng mà được kể bằng cảm xúc thật, bố cục tạp chí và sắc màu bền vững sau hàng thập kỷ.'}
-          </motion.p>
-        </div>
-
-        {/* Staggered Signature Metrics */}
-        <div className="grid grid-cols-3 gap-4 sm:gap-8 py-6 border-y border-[#C5A070]/25">
-          {displayStats.map((stat, idx) => (
+    <section className="w-full bg-[#F3EDE4] border-y border-[#A68256]/22 py-24 md:py-32">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Asymmetric 2-Column Editorial Brand Manifesto */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-0 items-start">
+          {/* LEFT COLUMN (5 COLS): Eyebrow + Display Serif + Editorial Story */}
+          <div className="lg:col-span-5 lg:pr-12 space-y-6">
             <motion.div
-              key={`${stat.label}-${idx}`}
-              initial={{ opacity: 0, y: 18 }}
+              initial={{ opacity: 0, y: 10 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={LUXURY_VIEWPORT}
-              transition={{ duration: 0.75, delay: idx * 0.1, ease: LUXURY_EASE }}
-              className="text-center space-y-1"
+              transition={{ duration: 0.7, ease: LUXURY_EASE }}
+              className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium"
             >
-              <p className="font-serif text-2xl sm:text-4xl font-light text-[#1C1917] tracking-tight">
-                {stat.value}
-              </p>
-              <p className="text-[10px] sm:text-xs uppercase tracking-[0.18em] text-[#A68256] font-medium">
-                {stat.label}
-              </p>
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+              <span>✦ Brand Manifesto</span>
             </motion.div>
-          ))}
-        </div>
 
-        {/* 3 Core Values Staggered */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
-          {pillars.map((pillar, idx) => (
-            <motion.div
-              key={pillar.num}
-              initial={{ opacity: 0, y: 20 }}
+            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[44px] font-normal leading-[1.12] tracking-tight text-[#1C1917]">
+              <EditorialLineReveal
+                lines={[
+                  'Lưu Giữ Rung Cảm',
+                  <span key="italic-accent" className="italic text-[#A68256]">
+                    Thuần Khiết &amp; Vượt Thời Gian
+                  </span>,
+                ]}
+              />
+            </h2>
+
+            <ChampagneDivider className="w-20" delay={0.18} />
+
+            <motion.p
+              initial={{ opacity: 0, y: 12 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={LUXURY_VIEWPORT}
-              transition={{ duration: 0.8, delay: idx * 0.12, ease: LUXURY_EASE }}
-              className="space-y-2.5 text-center md:text-left"
+              transition={{ duration: 0.8, delay: 0.15, ease: LUXURY_EASE }}
+              className="text-sm sm:text-[15px] text-[#57534E] font-light leading-[1.75] max-w-[65ch]"
             >
-              <span className="font-mono text-xs tracking-[0.2em] text-[#A68256] font-semibold">
-                {pillar.num}
-              </span>
-              <h3 className="font-serif text-lg sm:text-xl font-normal text-[#1C1917]">
-                {pillar.title}
-              </h3>
-              <p className="text-xs sm:text-[13px] text-stone-600 font-light leading-relaxed">
-                {pillar.desc}
-              </p>
-            </motion.div>
-          ))}
+              {brandBio?.trim() ||
+                'Tại PlusMoments, mỗi bộ ảnh cưới không chạy theo khuôn mẫu dàn dựng mà được kể bằng cảm xúc thật, bố cục tạp chí và sắc màu bền vững sau hàng thập kỷ.'}
+            </motion.p>
+          </div>
+
+          {/* RIGHT COLUMN (7 COLS): Vertical Hairline Border + Metrics + 3 Pillars */}
+          <div className="lg:col-span-7 lg:pl-12 lg:border-l lg:border-[#A68256]/22 space-y-10">
+            {/* Signature Metrics Row */}
+            <div className="grid grid-cols-3 gap-4 sm:gap-8 pb-8 border-b border-[#A68256]/22">
+              {displayStats.map((stat, idx) => (
+                <motion.div
+                  key={`${stat.label}-${idx}`}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={LUXURY_VIEWPORT}
+                  transition={{ duration: 0.75, delay: idx * 0.1, ease: LUXURY_EASE }}
+                  className="space-y-1"
+                >
+                  <p className="font-serif text-2xl sm:text-4xl font-normal text-[#1C1917] tracking-tight">
+                    {stat.value}
+                  </p>
+                  <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#8C8275] font-medium">
+                    {stat.label}
+                  </p>
+                </motion.div>
+              ))}
+            </div>
+
+            {/* 3 Service Commitment Pillars */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-7">
+              {pillars.map((pillar, idx) => (
+                <motion.div
+                  key={pillar.num}
+                  initial={{ opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={LUXURY_VIEWPORT}
+                  transition={{ duration: 0.8, delay: idx * 0.12, ease: LUXURY_EASE }}
+                  className="space-y-2.5"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.2em] text-[#A68256] font-medium">
+                    <span>✦</span>
+                    <span>{pillar.num}</span>
+                  </span>
+                  <h3 className="font-serif text-lg sm:text-xl font-normal leading-snug text-[#1C1917]">
+                    {pillar.title}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] text-[#57534E] font-light leading-[1.75]">
+                    {pillar.desc}
+                  </p>
+                </motion.div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </section>

@@ -240,36 +240,36 @@ export function PackageComparisonMatrix({
   const pkgBFeatureCount = (packageItemsMap.get(activeMobilePkgB.id) || []).length;
 
   return (
-    <div className="w-full rounded-2xl xl:rounded-3xl overflow-hidden border border-[#E8E2D9] bg-[#FAF8F5] shadow-xs">
+    <div className="w-full rounded-xl xl:rounded-2xl overflow-hidden border border-[#A68256]/25 bg-[#FDFBF7] shadow-[0_8px_28px_rgba(28,25,23,0.03)]">
       {/* HEADER / COLLAPSIBLE ACCORDION BUTTON */}
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
-        className="w-full px-4 py-4 sm:px-8 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none bg-[#F5F2EB] hover:bg-[#EFEAE2] transition-colors border-b border-[#E8E2D9] text-left"
+        className="w-full px-4 py-4 sm:px-8 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none bg-[#EFE7DB]/80 hover:bg-[#EFE7DB] transition-colors border-b border-[#A68256]/22 text-left"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-[#E5C99B]/40 text-[#8C6D46] flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4 text-[#8C6D46]" />
+          <div className="w-9 h-9 rounded-full bg-[#A68256]/15 text-[#A68256] border border-[#A68256]/25 flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4 text-[#A68256]" />
           </div>
           <div className="min-w-0">
-            <span className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#8C6D46] block">
-              ĐỐI CHIẾU MINH BẠCH
+            <span className="text-[10px] tracking-[0.22em] uppercase font-semibold text-[#A68256] block">
+              ✦ ĐỐI CHIẾU MINH BẠCH
             </span>
-            <h3 className="font-serif text-base sm:text-lg lg:text-xl text-[#1C1917] font-medium leading-snug">
-              ⚖️ So Sánh Nhanh Quyền Lợi Giữa {packages.length} Gói Dịch Vụ
+            <h3 className="font-serif text-base sm:text-lg lg:text-xl text-[#1C1917] font-normal leading-snug">
+              So Sánh Nhanh Quyền Lợi Giữa {packages.length} Gói Dịch Vụ
             </h3>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-medium text-[#78716C] shrink-0">
+        <div className="flex items-center gap-2 text-xs font-medium text-[#57534E] shrink-0">
           <span className="hidden sm:inline">
             {isOpen ? 'Thu gọn bảng' : 'Mở rộng đối chiếu chi tiết'}
           </span>
           <motion.div
             animate={{ rotate: isOpen ? 180 : 0 }}
             transition={{ duration: 0.38, ease: LUXURY_EASE }}
-            className="w-8 h-8 rounded-full bg-white border border-[#E8E2D9] flex items-center justify-center text-[#1C1917] shadow-2xs"
+            className="w-8 h-8 rounded-full bg-[#FDFBF7] border border-[#A68256]/25 flex items-center justify-center text-[#1C1917]"
           >
             <ChevronDown className="w-4 h-4" />
           </motion.div>

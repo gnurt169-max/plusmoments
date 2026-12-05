@@ -181,10 +181,10 @@ export function PackageCard({
     <article
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
-      className={`group relative rounded-2xl xl:rounded-3xl overflow-hidden flex flex-col w-full h-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] border cursor-pointer select-none ${
+      className={`group relative rounded-xl xl:rounded-2xl overflow-hidden flex flex-col w-full h-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] border cursor-pointer select-none ${
         isSignature
-          ? 'luxury-signature-border bg-gradient-to-b from-[#FDFBF7] to-[#FAF7F2] border-[#C5A070] ring-2 ring-[#C5A070]/45 md:-translate-y-1.5 md:hover:-translate-y-2.5'
-          : 'bg-[#FAF8F5] border-[#E8E2D9] md:hover:border-[#C5A070]/65 shadow-sm md:hover:shadow-xl md:hover:-translate-y-1'
+          ? 'luxury-signature-border bg-[#F7F0E4] border-[#A68256] ring-1 ring-[#A68256]/40 md:-translate-y-1.5 md:hover:-translate-y-2.5'
+          : 'bg-[#FDFBF7] border-[#A68256]/25 md:hover:border-[#A68256]/60 shadow-[0_8px_24px_rgba(28,25,23,0.03)] md:hover:shadow-[0_16px_38px_rgba(28,25,23,0.07)] md:hover:-translate-y-1'
       }`}
     >
       {/* 1. COVER IMAGE (ASPECT 4:3 COMPACT, PHONG CÁCH TẠP CHÍ CAO CẤP) */}
@@ -227,12 +227,12 @@ export function PackageCard({
 
       {/* 2. BODY CONTENT (COMPACT EDITORIAL — TẬP TRUNG QUYỀN LỢI & TIẾT KIỆM KHÔNG GIAN) */}
       <div className="p-4 xl:p-5 flex-1 flex flex-col justify-between">
-        {/* Header: Nhãn phân cấp & Tên gói lớn (Không có Subtitle thừa) */}
-        <div className="pb-3 border-b border-[#EFEAE2]">
-          <span className="text-[10px] tracking-[0.16em] uppercase font-bold text-[#8C6D46] block">
-            {tierLabel}
+        {/* Header: Nhãn phân cấp TIER 01 -> TIER 05 & Tên gói Bespoke Invitation */}
+        <div className="pb-3.5 border-b border-[#A68256]/20">
+          <span className="text-[10px] tracking-[0.22em] uppercase font-medium text-[#A68256] block">
+            ✦ {tierLabel}
           </span>
-          <h3 className="font-serif text-xl xl:text-2xl text-[#1C1917] font-semibold mt-0.5 tracking-tight leading-tight">
+          <h3 className="font-serif text-xl xl:text-2xl text-[#1C1917] font-normal mt-1 tracking-tight leading-[1.15]">
             {pkg.name}
           </h3>
         </div>
@@ -287,8 +287,8 @@ export function PackageCard({
           </div>
         )}
 
-        {/* 3. COMPACT CTA NÚT DUY NHẤT (BỎ LINK DEMO GALLERY RỦI RO) */}
-        <div className="mt-auto pt-3 border-t border-[#EFEAE2]">
+        {/* 3. COMPACT CTA NÚT DUY NHẤT */}
+        <div className="mt-auto pt-3.5 border-t border-[#A68256]/20">
           <button
             type="button"
             onClick={(e) => {
@@ -299,15 +299,15 @@ export function PackageCard({
                 onSelect?.(pkg);
               }
             }}
-            aria-label={`Tư vấn báo giá gói ${pkg.name}`}
-            className={`w-full py-2.5 px-3 rounded-lg text-[11px] font-medium tracking-wider uppercase transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer select-none active:scale-[0.98] ${
+            aria-label={`Tư vấn gói ${pkg.name}`}
+            className={`luxury-cta-shimmer w-full py-2.5 px-3 rounded-lg text-[11px] font-medium tracking-[0.16em] uppercase transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer select-none active:scale-[0.98] ${
               isSignature
-                ? 'bg-[#B38A4E] hover:bg-[#8C6430] text-white shadow-sm'
-                : 'bg-[#231F1D] hover:bg-[#8C6D46] text-white'
+                ? 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2]'
+                : 'bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2]'
             }`}
           >
             <span>TƯ VẤN GÓI {pkg.name.toUpperCase()}</span>
-            <ArrowRight className="w-3 h-3 text-amber-300 group-hover:translate-x-0.5 transition-transform" />
+            <ArrowRight className="w-3 h-3 text-[#D4B996] group-hover:translate-x-0.5 transition-transform" />
           </button>
         </div>
       </div>

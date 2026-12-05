@@ -156,7 +156,7 @@ export default async function HomePage() {
     ];
   }
 
-  const heroBadge = homeConfig?.heroBadge || 'Luxury Wedding Photography & Cinematic Art';
+  const heroBadge = homeConfig?.heroBadge || 'BESPOKE WEDDING PHOTOGRAPHY & CINEMA';
   const heroTitle = homeConfig?.heroTitle || 'Nơi Tình Yêu Trở Thành Tác Phẩm Nghệ Thuật';
   const heroSubtitle =
     homeConfig?.heroSubtitle ||
@@ -292,26 +292,28 @@ export default async function HomePage() {
       {/* =========================================================================
           MAIN PAGE CONTENT SECTIONS (PORTFOLIO, PRICING, BLOG, TESTIMONIALS, CONSULTATION)
       ========================================================================= */}
-      <div id="explore-content" className="space-y-24 sm:space-y-32 py-20 sm:py-28 overflow-hidden">
+      <div id="explore-content" className="overflow-hidden">
         {/* =========================================================================
-            BRAND PHILOSOPHY & SIGNATURE MILESTONES (STAGGERED EDITORIAL REVEAL)
+            1. BRAND MANIFESTO (WARM SAND #F3EDE4 LAYERED SURFACE)
         ========================================================================= */}
         <BrandPhilosophySection stats={statsList} brandBio={settings.brandBio} />
 
         {/* =========================================================================
-            FEATURED ALBUMS WITH CINEMATIC CURTAIN IMAGE REVEAL
+            2. CURATED EXHIBITION GALLERY (WARM SILK #FAF7F2, PY-24 MD:PY-32)
         ========================================================================= */}
-        <EditorialReveal as="section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto space-y-2.5 sm:space-y-3 mb-10 sm:mb-16 px-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#A68256]">
-              Portfolio Tuyệt Tác
-            </p>
-            <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-light text-[#1C1917]">
-              Bộ Sưu Tập Cưới Nổi Bật
+        <EditorialReveal as="section" className="py-24 md:py-32 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto space-y-3.5 mb-14 sm:mb-20 px-4">
+            <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+              <span>✦ Portfolio Tuyệt Tác</span>
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+            </div>
+            <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-normal leading-[1.12] text-[#1C1917]">
+              Bộ Sưu Tập Cưới <em className="italic text-[#A68256]">Nổi Bật</em>
             </h2>
             <ChampagneDivider className="w-24 mx-auto" />
-            <p className="text-xs sm:text-sm text-charcoal-600 font-light leading-relaxed">
-              Mỗi bộ ảnh là một cuốn nhật ký tình yêu mang hơi thở riêng biệt, được thực hiện bởi sự tỉ mỉ từ trang phục, makeup đến ánh sáng.
+            <p className="text-xs sm:text-sm text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
+              Mỗi bộ ảnh là một cuốn nhật ký tình yêu mang hơi thở riêng biệt, được thực hiện bởi sự tỉ mỉ từ trang phục, ánh sáng đến từng khoảnh khắc chân thật.
             </p>
           </div>
 
@@ -322,42 +324,40 @@ export default async function HomePage() {
         </EditorialReveal>
 
       {/* =========================================================================
-          PRICING & PACKAGES SECTION (5-Column Compact Grid & Detail Modal)
+          3. BESPOKE PACKAGES & COMPARISON MATRIX (SOFT CHAMPAGNE #EFE7DB SURFACE)
       ========================================================================= */}
-      <EditorialReveal as="section" className="bg-gradient-to-b from-[#1E1A17] via-[#241F1C] to-[#1E1A17] text-white py-20 sm:py-24 px-4 sm:px-6 lg:px-8 relative overflow-hidden border-y border-[#3E3630]/40">
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-luxury-500/10 rounded-full blur-3xl pointer-events-none" />
-
+      <EditorialReveal as="section" className="bg-[#EFE7DB]/70 text-[#1C1917] py-24 md:py-32 px-4 sm:px-6 lg:px-8 relative overflow-hidden border-y border-[#A68256]/22">
         <div className="max-w-[1600px] mx-auto">
           <PricingSection
             packages={formattedPackages}
             totalPackagesCount={totalPackagesCount}
             title="Dịch Vụ Cưới Thiết Kế Riêng"
-            subtitle="Mỗi câu chuyện tình yêu là một tác phẩm độc bản. Toàn bộ gói dịch vụ được tùy biến linh hoạt theo phong cách và ngân sách của hai bạn."
-            badge="BESPOKE WEDDING COLLECTIONS"
-            darkTheme={true}
+            subtitle="Mỗi câu chuyện tình yêu là một tác phẩm độc bản. Toàn bộ gói dịch vụ được tùy biến linh hoạt theo phong cách và lịch trình riêng của hai bạn."
+            badge="✦ BESPOKE WEDDING COLLECTIONS"
+            darkTheme={false}
             isSummary={true}
           />
 
-          <div className="text-center mt-12 text-xs text-stone-300">
-            * Cần điều chỉnh lịch trình hoặc chụp ở nước ngoài? Liên hệ Hotline để nhận báo giá thiết kế riêng.
+          <div className="text-center mt-12 text-xs text-[#57534E] font-light">
+            * Cần thiết kế lịch trình riêng hoặc chụp ngoại cảnh dài ngày? Liên hệ trực tiếp chuyên viên PlusMoments để được tư vấn tận tâm.
           </div>
         </div>
       </EditorialReveal>
 
       {/* =========================================================================
-          FEATURED BLOG & WEDDING JOURNAL (Cẩm Nang Cưới - Chỉ hiển thị khi có bài viết)
+          4. FEATURED BLOG & WEDDING JOURNAL (WARM SILK #FAF7F2)
       ========================================================================= */}
       {featuredPosts.length > 0 && (
-        <EditorialReveal as="div">
+        <EditorialReveal as="div" className="py-24 md:py-32">
           <FeaturedBlogSection posts={featuredPosts} />
         </EditorialReveal>
       )}
 
       {/* =========================================================================
-          TESTIMONIALS (Floating Love Stories)
+          5. LOVE LETTERS / TESTIMONIALS (WARM SAND #F3EDE4 LAYERED SURFACE)
       ========================================================================= */}
       {(homeConfig?.showTestimonials ?? true) && testimonials.length > 0 && (
-        <EditorialReveal as="div">
+        <EditorialReveal as="div" className="bg-[#F3EDE4]/85 border-y border-[#A68256]/22 py-24 md:py-32">
           <TestimonialsSection
             testimonials={testimonials}
             title={homeConfig?.testimonialsTitle}
@@ -367,24 +367,25 @@ export default async function HomePage() {
       )}
 
       {/* =========================================================================
-          HIGH-CONVERTING CONSULTATION SECTION (#tu-van)
+          6. PRIVATE BESPOKE CONSULTATION SECTION (#tu-van)
       ========================================================================= */}
       <EditorialReveal
         as="section"
         id="tu-van"
-        className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-28"
+        className="py-24 md:py-32 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-28"
       >
-        <div className="bg-[#FAF8F5] border-2 border-champagne-gold/40 rounded-3xl p-8 sm:p-12 shadow-2xl relative overflow-hidden">
-          <div className="max-w-2xl mx-auto text-center space-y-3 mb-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-champagne/60 text-[#7A6243] text-xs uppercase tracking-widest font-semibold">
-              <Sparkles className="w-3.5 h-3.5 text-[#7A6243]" />
-              <span>Ưu Đãi Đặc Biệt Mùa Cưới 2025</span>
+        <div className="bg-[#FDFBF7] border border-[#A68256]/25 rounded-2xl p-8 sm:p-14 shadow-[0_14px_45px_rgba(28,25,23,0.04)] relative overflow-hidden">
+          <div className="max-w-2xl mx-auto text-center space-y-3.5 mb-10">
+            <div className="inline-flex items-center gap-2 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+              <span>✦ Private Consultation</span>
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
             </div>
-            <h2 className="font-serif text-3xl sm:text-4xl font-light text-charcoal-900">
-              Nhận Báo Giá Trọn Gói & Ưu Đãi 2.000.000đ
+            <h2 className="font-serif text-3xl sm:text-4xl font-normal leading-[1.12] text-[#1C1917]">
+              Đặt Lịch Tư Vấn <em className="italic text-[#A68256]">Concept Riêng</em>
             </h2>
-            <p className="text-xs sm:text-sm text-charcoal-600 font-light leading-relaxed">
-              Điền thông tin bên dưới để chuyên viên PlusMoments liên hệ tư vấn bối cảnh, thử váy cưới miễn phí và bảo lưu quà tặng ưu đãi.
+            <p className="text-xs sm:text-sm text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
+              Chia sẻ mong muốn và ngày trọng đại của hai bạn để đội ngũ PlusMoments đồng hành lên ý tưởng concept, chọn phục trang và lịch trình chụp ảnh trọn vẹn nhất.
             </p>
           </div>
 

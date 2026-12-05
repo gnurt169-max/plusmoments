@@ -156,7 +156,7 @@ export async function Footer(props: FooterProps) {
   const col1Title = (props.footerNavCol1Title || settings?.footerNavCol1Title || 'BỘ SƯU TẬP CƯỚI').trim();
   const col2Title = (props.footerNavCol2Title || settings?.footerNavCol2Title || 'GÓI DỊCH VỤ CƯỚI').trim();
 
-  // Studio Contact Information (Strict: DO NOT render if empty)
+  // Studio Contact Information (DB first, clean studio fallback)
   const address = (
     props.address ||
     props.studioAddress ||
@@ -164,7 +164,7 @@ export async function Footer(props: FooterProps) {
     settings?.address ||
     settings?.footerAddress ||
     settings?.studioAddress ||
-    ''
+    '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh'
   ).trim();
 
   let googleMapsEmbedUrl = (
@@ -191,13 +191,13 @@ export async function Footer(props: FooterProps) {
     props.footerHotline ||
     settings?.hotline ||
     settings?.footerHotline ||
-    ''
+    '0901577993'
   ).trim();
 
   const hotlineDisplay = (
     props.hotlineDisplay ||
     settings?.hotlineDisplay ||
-    hotline
+    (hotline === '0901577993' ? '0901 577 993' : hotline)
   ).trim();
 
   const contactEmail = (
@@ -230,12 +230,12 @@ export async function Footer(props: FooterProps) {
   ).trim();
 
   return (
-    <footer className="bg-charcoal-950 text-stone-300 pt-20 pb-12 border-t border-charcoal-800">
+    <footer className="bg-[#181512] text-[#FAF7F2]/80 pt-24 pb-14 border-t border-[#A68256]/25">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div
           className={`grid grid-cols-1 md:grid-cols-2 ${
             hasPublishedBlogs ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
-          } gap-8 lg:gap-6 mb-16`}
+          } gap-10 lg:gap-8 mb-16`}
         >
           {/* CỘT 1: THƯƠNG HIỆU & MẠNG XÃ HỘI */}
           <div className="space-y-4">
@@ -328,15 +328,15 @@ export async function Footer(props: FooterProps) {
 
           {/* CỘT 2: BỘ SƯU TẬP CƯỚI (100% REAL DATABASE DATA) */}
           <div>
-            <p className="font-serif text-sm uppercase tracking-widest text-white mb-5 font-medium">
-              {col1Title}
+            <p className="font-sans text-[11px] uppercase tracking-[0.22em] text-[#C5A070] mb-5 font-semibold">
+              ✦ {col1Title}
             </p>
-            <ul className="space-y-2.5 text-xs font-light">
+            <ul className="space-y-2.5 text-xs font-light text-[#FAF7F2]/75">
               {albums.map((album) => (
                 <li key={album.id}>
                   <Link
                     href={`/bo-suu-tap/${album.slug}`}
-                    className="hover:text-luxury-400 transition-colors line-clamp-1"
+                    className="hover:text-[#C5A070] transition-colors line-clamp-1"
                   >
                     {album.title}
                   </Link>
@@ -345,7 +345,7 @@ export async function Footer(props: FooterProps) {
               <li>
                 <Link
                   href="/bo-suu-tap"
-                  className="text-luxury-500 font-medium hover:text-luxury-400 transition-colors inline-flex items-center gap-1 pt-1"
+                  className="text-[#C5A070] font-medium hover:text-[#FAF7F2] transition-colors inline-flex items-center gap-1 pt-1"
                 >
                   Xem tất cả bộ sưu tập &rarr;
                 </Link>
@@ -353,17 +353,17 @@ export async function Footer(props: FooterProps) {
             </ul>
           </div>
 
-          {/* CỘT 3: BẢNG GIÁ & DỊCH VỤ (100% REAL DATABASE DATA) */}
+          {/* CỘT 3: GÓI DỊCH VỤ (100% REAL DATABASE DATA) */}
           <div>
-            <p className="font-serif text-sm uppercase tracking-widest text-white mb-5 font-medium">
-              {col2Title}
+            <p className="font-sans text-[11px] uppercase tracking-[0.22em] text-[#C5A070] mb-5 font-semibold">
+              ✦ {col2Title}
             </p>
-            <ul className="space-y-2.5 text-xs font-light">
+            <ul className="space-y-2.5 text-xs font-light text-[#FAF7F2]/75">
               {packages.map((pkg) => (
                 <li key={pkg.id}>
                   <Link
                     href={`/bang-gia`}
-                    className="hover:text-luxury-400 transition-colors line-clamp-1"
+                    className="hover:text-[#C5A070] transition-colors line-clamp-1"
                   >
                     {pkg.name}
                   </Link>
@@ -372,7 +372,7 @@ export async function Footer(props: FooterProps) {
               <li>
                 <Link
                   href="/bang-gia"
-                  className="text-luxury-500 font-medium hover:text-luxury-400 transition-colors inline-flex items-center gap-1 pt-1"
+                  className="text-[#C5A070] font-medium hover:text-[#FAF7F2] transition-colors inline-flex items-center gap-1 pt-1"
                 >
                   Xem toàn bộ gói dịch vụ &rarr;
                 </Link>

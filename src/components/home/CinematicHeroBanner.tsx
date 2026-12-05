@@ -266,7 +266,7 @@ function getMobileGridCols(count: number): string {
 
 export function CinematicHeroBanner({
   heroBanner,
-  heroBadge = 'LUXURY WEDDING PHOTOGRAPHY & FILMS',
+  heroBadge = 'BESPOKE WEDDING PHOTOGRAPHY & CINEMA',
   heroTitle = 'Nơi Tình Yêu Trở Thành Tác Phẩm Nghệ Thuật',
   heroSubtitle = 'PlusMoments không đơn thuần chụp lại những tư thế, chúng tôi lưu giữ ánh nhìn say đắm, những cái ôm siết chặt và rung cảm thuần khiết nhất của hai bạn trong từng khung hình điện ảnh.',
   slides = [],
@@ -375,14 +375,14 @@ export function CinematicHeroBanner({
           2. REFINED CINEMATIC VIGNETTE & AMBIENT GOLD GLOW (Z-10)
           Thay vì làm mờ ảnh nền, chỉ phủ một lớp Vignette & Gradient tối tinh tế
       ========================================================================= */}
-      {/* Radial Vignette: giữa sáng vừa đủ để thấy rõ ảnh, rìa ngoài tối dần để tập trung thị giác */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,17,15,0.52)_0%,rgba(20,17,15,0.72)_100%)] z-10 pointer-events-none" />
+      {/* Radial Vignette & Warm Editorial Gradient Overlay */}
+      <div className="absolute inset-0 bg-gradient-to-t from-[#14110E]/80 via-[#14110E]/35 to-[#14110E]/45 z-10 pointer-events-none" />
 
-      {/* Gradient chuyển tiếp êm dịu ở đỉnh và đáy */}
-      <div className="absolute inset-0 bg-gradient-to-b from-[#14110F]/65 via-transparent to-[#14110F]/85 z-10 pointer-events-none" />
+      {/* Directional warm cinema gradient preserving natural wedding color tones */}
+      <div className="absolute inset-0 bg-gradient-to-r from-[#14110E]/75 via-[#14110E]/35 to-transparent z-10 pointer-events-none" />
 
-      {/* Ambient Champagne Gold Glow in Center: tôn trọn màu sắc thật của các bức ảnh Admin chọn */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(197,160,89,0.12)_0%,_transparent_65%)] z-10 pointer-events-none" />
+      {/* Ambient Champagne Gold Glow in Center */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(212,185,150,0.12)_0%,_transparent_65%)] z-10 pointer-events-none" />
 
       {/* =========================================================================
           3A. DESKTOP FLOATING & SWAYING COLLAGE (HIDDEN ON MOBILE, MD+ ONLY)
@@ -457,9 +457,9 @@ export function CinematicHeroBanner({
           </span>
         </div>
 
-        {/* 2. Grand Serif Title with Reserved Space */}
-        <div className="min-h-[70px] sm:min-h-[140px] flex items-center justify-center mb-3 sm:mb-5">
-          <h1 className="font-serif text-2xl sm:text-5xl lg:text-6xl font-normal text-white tracking-wide leading-[1.25] sm:leading-[1.2] drop-shadow-[0_4px_22px_rgba(0,0,0,0.85)]">
+        {/* 2. Grand Editorial Display Serif Title (leading-[1.12]) */}
+        <div className="min-h-[70px] sm:min-h-[140px] flex items-center justify-center mb-4 sm:mb-6">
+          <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-normal text-[#FAF7F2] tracking-tight leading-[1.12] drop-shadow-[0_4px_22px_rgba(20,17,14,0.75)]">
             {renderTitle()}
           </h1>
         </div>
@@ -495,10 +495,10 @@ export function CinematicHeroBanner({
           {/* Secondary CTA with Glassmorphic polish */}
           <MagneticWrap maxOffset={3} className="w-full sm:w-auto">
             <Link
-              href="/bang-gia"
-              className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-[#C5A070]/45 hover:border-[#E5C585] text-white text-xs uppercase tracking-[0.18em] font-medium transition-all duration-300 cursor-pointer shadow-md text-center"
+              href="#tu-van"
+              className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-[#FAF7F2]/10 hover:bg-[#FAF7F2]/20 backdrop-blur-md border border-[#D4B996]/55 hover:border-[#FAF7F2] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-medium transition-all duration-300 cursor-pointer shadow-md text-center"
             >
-              Liên Hệ Tư Vấn
+              Đặt Lịch Tư Vấn Riêng
             </Link>
           </MagneticWrap>
         </motion.div>

@@ -24,12 +24,12 @@ interface HeaderProps {
 
 export function Header(props: HeaderProps) {
   const { contact } = useContact();
-  const hotlineDisplay = contact.hotlineDisplay || props.hotlineDisplay || '0903.768.871';
-  const hotline = contact.hotline || props.hotline || '0903768871';
+  const hotlineDisplay = contact.hotlineDisplay || props.hotlineDisplay || '0901 577 993';
+  const hotline = contact.hotline || props.hotline || '0901577993';
   const hasPublishedBlogs = props.hasPublishedBlogs ?? false;
   const cleanPhone = hotline.replace(/[^0-9]/g, '');
   const zaloUrl = contact.zaloUrl || `https://zalo.me/${cleanPhone}`;
-  const studioAddress = contact.address || 'Hồ Chí Minh & Đà Lạt';
+  const studioAddress = contact.address || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
 
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -78,9 +78,9 @@ export function Header(props: HeaderProps) {
   const baseNavLinks = [
     { name: 'Bộ Sưu Tập', href: '/bo-suu-tap' },
     { name: 'Gói Dịch Vụ', href: '/bang-gia' },
+    ...(hasPublishedBlogs ? [{ name: 'Cẩm Nang Cưới', href: '/blog' }] : []),
     { name: 'Thiệp Cưới Online', href: '/thiep-cuoi' },
-    ...(hasPublishedBlogs ? [{ name: 'Blog', href: '/blog' }] : []),
-    { name: 'Liên Hệ & Studio', href: '/lien-he' },
+    { name: 'Liên Hệ', href: '/lien-he' },
   ];
 
   const navLinks = baseNavLinks.map((link, index) => ({
@@ -159,14 +159,14 @@ export function Header(props: HeaderProps) {
                 <button
                   type="button"
                   onClick={() => setIsConsultModalOpen(true)}
-                  className={`luxury-cta-shimmer whitespace-nowrap h-9 xl:h-10 px-3.5 xl:px-5 rounded-full inline-flex items-center gap-1.5 xl:gap-2 text-[10px] xl:text-[11px] font-semibold tracking-[0.1em] xl:tracking-[0.12em] uppercase transition-all duration-300 shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 ${
+                  className={`luxury-cta-shimmer whitespace-nowrap h-9 xl:h-10 px-4 xl:px-5 rounded-full inline-flex items-center gap-1.5 text-[10px] xl:text-[11px] font-semibold tracking-[0.12em] xl:tracking-[0.14em] uppercase transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 ${
                     isTransparentHero
-                      ? 'bg-[#A68256] hover:bg-[#8E6D43] text-white border border-[#E5C585]/50 shadow-[0_8px_24px_rgba(166,130,86,0.35)]'
-                      : 'bg-[#1C1917] hover:bg-[#2B2623] text-[#FAF7F2] border border-[#C5A070]/45'
+                      ? 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] border border-[#D4B996]/60 shadow-[0_8px_24px_rgba(166,130,86,0.35)]'
+                      : 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] border border-[#D4B996]/50 shadow-[0_6px_20px_rgba(166,130,86,0.22)]'
                   }`}
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#E5C585] shrink-0" />
                   <span>Tư Vấn Concept</span>
+                  <span className="text-[#FAF7F2]/90 text-xs leading-none" aria-hidden="true">✦</span>
                 </button>
               </MagneticWrap>
             </div>
@@ -237,24 +237,27 @@ export function Header(props: HeaderProps) {
             </button>
           </div>
 
-          {/* Navigation Links: Large, spaced, editorial serif style */}
-          <nav className="py-8 space-y-4" aria-label="Menu di động toàn màn hình">
+          {/* Navigation Links: Editorial magazine table of contents */}
+          <nav className="py-8 space-y-1" aria-label="Menu di động toàn màn hình">
+            <p className="text-[10px] font-sans uppercase tracking-[0.24em] text-[#A68256] font-semibold pb-3">
+              ✦ Mục Lục PlusMoments
+            </p>
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="group flex items-center justify-between py-2.5 border-b border-[#E6DDD0] hover:border-[#9A7448] transition-colors"
+                className="group flex items-center justify-between py-3.5 border-b border-[#A68256]/20 hover:border-[#A68256] transition-colors"
               >
-                <div className="flex items-baseline gap-3">
-                  <span className="font-mono text-xs text-[#9A7448] font-semibold">
+                <div className="flex items-baseline gap-3.5">
+                  <span className="font-mono text-[11px] text-[#A68256] font-medium">
                     {link.num}
                   </span>
-                  <span className="font-serif text-xl sm:text-2xl font-medium text-[#1C1917] group-hover:text-[#9A7448] tracking-wide transition-colors">
+                  <span className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] group-hover:text-[#A68256] tracking-tight transition-colors">
                     {link.name}
                   </span>
                 </div>
-                <ArrowRight className="w-5 h-5 text-[#8C6D46] group-hover:text-[#9A7448] group-hover:translate-x-1 transition-all" />
+                <ArrowRight className="w-4 h-4 text-[#A68256]/70 group-hover:text-[#A68256] group-hover:translate-x-1 transition-all" />
               </Link>
             ))}
           </nav>

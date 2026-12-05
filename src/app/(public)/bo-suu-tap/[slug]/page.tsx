@@ -283,14 +283,16 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
           {/* Concept Badge */}
           {album.concept && (
             <div className="mb-4">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5EFEB] text-[#8C6D46] text-[11px] uppercase tracking-[0.18em] font-medium border border-[#E8DFD8]">
-                <span>{album.concept}</span>
+              <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
+                <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
+                <span>✦ {album.concept}</span>
+                <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
               </span>
             </div>
           )}
 
-          {/* Refined Title */}
-          <h1 className="font-serif font-normal text-3xl sm:text-4xl md:text-[42px] leading-[1.24] tracking-[-0.01em] text-[#1C1917] max-w-2xl mx-auto">
+          {/* Refined Display Serif Title */}
+          <h1 className="font-serif font-normal text-3xl sm:text-4xl md:text-5xl leading-[1.12] tracking-tight text-[#1C1917] max-w-2xl mx-auto">
             {album.title}
           </h1>
 
@@ -334,21 +336,11 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
           )}
         </EditorialReveal>
 
-        {/* 1. ALBUM COVER HERO - Orientation-Aware Editorial Presentation (Zero Cropping) */}
+        {/* 1. ALBUM COVER HERO - Quiet Luxury Gallery Mount (Zero Cropping) */}
         {album.coverImage && (
           isCoverPortrait ? (
-            /* PORTRAIT COVER HERO: Focused Editorial Center Layout (Locked Aspect 3/4, Head/Face Preserved 100%) */
-            <div className="relative w-full max-w-xl mx-auto flex items-center justify-center overflow-hidden rounded-3xl bg-stone-100/70 p-2 sm:p-4 border border-stone-200/80 shadow-2xl">
-              {/* Ambient backdrop glow */}
-              <img
-                src={album.coverImage}
-                alt=""
-                aria-hidden="true"
-                className="absolute inset-0 -z-10 w-full h-full object-cover blur-2xl scale-110 opacity-30 pointer-events-none select-none"
-              />
-
-              {/* Pristine uncropped portrait cover photo */}
-              <div className="relative z-10 w-full aspect-[3/4] max-h-[82vh] rounded-2xl overflow-hidden shadow-xl">
+            <div className="relative w-full max-w-xl mx-auto flex items-center justify-center overflow-hidden rounded-xl bg-[#F3EDE4]/70 p-2.5 sm:p-4 border border-[#A68256]/22">
+              <div className="relative z-10 w-full aspect-[3/4] max-h-[82vh] rounded-sm overflow-hidden">
                 <ProtectedImage
                   src={album.coverImage}
                   alt={coverSeoAlt}
@@ -363,17 +355,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
               </div>
             </div>
           ) : (
-            /* LANDSCAPE COVER HERO: Wide Cinema Layout (Locked Aspect 3/2 or 16/9, No Clipping) */
-            <div className="relative w-full max-w-5xl mx-auto flex items-center justify-center overflow-hidden rounded-3xl bg-stone-100/70 p-2 sm:p-4 border border-stone-200/80 shadow-2xl">
-              {/* Ambient backdrop glow */}
-              <img
-                src={album.coverImage}
-                alt=""
-                aria-hidden="true"
-                className="absolute inset-0 -z-10 w-full h-full object-cover blur-2xl scale-110 opacity-25 pointer-events-none select-none"
-              />
-
-              {/* Pristine uncropped landscape cover photo */}
+            <div className="relative w-full max-w-5xl mx-auto flex items-center justify-center overflow-hidden rounded-xl bg-[#F3EDE4]/70 p-2.5 sm:p-4 border border-[#A68256]/22">
               <ProtectedImage
                 src={album.coverImage}
                 alt={coverSeoAlt}
@@ -382,7 +364,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
                 sizes="(max-width: 1024px) 95vw, 1024px"
                 watermark
                 watermarkText="PlusMoments Photography"
-                wrapperClassName="relative z-10 w-full max-h-[82vh] rounded-2xl shadow-xl transition-transform duration-700 hover:scale-[1.01] flex items-center justify-center"
+                wrapperClassName="relative z-10 w-full max-h-[82vh] rounded-sm transition-transform duration-700 hover:scale-[1.01] flex items-center justify-center overflow-hidden"
                 imageClassName="w-full h-auto max-h-[82vh] object-contain"
               />
             </div>
@@ -467,54 +449,70 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
               </div>
             </div>
 
-            {/* RICH EDITORIAL SEO ARTICLE & INTERNAL LINKS */}
+            {/* RICH EDITORIAL SEO ARTICLE (MAGAZINE INTERVIEW STYLE WITH SUBTLE DROP CAP) */}
             {editorialBlocks.length > 0 && (
               <EditorialReveal
                 as="article"
-                className="bg-[#FAF8F5] border border-[#E8E2D9] rounded-3xl p-6 sm:p-10 lg:p-12 shadow-xs space-y-6"
+                className="bg-[#FDFBF7] border border-[#A68256]/22 rounded-xl p-7 sm:p-11 lg:p-14 space-y-6"
               >
-                <div className="space-y-2 pb-5 border-b border-[#E8E2D9]">
-                  <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] font-semibold text-[#8C6D46]">
-                    <Sparkles className="w-3 h-3 text-[#A68256]" />
-                    <span>EDITORIAL JOURNAL • PLUSMOMENTS STUDIO</span>
+                <div className="space-y-2.5 pb-6 border-b border-[#A68256]/20">
+                  <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
+                    <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
+                    <span>✦ Editorial Journal • PlusMoments Studio</span>
                   </span>
-                  <h2 className="font-serif text-2xl sm:text-3xl font-light text-[#1C1917] leading-snug">
-                    Câu Chuyện & Ngôn Ngữ Nghệ Thuật Bộ Ảnh {album.title}
+                  <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] leading-[1.15]">
+                    Câu Chuyện &amp; Ngôn Ngữ Nghệ Thuật Bộ Ảnh {album.title}
                   </h2>
                 </div>
 
-                <div className="space-y-4 text-[15px] leading-[1.9] text-[#44403C] font-light">
-                  {editorialBlocks.map((block, idx) => {
-                    if (block.type === 'h2') {
+                <div className="space-y-4 text-[15px] leading-[1.85] text-[#57534E] font-light max-w-[65ch]">
+                  {(() => {
+                    let firstParagraphRendered = false;
+                    return editorialBlocks.map((block, idx) => {
+                      if (block.type === 'h2') {
+                        return (
+                          <h2
+                            key={idx}
+                            className="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] pt-4 leading-[1.2]"
+                          >
+                            {block.content}
+                          </h2>
+                        );
+                      }
+                      if (block.type === 'h3') {
+                        return (
+                          <h3
+                            key={idx}
+                            className="font-serif text-lg font-medium text-[#1C1917] pt-2 leading-snug"
+                          >
+                            {block.content}
+                          </h3>
+                        );
+                      }
+                      if (block.type === 'li') {
+                        return (
+                          <div key={idx} className="flex items-start gap-2.5 pl-1">
+                            <span className="text-[#A68256] font-bold text-xs mt-1.5 shrink-0">✦</span>
+                            <span>{block.content}</span>
+                          </div>
+                        );
+                      }
+                      const isDropCap = !firstParagraphRendered && block.content.trim().length > 40;
+                      if (isDropCap) firstParagraphRendered = true;
                       return (
-                        <h2
+                        <p
                           key={idx}
-                          className="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] pt-3 leading-snug"
+                          className={
+                            isDropCap
+                              ? 'first-letter:float-left first-letter:font-serif first-letter:text-5xl first-letter:leading-[0.82] first-letter:pr-3 first-letter:pt-1 first-letter:text-[#A68256] first-letter:font-normal'
+                              : undefined
+                          }
                         >
                           {block.content}
-                        </h2>
+                        </p>
                       );
-                    }
-                    if (block.type === 'h3') {
-                      return (
-                        <h3
-                          key={idx}
-                          className="font-serif text-lg font-medium text-[#292524] pt-2 leading-snug"
-                        >
-                          {block.content}
-                        </h3>
-                      );
-                    }
-                    if (block.type === 'li') {
-                      return (
-                        <div key={idx} className="flex items-start gap-2.5 pl-1">
-                          <span className="text-[#A68256] font-bold text-xs mt-1.5 shrink-0">✦</span>
-                          <span>{block.content}</span>
-                        </div>
-                      );
-                    }
-                    return <p key={idx}>{block.content}</p>;
-                  })}
+                    });
+                  })()}
                 </div>
 
                 {/* Internal Links & Topic Tags */}

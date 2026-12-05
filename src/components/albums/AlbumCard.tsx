@@ -44,60 +44,47 @@ export function AlbumCard({ album, priority = false, idx = 0 }: AlbumCardProps) 
       <Link
         href={`/bo-suu-tap/${album.slug}`}
         aria-label={`Xem album ảnh cưới: ${album.title || album.coupleNames}`}
-        className="flex flex-col h-full bg-white p-2.5 sm:p-4 rounded-xl sm:rounded-2xl shadow-luxury hover:shadow-luxury-hover border border-champagne-dark/30 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2"
+        className="flex flex-col h-full bg-[#FDFBF7] p-2.5 sm:p-3.5 rounded-xl border border-[#A68256]/22 hover:border-[#A68256]/55 shadow-[0_6px_22px_rgba(28,25,23,0.03)] hover:shadow-[0_14px_34px_rgba(28,25,23,0.07)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2"
       >
-        <div className="relative aspect-[3/4] w-full rounded-lg sm:rounded-xl overflow-hidden mb-2 sm:mb-4 bg-[#F3EFEA]">
+        <div className="relative aspect-[4/5] w-full rounded-sm overflow-hidden mb-3 sm:mb-4 bg-[#F3EDE4]">
           <ProgressiveImage
             src={rawSrc}
             alt={album.title || 'PlusMoments Album'}
-            aspectRatio="3/4"
+            aspectRatio="4/5"
             orientation="portrait"
             objectPosition="object-[50%_18%]"
             priority={priority}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 420px"
-            className="w-full h-full rounded-lg sm:rounded-xl"
-            imageClassName="object-cover group-hover:scale-[1.03] transition-transform duration-700 ease-out select-none pointer-events-none"
+            className="w-full h-full"
+            imageClassName="object-cover group-hover:scale-105 transition-transform duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none pointer-events-none"
           />
-          {album.concept && (
-            <div className="absolute top-2 left-2 sm:top-3 sm:left-3 px-2 sm:px-3 py-0.5 sm:py-1 bg-charcoal-900/80 backdrop-blur-sm rounded-full text-[9px] sm:text-[10px] tracking-widest uppercase text-champagne-light font-medium line-clamp-1 max-w-[85%]">
-              {album.concept}
-            </div>
-          )}
           {album.videoUrl && (
-            <div className="absolute top-2 right-2 sm:top-3 sm:right-3 px-1.5 sm:px-2.5 py-0.5 sm:py-1 bg-black/75 backdrop-blur-md rounded-full text-[9px] sm:text-[10px] tracking-wider uppercase font-semibold text-amber-300 flex items-center gap-1 border border-amber-500/30 shadow-md">
-              <Film className="w-2.5 h-2.5 text-amber-400 shrink-0" />
-              <span className="hidden sm:inline">Video 4K</span>
+            <div className="absolute top-2.5 right-2.5 px-2 py-0.5 bg-[#181512]/75 backdrop-blur-md rounded-sm text-[9px] tracking-[0.16em] uppercase font-medium text-[#D4B996] flex items-center gap-1 border border-[#D4B996]/35">
+              <Film className="w-2.5 h-2.5 text-[#D4B996] shrink-0" />
+              <span className="hidden sm:inline">Film 4K</span>
             </div>
           )}
-          {album.location && (
-            <div className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 px-2 sm:px-3 py-0.5 sm:py-1 bg-white/90 backdrop-blur-sm rounded-full text-[10px] sm:text-[11px] font-mono text-charcoal-800 line-clamp-1 max-w-[90%] shadow-xs">
-              {album.location}
-            </div>
-          )}
-          {/* Subtle Hover Reveal Story Badge */}
-          <div className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3 px-2 sm:px-2.5 py-0.5 sm:py-1 bg-charcoal-900/90 backdrop-blur-md rounded-full text-[9px] sm:text-[10px] tracking-wider uppercase font-medium text-amber-200 border border-amber-500/20 shadow-md translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none flex items-center gap-1">
-            <span>Khám phá câu chuyện</span>
-            <span>→</span>
+          {/* Warm gradient + Subtle Hover Reveal Story Label */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#181512]/65 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none flex items-end p-3.5">
+            <span className="text-[10px] tracking-[0.18em] uppercase font-medium text-[#FAF7F2] translate-y-1.5 group-hover:translate-y-0 transition-transform duration-500">
+              Khám phá câu chuyện &rarr;
+            </span>
           </div>
         </div>
 
-        <div className="space-y-1 sm:space-y-1.5 px-1 sm:px-2 pb-0.5 sm:pb-1 mt-auto">
-          <div className="flex items-center justify-between text-[11px] sm:text-xs text-[#8C6D46]">
-            <span className="font-medium tracking-wide truncate max-w-[85%] sm:max-w-none">
-              {album.coupleNames}
-            </span>
-            <span className="text-charcoal-600 text-[11px] hidden sm:inline group-hover:text-[#7A6243] transition-colors">
-              Xem album →
-            </span>
-          </div>
-          <h2 className="font-serif text-sm sm:text-lg text-charcoal-900 font-semibold sm:font-light leading-snug group-hover:text-luxury-600 transition-colors line-clamp-2">
+        <div className="space-y-1 px-0.5 sm:px-1 pb-1 mt-auto">
+          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#8C8275] font-medium truncate">
+            ✦ {album.concept || 'Editorial'}
+            {album.coupleNames ? ` • ${album.coupleNames}` : ''}
+          </p>
+          <h2 className="font-serif text-sm sm:text-lg text-[#1C1917] font-normal leading-snug group-hover:text-[#A68256] transition-colors line-clamp-2">
             {album.title}
           </h2>
-          {(album.subtitle || album.description) && (
-            <p className="text-xs text-charcoal-500 hidden sm:line-clamp-2 font-light">
-              {album.subtitle || album.description}
-            </p>
-          )}
+          <div className="pt-1.5">
+            <span className="block h-px w-full bg-[#A68256]/18 relative overflow-hidden">
+              <span className="absolute inset-y-0 left-0 w-full bg-[#A68256] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" />
+            </span>
+          </div>
         </div>
       </Link>
     </FloatingCard>

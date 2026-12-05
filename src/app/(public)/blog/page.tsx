@@ -102,15 +102,18 @@ export default async function BlogPage({
           { name: 'Cẩm Nang Cưới', item: `${baseUrl}/blog` },
         ]}
       />
-      <div className="text-center max-w-2xl mx-auto space-y-3">
-        <p className="text-xs uppercase tracking-[0.25em] text-luxury-600 font-semibold">
-          Kinh Nghiệm & Cảm Hứng
-        </p>
-        <h1 className="font-serif text-4xl sm:text-5xl font-light text-charcoal-900">
-          Cẩm Nang Cưới PlusMoments
+      <div className="text-center max-w-2xl mx-auto space-y-4">
+        <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
+          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+          <span>✦ Kinh Nghiệm &amp; Cảm Hứng</span>
+          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+        </div>
+        <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl font-normal leading-[1.12] text-[#1C1917]">
+          Cẩm Nang Cưới <em className="italic text-[#A68256]">PlusMoments</em>
         </h1>
-        <p className="text-sm text-charcoal-600 font-light leading-relaxed">
-          Tất cả những bí quyết bỏ túi giúp hai bạn chuẩn bị cho buổi chụp ảnh cưới và ngày hôn lễ trọn vẹn nhất.
+        <div className="w-20 h-px bg-gradient-to-r from-transparent via-[#A68256] to-transparent mx-auto" aria-hidden="true" />
+        <p className="text-sm text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
+          Những bài viết biên tập chuyên sâu về ánh sáng, tạo dáng tự nhiên và kinh nghiệm chuẩn bị cho ngày hôn lễ trọn vẹn nhất.
         </p>
       </div>
 

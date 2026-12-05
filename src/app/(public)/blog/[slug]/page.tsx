@@ -614,28 +614,30 @@ export default async function BlogPostPage({ params }: Props) {
         </div>
 
         <div className="space-y-4 text-center max-w-3xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-champagne text-luxury-800 text-xs uppercase tracking-widest font-semibold">
-            {post.category}
+          <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
+            <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
+            <span>✦ {post.category}</span>
+            <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
           </div>
 
-          <h1 className="font-serif text-3xl sm:text-5xl font-light text-charcoal-900 leading-tight">
+          <h1 className="font-serif text-3xl sm:text-5xl font-normal text-[#1C1917] leading-[1.12] tracking-tight">
             {post.title}
           </h1>
 
-          <div className="flex items-center justify-center gap-6 text-xs text-charcoal-500 font-mono pt-2">
-            <span className="flex items-center gap-1">
-              <User className="w-3.5 h-3.5 text-luxury-500" />
+          <div className="flex items-center justify-center gap-6 text-xs text-[#8C8275] font-mono pt-2">
+            <span className="flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-[#A68256]" />
               {post.author}
             </span>
-            <span className="flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5 text-luxury-500" />
+            <span className="flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[#A68256]" />
               {formatDate(post.publishedAt)}
             </span>
           </div>
         </div>
 
-        {/* Featured Cover Image */}
-        <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden shadow-luxury bg-[#FAF8F5]">
+        {/* Featured Wide Cover Image (Art Print Frame) */}
+        <div className="relative aspect-[16/9] w-full rounded-sm overflow-hidden border border-[#A68256]/22 bg-[#F3EDE4]">
           <ProgressiveImage
             src={post.coverImage || ''}
             alt={post.title}
@@ -648,8 +650,8 @@ export default async function BlogPostPage({ params }: Props) {
           />
         </div>
 
-        {/* Body Content & Story Gallery in Scoped Reading Container */}
-        <div id="blog-body-content" className="space-y-10">
+        {/* Body Content & Story Gallery in Focused Editorial Reading Column (max-w-3xl mx-auto) */}
+        <div id="blog-body-content" className="max-w-3xl mx-auto space-y-10">
           <div className="prose prose-stone max-w-none text-charcoal-800 leading-relaxed font-light space-y-6 pt-4 text-sm sm:text-base">
             <p className="font-serif text-lg sm:text-xl font-normal text-charcoal-900 italic border-l-2 border-luxury-500 pl-4 py-1">
               {post.summary}
@@ -788,9 +790,9 @@ export default async function BlogPostPage({ params }: Props) {
                 <Link
                   key={album.id}
                   href={`/bo-suu-tap/${album.slug}`}
-                  className="group bg-white rounded-2xl overflow-hidden border border-[#E8E2D9] shadow-sm hover:shadow-luxury transition-all duration-300 flex flex-col"
+                  className="group bg-[#FDFBF7] rounded-xl overflow-hidden border border-[#A68256]/22 hover:border-[#A68256]/55 shadow-[0_6px_22px_rgba(28,25,23,0.03)] transition-all duration-500 flex flex-col"
                 >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF8F5]">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F3EDE4]">
                     <ProgressiveImage
                       src={album.coverImage || ''}
                       alt={album.title}

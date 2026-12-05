@@ -100,24 +100,25 @@ export default async function BoSuuTapPage() {
       />
 
       {/* HEADER SECTION */}
-      <EditorialReveal className="text-center max-w-3xl mx-auto space-y-2.5 sm:space-y-4">
-        <div className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full border border-stone-200 bg-stone-50/80 backdrop-blur-sm">
-          <Sparkles className="w-3.5 h-3.5 text-[#C5A880]" />
-          <span className="text-[10px] sm:text-[11px] font-sans tracking-[0.25em] text-stone-600 uppercase font-medium">
-            Portfolio & Lookbook
-          </span>
+      <EditorialReveal className="text-center max-w-3xl mx-auto space-y-4">
+        <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
+          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+          <span>✦ Portfolio &amp; Lookbook</span>
+          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
         </div>
 
-        <h1 className="font-serif text-3xl sm:text-5xl md:text-6xl font-light text-charcoal-900 tracking-tight">
-          Bộ Sưu Tập Ảnh Cưới
+        <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl font-normal text-[#1C1917] leading-[1.12] tracking-tight">
+          Bộ Sưu Tập <em className="italic text-[#A68256]">Ảnh Cưới</em>
         </h1>
 
-        <p className="text-xs sm:text-base text-charcoal-600 font-light leading-relaxed max-w-2xl mx-auto line-clamp-2 sm:line-clamp-none">
+        <div className="w-20 h-px bg-gradient-to-r from-transparent via-[#A68256] to-transparent mx-auto" aria-hidden="true" />
+
+        <p className="text-xs sm:text-[15px] text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
           Nơi lưu giữ những nụ cười rạng rỡ và cảm xúc thuần khiết của hàng trăm cặp đôi qua ngôn ngữ ánh sáng điện ảnh tinh tế.
         </p>
 
         <div className="pt-3">
-          <ScrollCue label="CUỘN ĐỂ KHÁM PHÁ" variant="light" targetId="portfolio-filter-grid" />
+          <ScrollCue label="Scroll to explore" variant="light" targetId="portfolio-filter-grid" />
         </div>
       </EditorialReveal>
 
@@ -127,20 +128,24 @@ export default async function BoSuuTapPage() {
       </div>
 
       {/* CONSULTATION CTA SECTION */}
-      <EditorialReveal className="pt-12 border-t border-stone-200/60">
-        <div className="max-w-2xl mx-auto text-center space-y-4 mb-8">
-          <p className="text-xs uppercase tracking-[0.25em] text-[#7A6243] font-semibold">
-            Đồng Hành Cùng Bạn
-          </p>
-          <h2 className="font-serif text-3xl sm:text-4xl font-light text-charcoal-900">
-            Hiện Thực Hóa Bộ Ảnh Trong Mơ
-          </h2>
-          <p className="text-xs sm:text-sm text-charcoal-600 font-light leading-relaxed">
-            Để lại thông tin để ekip PlusMoments tư vấn kịch bản concept độc bản và gửi báo giá kèm ưu đãi 2.000.000đ dành riêng cho hai bạn.
-          </p>
-        </div>
-        <div className="max-w-xl mx-auto">
-          <ConsultationForm />
+      <EditorialReveal className="pt-16 border-t border-[#A68256]/22">
+        <div className="bg-[#FDFBF7] border border-[#A68256]/22 rounded-2xl p-8 sm:p-12 max-w-4xl mx-auto">
+          <div className="max-w-2xl mx-auto text-center space-y-3.5 mb-8">
+            <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+              <span>✦ Đồng Hành Cùng Bạn</span>
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+            </div>
+            <h2 className="font-serif text-3xl sm:text-4xl font-normal leading-[1.12] text-[#1C1917]">
+              Hiện Thực Hóa Bộ Ảnh <em className="italic text-[#A68256]">Trong Mơ</em>
+            </h2>
+            <p className="text-xs sm:text-sm text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
+              Để lại thông tin để ekip PlusMoments đồng hành lên kịch bản concept độc bản và thiết kế lộ trình chụp ảnh dành riêng cho hai bạn.
+            </p>
+          </div>
+          <div className="max-w-xl mx-auto">
+            <ConsultationForm />
+          </div>
         </div>
       </EditorialReveal>
     </div>

@@ -205,79 +205,97 @@ export function FeaturedAlbumsSection({
       )}
 
       {/* =========================================================================
-          2. BỐ CỤC ĐỒNG BỘ: 3 CỘT TRIPTYCH TRÊN DESKTOP & XẾP DỌC 1 CỘT TRÊN MOBILE
-          - Cinematic Curtain Image Reveal (clip-path + scale 1.08 -> 1 trong 1.1s)
-          - Hover: phóng mượt scale(1.05) 0.8s, lớp phủ gradient ấm + "Khám phá câu chuyện →"
-          - Soft Focus Hover: giảm nhẹ tương phản các thẻ xung quanh (opacity-85)
+          2. CURATED EXHIBITION GRID — BẤT ĐỐI XỨNG PHÒNG TRANH (4:5 XEN KẼ 16:10)
+          - Card #0: Portrait 4:5 (5 cols), Card #1: Landscape 16:10 lệch nhịp (7 cols, md:mt-14),
+            Card #2: Landscape 16:10 trung tâm (8 cols)
+          - Khung ảnh nghệ thuật rounded-sm viền mảnh hairline #A68256/22
+          - Chú thích phòng tranh tối giản: Eyebrow Concept + Tên cặp đôi/Tiêu đề Serif + gạch mảnh vàng đồng mở rộng khi hover
       ========================================================================= */}
-      <div className="group/gallery grid grid-cols-1 md:grid-cols-3 gap-9 md:gap-8 lg:gap-10">
+      <div className="group/gallery grid grid-cols-1 md:grid-cols-12 gap-10 lg:gap-12 items-start">
         {displayedAlbums.map((album, idx) => {
           const coverSrc = getCoverImageSrc(album);
-          const metaRight = getMetaRight(album);
           const isSignature = idx === 0;
+          const isLandscapeFeature = idx % 2 === 1 || (idx === 2 && displayedAlbums.length === 3);
+
+          const colSpanClass =
+            idx === 0
+              ? 'md:col-span-5'
+              : idx === 1
+              ? 'md:col-span-7 md:mt-14'
+              : 'md:col-span-8 md:col-start-3';
+
+          const aspectClass = isLandscapeFeature ? 'aspect-[16/10]' : 'aspect-[4/5]';
+          const aspectRatioProp = isLandscapeFeature ? '16/10' : '4/5';
 
           return (
             <div
               key={album.id || idx}
-              className="w-full block transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:group-hover/gallery:opacity-85 md:hover:!opacity-100"
+              className={`${colSpanClass} w-full block transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:group-hover/gallery:opacity-85 md:hover:!opacity-100`}
             >
               <Link
                 href={`/bo-suu-tap/${album.slug}`}
                 className="block group/card"
               >
-                {/* Khung ảnh chân dung với Cinematic Curtain Reveal */}
+                {/* Khung ảnh triển lãm nghệ thuật rounded-sm + Cinematic Curtain Reveal */}
                 <CinematicCurtainReveal
                   delay={idx * 0.12}
-                  className="relative w-full aspect-[4/5] md:aspect-[3/4] rounded-xl bg-[#EAE4DC] shadow-sm group-hover/card:shadow-2xl transition-shadow duration-500"
+                  className={`relative w-full ${aspectClass} rounded-sm bg-[#F3EDE4] border border-[#A68256]/22 transition-colors duration-500 group-hover/card:border-[#A68256]/55`}
                 >
                   <div className="relative w-full h-full">
                     <ProgressiveImage
                       src={coverSrc}
                       alt={album.title}
-                      aspectRatio="3/4"
-                      aspectClassName="aspect-[4/5] md:aspect-[3/4]"
-                      orientation="portrait"
-                      objectPosition="object-[50%_20%]"
+                      aspectRatio={aspectRatioProp}
+                      aspectClassName={aspectClass}
+                      orientation={isLandscapeFeature ? 'landscape' : 'portrait'}
+                      objectPosition={isLandscapeFeature ? 'object-center' : 'object-[50%_20%]'}
                       priority={idx < 3}
-                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 33vw, 420px"
+                      sizes={
+                        isLandscapeFeature
+                          ? '(max-width: 768px) 100vw, 60vw'
+                          : '(max-width: 768px) 100vw, 42vw'
+                      }
                       className="w-full h-full"
-                      imageClassName="object-cover w-full h-full object-[50%_20%] group-hover/card:scale-105 transition-transform duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none"
+                      imageClassName={`object-cover w-full h-full ${
+                        isLandscapeFeature ? 'object-center' : 'object-[50%_20%]'
+                      } group-hover/card:scale-105 transition-transform duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none`}
                     />
 
                     {/* Lớp phủ gradient ấm tinh tế + nhãn Khám phá câu chuyện → khi hover */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#1C1917]/75 via-[#1C1917]/15 to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none z-10 flex items-end p-5">
-                      <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] font-medium text-[#FAF7F2] translate-y-2 group-hover/card:translate-y-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]">
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#181512]/70 via-[#181512]/15 to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none z-10 flex items-end p-5">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] font-medium text-[#FAF7F2] translate-y-2 group-hover/card:translate-y-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]">
                         <span>Khám phá câu chuyện</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#E5C585]" />
+                        <ArrowRight className="w-3.5 h-3.5 text-[#D4B996]" />
                       </span>
                     </div>
 
-                    {/* Huy hiệu Signature Story cho album đầu tiên */}
+                    {/* Huy hiệu tinh tế cho tác phẩm tiêu điểm */}
                     {isSignature && (
-                      <div className="absolute top-3.5 left-3.5 bg-black/60 backdrop-blur-md text-[#E5C585] text-[10px] font-sans font-semibold tracking-[0.2em] uppercase px-3 py-1.5 rounded-full border border-[#C5A059]/40 shadow-sm flex items-center gap-1.5 z-10 pointer-events-none">
+                      <div className="absolute top-3.5 left-3.5 bg-[#181512]/70 backdrop-blur-md text-[#D4B996] text-[10px] font-sans font-medium tracking-[0.22em] uppercase px-3 py-1 rounded-sm border border-[#D4B996]/40 flex items-center gap-1.5 z-10 pointer-events-none">
                         <span>✦</span>
-                        <span>SIGNATURE STORY</span>
+                        <span>Signature Story</span>
                       </div>
                     )}
                   </div>
                 </CinematicCurtainReveal>
 
-                {/* Thông tin đặt thanh lịch bên dưới tấm ảnh */}
-                <div className="mt-3.5 sm:mt-4 text-left space-y-1">
-                  {/* Dòng 1: Tên cặp đôi (trái) và số lượng ảnh / địa điểm (phải) */}
-                  <div className="flex items-center justify-between gap-2 text-[11px] tracking-[0.18em] uppercase text-[#8C6D46]">
-                    <span className="font-semibold truncate max-w-[65%]">
-                      {album.coupleNames || 'CÔ DÂU & CHÚ RỂ'}
-                    </span>
-                    <span className="text-[10px] text-stone-500 font-mono tracking-wider shrink-0">
-                      {metaRight}
-                    </span>
-                  </div>
+                {/* Museum Placard Caption tối giản bên dưới tác phẩm */}
+                <div className="mt-4 text-left space-y-1.5">
+                  <p className="text-[11px] font-sans uppercase tracking-[0.22em] text-[#8C8275] font-medium">
+                    ✦ {album.concept || 'Editorial Wedding'}
+                    {album.coupleNames ? ` • ${album.coupleNames}` : ''}
+                  </p>
 
-                  {/* Dòng 2: Tiêu đề bộ sưu tập hiển thị tối đa 2 dòng cân đối */}
-                  <h3 className="font-serif text-xl lg:text-2xl text-[#1C1917] leading-snug mt-1.5 group-hover/card:text-[#A68256] transition-colors line-clamp-2">
+                  <h3 className="font-serif text-xl lg:text-2xl font-normal text-[#1C1917] leading-[1.2] group-hover/card:text-[#A68256] transition-colors duration-300 line-clamp-2">
                     {album.title}
                   </h3>
+
+                  {/* Đường gạch mảnh vàng đồng mở rộng khi rê chuột */}
+                  <div className="pt-1">
+                    <span className="block h-px w-full bg-[#A68256]/20 relative overflow-hidden">
+                      <span className="absolute inset-y-0 left-0 w-full bg-[#A68256] origin-left scale-x-0 group-hover/card:scale-x-100 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" />
+                    </span>
+                  </div>
                 </div>
               </Link>
             </div>
