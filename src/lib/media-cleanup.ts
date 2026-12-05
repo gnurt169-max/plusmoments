@@ -191,29 +191,43 @@ export async function cleanupDanglingMediaReferences(urls: string[]) {
 }
 
 /**
- * Cleans up all dangling references across the website when an entire folder is deleted
+ * Cleans up all dangling references across the website when an entire folder is deleted.
+ * Supports both regular folders (/uploads/folders/<slug>/) and invitation folders (/uploads/invitations/<slug>/).
  */
 export async function cleanupDanglingFolderReferences(folderSlug: string, folderId?: string) {
   if (!folderSlug) return { cleanedCount: 0 };
-  const prefix = `/uploads/folders/${folderSlug}/`;
+
+  const isInvitationFolder = folderSlug.startsWith('invitation-');
+  const cleanInvSlug = isInvitationFolder ? folderSlug.replace(/^invitation-/, '') : null;
+
+  const prefixes: string[] = [`/uploads/folders/${folderSlug}/`];
+  if (cleanInvSlug) {
+    prefixes.push(`/uploads/invitations/${cleanInvSlug}/`);
+  }
+
+  const startsWithPrefixOr = (field: string) => ({
+    OR: prefixes.map((p) => ({ [field]: { startsWith: p } })),
+  });
 
   await prisma.$transaction(async (tx) => {
     // 1. ALBUMS: coverImage & AlbumMedia starting with folder prefix
     await tx.album.updateMany({
-      where: { coverImage: { startsWith: prefix } },
+      where: startsWithPrefixOr('coverImage'),
       data: { coverImage: '' },
     });
     await tx.albumMedia.deleteMany({
-      where: { url: { startsWith: prefix } },
+      where: startsWithPrefixOr('url'),
     });
 
     // 2. PACKAGES: coverImage & demoImages
     await tx.servicePackage.updateMany({
-      where: { coverImage: { startsWith: prefix } },
+      where: startsWithPrefixOr('coverImage'),
       data: { coverImage: '' },
     });
     const packagesWithDemo = await tx.servicePackage.findMany({
-      where: { demoImages: { contains: prefix } },
+      where: {
+        OR: prefixes.map((p) => ({ demoImages: { contains: p } })),
+      },
       select: { id: true, demoImages: true },
     });
     for (const pkg of packagesWithDemo) {
@@ -221,7 +235,9 @@ export async function cleanupDanglingFolderReferences(folderSlug: string, folder
       try {
         const parsed = JSON.parse(pkg.demoImages);
         if (Array.isArray(parsed)) {
-          const filtered = parsed.filter((u: string) => !u.startsWith(prefix));
+          const filtered = parsed.filter(
+            (u: string) => !prefixes.some((p) => typeof u === 'string' && u.startsWith(p))
+          );
           await tx.servicePackage.update({
             where: { id: pkg.id },
             data: { demoImages: filtered.length > 0 ? JSON.stringify(filtered) : null },
@@ -232,11 +248,11 @@ export async function cleanupDanglingFolderReferences(folderSlug: string, folder
 
     // 3. BLOG POSTS: coverImage, PostImage & galleryImages
     await tx.blogPost.updateMany({
-      where: { coverImage: { startsWith: prefix } },
+      where: startsWithPrefixOr('coverImage'),
       data: { coverImage: '' },
     });
     await tx.postImage.deleteMany({
-      where: { url: { startsWith: prefix } },
+      where: startsWithPrefixOr('url'),
     });
     const postsWithGallery = await tx.blogPost.findMany({
       select: { id: true, galleryImages: true },
@@ -247,7 +263,7 @@ export async function cleanupDanglingFolderReferences(folderSlug: string, folder
         const gallery = Array.isArray(post.galleryImages) ? post.galleryImages : [];
         const filtered = gallery.filter((item: any) => {
           const u = typeof item === 'string' ? item : item?.url;
-          return u && !u.startsWith(prefix);
+          return u && !prefixes.some((p) => u.startsWith(p));
         });
         if (filtered.length !== gallery.length) {
           await tx.blogPost.update({
@@ -260,44 +276,170 @@ export async function cleanupDanglingFolderReferences(folderSlug: string, folder
 
     // 4. TESTIMONIALS
     await tx.testimonial.updateMany({
-      where: { avatarUrl: { startsWith: prefix } },
+      where: startsWithPrefixOr('avatarUrl'),
       data: { avatarUrl: null },
     });
     await tx.testimonial.updateMany({
-      where: { coverImageUrl: { startsWith: prefix } },
+      where: startsWithPrefixOr('coverImageUrl'),
       data: { coverImageUrl: null },
     });
 
     // 5. SYSTEM SETTINGS & HOMEPAGE CONFIG
     await tx.systemSetting.updateMany({
-      where: { logoLightUrl: { startsWith: prefix } },
+      where: startsWithPrefixOr('logoLightUrl'),
       data: { logoLightUrl: null },
     });
     await tx.systemSetting.updateMany({
-      where: { logoDarkUrl: { startsWith: prefix } },
+      where: startsWithPrefixOr('logoDarkUrl'),
       data: { logoDarkUrl: null },
     });
     await tx.systemSetting.updateMany({
-      where: { defaultOgImage: { startsWith: prefix } },
+      where: startsWithPrefixOr('defaultOgImage'),
       data: { defaultOgImage: '' },
     });
     await tx.homePageConfig.updateMany({
-      where: { heroBannerImage: { startsWith: prefix } },
+      where: startsWithPrefixOr('heroBannerImage'),
       data: { heroBannerImage: '' },
     });
 
-    // 6. MEDIA FOLDER & FILES
-    const folderWhere = folderId
-      ? { OR: [{ id: folderId }, { slug: folderSlug }] }
-      : { slug: folderSlug };
+    // 6. WEDDING INVITATION MEDIA REFERENCES (if deleting an invitation media folder)
+    if (cleanInvSlug) {
+      const invPrefix = `/uploads/invitations/${cleanInvSlug}/`;
+      await tx.weddingInvitation.updateMany({
+        where: { coverImage: { startsWith: invPrefix } },
+        data: { coverImage: '' },
+      });
+      await tx.weddingInvitation.updateMany({
+        where: { groomImage: { startsWith: invPrefix } },
+        data: { groomImage: null },
+      });
+      await tx.weddingInvitation.updateMany({
+        where: { brideImage: { startsWith: invPrefix } },
+        data: { brideImage: null },
+      });
+    }
+
+    // 7. MEDIA FILES & MEDIA FOLDER RECORDS
+    const mediaFileOr: any[] = prefixes.map((p) => ({ url: { startsWith: p } }));
+    if (folderId && !folderId.startsWith('invitation-')) {
+      mediaFileOr.push({ folderId });
+    }
+    await tx.mediaFile.deleteMany({
+      where: { OR: mediaFileOr },
+    });
+
+    const folderOr: any[] = [{ slug: folderSlug }];
+    if (folderId) {
+      folderOr.push({ id: folderId });
+    }
+    if (cleanInvSlug) {
+      folderOr.push({ slug: cleanInvSlug });
+    }
 
     await tx.mediaFolder.deleteMany({
-      where: folderWhere,
+      where: { OR: folderOr },
     });
   });
 
   revalidateMediaRelatedPaths();
   return { success: true };
+}
+
+let legacyTestArtifactsPurged = false;
+
+/**
+ * Idempotent one-time cleanup for legacy test artifact `test-trung-thao`
+ * across PostgreSQL (WeddingInvitation, MediaFile, MediaFolder) and disk (public/uploads).
+ */
+export async function purgeLegacyTestArtifacts(force = false): Promise<{
+  purged: boolean;
+  deletedInvitations: number;
+  deletedMediaFiles: number;
+  deletedMediaFolders: number;
+  removedDirs: string[];
+}> {
+  if (legacyTestArtifactsPurged && !force) {
+    return {
+      purged: false,
+      deletedInvitations: 0,
+      deletedMediaFiles: 0,
+      deletedMediaFolders: 0,
+      removedDirs: [],
+    };
+  }
+
+  legacyTestArtifactsPurged = true;
+
+  const fs = await import('fs');
+  const path = await import('path');
+  const testSlug = 'test-trung-thao';
+  const testFolderSlug = `invitation-${testSlug}`;
+  const removedDirs: string[] = [];
+
+  const candidateDirs = [
+    path.join(process.cwd(), 'public', 'uploads', 'invitations', testSlug),
+    path.join(process.cwd(), 'public', 'uploads', 'folders', testFolderSlug),
+    path.join(process.cwd(), 'public', 'uploads', 'folders', testSlug),
+  ];
+
+  for (const dir of candidateDirs) {
+    try {
+      if (fs.existsSync(dir)) {
+        await fs.promises.rm(dir, { recursive: true, force: true });
+        removedDirs.push(dir);
+      }
+    } catch (err) {
+      console.warn(`[PURGE_LEGACY_TEST] Failed to remove ${dir}:`, err);
+    }
+  }
+
+  let deletedInvitations = 0;
+  let deletedMediaFiles = 0;
+  let deletedMediaFolders = 0;
+
+  try {
+    const invRes = await prisma.weddingInvitation.deleteMany({
+      where: { slug: testSlug },
+    });
+    deletedInvitations = invRes.count;
+
+    const fileRes = await prisma.mediaFile.deleteMany({
+      where: {
+        OR: [
+          { url: { startsWith: `/uploads/invitations/${testSlug}/` } },
+          { url: { startsWith: `/uploads/folders/${testFolderSlug}/` } },
+          { url: { startsWith: `/uploads/folders/${testSlug}/` } },
+        ],
+      },
+    });
+    deletedMediaFiles = fileRes.count;
+
+    const folderRes = await prisma.mediaFolder.deleteMany({
+      where: {
+        OR: [{ slug: testFolderSlug }, { slug: testSlug }],
+      },
+    });
+    deletedMediaFolders = folderRes.count;
+
+    if (
+      deletedInvitations > 0 ||
+      deletedMediaFiles > 0 ||
+      deletedMediaFolders > 0 ||
+      removedDirs.length > 0
+    ) {
+      revalidateMediaRelatedPaths();
+    }
+  } catch (err) {
+    console.warn('[PURGE_LEGACY_TEST] DB cleanup warning:', err);
+  }
+
+  return {
+    purged: true,
+    deletedInvitations,
+    deletedMediaFiles,
+    deletedMediaFolders,
+    removedDirs,
+  };
 }
 
 /**

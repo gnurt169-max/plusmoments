@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
+import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getImageDimensions, ImageOrientation, getDimensionsForPublicUrl } from '@/lib/image-dimensions';
+import { cleanupDanglingFolderReferences } from '@/lib/media-cleanup';
 
 export interface FolderImageItem {
   id: string;
@@ -580,4 +582,111 @@ export async function readFolderImages(resolved: ResolvedFolder): Promise<Folder
   images.sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
 
   return images;
+}
+
+/**
+ * Safely checks that a target directory is strictly inside one of the allowed base upload directories
+ * (never deleting the base directory itself or escaping via '..').
+ */
+function isSafeSubdirectory(targetDir: string, allowedBases: string[]): boolean {
+  const resolvedTarget = path.resolve(targetDir);
+  return allowedBases.some((base) => {
+    const resolvedBase = path.resolve(base);
+    return resolvedTarget !== resolvedBase && resolvedTarget.startsWith(resolvedBase + path.sep);
+  });
+}
+
+/**
+ * Permanently deletes a media folder (both regular folders under /uploads/folders/
+ * and wedding invitation folders under /uploads/invitations/) from BOTH disk and PostgreSQL,
+ * then revalidates /admin/media so it can never reappear after reload.
+ */
+export async function permanentlyDeleteFolder(identifier: string): Promise<{
+  found: boolean;
+  canonicalId: string;
+  canonicalSlug: string;
+  canonicalName: string;
+  removedDiskDirs: string[];
+}> {
+  const rawParam = decodeURIComponent(identifier || '').trim();
+  const cleanParam = rawParam
+    .replace(/^\/+/, '')
+    .replace(/^uploads\/folders\//, '')
+    .replace(/^uploads\//, '')
+    .replace(/\/+$/, '');
+
+  const folder = await resolveFolder(identifier);
+
+  const foldersBaseDir = path.join(process.cwd(), 'public', 'uploads', 'folders');
+  const invitationsBaseDir = path.join(process.cwd(), 'public', 'uploads', 'invitations');
+  const allowedBases = [foldersBaseDir, invitationsBaseDir];
+
+  const canonicalSlug = folder?.canonicalSlug || cleanParam;
+  const canonicalId = folder?.canonicalId || cleanParam;
+  const canonicalName = folder?.canonicalName || cleanParam;
+
+  const isInvitation =
+    canonicalSlug.startsWith('invitation-') ||
+    cleanParam.startsWith('invitation-') ||
+    Boolean(folder?.physicalDir?.includes(`${path.sep}uploads${path.sep}invitations${path.sep}`));
+
+  const candidateDirs = new Set<string>();
+
+  if (folder?.physicalDir) {
+    candidateDirs.add(folder.physicalDir);
+  }
+
+  if (isInvitation) {
+    const cleanInvSlug = canonicalSlug.replace(/^invitation-/, '').replace(/^invitations\//, '');
+    const rawInvSlug = cleanParam.replace(/^invitation-/, '').replace(/^invitations\//, '');
+    if (cleanInvSlug && !cleanInvSlug.includes('..') && !cleanInvSlug.includes('/')) {
+      candidateDirs.add(path.join(invitationsBaseDir, cleanInvSlug));
+    }
+    if (rawInvSlug && !rawInvSlug.includes('..') && !rawInvSlug.includes('/')) {
+      candidateDirs.add(path.join(invitationsBaseDir, rawInvSlug));
+    }
+  }
+
+  // Also check regular foldersBaseDir candidates
+  for (const slugCandidate of [canonicalSlug, cleanParam, folder?.dbFolder?.slug, folder?.dbFolder?.name]) {
+    if (
+      typeof slugCandidate === 'string' &&
+      slugCandidate.trim() &&
+      !slugCandidate.includes('..') &&
+      !slugCandidate.includes('/')
+    ) {
+      candidateDirs.add(path.join(foldersBaseDir, slugCandidate.trim()));
+    }
+  }
+
+  const removedDiskDirs: string[] = [];
+
+  for (const dir of candidateDirs) {
+    if (!isSafeSubdirectory(dir, allowedBases)) continue;
+    try {
+      if (fs.existsSync(dir)) {
+        await fs.promises.rm(dir, { recursive: true, force: true });
+        removedDiskDirs.push(dir);
+      }
+    } catch (fsErr) {
+      console.warn(`[PERMANENT_DELETE_FOLDER] Failed to remove ${dir}:`, fsErr);
+    }
+  }
+
+  // Purge DB MediaFile, MediaFolder, and dangling references across all tables
+  if (canonicalSlug) {
+    await cleanupDanglingFolderReferences(canonicalSlug, folder?.dbFolder?.id || canonicalId);
+  }
+
+  try {
+    revalidatePath('/admin/media');
+  } catch {}
+
+  return {
+    found: Boolean(folder) || removedDiskDirs.length > 0,
+    canonicalId,
+    canonicalSlug,
+    canonicalName,
+    removedDiskDirs,
+  };
 }

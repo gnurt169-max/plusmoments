@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession, requireMediaAdminAction } from '@/lib/auth';
-import { cleanupDanglingFolderReferences } from '@/lib/media-cleanup';
+import { purgeLegacyTestArtifacts } from '@/lib/media-cleanup';
+import { permanentlyDeleteFolder } from '@/lib/media-folder-resolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +35,8 @@ function slugifyFolder(name: string): string {
 
 export async function GET() {
   try {
+    await purgeLegacyTestArtifacts();
+
     const foldersBaseDir = path.join(process.cwd(), 'public', 'uploads', 'folders');
     if (!fs.existsSync(foldersBaseDir)) {
       await fs.promises.mkdir(foldersBaseDir, { recursive: true });
@@ -352,7 +356,6 @@ export async function DELETE(request: Request) {
   try {
     const auth = await requireMediaAdminAction();
     if (!auth.authorized) return auth.response;
-    const session = auth.session;
 
     const body = await request.json();
     const { ids } = body;
@@ -364,44 +367,21 @@ export async function DELETE(request: Request) {
       );
     }
 
-    // Find all matching folders in DB by id or slug
-    const foldersToDelete = await prisma.mediaFolder.findMany({
-      where: {
-        OR: [{ id: { in: ids } }, { slug: { in: ids } }],
-      },
-    });
-
     const deletedFolderIds: string[] = [];
 
-    // Delete each folder: remove physical directory and cleanup dangling references
-    for (const folder of foldersToDelete) {
-      try {
-        const folderDir = path.join(process.cwd(), 'public', 'uploads', 'folders', folder.slug);
-        if (fs.existsSync(folderDir)) {
-          await fs.promises.rm(folderDir, { recursive: true, force: true }).catch(() => {});
-        }
-      } catch (fsErr) {
-        console.warn(`[WARN] Lỗi xóa thư mục vật lý ${folder.slug}:`, fsErr);
-      }
-
-      await cleanupDanglingFolderReferences(folder.slug, folder.id);
-      deletedFolderIds.push(folder.id);
-    }
-
-    // Also handle any IDs that were physical folders on disk but not in DB
-    const foldersBaseDir = path.join(process.cwd(), 'public', 'uploads', 'folders');
     for (const rawId of ids) {
-      if (typeof rawId === 'string' && !rawId.includes('..') && !rawId.includes('/')) {
-        const diskPath = path.join(foldersBaseDir, rawId);
-        if (fs.existsSync(diskPath)) {
-          await fs.promises.rm(diskPath, { recursive: true, force: true }).catch(() => {});
-        }
+      if (typeof rawId !== 'string' || !rawId.trim()) continue;
+      const result = await permanentlyDeleteFolder(rawId.trim());
+      if (result.found) {
+        deletedFolderIds.push(result.canonicalId);
       }
     }
+
+    revalidatePath('/admin/media');
 
     return NextResponse.json({
       success: true,
-      message: `Đã xóa thành công ${deletedFolderIds.length} thư mục và toàn bộ dữ liệu bên trong!`,
+      message: `Đã xóa vĩnh viễn ${deletedFolderIds.length} thư mục và toàn bộ dữ liệu bên trong!`,
       deletedCount: deletedFolderIds.length,
       deletedIds: deletedFolderIds,
     });

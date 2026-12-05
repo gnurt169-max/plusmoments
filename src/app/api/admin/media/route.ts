@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { getAdminSession, requireMediaAdminAction } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 
-import { cleanupDanglingMediaReferences, revalidateMediaRelatedPaths } from '@/lib/media-cleanup';
+import { cleanupDanglingMediaReferences, purgeLegacyTestArtifacts, revalidateMediaRelatedPaths } from '@/lib/media-cleanup';
 import { getImageDimensions, ImageOrientation } from '@/lib/image-dimensions';
 
 export const dynamic = 'force-dynamic';
@@ -123,6 +123,8 @@ async function getMediaFiles(dirPath: string): Promise<MediaItemMetadata[]> {
 
 export async function GET(request: Request) {
   try {
+    await purgeLegacyTestArtifacts();
+
     const { searchParams } = new URL(request.url);
     const targetFolder = searchParams.get('folder');
 

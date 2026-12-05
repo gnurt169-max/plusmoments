@@ -1386,9 +1386,13 @@ export default function AdminMediaPage() {
   const handleDeleteFolder = async () => {
     if (!deleteTargetFolder) return;
 
+    const targetSlug = deleteTargetFolder.slug;
+    const targetId = deleteTargetFolder.id;
+    const targetName = deleteTargetFolder.name;
+
     setDeletingFolder(true);
     try {
-      const res = await fetch(`/api/admin/media/folders/${deleteTargetFolder.slug}`, {
+      const res = await fetch(`/api/admin/media/folders/${encodeURIComponent(targetSlug)}`, {
         method: 'DELETE',
       });
       const data = await res.json();
@@ -1397,10 +1401,13 @@ export default function AdminMediaPage() {
         throw new Error(data.error || 'Lỗi khi xóa thư mục.');
       }
 
-      showToast(`Đã xóa vĩnh viễn thư mục "${deleteTargetFolder.name}" và toàn bộ ảnh!`);
+      // Cập nhật state ngay lập tức để thư mục biến mất tức thì khỏi giao diện
+      setFolders((prev) => prev.filter((f) => f.slug !== targetSlug && f.id !== targetId));
+      setSelectedFolderIds((prev) => prev.filter((id) => id !== targetId && id !== targetSlug));
+      showToast(`Đã xóa vĩnh viễn thư mục "${targetName}" và toàn bộ ảnh!`);
       setDeleteTargetFolder(null);
 
-      if (currentFolder && currentFolder.slug === deleteTargetFolder.slug) {
+      if (currentFolder && currentFolder.slug === targetSlug) {
         handleBackToRoot();
       } else {
         fetchMedia();
@@ -1687,6 +1694,8 @@ export default function AdminMediaPage() {
         throw new Error(data.error || 'Lỗi khi xóa hàng loạt thư mục.');
       }
 
+      const removedSet = new Set(selectedFolderIds);
+      setFolders((prev) => prev.filter((f) => !(f.id && removedSet.has(f.id)) && !removedSet.has(f.slug)));
       showToast(`Đã xóa thành công ${selectedFolderIds.length} thư mục đã chọn!`);
       setSelectedFolderIds([]);
       setIsBulkDeleteFoldersModalOpen(false);
