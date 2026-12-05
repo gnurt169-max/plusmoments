@@ -75,7 +75,24 @@ Thiết kế cột phải (Desktop `lg:col-span-5`) theo bố cục **Thẻ Lị
 
 ---
 
-## 4. Checklist Kiểm Duyệt Giao Diện Lịch Nghệ Thuật (Almanac UI QA)
+## 4. Nâng Cấp Lưới Liền Mạch Hairline, Bộ Lọc Spotlight & Ảnh Concept Thật (Couture Almanac v2)
+
+1. **Lưới Giấy Mỹ Thuật Liền Mạch (`Seamless Hairline Paper Grid`):**
+   - Trên trang công khai (`/lich-cuoi`, `/lien-he`), ưu tiên đặt toàn bộ lưới 7 cột trên một mặt giấy kem ngà liền mạch **`bg-[#FDFBF7]`** phân chia bằng đường kẻ hairline siêu mảnh **`border-[#A68256]/15`** (thay vì nhiều hộp bo góc tách rời nhiều màu nền):
+     - **`HIGH` (Lịch Đỏ):** Số ngày Serif đỏ rượu `#8B1E1E`, sao 4 cánh `✦` ruby và lớp phủ ánh hồng phấn cực nhẹ `bg-[#8B1E1E]/[0.04]`.
+     - **`MEDIUM` (Lịch Cam):** Số ngày `#1C1917` kèm chấm vàng đồng `#A68256`.
+     - **`LOW` (Lịch Xanh):** Số ngày `#1C1917` kèm chấm ngọc bích `#2F6F5E`.
+     - **`FULL` (Kín Lịch):** Số ngày gạch ngang mờ `text-[#8C8275]/60 line-through`.
+   - **Khung chọn trượt mượt (`layoutId="selectedCalendarDay"`):** Ô đang chọn trượt khung nhung trầm `bg-[#1C1917]` viền `#A68256` bằng Framer Motion (`LUXURY_EASE`).
+2. **Thanh Chú Thích Kiêm Bộ Lọc Spotlight (`Interactive Spotlight Filter`):**
+   - Cho phép khách bấm trực tiếp vào `Tất Cả`, `Lịch Đỏ`, `Lịch Cam`, `Lịch Xanh`, `Chỉ Ngày Còn Trống`; các ngày không thuộc nhóm lọc tự động giảm độ mờ `opacity-30` để làm nổi bật toàn bộ ngày đẹp trong tháng.
+3. **Thẻ Chi Tiết Có Ảnh Concept Thật & Chuyển Cảnh `AnimatePresence`:**
+   - Đầu cột chi tiết (`lg:col-span-5`) hiển thị banner ảnh cưới thật **`aspect-[21/9]`** lấy từ kho Album CMS (tâm lấy nét **`object-[50%_18%]`**), tự động đổi ảnh theo sắc thái ngày (Lễ Gia Tiên/Phóng Sự Cưới cho Lịch Đỏ, Pre-Wedding lãng mạn cho Lịch Xanh, Studio/Cuối tuần cho Lịch Cam).
+   - Chuyển đổi nội dung ngày bằng `<AnimatePresence mode="wait">` (`opacity + y: 8 -> 0`, `0.28s`), hiển thị **Giờ Hoàng Đạo Đẹp**, **Thanh Đo Tình Trạng Ekip (Studio Capacity Indicator)** và nút CTA sạch **`✦ Giữ Lịch Ngày {DD/MM/YYYY}`** (không lặp icon `✨ ✦`).
+
+---
+
+## 5. Checklist Kiểm Duyệt Giao Diện Lịch Nghệ Thuật (Almanac UI QA)
 
 - [ ] **Tinted Silk Surface:** 4 cấp độ ngày dùng đúng 4 sắc giấy dịu mắt (`#FDF4F4`, `#FAF3E8`, `#F2F7F5`, `#EFECE6`) và màu số ngày tương ứng (`#8B1E1E`, `#7C4D12`, `#1E4D40`, `#78716C`).
 - [ ] **Selected & Today:** Ngày đang chọn dùng `#1C1917` chữ `#FAF7F2` (hoặc viền kép vàng đồng `#A68256`); ngày Hôm nay không dùng pill đen thô cứng mà dùng chấm/nhãn `Hôm nay` thanh mảnh.

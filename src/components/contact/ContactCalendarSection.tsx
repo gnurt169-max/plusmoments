@@ -2,7 +2,10 @@
 
 import React, { useState } from 'react';
 import { Sparkles, CalendarCheck2 } from 'lucide-react';
-import { WeddingDemandCalendar } from '@/components/calendar/WeddingDemandCalendar';
+import {
+  WeddingDemandCalendar,
+  type CalendarConceptPhotosProp,
+} from '@/components/calendar/WeddingDemandCalendar';
 import { ConsultationForm } from '@/components/home/ConsultationForm';
 import type {
   WeddingCalendarDay,
@@ -11,11 +14,13 @@ import type {
 
 interface ContactCalendarSectionProps {
   initialCalendarData: WeddingCalendarMonthSummary;
+  conceptPhotos?: CalendarConceptPhotosProp;
   studioLocationsSlot: React.ReactNode;
 }
 
 export function ContactCalendarSection({
   initialCalendarData,
+  conceptPhotos,
   studioLocationsSlot,
 }: ContactCalendarSectionProps) {
   const [selectedHoldDate, setSelectedHoldDate] = useState<string>('');
@@ -36,6 +41,7 @@ export function ContactCalendarSection({
       {/* 1. TRA CỨU LỊCH ĐỎ - LỊCH XANH TRƯỚC KHI ĐẶT LỊCH */}
       <WeddingDemandCalendar
         initialData={initialCalendarData}
+        conceptPhotos={conceptPhotos}
         onSelectHoldDate={handleSelectHoldDate}
         title="Tra Cứu Ngày Đẹp & Lịch Ekip Trước Khi Đặt Lịch"
         subtitle="Chọn ngày cưới hoặc ngày chụp dự kiến để xem ngày Âm lịch, mức độ nhu cầu (Lịch Đỏ / Lịch Xanh) và điền tự động vào biểu mẫu giữ lịch bên dưới."

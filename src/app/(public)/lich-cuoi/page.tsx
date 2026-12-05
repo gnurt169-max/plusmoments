@@ -3,7 +3,10 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { getTodayVietnamParts } from '@/lib/wedding-calendar';
-import { getWeddingCalendarMonthData } from '@/lib/wedding-calendar-server';
+import {
+  getCalendarConceptPhotos,
+  getWeddingCalendarMonthData,
+} from '@/lib/wedding-calendar-server';
 import { getCachedSystemSettings } from '@/lib/cached-queries';
 import { BreadcrumbJsonLd } from '@/components/seo/JsonLdSchema';
 import { WeddingDemandCalendar } from '@/components/calendar/WeddingDemandCalendar';
@@ -35,13 +38,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function WeddingCalendarPublicPage() {
   const today = getTodayVietnamParts();
-  const [settings, initialCalendarData] = await Promise.all([
+  const [settings, initialCalendarData, conceptPhotos] = await Promise.all([
     getCachedSystemSettings(),
     getWeddingCalendarMonthData({
       year: today.year,
       month: today.month,
       includeAdminDetails: false,
     }),
+    getCalendarConceptPhotos(),
   ]);
 
   const baseUrl = settings.canonicalBaseUrl?.replace(/\/+$/, '') || 'https://plusmoments.vn';
@@ -103,7 +107,10 @@ export default async function WeddingCalendarPublicPage() {
         </div>
 
         {/* Interactive Red/Green Calendar */}
-        <WeddingDemandCalendar initialData={initialCalendarData} />
+        <WeddingDemandCalendar
+          initialData={initialCalendarData}
+          conceptPhotos={conceptPhotos}
+        />
 
         {/* Editorial Planning Guide */}
         <section className="pt-8 border-t border-[#A68256]/20 space-y-10">

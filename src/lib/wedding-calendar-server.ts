@@ -7,6 +7,81 @@ import {
   type WeddingCalendarMonthSummary,
 } from '@/lib/wedding-calendar';
 
+export interface CalendarConceptPhotos {
+  ceremony: string; // HIGH (Lịch Đỏ — Lễ Gia Tiên / Phóng Sự Cưới)
+  weekend: string; // MEDIUM (Lịch Cam — Studio / Luxury / Cuối tuần)
+  prewedding: string; // LOW (Lịch Xanh — Ngoại cảnh / Pre-wedding lãng mạn)
+}
+
+const DEFAULT_FALLBACK_PHOTO = '/uploads/albums/pre-wedding/phim-truong-da-lat-01.webp';
+
+/**
+ * Resolve real wedding photographs from published Albums in PostgreSQL
+ * to pair each calendar demand mood with authentic PlusMoments imagery.
+ */
+export async function getCalendarConceptPhotos(): Promise<CalendarConceptPhotos> {
+  const albums = await prisma.album
+    .findMany({
+      where: {
+        published: true,
+        coverImage: { not: '' },
+      },
+      orderBy: [{ featured: 'desc' }, { orderIndex: 'asc' }, { createdAt: 'desc' }],
+      take: 24,
+      select: {
+        title: true,
+        concept: true,
+        location: true,
+        coverImage: true,
+      },
+    })
+    .catch(() => []);
+
+  const validAlbums = albums.filter((a) => a.coverImage && a.coverImage.trim().length > 0);
+  if (validAlbums.length === 0) {
+    return {
+      ceremony: DEFAULT_FALLBACK_PHOTO,
+      weekend: DEFAULT_FALLBACK_PHOTO,
+      prewedding: DEFAULT_FALLBACK_PHOTO,
+    };
+  }
+
+  const pickByKeywords = (keywords: string[], used: Set<string>): string => {
+    for (const album of validAlbums) {
+      if (used.has(album.coverImage)) continue;
+      const hay = `${album.title} ${album.concept || ''} ${album.location || ''}`.toLowerCase();
+      if (keywords.some((kw) => hay.includes(kw))) {
+        used.add(album.coverImage);
+        return album.coverImage;
+      }
+    }
+    const unused = validAlbums.find((a) => !used.has(a.coverImage));
+    const chosen = (unused || validAlbums[0]).coverImage;
+    used.add(chosen);
+    return chosen;
+  };
+
+  const used = new Set<string>();
+  const ceremony = pickByKeywords(
+    ['phóng sự', 'gia tiên', 'vu quy', 'thành hôn', 'lễ cưới', 'áo dài', 'tiệc', 'truyền thống'],
+    used
+  );
+  const prewedding = pickByKeywords(
+    ['đà lạt', 'ngoại cảnh', 'pre-wedding', 'prewedding', 'biển', 'vườn', 'thiên nhiên', 'rừng', 'hoàng hôn'],
+    used
+  );
+  const weekend = pickByKeywords(
+    ['studio', 'hàn quốc', 'luxury', 'minimal', 'classic', 'phim trường', 'tinh khôi'],
+    used
+  );
+
+  return {
+    ceremony,
+    weekend,
+    prewedding,
+  };
+}
+
 export async function getWeddingCalendarMonthData(params: {
   year: number;
   month: number; // 1-12

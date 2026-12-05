@@ -3,7 +3,10 @@ import type { Metadata } from 'next';
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/settings';
 import { getTodayVietnamParts } from '@/lib/wedding-calendar';
-import { getWeddingCalendarMonthData } from '@/lib/wedding-calendar-server';
+import {
+  getCalendarConceptPhotos,
+  getWeddingCalendarMonthData,
+} from '@/lib/wedding-calendar-server';
 import { ContactCalendarSection } from '@/components/contact/ContactCalendarSection';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
 import { MapPin, Phone, Mail, Clock, Building, ExternalLink } from 'lucide-react';
@@ -34,7 +37,7 @@ export const metadata: Metadata = {
 
 export default async function ContactPage() {
   const today = getTodayVietnamParts();
-  const [settings, locations, initialCalendarData] = await Promise.all([
+  const [settings, locations, initialCalendarData, conceptPhotos] = await Promise.all([
     getSystemSettings(),
     prisma.studioLocation
       .findMany({
@@ -47,6 +50,7 @@ export default async function ContactPage() {
       month: today.month,
       includeAdminDetails: false,
     }),
+    getCalendarConceptPhotos(),
   ]);
 
   const studioLocationsSlot = (
@@ -179,6 +183,7 @@ export default async function ContactPage() {
 
       <ContactCalendarSection
         initialCalendarData={initialCalendarData}
+        conceptPhotos={conceptPhotos}
         studioLocationsSlot={studioLocationsSlot}
       />
     </div>
