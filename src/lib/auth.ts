@@ -105,6 +105,21 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 /**
+ * Accurately detects whether a stored passwordHash represents a blank/empty password:
+ * covers null/undefined, raw empty string "", whitespace, AND bcrypt-hashed empty string "".
+ */
+export async function isPasswordHashBlank(
+  passwordHash: string | null | undefined
+): Promise<boolean> {
+  if (!passwordHash || passwordHash.trim() === '') return true;
+  try {
+    return await bcrypt.compare('', passwordHash);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Creates a signed JWT session token (HS256) valid for 8 hours
  */
 export async function createSessionToken(user: SessionUser): Promise<string> {
@@ -196,7 +211,7 @@ export async function getFreshAdminSession(): Promise<SessionUser | null> {
     if (!dbUser || !dbUser.isActive) return null;
 
     const isOwner = dbUser.username.toLowerCase() === 'trunglnm';
-    const hasBlankPassword = !dbUser.passwordHash || dbUser.passwordHash.trim() === '';
+    const hasBlankPassword = isOwner ? false : await isPasswordHashBlank(dbUser.passwordHash);
     return {
       userId: dbUser.id,
       username: dbUser.username,
@@ -206,7 +221,7 @@ export async function getFreshAdminSession(): Promise<SessionUser | null> {
       permissions: sanitizePermissions(dbUser.permissions),
       displayLabel: dbUser.displayLabel,
       mustChangePassword: isOwner ? false : Boolean(dbUser.mustChangePassword || hasBlankPassword),
-      hasBlankPassword: isOwner ? false : hasBlankPassword,
+      hasBlankPassword,
     };
   } catch {
     return session;

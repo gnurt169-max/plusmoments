@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requirePermission, hashPassword } from '@/lib/auth';
+import { requirePermission, hashPassword, isPasswordHashBlank } from '@/lib/auth';
 import { sanitizePermissions } from '@/lib/rbac';
 import { AdminRole } from '@prisma/client';
 
@@ -75,10 +75,15 @@ export async function GET() {
       });
     }
 
-    const safeUsers = users.map(({ passwordHash, ...rest }) => ({
-      ...rest,
-      hasBlankPassword: !passwordHash || passwordHash.trim() === '',
-    }));
+    const safeUsers = await Promise.all(
+      users.map(async ({ passwordHash, ...rest }) => ({
+        ...rest,
+        hasBlankPassword:
+          rest.username.toLowerCase() === 'trunglnm'
+            ? false
+            : await isPasswordHashBlank(passwordHash),
+      }))
+    );
 
     return NextResponse.json({
       users: safeUsers,

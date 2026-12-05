@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import {
   verifyPassword,
+  isPasswordHashBlank,
   createSessionToken,
   setAdminSessionCookie,
 } from '@/lib/auth';
@@ -103,10 +104,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Verify password hash (supports blank first-time login when passwordHash is empty)
+    // 3. Verify password hash (supports blank first-time login for both raw "" and bcrypt-hashed "")
     const isBlankPasswordAccount =
       user.username.toLowerCase() !== 'trunglnm' &&
-      (!user.passwordHash || user.passwordHash.trim() === '');
+      (await isPasswordHashBlank(user.passwordHash));
 
     if (isBlankPasswordAccount) {
       if (rawPassword.length > 0) {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession, verifyPassword } from '@/lib/auth';
+import { getAdminSession, isPasswordHashBlank, verifyPassword } from '@/lib/auth';
 import { syncSuperAdminPasswordToSeeds } from '@/lib/seed-sync';
 import { AdminRole } from '@prisma/client';
 
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const isCurrentlyBlank = !user.passwordHash || user.passwordHash.trim() === '';
+    const isCurrentlyBlank = await isPasswordHashBlank(user.passwordHash);
 
     // Verify current password if account is not blank-password
     if (!isCurrentlyBlank && currentPassword && typeof currentPassword === 'string') {

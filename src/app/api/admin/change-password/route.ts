@@ -4,6 +4,7 @@ import {
   createSessionToken,
   getFreshAdminSession,
   hashPassword,
+  isPasswordHashBlank,
   setAdminSessionCookie,
   verifyPassword,
 } from '@/lib/auth';
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const isBlankPasswordAccount = !user.passwordHash || user.passwordHash.trim() === '';
+    const isBlankPasswordAccount = await isPasswordHashBlank(user.passwordHash);
 
     if (!isBlankPasswordAccount) {
       if (!currentPassword) {

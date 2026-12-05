@@ -16,7 +16,8 @@ export default async function AdminChangePasswordPage() {
       fullName={session.fullName}
       username={session.username}
       displayLabel={session.displayLabel}
-      hasBlankPassword={session.hasBlankPassword}
+      isBlankPassword={Boolean(session.hasBlankPassword)}
+      hasBlankPassword={Boolean(session.hasBlankPassword)}
     />
   );
 }
