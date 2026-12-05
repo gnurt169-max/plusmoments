@@ -17,12 +17,14 @@ interface ForceChangePasswordGateProps {
   fullName: string;
   username: string;
   displayLabel?: string | null;
+  hasBlankPassword?: boolean;
 }
 
 export function ForceChangePasswordGate({
   fullName,
   username,
   displayLabel,
+  hasBlankPassword = false,
 }: ForceChangePasswordGateProps) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -47,7 +49,7 @@ export function ForceChangePasswordGate({
       setErrorMsg('Mật khẩu xác nhận không khớp với mật khẩu mới.');
       return;
     }
-    if (newPassword === currentPassword) {
+    if (!hasBlankPassword && newPassword === currentPassword) {
       setErrorMsg('Mật khẩu mới không được trùng với mật khẩu tạm hiện tại.');
       return;
     }
@@ -58,7 +60,7 @@ export function ForceChangePasswordGate({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          currentPassword,
+          currentPassword: hasBlankPassword ? '' : currentPassword,
           newPassword,
           confirmPassword,
         }),
@@ -99,7 +101,9 @@ export function ForceChangePasswordGate({
             ✦ BẢO MẬT TÀI KHOẢN PLUSMOMENTS
           </p>
           <h1 className="font-serif text-2xl font-normal leading-snug">
-            Đổi Mật Khẩu Lần Đầu Để Kích Hoạt Tài Khoản
+            {hasBlankPassword
+              ? 'Tạo Mật Khẩu Mới Lần Đầu Để Kích Hoạt Tài Khoản'
+              : 'Đổi Mật Khẩu Lần Đầu Để Kích Hoạt Tài Khoản'}
           </h1>
           <p className="text-xs text-stone-300 font-light">
             Xin chào <strong className="text-white font-medium">{fullName}</strong> (
@@ -124,6 +128,7 @@ export function ForceChangePasswordGate({
             </div>
           )}
 
+          {!hasBlankPassword && (
           <div>
             <label className="block text-xs font-semibold text-stone-700 mb-1.5">
               Mật khẩu tạm hiện tại *
@@ -147,6 +152,7 @@ export function ForceChangePasswordGate({
               </button>
             </div>
           </div>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-stone-700 mb-1.5">

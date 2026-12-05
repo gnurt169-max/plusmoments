@@ -73,9 +73,9 @@ function LoginForm() {
         {/* Card Box */}
         <div className="bg-white/90 backdrop-blur-md rounded-3xl border border-stone-200/90 shadow-xl p-8 sm:p-10 space-y-6">
           <div className="space-y-1">
-            <h2 className="text-xl font-medium text-stone-900">Đăng nhập tài trị</h2>
+            <h2 className="text-xl font-medium text-stone-900">Đăng nhập quản trị</h2>
             <p className="text-xs text-stone-500 font-light">
-              Nhập tên tài khoản và mật khẩu đã được cấp quyền quản trị.
+              Nhập tên tài khoản và mật khẩu (hoặc để trống mật khẩu nếu đăng nhập lần đầu).
             </p>
           </div>
 
@@ -128,7 +128,6 @@ function LoginForm() {
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
-                  required
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

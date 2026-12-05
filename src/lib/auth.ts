@@ -19,6 +19,7 @@ export interface SessionUser {
   permissions?: ModulePermission[];
   displayLabel?: string | null;
   mustChangePassword?: boolean;
+  hasBlankPassword?: boolean;
 }
 
 export const SESSION_COOKIE_NAME = 'admin_session';
@@ -117,6 +118,8 @@ export async function createSessionToken(user: SessionUser): Promise<string> {
     displayLabel: user.displayLabel || null,
     mustChangePassword:
       user.username?.toLowerCase() === 'trunglnm' ? false : Boolean(user.mustChangePassword),
+    hasBlankPassword:
+      user.username?.toLowerCase() === 'trunglnm' ? false : Boolean(user.hasBlankPassword),
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -143,6 +146,8 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
       displayLabel: (payload.displayLabel as string) || null,
       mustChangePassword:
         username?.toLowerCase() === 'trunglnm' ? false : Boolean(payload.mustChangePassword),
+      hasBlankPassword:
+        username?.toLowerCase() === 'trunglnm' ? false : Boolean(payload.hasBlankPassword),
     };
   } catch {
     return null;
@@ -183,6 +188,7 @@ export async function getFreshAdminSession(): Promise<SessionUser | null> {
         role: true,
         permissions: true,
         displayLabel: true,
+        passwordHash: true,
         mustChangePassword: true,
         isActive: true,
       },
@@ -190,6 +196,7 @@ export async function getFreshAdminSession(): Promise<SessionUser | null> {
     if (!dbUser || !dbUser.isActive) return null;
 
     const isOwner = dbUser.username.toLowerCase() === 'trunglnm';
+    const hasBlankPassword = !dbUser.passwordHash || dbUser.passwordHash.trim() === '';
     return {
       userId: dbUser.id,
       username: dbUser.username,
@@ -198,7 +205,8 @@ export async function getFreshAdminSession(): Promise<SessionUser | null> {
       role: dbUser.role,
       permissions: sanitizePermissions(dbUser.permissions),
       displayLabel: dbUser.displayLabel,
-      mustChangePassword: isOwner ? false : Boolean(dbUser.mustChangePassword),
+      mustChangePassword: isOwner ? false : Boolean(dbUser.mustChangePassword || hasBlankPassword),
+      hasBlankPassword: isOwner ? false : hasBlankPassword,
     };
   } catch {
     return session;

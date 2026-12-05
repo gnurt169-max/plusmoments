@@ -37,6 +37,7 @@ export default async function AdminLayout({
         fullName={session.fullName}
         username={session.username}
         displayLabel={session.displayLabel}
+        hasBlankPassword={session.hasBlankPassword}
       />
     );
   }

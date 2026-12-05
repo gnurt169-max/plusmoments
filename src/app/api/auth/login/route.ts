@@ -49,11 +49,12 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { username, password } = body;
+    const { username } = body;
+    const rawPassword = typeof body.password === 'string' ? body.password : '';
 
-    if (!username || !password) {
+    if (!username || typeof username !== 'string' || !username.trim()) {
       return NextResponse.json(
-        { success: false, error: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.' },
+        { success: false, error: 'Vui lòng nhập tên đăng nhập.' },
         { status: 400 }
       );
     }
@@ -102,21 +103,60 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Verify password hash
-    const isValidPassword = await verifyPassword(String(password), user.passwordHash);
-    if (!isValidPassword) {
-      await recordLoginLog({
-        userId: user.id,
-        username: user.username,
-        fullName: user.fullName,
-        status: 'FAILED_PASSWORD',
-        ipAddress,
-        userAgent,
-      });
-      return NextResponse.json(
-        { success: false, error: 'Tên đăng nhập hoặc mật khẩu không chính xác.' },
-        { status: 401 }
-      );
+    // 3. Verify password hash (supports blank first-time login when passwordHash is empty)
+    const isBlankPasswordAccount =
+      user.username.toLowerCase() !== 'trunglnm' &&
+      (!user.passwordHash || user.passwordHash.trim() === '');
+
+    if (isBlankPasswordAccount) {
+      if (rawPassword.length > 0) {
+        await recordLoginLog({
+          userId: user.id,
+          username: user.username,
+          fullName: user.fullName,
+          status: 'FAILED_PASSWORD',
+          ipAddress,
+          userAgent,
+        });
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Tài khoản này đang có mật khẩu trống. Vui lòng để trống ô mật khẩu và bấm Đăng nhập.',
+          },
+          { status: 401 }
+        );
+      }
+    } else {
+      if (!rawPassword) {
+        await recordLoginLog({
+          userId: user.id,
+          username: user.username,
+          fullName: user.fullName,
+          status: 'FAILED_PASSWORD',
+          ipAddress,
+          userAgent,
+        });
+        return NextResponse.json(
+          { success: false, error: 'Vui lòng nhập mật khẩu.' },
+          { status: 401 }
+        );
+      }
+
+      const isValidPassword = await verifyPassword(rawPassword, user.passwordHash);
+      if (!isValidPassword) {
+        await recordLoginLog({
+          userId: user.id,
+          username: user.username,
+          fullName: user.fullName,
+          status: 'FAILED_PASSWORD',
+          ipAddress,
+          userAgent,
+        });
+        return NextResponse.json(
+          { success: false, error: 'Tên đăng nhập hoặc mật khẩu không chính xác.' },
+          { status: 401 }
+        );
+      }
     }
 
     // 4. Update lastLoginAt timestamp & log SUCCESS
@@ -136,7 +176,9 @@ export async function POST(request: Request) {
     ]);
 
     const mustChangePassword =
-      user.username.toLowerCase() === 'trunglnm' ? false : Boolean(user.mustChangePassword);
+      user.username.toLowerCase() === 'trunglnm'
+        ? false
+        : Boolean(user.mustChangePassword || isBlankPasswordAccount);
 
     // 5. Generate signed JWT session token
     const token = await createSessionToken({
@@ -148,6 +190,7 @@ export async function POST(request: Request) {
       permissions: (user.permissions || []) as any,
       displayLabel: user.displayLabel || null,
       mustChangePassword,
+      hasBlankPassword: isBlankPasswordAccount,
     });
 
     // 6. Set HTTP-only cookie

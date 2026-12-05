@@ -35,13 +35,6 @@ export async function POST(request: Request) {
     const confirmPassword =
       typeof body.confirmPassword === 'string' ? body.confirmPassword : newPassword;
 
-    if (!currentPassword) {
-      return NextResponse.json(
-        { success: false, error: 'Vui lòng nhập mật khẩu tạm hiện tại.' },
-        { status: 400 }
-      );
-    }
-
     if (newPassword.length < 8) {
       return NextResponse.json(
         { success: false, error: 'Mật khẩu mới phải có tối thiểu 8 ký tự.' },
@@ -52,13 +45,6 @@ export async function POST(request: Request) {
     if (newPassword !== confirmPassword) {
       return NextResponse.json(
         { success: false, error: 'Mật khẩu xác nhận không khớp với mật khẩu mới.' },
-        { status: 400 }
-      );
-    }
-
-    if (newPassword === currentPassword) {
-      return NextResponse.json(
-        { success: false, error: 'Mật khẩu mới không được trùng với mật khẩu tạm hiện tại.' },
         { status: 400 }
       );
     }
@@ -74,12 +60,30 @@ export async function POST(request: Request) {
       );
     }
 
-    const isCurrentValid = await verifyPassword(currentPassword, user.passwordHash);
-    if (!isCurrentValid) {
-      return NextResponse.json(
-        { success: false, error: 'Mật khẩu tạm hiện tại không chính xác.' },
-        { status: 400 }
-      );
+    const isBlankPasswordAccount = !user.passwordHash || user.passwordHash.trim() === '';
+
+    if (!isBlankPasswordAccount) {
+      if (!currentPassword) {
+        return NextResponse.json(
+          { success: false, error: 'Vui lòng nhập mật khẩu tạm hiện tại.' },
+          { status: 400 }
+        );
+      }
+
+      if (newPassword === currentPassword) {
+        return NextResponse.json(
+          { success: false, error: 'Mật khẩu mới không được trùng với mật khẩu tạm hiện tại.' },
+          { status: 400 }
+        );
+      }
+
+      const isCurrentValid = await verifyPassword(currentPassword, user.passwordHash);
+      if (!isCurrentValid) {
+        return NextResponse.json(
+          { success: false, error: 'Mật khẩu tạm hiện tại không chính xác.' },
+          { status: 400 }
+        );
+      }
     }
 
     const passwordHash = await hashPassword(newPassword);
@@ -120,6 +124,7 @@ export async function POST(request: Request) {
       permissions: sanitizePermissions(updatedUser.permissions),
       displayLabel: updatedUser.displayLabel,
       mustChangePassword: false,
+      hasBlankPassword: false,
     });
 
     const host = request.headers.get('host') || '';

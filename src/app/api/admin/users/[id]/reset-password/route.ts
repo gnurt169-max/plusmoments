@@ -49,19 +49,37 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
 
     const body = await request.json();
-    const newPassword = body.newPassword || body.password;
+    const rawPassword =
+      typeof body.newPassword === 'string'
+        ? body.newPassword
+        : typeof body.password === 'string'
+          ? body.password
+          : '';
+    const isBlankPassword = rawPassword.length === 0;
 
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
-      return NextResponse.json({ error: 'Mật khẩu mới phải có độ dài tối thiểu 6 ký tự' }, { status: 400 });
+    if (isBlankPassword && targetUser.username === 'trunglnm') {
+      return NextResponse.json(
+        { error: 'Không thể đặt mật khẩu trống cho tài khoản Super Admin trunglnm.' },
+        { status: 400 }
+      );
     }
 
-    const passwordHash = await hashPassword(newPassword);
+    if (!isBlankPassword && rawPassword.length < 6) {
+      return NextResponse.json(
+        { error: 'Mật khẩu mới phải có tối thiểu 6 ký tự (hoặc để trống để đặt mật khẩu Blank).' },
+        { status: 400 }
+      );
+    }
+
+    const passwordHash = isBlankPassword ? '' : await hashPassword(rawPassword);
     const shouldForceChange =
       targetUser.username === 'trunglnm'
         ? false
-        : body.mustChangePassword !== undefined
-          ? Boolean(body.mustChangePassword)
-          : targetUser.id !== session.userId;
+        : isBlankPassword
+          ? true
+          : body.mustChangePassword !== undefined
+            ? Boolean(body.mustChangePassword)
+            : targetUser.id !== session.userId;
 
     await prisma.adminUser.update({
       where: { id },
@@ -72,7 +90,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
 
     // If resetting the SUPER_ADMIN (trunglnm), persist directly into static seed/mockup files!
-    if (targetUser.username === 'trunglnm' || targetUser.role === AdminRole.SUPER_ADMIN) {
+    if (
+      !isBlankPassword &&
+      (targetUser.username === 'trunglnm' || targetUser.role === AdminRole.SUPER_ADMIN)
+    ) {
       try {
         await syncSuperAdminPasswordToSeeds(passwordHash);
       } catch (syncErr) {
@@ -82,7 +103,11 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     return NextResponse.json({
       success: true,
-      message: `Đã đặt lại mật khẩu mới cho tài khoản "${targetUser.username}" thành công.`,
+      hasBlankPassword: isBlankPassword,
+      mustChangePassword: shouldForceChange,
+      message: isBlankPassword
+        ? `Đã đặt mật khẩu trống (Blank) cho tài khoản "${targetUser.username}". Thành viên sẽ tự tạo mật khẩu mới khi đăng nhập.`
+        : `Đã đặt lại mật khẩu mới cho tài khoản "${targetUser.username}" thành công.`,
     });
   } catch (error: any) {
     console.error('[RESET_PASSWORD_ERROR]', error);

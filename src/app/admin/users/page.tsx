@@ -40,6 +40,7 @@ interface AdminUserItem {
   permissions: ModulePermission[];
   displayLabel: string | null;
   mustChangePassword?: boolean;
+  hasBlankPassword?: boolean;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -50,30 +51,42 @@ interface HandoverCredentials {
   username: string;
   email?: string | null;
   password?: string;
+  hasBlankPassword?: boolean;
   role: string;
   permissions: ModulePermission[];
   displayLabel?: string | null;
 }
 
 function buildHandoverText(cred: HandoverCredentials): string {
-  const permsText =
+  const roleLabel =
     cred.role === 'ADMIN' || cred.role === 'SUPER_ADMIN'
       ? 'Toàn quyền Quản Trị Tổng (ADMIN)'
-      : cred.permissions.length > 0
-        ? cred.permissions.map((p) => MODULE_PRESET_MAP[p]?.label || p).join(', ')
-        : 'Tổng Quan & Kho Media';
+      : cred.displayLabel?.trim() ||
+        (cred.permissions.length > 0
+          ? cred.permissions.map((p) => MODULE_PRESET_MAP[p]?.label || p).join(', ')
+          : 'Tổng Quan & Kho Media');
 
-  const lines = [
-    '✦ THÔNG TIN ĐĂNG NHẬP QUẢN TRỊ PLUSMOMENTS.VN',
-    '• Đường dẫn đăng nhập: https://plusmoments.vn/admin/login',
-    `• Thành viên: ${cred.fullName}${cred.displayLabel ? ` (${cred.displayLabel})` : ''}`,
-    `• Tên đăng nhập: ${cred.username}`,
-    ...(cred.email ? [`• Email: ${cred.email}`] : []),
-    `• Mật khẩu tạm: ${cred.password || '(Dùng mật khẩu đã cấp hoặc liên hệ Admin đặt lại)'}`,
-    `• Phân hệ được giao: ${permsText}`,
-    '• Lưu ý: Vui lòng đổi mật khẩu ngay sau lần đăng nhập đầu tiên.',
-  ];
-  return lines.join('\n');
+  const accountLine = cred.email
+    ? `${cred.username} (hoặc ${cred.email})`
+    : cred.username;
+
+  if (cred.hasBlankPassword || cred.password === '') {
+    return [
+      'Thông tin đăng nhập hệ thống PlusMoments CMS:',
+      '• Link đăng nhập: https://plusmoments.vn/admin/login',
+      `• Tài khoản: ${accountLine}`,
+      '• Mật khẩu: Để trống (Bấm Đăng nhập trực tiếp, sau đó hệ thống sẽ yêu cầu bạn tự tạo mật khẩu mới)',
+      `• Phân hệ phụ trách: ${roleLabel}`,
+    ].join('\n');
+  }
+
+  return [
+    'Thông tin đăng nhập hệ thống PlusMoments CMS:',
+    '• Link đăng nhập: https://plusmoments.vn/admin/login',
+    `• Tài khoản: ${accountLine}`,
+    `• Mật khẩu: ${cred.password || '(Dùng mật khẩu đã cấp hoặc liên hệ Admin đặt lại)'}`,
+    `• Phân hệ phụ trách: ${roleLabel}`,
+  ].join('\n');
 }
 
 export default function AdminUsersPage() {
@@ -245,6 +258,7 @@ export default function AdminUsersPage() {
           username: formUsername.trim().toLowerCase(),
           email: formEmail.trim() || null,
           password: formPassword,
+          hasBlankPassword: formPassword.length === 0,
           role: formRole,
           permissions: formRole === 'EDITOR' ? formPermissions : [],
           displayLabel: formDisplayLabel.trim() || null,
@@ -380,13 +394,17 @@ export default function AdminUsersPage() {
     setResetError(null);
     setResetSuccess(null);
 
-    if (newPassword.length < 6) {
-      setResetError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setResetError('Mật khẩu xác nhận không khớp.');
-      return;
+    const isBlankReset = newPassword.length === 0 && confirmPassword.length === 0;
+
+    if (!isBlankReset) {
+      if (newPassword.length < 6) {
+        setResetError('Mật khẩu mới phải có tối thiểu 6 ký tự (hoặc để trống cả 2 ô để đặt mật khẩu Blank).');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setResetError('Mật khẩu xác nhận không khớp.');
+        return;
+      }
     }
 
     setResetSubmitting(true);
@@ -395,28 +413,34 @@ export default function AdminUsersPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          newPassword,
-          mustChangePassword: resetForceChange,
+          newPassword: isBlankReset ? '' : newPassword,
+          mustChangePassword: isBlankReset ? true : resetForceChange,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setResetError(data.error || 'Đặt lại mật khẩu thất bại.');
       } else {
-        setResetSuccess('Đặt lại mật khẩu thành công!');
+        setResetSuccess(
+          isBlankReset
+            ? 'Đã đặt mật khẩu trống (Blank) thành công!'
+            : 'Đặt lại mật khẩu thành công!'
+        );
         setRecentHandover({
           fullName: selectedUser.fullName,
           username: selectedUser.username,
           email: selectedUser.email,
-          password: newPassword,
+          password: isBlankReset ? '' : newPassword,
+          hasBlankPassword: isBlankReset,
           role: selectedUser.role,
           permissions: selectedUser.permissions,
           displayLabel: selectedUser.displayLabel,
         });
+        fetchUsers();
         setTimeout(() => {
           setIsResetPasswordModalOpen(false);
           setSelectedUser(null);
-        }, 900);
+        }, 800);
       }
     } catch {
       setResetError('Lỗi mạng khi đặt lại mật khẩu.');
@@ -511,14 +535,21 @@ export default function AdminUsersPage() {
             </div>
             <p className="text-sm font-medium text-[#1C1917]">
               {recentHandover.fullName} — <code className="font-mono text-xs bg-[#F3EDE4] px-1.5 py-0.5 rounded">{recentHandover.username}</code>
-              {recentHandover.password && (
+              {recentHandover.hasBlankPassword ? (
+                <>
+                  {' • '}Mật khẩu:{' '}
+                  <code className="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-amber-900">
+                    Trống (Blank — tự tạo khi đăng nhập)
+                  </code>
+                </>
+              ) : recentHandover.password ? (
                 <>
                   {' • '}Mật khẩu tạm:{' '}
                   <code className="font-mono text-xs bg-[#F3EDE4] px-1.5 py-0.5 rounded text-[#8B1E1E]">
                     {recentHandover.password}
                   </code>
                 </>
-              )}
+              ) : null}
             </p>
             <p className="text-xs text-[#57534E]">
               {recentHandover.role === 'ADMIN' || recentHandover.role === 'SUPER_ADMIN'
@@ -705,12 +736,17 @@ export default function AdminUsersPage() {
                             )}
                           </button>
 
-                          {user.mustChangePassword && (
+                          {user.hasBlankPassword ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[10px] font-medium">
+                              <KeyRound className="w-2.5 h-2.5" />
+                              <span>Mật khẩu trống (Blank)</span>
+                            </span>
+                          ) : user.mustChangePassword ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-medium">
                               <KeyRound className="w-2.5 h-2.5" />
                               <span>Chờ đổi MK lần đầu</span>
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </td>
 
@@ -733,6 +769,7 @@ export default function AdminUsersPage() {
                                   fullName: user.fullName,
                                   username: user.username,
                                   email: user.email,
+                                  hasBlankPassword: user.hasBlankPassword,
                                   role: user.role,
                                   permissions: user.permissions,
                                   displayLabel: user.displayLabel,
@@ -873,14 +910,12 @@ export default function AdminUsersPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                    Mật Khẩu Tạm (Tối thiểu 6 ký tự) *
+                    Mật Khẩu Tạm (Để trống nếu tạo mật khẩu Blank)
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      required
-                      minLength={6}
                       value={formPassword}
                       onChange={(e) => setFormPassword(e.target.value)}
                       placeholder=""
@@ -1260,14 +1295,32 @@ export default function AdminUsersPage() {
                 </div>
               )}
 
+              {selectedUser.username.toLowerCase() !== 'trunglnm' && (
+                <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25">
+                  <span className="text-[11px] text-[#57534E]">
+                    Hoặc xóa mật khẩu để thành viên tự tạo khi đăng nhập:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewPassword('');
+                      setConfirmPassword('');
+                      setResetForceChange(true);
+                      setResetError(null);
+                    }}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-[#A68256] hover:bg-[#8E6D45] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    Đặt Mật Khẩu Trống (Blank)
+                  </button>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                  Mật Khẩu Mới (Tối thiểu 6 ký tự)
+                  Mật Khẩu Mới (Để trống nếu muốn đặt mật khẩu Blank)
                 </label>
                 <input
                   type="text"
-                  required
-                  minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full px-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
@@ -1280,8 +1333,6 @@ export default function AdminUsersPage() {
                 </label>
                 <input
                   type="text"
-                  required
-                  minLength={6}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="w-full px-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"

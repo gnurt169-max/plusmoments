@@ -33,6 +33,7 @@ export async function GET() {
           role: true,
           permissions: true,
           displayLabel: true,
+          passwordHash: true,
           mustChangePassword: true,
           passwordChangedAt: true,
           isActive: true,
@@ -60,6 +61,7 @@ export async function GET() {
           role: true,
           permissions: true,
           displayLabel: true,
+          passwordHash: true,
           mustChangePassword: true,
           passwordChangedAt: true,
           isActive: true,
@@ -73,7 +75,16 @@ export async function GET() {
       });
     }
 
-    return NextResponse.json({ users, currentUserRole: session.role, currentUsername: session.username });
+    const safeUsers = users.map(({ passwordHash, ...rest }) => ({
+      ...rest,
+      hasBlankPassword: !passwordHash || passwordHash.trim() === '',
+    }));
+
+    return NextResponse.json({
+      users: safeUsers,
+      currentUserRole: session.role,
+      currentUsername: session.username,
+    });
   } catch (error: any) {
     console.error('[GET_ADMIN_USERS_ERROR]', error);
     return NextResponse.json({ error: 'Lỗi lấy danh sách tài khoản: ' + error.message }, { status: 500 });
@@ -119,8 +130,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Họ tên không được để trống' }, { status: 400 });
     }
 
-    if (!password || typeof password !== 'string' || password.length < 6) {
-      return NextResponse.json({ error: 'Mật khẩu phải có ít nhất 6 ký tự' }, { status: 400 });
+    const rawPassword = typeof password === 'string' ? password : '';
+    const isBlankPassword = rawPassword.length === 0;
+
+    if (!isBlankPassword && rawPassword.length < 6) {
+      return NextResponse.json({ error: 'Mật khẩu phải có ít nhất 6 ký tự (hoặc để trống để tạo mật khẩu Blank)' }, { status: 400 });
     }
 
     // Role resolution
@@ -155,8 +169,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Tên đăng nhập đã tồn tại trong hệ thống' }, { status: 400 });
     }
 
-    // Hash password
-    const passwordHash = await hashPassword(password);
+    // Hash password (or store empty string for blank first-time login)
+    const passwordHash = isBlankPassword ? '' : await hashPassword(rawPassword);
 
     const newUser = await prisma.adminUser.create({
       data: {
@@ -170,9 +184,11 @@ export async function POST(request: Request) {
         mustChangePassword:
           targetRole === AdminRole.SUPER_ADMIN
             ? false
-            : mustChangePassword !== undefined
-              ? Boolean(mustChangePassword)
-              : true,
+            : isBlankPassword
+              ? true
+              : mustChangePassword !== undefined
+                ? Boolean(mustChangePassword)
+                : true,
         isActive: true,
       },
       select: {
@@ -189,7 +205,16 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json({ success: true, user: newUser }, { status: 201 });
+    return NextResponse.json(
+      {
+        success: true,
+        user: {
+          ...newUser,
+          hasBlankPassword: isBlankPassword,
+        },
+      },
+      { status: 201 }
+    );
   } catch (error: any) {
     console.error('[POST_ADMIN_USER_ERROR]', error);
     return NextResponse.json({ error: 'Lỗi tạo tài khoản: ' + error.message }, { status: 500 });
