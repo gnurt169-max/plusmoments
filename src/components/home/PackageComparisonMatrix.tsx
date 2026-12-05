@@ -11,6 +11,9 @@ interface PackageComparisonMatrixProps {
   packages: PricingPackageData[];
   onConsult: (pkg: PricingPackageData) => void;
   darkTheme?: boolean;
+  controlledIsOpen?: boolean;
+  onToggleOpen?: () => void;
+  hideAccordionHeader?: boolean;
 }
 
 interface DynamicFeatureRow {
@@ -98,9 +101,20 @@ function getColumnHighlightMeta(
 export function PackageComparisonMatrix({
   packages,
   onConsult,
+  controlledIsOpen,
+  onToggleOpen,
+  hideAccordionHeader = false,
 }: PackageComparisonMatrixProps) {
-  // Mặc định thu gọn dạng Collapsible Accordion để trang chủ tinh gọn
-  const [isOpen, setIsOpen] = useState(false);
+  // Hỗ trợ cả controlled (từ Action Bar) và uncontrolled standalone
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalOpen;
+  const toggleOpen = () => {
+    if (onToggleOpen) {
+      onToggleOpen();
+    } else {
+      setInternalOpen((prev) => !prev);
+    }
+  };
 
   // Tìm gói mặc định cho Mobile: Gói A = gói đầu tiên (CLASSIC), Gói B = LUXURY (hoặc DELUXE / gói cao cấp)
   const defaultMobileSelection = useMemo(() => {
@@ -240,41 +254,49 @@ export function PackageComparisonMatrix({
   const pkgBFeatureCount = (packageItemsMap.get(activeMobilePkgB.id) || []).length;
 
   return (
-    <div className="w-full rounded-xl xl:rounded-2xl overflow-hidden border border-[#A68256]/25 bg-[#FDFBF7] shadow-[0_8px_28px_rgba(28,25,23,0.03)]">
+    <div
+      className={`w-full rounded-2xl overflow-hidden transition-colors ${
+        hideAccordionHeader && !isOpen
+          ? 'border-0 bg-transparent shadow-none'
+          : 'border border-[#A68256]/25 bg-[#FDFBF7] shadow-[0_8px_28px_rgba(28,25,23,0.03)]'
+      }`}
+    >
       {/* HEADER / COLLAPSIBLE ACCORDION BUTTON */}
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        aria-expanded={isOpen}
-        className="w-full px-4 py-4 sm:px-8 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none bg-[#EFE7DB]/80 hover:bg-[#EFE7DB] transition-colors border-b border-[#A68256]/22 text-left"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-[#A68256]/15 text-[#A68256] border border-[#A68256]/25 flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4 text-[#A68256]" />
+      {!hideAccordionHeader && (
+        <button
+          type="button"
+          onClick={toggleOpen}
+          aria-expanded={isOpen}
+          className="w-full px-4 py-4 sm:px-8 sm:py-5 flex items-center justify-between gap-3 cursor-pointer select-none bg-[#EFE7DB]/80 hover:bg-[#EFE7DB] transition-colors border-b border-[#A68256]/22 text-left"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-[#A68256]/15 text-[#A68256] border border-[#A68256]/25 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-[#A68256]" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] tracking-[0.22em] uppercase font-semibold text-[#A68256] block">
+                ✦ ĐỐI CHIẾU MINH BẠCH
+              </span>
+              <h3 className="font-serif text-base sm:text-lg lg:text-xl text-[#1C1917] font-normal leading-snug">
+                So Sánh Nhanh Quyền Lợi Giữa {packages.length} Gói Dịch Vụ
+              </h3>
+            </div>
           </div>
-          <div className="min-w-0">
-            <span className="text-[10px] tracking-[0.22em] uppercase font-semibold text-[#A68256] block">
-              ✦ ĐỐI CHIẾU MINH BẠCH
-            </span>
-            <h3 className="font-serif text-base sm:text-lg lg:text-xl text-[#1C1917] font-normal leading-snug">
-              So Sánh Nhanh Quyền Lợi Giữa {packages.length} Gói Dịch Vụ
-            </h3>
-          </div>
-        </div>
 
-        <div className="flex items-center gap-2 text-xs font-medium text-[#57534E] shrink-0">
-          <span className="hidden sm:inline">
-            {isOpen ? 'Thu gọn bảng' : 'Mở rộng đối chiếu chi tiết'}
-          </span>
-          <motion.div
-            animate={{ rotate: isOpen ? 180 : 0 }}
-            transition={{ duration: 0.38, ease: LUXURY_EASE }}
-            className="w-8 h-8 rounded-full bg-[#FDFBF7] border border-[#A68256]/25 flex items-center justify-center text-[#1C1917]"
-          >
-            <ChevronDown className="w-4 h-4" />
-          </motion.div>
-        </div>
-      </button>
+          <div className="flex items-center gap-2 text-xs font-medium text-[#57534E] shrink-0">
+            <span className="hidden sm:inline">
+              {isOpen ? 'Thu gọn bảng' : 'Mở rộng đối chiếu chi tiết'}
+            </span>
+            <motion.div
+              animate={{ rotate: isOpen ? 180 : 0 }}
+              transition={{ duration: 0.38, ease: LUXURY_EASE }}
+              className="w-8 h-8 rounded-full bg-[#FDFBF7] border border-[#A68256]/25 flex items-center justify-center text-[#1C1917]"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </motion.div>
+          </div>
+        </button>
+      )}
 
       {/* BODY CONTENT (MỞ/ĐÓNG MƯỢT VỚI ANIMATEPRESENCE + DYNAMIC HEIGHT) */}
       <AnimatePresence initial={false}>
@@ -510,12 +532,21 @@ export function PackageComparisonMatrix({
                             }`}
                           >
                             {hasFeature ? (
-                              <span
-                                aria-label="Có bao gồm"
-                                className="inline-block text-[#A68256] text-base font-bold select-none leading-none"
-                              >
-                                ✦
-                              </span>
+                              feat.firstPackageIdx === colIdx && colIdx > 0 ? (
+                                <span
+                                  aria-label="Nâng cấp mới tại gói này"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F3EDE4] border border-[#A68256]/40 text-[#8C6D46] text-[10px] font-semibold tracking-wide whitespace-nowrap"
+                                >
+                                  <span>✦ Nâng cấp</span>
+                                </span>
+                              ) : (
+                                <span
+                                  aria-label="Có bao gồm"
+                                  className="inline-block text-[#A68256] text-base font-semibold select-none leading-none"
+                                >
+                                  ✓
+                                </span>
+                              )
                             ) : (
                               <span
                                 aria-label="Không bao gồm"

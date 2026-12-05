@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useMemo, useRef } from 'react';
-import { Sparkles, ArrowRight } from 'lucide-react';
+import { Sparkles, ArrowRight, Plus, Minus } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { extractPackageHighlights, extractPackageInclusions } from '@/lib/package-features';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
+import { LUXURY_EASE } from '@/lib/motion-tokens';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 
 export interface PackageCardProps {
@@ -11,22 +13,35 @@ export interface PackageCardProps {
   priority?: boolean;
   isSummary?: boolean;
   tierIndex?: number;
+  variant?: 'core' | 'haute';
   previousPkg?: PricingPackageData | null;
   onSelect?: (pkg: PricingPackageData) => void;
   onConsult?: (pkg: PricingPackageData) => void;
 }
 
-// Hàm kiểm tra hạng mục có phải là nâng cấp vượt trội so với gói trước
+function normalizeBenefit(str: string): string {
+  return str
+    .toLowerCase()
+    .trim()
+    .replace(/^[-•*✦✓✔▪▸►]+\s*/, '')
+    .replace(/[.,;:\s]+$/g, '')
+    .replace(/\s+/g, ' ');
+}
+
 function isItemUpgraded(item: string, prevItems: string[]): boolean {
   if (!prevItems || prevItems.length === 0) return false;
+  const norm = normalizeBenefit(item);
 
-  const norm = item.toLowerCase().trim();
-
-  // Nếu gói trước đã có đúng chính xác hạng mục này thì không phải nâng cấp
-  const exactMatch = prevItems.some((p) => p.toLowerCase().trim() === norm);
+  // Exact or near-exact match in previous package => inherited, not an upgrade
+  const exactMatch = prevItems.some((p) => {
+    const pNorm = normalizeBenefit(p);
+    return (
+      pNorm === norm ||
+      (pNorm.length > 18 && norm.length > 18 && pNorm.includes(norm))
+    );
+  });
   if (exactMatch) return false;
 
-  // Từ khóa nhận diện nâng cấp đắt giá
   const upgradeKeywords = [
     'nâng cấp',
     'cao cấp',
@@ -48,12 +63,15 @@ function isItemUpgraded(item: string, prevItems: string[]): boolean {
     'váy thiết kế',
     'trọn ngày',
     'không giới hạn',
+    'highlight',
+    'video',
+    'thiệp cưới',
+    'quay phim',
   ];
   const hasUpgradeKeyword = upgradeKeywords.some((kw) => norm.includes(kw));
 
-  // Kiểm tra nếu gói trước đã có hạng mục nền tảng (ví dụ: cùng là máy chụp, album, trang phục)
   const baseMatch = prevItems.find((p) => {
-    const pNorm = p.toLowerCase();
+    const pNorm = normalizeBenefit(p);
     const subjects = [
       'máy chụp',
       'chụp ảnh',
@@ -72,25 +90,57 @@ function isItemUpgraded(item: string, prevItems: string[]): boolean {
   });
 
   if (baseMatch) {
-    return hasUpgradeKeyword || norm.length > baseMatch.length + 4;
+    return hasUpgradeKeyword || norm.length > normalizeBenefit(baseMatch).length + 3;
   }
 
-  // Nếu gói trước hoàn toàn chưa có hạng mục này -> Hạng mục mới xuất hiện trong gói này
   return true;
+}
+
+/**
+ * Resolves badge accurately per bespoke-service-tiers-ui standard:
+ * - SIGNATURE belongs strictly to the flagship LUXURY tier (NEVER BASIC / Tier 02).
+ * - HAUTE COUTURE / CAO CẤP belongs to PREMIUM (Tier 05).
+ */
+function resolveTierBadge(
+  pkg: PricingPackageData,
+  tierIndex: number,
+  variant: 'core' | 'haute'
+): { type: 'signature' | 'premium' | null; label: string } {
+  const upperName = (pkg.name || '').toUpperCase();
+
+  if (upperName.includes('LUXURY')) {
+    return { type: 'signature', label: '✦ SIGNATURE' };
+  }
+  if (upperName.includes('PREMIUM')) {
+    return { type: 'premium', label: '★ HAUTE COUTURE' };
+  }
+
+  // Never misplace SIGNATURE onto Tier 01/02 (CLASSIC / BASIC)
+  if (variant === 'haute' && tierIndex === 3) {
+    return { type: 'signature', label: '✦ SIGNATURE' };
+  }
+  if (variant === 'haute' && tierIndex >= 4) {
+    return { type: 'premium', label: '★ HAUTE COUTURE' };
+  }
+  if (pkg.isFeatured && tierIndex >= 2) {
+    return { type: 'signature', label: '✦ SIGNATURE' };
+  }
+
+  return { type: null, label: '' };
 }
 
 export function PackageCard({
   pkg,
   priority = false,
-  isSummary = false,
   tierIndex = 0,
+  variant = 'core',
   previousPkg = null,
   onSelect,
   onConsult,
 }: PackageCardProps) {
   const [hasError, setHasError] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
 
-  // Gộp thông minh toàn bộ quyền lợi và điểm nhấn của gói
   const allDeliverables = useMemo(() => {
     const h = extractPackageHighlights(pkg);
     const inc = extractPackageInclusions(pkg);
@@ -100,41 +150,9 @@ export function PackageCard({
       if (!str || typeof str !== 'string') return;
       const clean = str.trim();
       if (!clean) return;
-      const lower = clean.toLowerCase();
+      const lower = normalizeBenefit(clean);
       const exists = list.some((item) => {
-        const itemLower = item.toLowerCase();
-        return (
-          itemLower === lower ||
-          (itemLower.length > 20 &&
-            lower.length > 20 &&
-            (itemLower.includes(lower) || lower.includes(itemLower)))
-        );
-      });
-      if (!exists) {
-        list.push(clean);
-      }
-    };
-
-    h.forEach(addUnique);
-    inc.forEach(addUnique);
-
-    return list;
-  }, [pkg]);
-
-  // Toàn bộ quyền lợi của gói liền trước để so sánh Diff
-  const prevDeliverables = useMemo(() => {
-    if (!previousPkg) return [];
-    const h = extractPackageHighlights(previousPkg);
-    const inc = extractPackageInclusions(previousPkg);
-    const list: string[] = [];
-
-    const addUnique = (str: string) => {
-      if (!str || typeof str !== 'string') return;
-      const clean = str.trim();
-      if (!clean) return;
-      const lower = clean.toLowerCase();
-      const exists = list.some((item) => {
-        const itemLower = item.toLowerCase();
+        const itemLower = normalizeBenefit(item);
         return (
           itemLower === lower ||
           (itemLower.length > 20 &&
@@ -148,14 +166,56 @@ export function PackageCard({
     h.forEach(addUnique);
     inc.forEach(addUnique);
     return list;
+  }, [pkg]);
+
+  const prevDeliverables = useMemo(() => {
+    if (!previousPkg) return [];
+    const h = extractPackageHighlights(previousPkg);
+    const inc = extractPackageInclusions(previousPkg);
+    const list: string[] = [];
+    const addUnique = (str: string) => {
+      if (!str || typeof str !== 'string') return;
+      const clean = str.trim();
+      if (!clean) return;
+      const lower = normalizeBenefit(clean);
+      if (!list.some((item) => normalizeBenefit(item) === lower)) {
+        list.push(clean);
+      }
+    };
+    h.forEach(addUnique);
+    inc.forEach(addUnique);
+    return list;
   }, [previousPkg]);
 
-  // Nhãn phân cấp gói (Tier)
-  const tierLabel = useMemo(() => {
-    return `TIER 0${tierIndex + 1}`;
-  }, [tierIndex]);
+  // Progressive Value Inheritance:
+  // For Tier 02+, isolate newly added / upgraded perks so cards stay scannable & equal-height
+  const { highlightItems, hasMoreToExpand } = useMemo(() => {
+    const maxCompactCount = variant === 'haute' ? 4 : 3;
 
-  const isSignature = pkg.isFeatured || pkg.isPopular || tierIndex === 1;
+    if (!previousPkg || prevDeliverables.length === 0) {
+      return {
+        highlightItems: allDeliverables.slice(0, 4),
+        hasMoreToExpand: allDeliverables.length > 4,
+      };
+    }
+
+    const upgraded = allDeliverables.filter((item) =>
+      isItemUpgraded(item, prevDeliverables)
+    );
+    const primaryList =
+      upgraded.length > 0
+        ? upgraded.slice(0, maxCompactCount)
+        : allDeliverables.slice(0, maxCompactCount);
+
+    return {
+      highlightItems: primaryList,
+      hasMoreToExpand: allDeliverables.length > primaryList.length,
+    };
+  }, [allDeliverables, prevDeliverables, previousPkg, variant]);
+
+  const tierLabel = `TIER 0${tierIndex + 1}`;
+  const badge = resolveTierBadge(pkg, tierIndex, variant);
+  const isSignature = badge.type === 'signature';
 
   const rawCover = pkg.coverImage && pkg.coverImage.trim() ? pkg.coverImage.trim() : '';
   const coverImg = hasError ? '/placeholder.jpg' : rawCover;
@@ -177,17 +237,203 @@ export function PackageCard({
     }
   };
 
+  const displayedItems = isExpanded ? allDeliverables : highlightItems;
+
+  const renderBenefitsBlock = () => (
+    <div className="py-4 flex-1 flex flex-col">
+      {/* Progressive Value Inheritance Banner (Tier 02+) */}
+      {previousPkg && (
+        <div className="mb-3.5 px-3 py-2 rounded-lg bg-[#F3EDE4]/85 border border-[#A68256]/25 text-[11px] leading-snug text-[#8C6D46] font-medium">
+          ✦ Trọn vẹn quyền lợi gói{' '}
+          <span className="font-semibold text-[#1C1917]">{previousPkg.name}</span>, bổ sung đặc quyền:
+        </div>
+      )}
+
+      {!previousPkg && (
+        <div className="mb-2.5 text-[10px] uppercase tracking-[0.2em] font-semibold text-[#A68256]">
+          ✦ Quyền Lợi Cốt Lõi
+        </div>
+      )}
+
+      {/* Deliverables List */}
+      <ul className="space-y-2 text-[13px] text-[#3F3A36]">
+        {displayedItems.map((item, idx) => {
+          const isUpgraded =
+            Boolean(previousPkg) && isItemUpgraded(item, prevDeliverables);
+          return (
+            <li key={`${item}-${idx}`} className="flex items-start gap-2 leading-relaxed">
+              <span
+                aria-hidden="true"
+                className="text-[#A68256] shrink-0 mt-1 text-[10px] select-none"
+              >
+                ✦
+              </span>
+              <span
+                className={
+                  isUpgraded
+                    ? 'text-[#1C1917] font-medium'
+                    : 'text-[#57534E] font-light'
+                }
+              >
+                {item}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Inline Toggle for Full Benefits */}
+      {hasMoreToExpand && (
+        <div className="pt-3 mt-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsExpanded((prev) => !prev);
+            }}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#A68256] hover:text-[#1C1917] transition-colors cursor-pointer"
+          >
+            {isExpanded ? (
+              <>
+                <Minus className="w-3 h-3" />
+                <span>Thu gọn danh sách</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-3 h-3" />
+                <span>Xem đầy đủ toàn bộ {allDeliverables.length} quyền lợi</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderCtaFooter = () => (
+    <div className="mt-auto pt-4 border-t border-[#A68256]/20 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onConsult) {
+            onConsult(pkg);
+          } else {
+            onSelect?.(pkg);
+          }
+        }}
+        aria-label={`Tư vấn gói ${pkg.name}`}
+        className={`luxury-cta-shimmer flex-1 py-3 px-4 rounded-full text-[11px] font-medium tracking-[0.16em] uppercase transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.98] ${
+          isSignature
+            ? 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2]'
+            : 'bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2]'
+        }`}
+      >
+        <span>Tư Vấn Gói {pkg.name} ✦</span>
+        <ArrowRight className="w-3.5 h-3.5 text-[#D4B996] shrink-0" />
+      </button>
+    </div>
+  );
+
+  /* =====================================================================
+     VARIANT 2: HAUTE COUTURE HORIZONTAL EDITORIAL CARD (TIER 04 & TIER 05)
+     Left 42% Portrait (aspect 4:5, object-[50%_18%]) | Right 58% Editorial
+  ===================================================================== */
+  if (variant === 'haute') {
+    return (
+      <article
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        className={`group relative rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-12 w-full h-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] border cursor-pointer select-none ${
+          isSignature
+            ? 'luxury-signature-border bg-[#F7F0E4] border-[#A68256] ring-1 ring-[#A68256]/35 shadow-[0_14px_38px_rgba(166,130,86,0.14)]'
+            : 'bg-[#FDFBF7] border-[#A68256]/35 hover:border-[#A68256]/70 shadow-[0_10px_30px_rgba(28,25,23,0.04)]'
+        }`}
+      >
+        {/* Left Portrait Column (~42% width -> 5 of 12 cols) */}
+        <div className="sm:col-span-5 relative aspect-[4/5] sm:aspect-auto sm:h-full sm:min-h-[380px] overflow-hidden bg-[#1E1C1A]">
+          {coverImg ? (
+            <ProgressiveImage
+              src={coverImg}
+              alt={pkg.name}
+              priority={priority}
+              aspectRatio="4/5"
+              objectPosition="object-[50%_18%]"
+              sizes="(max-width: 640px) 95vw, (max-width: 1024px) 42vw, 340px"
+              className="w-full h-full"
+              imageClassName="w-full h-full object-cover object-[50%_18%] group-hover:scale-[1.03] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] select-none pointer-events-none"
+              onError={() => setHasError(true)}
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-[#1E1C1A] text-stone-400">
+              <Sparkles className="w-8 h-8 text-amber-500/40" />
+            </div>
+          )}
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100E]/45 via-transparent to-transparent"
+          />
+
+          {/* Flagship Badge */}
+          {badge.type && (
+            <div
+              className={`absolute top-3.5 left-3.5 z-10 px-3 py-1 rounded-full text-[10px] uppercase tracking-[0.2em] font-semibold flex items-center gap-1 backdrop-blur-md ${
+                badge.type === 'signature'
+                  ? 'bg-[#A68256] text-[#FAF7F2] border border-[#E5C99B]/60 shadow-md'
+                  : 'bg-[#1C1917]/85 text-[#E5C99B] border border-[#A68256]/50'
+              }`}
+            >
+              <span>{badge.label}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Right Editorial Content Column (~58% width -> 7 of 12 cols) */}
+        <div className="sm:col-span-7 p-6 sm:p-8 flex flex-col h-full">
+          <div className="pb-4 border-b border-[#A68256]/22">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] tracking-[0.24em] uppercase font-medium text-[#A68256]">
+                ✦ {tierLabel} • HAUTE COUTURE
+              </span>
+              {isSignature && (
+                <span className="hidden xl:inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#A68256]/15 border border-[#A68256]/35 text-[9px] uppercase tracking-[0.18em] font-semibold text-[#8C6D46]">
+                  Được Chọn Nhiều Nhất
+                </span>
+              )}
+            </div>
+            <h3 className="font-serif text-2xl sm:text-3xl text-[#1C1917] font-normal mt-1.5 tracking-tight leading-[1.15]">
+              {pkg.name}
+            </h3>
+            {pkg.subtitle && (
+              <p className="text-xs text-[#57534E] font-light mt-1.5 leading-relaxed line-clamp-2">
+                {pkg.subtitle}
+              </p>
+            )}
+          </div>
+
+          <AnimatePresence initial={false}>{renderBenefitsBlock()}</AnimatePresence>
+
+          {renderCtaFooter()}
+        </div>
+      </article>
+    );
+  }
+
+  /* =====================================================================
+     VARIANT 1: CORE VERTICAL EDITORIAL CARD (TIER 01, TIER 02, TIER 03)
+  ===================================================================== */
   return (
     <article
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
-      className={`group relative rounded-xl xl:rounded-2xl overflow-hidden flex flex-col w-full h-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] border cursor-pointer select-none ${
+      className={`group relative rounded-2xl overflow-hidden flex flex-col w-full h-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] border cursor-pointer select-none ${
         isSignature
-          ? 'luxury-signature-border bg-[#F7F0E4] border-[#A68256] ring-1 ring-[#A68256]/40 md:-translate-y-1.5 md:hover:-translate-y-2.5'
-          : 'bg-[#FDFBF7] border-[#A68256]/25 md:hover:border-[#A68256]/60 shadow-[0_8px_24px_rgba(28,25,23,0.03)] md:hover:shadow-[0_16px_38px_rgba(28,25,23,0.07)] md:hover:-translate-y-1'
+          ? 'luxury-signature-border bg-[#F7F0E4] border-[#A68256] ring-1 ring-[#A68256]/35'
+          : 'bg-[#FDFBF7] border-[#A68256]/22 hover:border-[#A68256]/55 shadow-[0_8px_24px_rgba(28,25,23,0.03)] hover:shadow-[0_14px_34px_rgba(28,25,23,0.06)]'
       }`}
     >
-      {/* 1. COVER IMAGE (ASPECT 4:3 COMPACT, PHONG CÁCH TẠP CHÍ CAO CẤP) */}
+      {/* 1. COVER IMAGE (ASPECT 4:3, PORTRAIT-SAFE object-[50%_18%]) */}
       <div className="relative w-full aspect-[4/3] shrink-0 overflow-hidden bg-[#1E1C1A]">
         {coverImg ? (
           <ProgressiveImage
@@ -195,10 +441,10 @@ export function PackageCard({
             alt={pkg.name}
             priority={priority}
             aspectRatio="4/3"
-            objectPosition="object-[50%_20%]"
-            sizes="(max-width: 640px) 96vw, (max-width: 1024px) 33vw, 320px"
+            objectPosition="object-[50%_18%]"
+            sizes="(max-width: 768px) 95vw, (max-width: 1200px) 33vw, 400px"
             className="w-full h-full"
-            imageClassName="object-cover group-hover:scale-105 transition-all duration-700 ease-out select-none pointer-events-none"
+            imageClassName="w-full h-full object-cover object-[50%_18%] group-hover:scale-[1.03] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] select-none pointer-events-none"
             onError={() => setHasError(true)}
           />
         ) : (
@@ -207,117 +453,40 @@ export function PackageCard({
           </div>
         )}
 
-        {/* Gradient Overlay mỏng nhẹ */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100E]/45 via-transparent to-transparent"
+        />
 
-        {/* Signature Badge */}
-        {isSignature ? (
-          <div className="absolute top-2.5 right-2.5 z-10 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#B38A4E] to-[#8C6430] text-white text-[9px] uppercase tracking-widest font-bold shadow-md flex items-center gap-1 border border-[#E5C99B]/60">
-            <Sparkles className="w-2.5 h-2.5 text-amber-200" />
-            <span>SIGNATURE</span>
+        {badge.type && (
+          <div className="absolute top-3 right-3 z-10 px-3 py-1 rounded-full bg-[#A68256] text-[#FAF7F2] text-[10px] uppercase tracking-[0.18em] font-semibold border border-[#E5C99B]/60 shadow-md">
+            {badge.label}
           </div>
-        ) : (
-          pkg.isPopular && (
-            <div className="absolute top-2.5 right-2.5 z-10 px-2.5 py-0.5 rounded-full bg-black/60 text-white text-[9px] uppercase tracking-widest font-semibold shadow-md flex items-center gap-1 border border-stone-600">
-              <span>PHỔ BIẾN</span>
-            </div>
-          )
         )}
       </div>
 
-      {/* 2. BODY CONTENT (COMPACT EDITORIAL — TẬP TRUNG QUYỀN LỢI & TIẾT KIỆM KHÔNG GIAN) */}
-      <div className="p-4 xl:p-5 flex-1 flex flex-col justify-between">
-        {/* Header: Nhãn phân cấp TIER 01 -> TIER 05 & Tên gói Bespoke Invitation */}
-        <div className="pb-3.5 border-b border-[#A68256]/20">
-          <span className="text-[10px] tracking-[0.22em] uppercase font-medium text-[#A68256] block">
+      {/* 2. EDITORIAL BODY (EQUAL HEIGHT flex-1 flex-col) */}
+      <div className="p-6 md:p-7 flex-1 flex flex-col">
+        <div className="pb-4 border-b border-[#A68256]/20">
+          <span className="text-[10px] tracking-[0.24em] uppercase font-medium text-[#A68256] block">
             ✦ {tierLabel}
           </span>
-          <h3 className="font-serif text-xl xl:text-2xl text-[#1C1917] font-normal mt-1 tracking-tight leading-[1.15]">
+          <h3 className="font-serif text-2xl text-[#1C1917] font-normal mt-1 tracking-tight leading-[1.15]">
             {pkg.name}
           </h3>
+          {pkg.subtitle && (
+            <p className="text-xs text-[#57534E] font-light mt-1.5 line-clamp-2 leading-relaxed">
+              {pkg.subtitle}
+            </p>
+          )}
         </div>
 
-        {/* Danh sách quyền lợi & Hạng mục bàn giao (có Smart Tier Diff) */}
-        {allDeliverables.length > 0 && (
-          <div className="py-3 flex-1">
-            <div className="flex items-center justify-between gap-1 mb-2">
-              <span className="text-[10px] font-semibold tracking-wider uppercase text-[#8C6D46] flex items-center gap-1">
-                <Sparkles className="w-2.5 h-2.5 text-[#A68256] shrink-0" />
-                <span>QUYỀN LỢI NỔI BẬT:</span>
-              </span>
-              <span className="text-[9px] font-mono text-stone-600 bg-stone-200/80 px-1.5 py-0.2 rounded-full">
-                {allDeliverables.length} mục
-              </span>
-            </div>
+        {renderBenefitsBlock()}
 
-            <ul className="space-y-1.5 text-xs text-[#3F3A36]">
-              {allDeliverables.map((item, idx) => {
-                const isUpgraded = checkIsUpgraded(item);
-                return (
-                  <li
-                    key={idx}
-                    className="flex items-start gap-1.5 leading-snug"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="text-[#A68256] font-bold shrink-0 mt-0.5 text-[10px] select-none"
-                    >
-                      ✦
-                    </span>
-                    <div className="flex-1 flex flex-wrap items-center gap-1">
-                      <span
-                        className={
-                          isUpgraded
-                            ? 'text-[#1C1917] font-semibold'
-                            : 'text-[#4A4036] font-normal'
-                        }
-                      >
-                        {item}
-                      </span>
-                      {isUpgraded && (
-                        <span className="inline-flex items-center px-1 py-0.2 rounded text-[8px] font-bold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
-                          NÂNG CẤP
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-        {/* 3. COMPACT CTA NÚT DUY NHẤT */}
-        <div className="mt-auto pt-3.5 border-t border-[#A68256]/20">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (onConsult) {
-                onConsult(pkg);
-              } else {
-                onSelect?.(pkg);
-              }
-            }}
-            aria-label={`Tư vấn gói ${pkg.name}`}
-            className={`luxury-cta-shimmer w-full py-2.5 px-3 rounded-lg text-[11px] font-medium tracking-[0.16em] uppercase transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer select-none active:scale-[0.98] ${
-              isSignature
-                ? 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2]'
-                : 'bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2]'
-            }`}
-          >
-            <span>TƯ VẤN GÓI {pkg.name.toUpperCase()}</span>
-            <ArrowRight className="w-3 h-3 text-[#D4B996] group-hover:translate-x-0.5 transition-transform" />
-          </button>
-        </div>
+        {renderCtaFooter()}
       </div>
     </article>
   );
-
-  function checkIsUpgraded(item: string): boolean {
-    if (!previousPkg || prevDeliverables.length === 0) return false;
-    return isItemUpgraded(item, prevDeliverables);
-  }
 }
 
 export default PackageCard;
