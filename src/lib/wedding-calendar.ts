@@ -12,6 +12,7 @@ export interface LunarDateInfo {
   isLeapMonth: boolean;
   jdn: number;
   canChiYear: string;
+  canChiMonth: string;
   canChiDay: string;
   isHoangDao: boolean;
   shortLabel: string; // e.g. "1/10", "15/10", "22"
@@ -52,6 +53,7 @@ export interface WeddingCalendarDay {
   holidayLabel: string | null;
   auspiciousLabel: string | null;
   badgeLabel: string | null;
+  shortCellTag: string | null; // Guaranteed 1-2 word micro-badge ("Đại Cát", "Mùng 1", "Rằm", "Lễ", "Kín")
   demandLevel: DemandLevel;
   defaultDemandLevel: DemandLevel;
   isOverridden: boolean;
@@ -79,6 +81,16 @@ export interface WeddingCalendarMonthSummary {
   days: WeddingCalendarDay[];
 }
 
+export const WEEKDAY_FULL_VI = [
+  'Chủ Nhật',
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+] as const;
+
 export const DEMAND_META: Record<
   DemandLevel,
   {
@@ -88,6 +100,7 @@ export const DEMAND_META: Record<
     hex: string;
     cellBg: string;
     cellBorder: string;
+    dayNumberColor: string;
     badgeBg: string;
     badgeText: string;
     dotBg: string;
@@ -95,52 +108,56 @@ export const DEMAND_META: Record<
   }
 > = {
   HIGH: {
-    label: 'Lịch Đỏ — Ngày Đại Cát / Cao Điểm',
+    label: 'Lịch Đỏ — Cao Điểm',
     shortLabel: 'Lịch Đỏ',
-    description: 'Ngày đẹp / Cao điểm — Nên giữ lịch sớm',
+    description: 'Ngày đại cát / Cao điểm — Nên giữ lịch sớm',
     hex: '#9B2C2C',
-    cellBg: 'bg-[#9B2C2C]/[0.08] hover:bg-[#9B2C2C]/[0.14]',
-    cellBorder: 'border-[#9B2C2C]/30',
-    badgeBg: 'bg-[#9B2C2C]/12 border border-[#9B2C2C]/30',
-    badgeText: 'text-[#822424]',
+    cellBg: 'bg-[#FDF4F4] hover:bg-[#FCEAEA]',
+    cellBorder: 'border-[#9B2C2C]/25',
+    dayNumberColor: 'text-[#8B1E1E]',
+    badgeBg: 'bg-[#FDF4F4] border border-[#9B2C2C]/30',
+    badgeText: 'text-[#8B1E1E]',
     dotBg: 'bg-[#9B2C2C]',
-    textAccent: 'text-[#9B2C2C]',
+    textAccent: 'text-[#8B1E1E]',
   },
   MEDIUM: {
-    label: 'Lịch Cam — Cuối Tuần / Ngày Tốt',
+    label: 'Lịch Cam — Ngày Tốt',
     shortLabel: 'Lịch Cam',
     description: 'Cuối tuần / Ngày tốt — Nhu cầu khá cao',
     hex: '#B7791F',
-    cellBg: 'bg-[#B7791F]/[0.09] hover:bg-[#B7791F]/[0.15]',
-    cellBorder: 'border-[#A68256]/40',
-    badgeBg: 'bg-[#B7791F]/12 border border-[#A68256]/40',
-    badgeText: 'text-[#8C5B13]',
+    cellBg: 'bg-[#FAF3E8] hover:bg-[#F5E9D6]',
+    cellBorder: 'border-[#B7791F]/25',
+    dayNumberColor: 'text-[#7C4D12]',
+    badgeBg: 'bg-[#FAF3E8] border border-[#B7791F]/35',
+    badgeText: 'text-[#7C4D12]',
     dotBg: 'bg-[#B7791F]',
-    textAccent: 'text-[#B7791F]',
+    textAccent: 'text-[#7C4D12]',
   },
   LOW: {
-    label: 'Lịch Xanh — Ngày Thoáng / Ưu Tiên Ekip',
+    label: 'Lịch Xanh — Thoáng Ekip',
     shortLabel: 'Lịch Xanh',
     description: 'Ngày thoáng — Chụp Pre-wedding lý tưởng',
     hex: '#2F6F5E',
-    cellBg: 'bg-[#2F6F5E]/[0.08] hover:bg-[#2F6F5E]/[0.14]',
-    cellBorder: 'border-[#2F6F5E]/30',
-    badgeBg: 'bg-[#2F6F5E]/12 border border-[#2F6F5E]/30',
-    badgeText: 'text-[#225447]',
+    cellBg: 'bg-[#F2F7F5] hover:bg-[#E7F1ED]',
+    cellBorder: 'border-[#2F6F5E]/20',
+    dayNumberColor: 'text-[#1E4D40]',
+    badgeBg: 'bg-[#F2F7F5] border border-[#2F6F5E]/30',
+    badgeText: 'text-[#1E4D40]',
     dotBg: 'bg-[#2F6F5E]',
-    textAccent: 'text-[#2F6F5E]',
+    textAccent: 'text-[#1E4D40]',
   },
   FULL: {
-    label: 'Kín Lịch — Đã Đủ Ekip',
+    label: 'Đã Kín Lịch',
     shortLabel: 'Kín Lịch',
-    description: 'Đã kín lịch ekip trong ngày',
+    description: 'Đã nhận đủ ekip trong ngày',
     hex: '#44403C',
-    cellBg: 'bg-[#44403C]/[0.11] hover:bg-[#44403C]/[0.16]',
-    cellBorder: 'border-[#44403C]/35',
-    badgeBg: 'bg-[#44403C]/15 border border-[#44403C]/35',
-    badgeText: 'text-[#292524]',
+    cellBg: 'bg-[#EFECE6] hover:bg-[#E7E3DC]',
+    cellBorder: 'border-[#1C1917]/10',
+    dayNumberColor: 'text-[#8C8275] line-through',
+    badgeBg: 'bg-[#EFECE6] border border-[#1C1917]/15',
+    badgeText: 'text-[#57534E]',
     dotBg: 'bg-[#44403C]',
-    textAccent: 'text-[#44403C]',
+    textAccent: 'text-[#57534E]',
   },
 };
 
@@ -305,18 +322,20 @@ export function convertSolarToLunar(
     lunarYear -= 1;
   }
 
-  const canChiYear = `${CAN[(lunarYear + 6) % 10]} ${CHI[(lunarYear + 8) % 12]}`;
+  const yearCanIdx = (lunarYear + 6) % 10;
+  const canChiYear = `${CAN[yearCanIdx]} ${CHI[(lunarYear + 8) % 12]}`;
+  // Ngũ Hổ Độn rule for Vietnamese Lunar Month Can Chi (Month 1 = Dần = index 2)
+  const monthCanIdx = (yearCanIdx * 2 + 2 + (lunarMonth - 1)) % 10;
+  const monthChiIdx = (lunarMonth + 1) % 12;
+  const canChiMonth = `${CAN[monthCanIdx]} ${CHI[monthChiIdx]}`;
   const dayCanIdx = (dayNumber + 9) % 10;
   const dayChiIdx = (dayNumber + 1) % 12;
   const canChiDay = `${CAN[dayCanIdx]} ${CHI[dayChiIdx]}`;
   const isHoangDao = (HOANG_DAO_CHI_BY_LUNAR_MONTH[lunarMonth] || []).includes(dayChiIdx);
 
   const leapSuffix = isLeapMonth ? 'N' : '';
-  const shortLabel =
-    lunarDay === 1 || lunarDay === 15
-      ? `${lunarDay}/${lunarMonth}${leapSuffix}`
-      : `${lunarDay}`;
-  const fullLabel = `${lunarDay}/${lunarMonth}${isLeapMonth ? ' nhuận' : ''} ÂL (${canChiYear})`;
+  const shortLabel = `${lunarDay}/${lunarMonth}${leapSuffix}`;
+  const fullLabel = `${lunarDay}/${lunarMonth}${isLeapMonth ? ' nhuận' : ''} Âm lịch`;
 
   return {
     lunarDay,
@@ -325,6 +344,7 @@ export function convertSolarToLunar(
     isLeapMonth,
     jdn: dayNumber,
     canChiYear,
+    canChiMonth,
     canChiDay,
     isHoangDao,
     shortLabel,
@@ -598,6 +618,20 @@ export function buildWeddingCalendarMonth(params: {
       (demandLevel === 'HIGH' && lunar.isHoangDao ? 'Hoàng Đạo Đại Cát' : null) ||
       (lunar.isHoangDao && isWeekend ? 'Ngày Hoàng Đạo' : null);
 
+    // Guaranteed concise 1-2 word micro-badge for calendar cells (zero truncation)
+    const shortCellTag: string | null =
+      demandLevel === 'FULL'
+        ? 'Kín'
+        : holidayLabel
+          ? 'Lễ'
+          : lunar.lunarDay === 1
+            ? 'Mùng 1'
+            : lunar.lunarDay === 15
+              ? 'Rằm'
+              : luckyDouble || (demandLevel === 'HIGH' && lunar.isHoangDao)
+                ? 'Đại Cát'
+                : null;
+
     days.push({
       dateKey,
       displayDate,
@@ -612,6 +646,7 @@ export function buildWeddingCalendarMonth(params: {
       holidayLabel,
       auspiciousLabel,
       badgeLabel,
+      shortCellTag,
       demandLevel,
       defaultDemandLevel,
       isOverridden: Boolean(override),

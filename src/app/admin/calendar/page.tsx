@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -19,7 +20,9 @@ import {
 } from 'lucide-react';
 import {
   DEMAND_META,
+  WEEKDAY_FULL_VI,
   getTodayVietnamParts,
+  pad2,
   type DemandLevel,
   type WeddingCalendarDay,
   type WeddingCalendarMonthSummary,
@@ -52,6 +55,8 @@ export default function AdminWeddingCalendarPage() {
   const [editAdminNote, setEditAdminNote] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [isMonthPickerOpen, setIsMonthPickerOpen] = useState<boolean>(false);
+  const [pickerYear, setPickerYear] = useState<number>(today.year);
 
   const fetchMonth = useCallback(async (y: number, m: number) => {
     const seq = ++requestSeqRef.current;
@@ -302,7 +307,7 @@ export default function AdminWeddingCalendarPage() {
         {/* LEFT: MONTHLY HEATMAP CALENDAR (8/12) */}
         <div className="xl:col-span-8 bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden">
           {/* Month Controls & Legend */}
-          <div className="px-5 py-4 border-b border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#FAF7F2]/70">
+          <div className="relative px-5 py-4 border-b border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#FAF7F2]/80">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -312,9 +317,23 @@ export default function AdminWeddingCalendarPage() {
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <h2 className="font-serif text-xl sm:text-2xl text-[#1C1917] min-w-[165px] text-center">
-                {summary?.monthLabel || `Tháng ${String(month).padStart(2, '0')}, ${year}`}
-              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setPickerYear(year);
+                  setIsMonthPickerOpen((open) => !open);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 min-w-[175px] px-3 py-1 rounded-full hover:bg-white transition-colors cursor-pointer"
+              >
+                <h2 className="font-serif text-xl sm:text-2xl text-[#1C1917]">
+                  {summary?.monthLabel || `Tháng ${pad2(month)}, ${year}`}
+                </h2>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#A68256] transition-transform ${
+                    isMonthPickerOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
               <button
                 type="button"
                 onClick={handleNextMonth}
@@ -324,6 +343,51 @@ export default function AdminWeddingCalendarPage() {
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
+
+            {isMonthPickerOpen && (
+              <div className="absolute left-5 top-[calc(100%+6px)] z-30 w-[320px] rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 shadow-xl p-4 space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-[#A68256]/18">
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
+                    Chọn Tháng / Năm
+                  </span>
+                  <div className="inline-flex gap-1">
+                    {[today.year, today.year + 1].map((yOpt) => (
+                      <button
+                        key={yOpt}
+                        type="button"
+                        onClick={() => setPickerYear(yOpt)}
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer ${
+                          pickerYear === yOpt
+                            ? 'bg-[#1C1917] text-[#FAF7F2]'
+                            : 'text-[#57534E] hover:bg-[#F3EDE4]'
+                        }`}
+                      >
+                        {yOpt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {Array.from({ length: 12 }, (_, idx) => idx + 1).map((mOpt) => (
+                    <button
+                      key={mOpt}
+                      type="button"
+                      onClick={() => {
+                        setViewMonth({ year: pickerYear, month: mOpt });
+                        setIsMonthPickerOpen(false);
+                      }}
+                      className={`py-2 rounded-xl text-xs font-medium border cursor-pointer ${
+                        pickerYear === year && mOpt === month
+                          ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
+                          : 'bg-white text-[#1C1917] border-stone-200 hover:border-[#A68256]'
+                      }`}
+                    >
+                      Th {mOpt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Compact Legend */}
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#57534E]">
@@ -371,21 +435,17 @@ export default function AdminWeddingCalendarPage() {
                     key={day.dateKey}
                     type="button"
                     onClick={() => setSelectedDateKey(day.dateKey)}
-                    className={`relative text-left min-h-[86px] sm:min-h-[104px] p-2 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                      meta.cellBg
-                    } ${
+                    className={`relative text-left min-h-[84px] sm:min-h-[100px] p-2 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
                       isSelected
-                        ? 'ring-2 ring-[#1C1917] border-[#1C1917] shadow-sm'
-                        : `${meta.cellBorder}`
+                        ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917] ring-2 ring-[#A68256] shadow-md'
+                        : `${meta.cellBg} ${meta.cellBorder}`
                     }`}
                   >
                     {/* Top Row: Solar Day + Lunar Day */}
                     <div className="flex items-start justify-between gap-1">
                       <span
                         className={`text-sm sm:text-base font-serif leading-none ${
-                          day.isToday
-                            ? 'px-1.5 py-0.5 rounded-md bg-[#1C1917] text-[#FAF7F2]'
-                            : 'text-[#1C1917] font-medium'
+                          isSelected ? 'text-[#FAF7F2]' : meta.dayNumberColor
                         }`}
                       >
                         {day.day}
@@ -393,32 +453,55 @@ export default function AdminWeddingCalendarPage() {
 
                       <div className="flex items-center gap-1">
                         {day.isOverridden && (
-                          <Pin className="w-3 h-3 text-[#A68256] shrink-0" aria-label="Admin đã ghi đè" />
+                          <Pin
+                            className={`w-3 h-3 shrink-0 ${isSelected ? 'text-[#D4B996]' : 'text-[#A68256]'}`}
+                            aria-label="Admin đã ghi đè"
+                          />
                         )}
-                        <span className="text-[10px] text-[#78716C] font-mono">
+                        <span className={`text-[10px] font-mono ${isSelected ? 'text-[#D4B996]' : 'text-[#78716C]'}`}>
                           {day.lunar.shortLabel}
                         </span>
                       </div>
                     </div>
 
-                    {/* Middle: Holiday / Auspicious Label */}
-                    {day.badgeLabel && (
-                      <p className="text-[9px] sm:text-[10px] leading-tight font-medium text-[#57534E] line-clamp-1 mt-1">
-                        {day.badgeLabel}
+                    {/* Middle: Concise Non-Truncating Micro-Badge */}
+                    {(day.isToday || day.shortCellTag) && (
+                      <p
+                        className={`text-[9px] sm:text-[10px] leading-tight font-medium mt-1 ${
+                          isSelected
+                            ? 'text-[#E6C896]'
+                            : day.isToday
+                              ? 'text-[#A68256]'
+                              : day.demandLevel === 'HIGH'
+                                ? 'text-[#8B1E1E]'
+                                : 'text-[#57534E]'
+                        }`}
+                      >
+                        {day.isToday ? 'Hôm nay' : day.shortCellTag}
                       </p>
                     )}
 
                     {/* Bottom: Demand Pill + Booking/Lead Counts */}
                     <div className="mt-auto pt-1.5 flex flex-wrap items-center justify-between gap-1">
                       <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold ${meta.badgeBg} ${meta.badgeText}`}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold ${
+                          isSelected
+                            ? 'bg-white/15 text-[#FAF7F2] border border-white/20'
+                            : `${meta.badgeBg} ${meta.badgeText}`
+                        }`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotBg}`} />
+                        <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-[#D4B996]' : meta.dotBg}`} />
                         <span className="hidden sm:inline">{meta.shortLabel}</span>
                       </span>
 
                       {(day.bookedCount > 0 || day.leadCount > 0) && (
-                        <span className="text-[9px] font-mono font-semibold text-[#1C1917] bg-white/85 px-1.5 py-0.5 rounded-md border border-stone-200/80">
+                        <span
+                          className={`text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded-md border ${
+                            isSelected
+                              ? 'bg-white/15 text-[#FAF7F2] border-white/20'
+                              : 'text-[#1C1917] bg-white/85 border-stone-200/80'
+                          }`}
+                        >
                           {day.bookedCount}/{day.maxSlots}
                           {day.leadCount > 0 ? ` • ${day.leadCount}L` : ''}
                         </span>
@@ -449,11 +532,11 @@ export default function AdminWeddingCalendarPage() {
                 </div>
 
                 <h3 className="font-serif text-2xl text-[#1C1917] mt-1.5">
-                  Ngày {selectedDay.displayDate}
+                  {WEEKDAY_FULL_VI[selectedDay.dayOfWeek]}, {selectedDay.displayDate}
                 </h3>
                 <p className="text-xs text-[#57534E] mt-1">
                   Âm lịch: <strong className="font-medium text-[#1C1917]">{selectedDay.lunar.fullLabel}</strong>
-                  {' • '}Ngày {selectedDay.lunar.canChiDay}
+                  {' • '}Ngày {selectedDay.lunar.canChiDay}, Tháng {selectedDay.lunar.canChiMonth}
                 </p>
 
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
