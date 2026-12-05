@@ -26,6 +26,7 @@ import {
 import { toAbsoluteUrl } from '@/lib/utils';
 import { serializeAlbumForClient } from '@/lib/album-utils';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
+import { BrandPhilosophySection, ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
 import { ScrollCue } from '@/components/ui/ScrollCue';
 import {
   Sparkles,
@@ -291,18 +292,24 @@ export default async function HomePage() {
       {/* =========================================================================
           MAIN PAGE CONTENT SECTIONS (PORTFOLIO, PRICING, BLOG, TESTIMONIALS, CONSULTATION)
       ========================================================================= */}
-      <div id="explore-content" className="space-y-24 sm:space-y-32 py-24 sm:py-32 overflow-hidden">
+      <div id="explore-content" className="space-y-24 sm:space-y-32 py-20 sm:py-28 overflow-hidden">
         {/* =========================================================================
-            FEATURED ALBUMS WITH ANTIGRAVITY FLOATING MOTION
+            BRAND PHILOSOPHY & SIGNATURE MILESTONES (STAGGERED EDITORIAL REVEAL)
+        ========================================================================= */}
+        <BrandPhilosophySection stats={statsList} brandBio={settings.brandBio} />
+
+        {/* =========================================================================
+            FEATURED ALBUMS WITH CINEMATIC CURTAIN IMAGE REVEAL
         ========================================================================= */}
         <EditorialReveal as="section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto space-y-2.5 sm:space-y-3 mb-10 sm:mb-16 px-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#7A6243]">
+            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#A68256]">
               Portfolio Tuyệt Tác
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-light text-charcoal-900">
+            <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-light text-[#1C1917]">
               Bộ Sưu Tập Cưới Nổi Bật
             </h2>
+            <ChampagneDivider className="w-24 mx-auto" />
             <p className="text-xs sm:text-sm text-charcoal-600 font-light leading-relaxed">
               Mỗi bộ ảnh là một cuốn nhật ký tình yêu mang hơi thở riêng biệt, được thực hiện bởi sự tỉ mỉ từ trang phục, makeup đến ánh sáng.
             </p>

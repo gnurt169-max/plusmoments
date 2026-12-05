@@ -28,7 +28,7 @@ export function BlogCard({ post, priority = false }: BlogCardProps) {
   const coverImg = post.coverImage && post.coverImage.trim() ? post.coverImage : '';
 
   return (
-    <article className="bg-white rounded-2xl overflow-hidden border border-champagne-dark/30 shadow-luxury hover:shadow-luxury-hover transition-all duration-300 flex flex-col justify-between group">
+    <article className="bg-white rounded-2xl overflow-hidden border border-[#C5A070]/25 shadow-luxury hover:shadow-[0_20px_50px_rgba(28,25,23,0.1)] hover:-translate-y-1.5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col justify-between group">
       <div>
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-champagne-light">
           <Image
@@ -59,8 +59,13 @@ export function BlogCard({ post, priority = false }: BlogCardProps) {
             </div>
           )}
 
-          <h2 className="font-serif text-xl font-light text-charcoal-900 group-hover:text-luxury-600 transition-colors line-clamp-2">
-            <Link href={`/blog/${post.slug}`}>{post.title}</Link>
+          <h2 className="font-serif text-xl font-light text-[#1C1917] group-hover:text-[#A68256] transition-colors duration-300 line-clamp-2">
+            <Link
+              href={`/blog/${post.slug}`}
+              className="bg-[length:0%_1px] bg-left-bottom bg-no-repeat bg-gradient-to-r from-[#A68256] to-[#C5A070] group-hover:bg-[length:100%_1px] transition-[background-size] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] pb-0.5"
+            >
+              {post.title}
+            </Link>
           </h2>
 
           {post.summary && (

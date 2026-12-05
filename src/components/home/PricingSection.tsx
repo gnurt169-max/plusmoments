@@ -3,10 +3,11 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Sparkles, ArrowRight } from 'lucide-react';
+import { motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import { PackageCard } from '@/components/packages/PackageCard';
 import { PackageComparisonMatrix } from '@/components/home/PackageComparisonMatrix';
-import { EditorialReveal } from '@/components/ui/EditorialReveal';
+import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 
 // Chỉ tải JS + CSS của Modal khi người dùng bấm mở
@@ -92,9 +93,16 @@ export function PricingSection({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 xl:gap-5 max-w-[1600px] mx-auto items-stretch">
           {packages.slice(0, 5).map((pkg, index) => (
-            <EditorialReveal
+            <motion.div
               key={pkg.id}
-              delay={(index % 5) * 60}
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={LUXURY_VIEWPORT}
+              transition={{
+                duration: 0.75,
+                delay: (index % 5) * 0.08,
+                ease: LUXURY_EASE,
+              }}
               className="w-full flex"
             >
               <PackageCard
@@ -106,7 +114,7 @@ export function PricingSection({
                 onSelect={(selected) => setSelectedPackage(selected)}
                 onConsult={(selected) => setConsultPackageName(selected.name)}
               />
-            </EditorialReveal>
+            </motion.div>
           ))}
         </div>
       )}

@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Sparkles, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
+import { Sparkles, ChevronDown, ArrowRight } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { LUXURY_EASE } from '@/lib/motion-tokens';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import { extractPackageInclusions, extractPackageHighlights } from '@/lib/package-features';
 
@@ -264,15 +266,28 @@ export function PackageComparisonMatrix({
           <span className="hidden sm:inline">
             {isOpen ? 'Thu gọn bảng' : 'Mở rộng đối chiếu chi tiết'}
           </span>
-          <div className="w-8 h-8 rounded-full bg-white border border-[#E8E2D9] flex items-center justify-center text-[#1C1917] shadow-2xs">
-            {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </div>
+          <motion.div
+            animate={{ rotate: isOpen ? 180 : 0 }}
+            transition={{ duration: 0.38, ease: LUXURY_EASE }}
+            className="w-8 h-8 rounded-full bg-white border border-[#E8E2D9] flex items-center justify-center text-[#1C1917] shadow-2xs"
+          >
+            <ChevronDown className="w-4 h-4" />
+          </motion.div>
         </div>
       </button>
 
-      {/* BODY CONTENT (HIỂN THỊ KHI MỞ ACCORDION) */}
-      {isOpen && (
-        <div className="p-3.5 sm:p-6 lg:p-8">
+      {/* BODY CONTENT (MỞ/ĐÓNG MƯỢT VỚI ANIMATEPRESENCE + DYNAMIC HEIGHT) */}
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            key="comparison-matrix-body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.45, ease: LUXURY_EASE }}
+            className="overflow-hidden"
+          >
+            <div className="p-3.5 sm:p-6 lg:p-8">
           {/* =================================================================
               1. MOBILE VIEW (< 768px): ĐỐI CHIẾU 2 GÓI TRỰC DIỆN (KHÔNG CUỘN NGANG)
           ================================================================= */}
@@ -556,8 +571,10 @@ export function PackageComparisonMatrix({
               </table>
             </div>
           </div>
-        </div>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

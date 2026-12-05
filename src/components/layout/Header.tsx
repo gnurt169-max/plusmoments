@@ -8,6 +8,7 @@ import { Menu, X, Sparkles, Phone, MapPin, MessageCircle, ArrowRight } from 'luc
 import { useContact } from '@/context/ContactContext';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { trackHotlineClick, trackZaloClick } from '@/lib/tracking';
+import { ChampagneScrollProgress, MagneticWrap } from '@/components/motion/LuxuryPrimitives';
 
 // Tách biệt hoàn toàn JS & CSS của Modal tư vấn khỏi thanh Header Above-the-fold
 const ConsultationModal = dynamic(
@@ -89,18 +90,12 @@ export function Header(props: HeaderProps) {
 
   return (
     <>
-      {/* Invisible Scroll Sentinel Fallback */}
-      <div
-        id="scroll-sentinel"
-        aria-hidden="true"
-        className="absolute top-0 left-0 h-6 w-px pointer-events-none opacity-0 z-[-1]"
-      />
-
       <header
-        className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 min-h-[72px] sm:min-h-[80px] h-20 flex items-center ${isScrolled
-          ? 'bg-white/95 backdrop-blur-md shadow-xs border-b border-stone-200/80 py-3'
-          : 'bg-white/85 backdrop-blur-md border-b border-stone-200/60 py-3.5 shadow-2xs'
-          }`}
+        className={`fixed top-0 left-0 right-0 z-40 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] min-h-[72px] sm:min-h-[80px] h-20 flex items-center ${
+          isTransparentHero
+            ? 'bg-gradient-to-b from-[#14110F]/65 via-[#14110F]/25 to-transparent border-b border-transparent py-4'
+            : 'bg-[#FAF7F2]/90 backdrop-blur-md border-b border-[#A68256]/20 shadow-[0_8px_30px_rgba(28,25,23,0.06)] py-3'
+        }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
           {/* DESKTOP LAYOUT (Hidden on mobile) */}
@@ -108,43 +103,72 @@ export function Header(props: HeaderProps) {
             {/* 1. Khối Trái (Logo) */}
             <div className="shrink-0 mr-4 xl:mr-8">
               <Link href="/" className="inline-block hover:opacity-85 transition-opacity outline-none border-0 select-none">
-                <BrandLogo variant="dark" logoAccentColor={brandAccentColor} />
+                <BrandLogo
+                  variant={isTransparentHero ? 'light' : 'dark'}
+                  logoAccentColor={brandAccentColor}
+                />
               </Link>
             </div>
 
-            {/* 2. Khối Giữa (Navigation Links): Spacing co giãn linh hoạt theo breakpoint */}
+            {/* 2. Khối Giữa (Navigation Links): Gạch chân vàng đồng mở rộng từ tâm */}
             <nav className="flex-1 flex items-center justify-center gap-3.5 xl:gap-7" aria-label="Menu chính">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="whitespace-nowrap text-[11px] xl:text-[12px] tracking-[0.1em] xl:tracking-[0.14em] uppercase font-medium text-stone-700 hover:text-amber-800 transition-colors relative py-1 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#856740] focus-visible:ring-offset-2 rounded-sm"
-                >
-                  {link.name}
-                  <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-amber-800 transition-all duration-300 group-hover:w-full" />
-                </Link>
-              ))}
+              {navLinks.map((link) => {
+                const isActiveRoute =
+                  pathname === link.href || (link.href !== '/' && pathname?.startsWith(`${link.href}/`));
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={`whitespace-nowrap text-[11px] xl:text-[12px] tracking-[0.1em] xl:tracking-[0.14em] uppercase font-medium transition-colors duration-300 relative py-1.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 rounded-sm ${
+                      isTransparentHero
+                        ? isActiveRoute
+                          ? 'text-[#E5C585]'
+                          : 'text-stone-100/95 hover:text-[#E5C585]'
+                        : isActiveRoute
+                        ? 'text-[#856740]'
+                        : 'text-[#1C1917]/80 hover:text-[#A68256]'
+                    }`}
+                  >
+                    {link.name}
+                    <span
+                      className={`absolute bottom-0 left-0 right-0 h-[1.5px] origin-center transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        isTransparentHero ? 'bg-[#E5C585]' : 'bg-[#A68256]'
+                      } ${isActiveRoute ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'}`}
+                    />
+                  </Link>
+                );
+              })}
             </nav>
 
-            {/* 3. Khối Phải (Hotline + Nút CTA): Co giãn gọn gàng trên 1024px */}
+            {/* 3. Khối Phải (Hotline + Nút CTA Magnetic Champagne) */}
             <div className="shrink-0 flex items-center gap-3 xl:gap-5 ml-4 xl:ml-6">
               <a
                 href={`tel:${cleanPhone}`}
                 onClick={() => trackHotlineClick(cleanPhone, 'header_desktop', contact.googleAdsPhoneConversionLabel)}
-                className="hidden xl:flex items-center gap-1.5 whitespace-nowrap text-[13px] font-mono font-medium text-stone-700 hover:text-amber-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#856740] focus-visible:ring-offset-2 rounded-md px-1.5 py-1"
+                className={`hidden xl:flex items-center gap-1.5 whitespace-nowrap text-[13px] font-mono font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 rounded-md px-1.5 py-1 ${
+                  isTransparentHero
+                    ? 'text-stone-100 hover:text-[#E5C585]'
+                    : 'text-[#1C1917]/85 hover:text-[#A68256]'
+                }`}
               >
-                <Phone className="w-3.5 h-3.5 text-amber-800 shrink-0" />
+                <Phone className={`w-3.5 h-3.5 shrink-0 ${isTransparentHero ? 'text-[#E5C585]' : 'text-[#A68256]'}`} />
                 <span>{hotlineDisplay}</span>
               </a>
 
-              <button
-                type="button"
-                onClick={() => setIsConsultModalOpen(true)}
-                className="whitespace-nowrap h-9 xl:h-10 px-3.5 xl:px-5 rounded-full inline-flex items-center gap-1.5 xl:gap-2 text-[10px] xl:text-[11px] font-semibold tracking-[0.1em] xl:tracking-[0.12em] uppercase bg-amber-800 hover:bg-amber-900 active:scale-95 text-white transition-all shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#856740] focus-visible:ring-offset-2"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                <span>Tư Vấn Concept</span>
-              </button>
+              <MagneticWrap maxOffset={4}>
+                <button
+                  type="button"
+                  onClick={() => setIsConsultModalOpen(true)}
+                  className={`luxury-cta-shimmer whitespace-nowrap h-9 xl:h-10 px-3.5 xl:px-5 rounded-full inline-flex items-center gap-1.5 xl:gap-2 text-[10px] xl:text-[11px] font-semibold tracking-[0.1em] xl:tracking-[0.12em] uppercase transition-all duration-300 shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 ${
+                    isTransparentHero
+                      ? 'bg-[#A68256] hover:bg-[#8E6D43] text-white border border-[#E5C585]/50 shadow-[0_8px_24px_rgba(166,130,86,0.35)]'
+                      : 'bg-[#1C1917] hover:bg-[#2B2623] text-[#FAF7F2] border border-[#C5A070]/45'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#E5C585] shrink-0" />
+                  <span>Tư Vấn Concept</span>
+                </button>
+              </MagneticWrap>
             </div>
           </div>
 
@@ -155,7 +179,11 @@ export function Header(props: HeaderProps) {
               type="button"
               aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu điều hướng'}
               onClick={() => setMobileMenuOpen(true)}
-              className="p-2 -ml-2 rounded-xl text-stone-800 hover:bg-stone-100 active:scale-95 transition-all cursor-pointer z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#856740] focus-visible:ring-offset-2"
+              className={`p-2 -ml-2 rounded-xl active:scale-95 transition-all cursor-pointer z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 ${
+                isTransparentHero
+                  ? 'text-white hover:bg-white/10'
+                  : 'text-[#1C1917] hover:bg-stone-200/60'
+              }`}
             >
               <Menu className="w-6 h-6" />
             </button>
@@ -163,7 +191,10 @@ export function Header(props: HeaderProps) {
             {/* Center: Brand Logo (Centered perfectly on mobile) */}
             <div className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center">
               <Link href="/" className="inline-block hover:opacity-85 transition-opacity outline-none border-0 select-none">
-                <BrandLogo variant="dark" logoAccentColor={brandAccentColor} />
+                <BrandLogo
+                  variant={isTransparentHero ? 'light' : 'dark'}
+                  logoAccentColor={brandAccentColor}
+                />
               </Link>
             </div>
 
@@ -171,6 +202,9 @@ export function Header(props: HeaderProps) {
             <div className="w-10 h-10 -mr-2 pointer-events-none" aria-hidden="true" />
           </div>
         </div>
+
+        {/* 2px Champagne Gold Scroll Progress Bar */}
+        <ChampagneScrollProgress />
       </header>
 
       {/* =========================================================================
@@ -180,6 +214,7 @@ export function Header(props: HeaderProps) {
         <div
           role="dialog"
           aria-modal="true"
+          data-lenis-prevent
           className="lg:hidden fixed inset-0 z-50 bg-[#FAF7F2] text-[#1C1917] flex flex-col justify-between p-6 sm:p-8 animate-in fade-in duration-200 select-none overflow-y-auto"
         >
           {/* Top Bar: Brand Logo & Close Button */}

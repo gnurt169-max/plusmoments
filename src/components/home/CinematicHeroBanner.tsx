@@ -4,7 +4,10 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { ScrollCue } from '@/components/ui/ScrollCue';
+import { EditorialLineReveal, MagneticWrap } from '@/components/motion/LuxuryPrimitives';
+import { LUXURY_EASE } from '@/lib/motion-tokens';
 
 export interface HeroStatItem {
   label: string;
@@ -307,25 +310,44 @@ export function CinematicHeroBanner({
           { value: '4.9 ★', label: 'Hài Lòng Tuyệt Đối' },
         ];
 
-  // Helper to render luxury title with italicized gold highlight
+  // Helper to split luxury title into editorial reveal lines with italicized champagne gold highlight
   const renderTitle = () => {
     const raw = heroTitle?.trim() || 'Nơi Tình Yêu Trở Thành Tác Phẩm Nghệ Thuật';
     const highlightPhrase = 'Tác Phẩm Nghệ Thuật';
 
     if (raw.includes(highlightPhrase)) {
       const parts = raw.split(highlightPhrase);
-      return (
+      const line1 = (parts[0] || '').trim();
+      const line2 = (
         <>
-          {parts[0]}
-          <span className="italic font-light text-[#E5C585] block sm:inline drop-shadow-[0_2px_12px_rgba(229,197,133,0.35)]">
+          <span className="italic font-light text-[#E5C585] drop-shadow-[0_2px_12px_rgba(229,197,133,0.35)]">
             {highlightPhrase}
           </span>
-          {parts[1]}
+          {parts[1] ? ` ${parts[1].trim()}` : ''}
         </>
+      );
+      return (
+        <EditorialLineReveal
+          immediate
+          delay={0.12}
+          lines={line1 ? [line1, line2] : [line2]}
+        />
       );
     }
 
-    return raw;
+    const words = raw.split(/\s+/);
+    if (words.length >= 6) {
+      const mid = Math.ceil(words.length / 2);
+      return (
+        <EditorialLineReveal
+          immediate
+          delay={0.12}
+          lines={[words.slice(0, mid).join(' '), words.slice(mid).join(' ')]}
+        />
+      );
+    }
+
+    return <EditorialLineReveal immediate delay={0.12} lines={[raw]} />;
   };
 
   return (
@@ -335,7 +357,7 @@ export function CinematicHeroBanner({
       ========================================================================= */}
       <div className="absolute inset-0 z-0 overflow-hidden bg-[#14110F] pointer-events-none">
         {backgroundBanner ? (
-          <div className="relative w-full h-full will-change-transform animate-[kenBurnsSlow_16s_ease-out_forwards]">
+          <div className="relative w-full h-full will-change-transform animate-luxury-ken-burns">
             <Image
               src={backgroundBanner}
               alt="PlusMoments Luxury Wedding Photography"
@@ -443,31 +465,43 @@ export function CinematicHeroBanner({
         </div>
 
         {/* 3. Emotional Subtitle */}
-        <p className="max-w-2xl text-stone-200 font-sans text-xs sm:text-[15px] font-light leading-relaxed mb-6 sm:mb-10 drop-shadow-md px-2">
+        <motion.p
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.85, delay: 0.32, ease: LUXURY_EASE }}
+          className="max-w-2xl text-stone-200 font-sans text-xs sm:text-[15px] font-light leading-relaxed mb-6 sm:mb-10 drop-shadow-md px-2"
+        >
           {heroSubtitle}
-        </p>
+        </motion.p>
 
-        {/* 4. Dual Call To Action */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 mb-7 sm:mb-10 w-full sm:w-auto">
-          {/* Primary CTA with Shimmer sweep */}
-          <Link
-            href="/bo-suu-tap"
-            className="group relative overflow-hidden w-full sm:w-auto px-8 py-3.5 rounded-full bg-[#9A6436] hover:bg-[#855328] text-white text-xs uppercase tracking-[0.18em] font-medium transition-all shadow-xl hover:shadow-[#9A6436]/40 hover:-translate-y-0.5 cursor-pointer flex items-center justify-center gap-2"
-          >
-            {/* Shimmer sweep reflection */}
-            <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-in-out pointer-events-none" />
-            <span>Khám Phá Bộ Sưu Tập</span>
-            <ArrowRight className="w-3.5 h-3.5 text-amber-200 group-hover:translate-x-1 transition-transform" />
-          </Link>
+        {/* 4. Dual Call To Action (Magnetic Champagne Primary + Glass Secondary) */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.85, delay: 0.44, ease: LUXURY_EASE }}
+          className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 mb-7 sm:mb-10 w-full sm:w-auto"
+        >
+          {/* Primary CTA with Magnetic Pull (±4px) & Metallic Champagne Shimmer */}
+          <MagneticWrap maxOffset={4} className="w-full sm:w-auto">
+            <Link
+              href="/bo-suu-tap"
+              className="luxury-cta-shimmer group relative w-full sm:w-auto px-8 py-3.5 rounded-full bg-[#A68256] hover:bg-[#8E6D43] text-white text-xs uppercase tracking-[0.18em] font-semibold transition-all duration-400 border border-[#E5C585]/55 shadow-[0_12px_32px_rgba(166,130,86,0.38)] hover:shadow-[0_16px_40px_rgba(197,160,112,0.5)] cursor-pointer flex items-center justify-center gap-2"
+            >
+              <span>Khám Phá Bộ Sưu Tập</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#FAF7F2] group-hover:translate-x-1 transition-transform duration-300" />
+            </Link>
+          </MagneticWrap>
 
           {/* Secondary CTA with Glassmorphic polish */}
-          <Link
-            href="/bang-gia"
-            className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/30 hover:border-white/60 text-white text-xs uppercase tracking-[0.18em] font-medium transition-all cursor-pointer shadow-md"
-          >
-            Liên Hệ Tư Vấn
-          </Link>
-        </div>
+          <MagneticWrap maxOffset={3} className="w-full sm:w-auto">
+            <Link
+              href="/bang-gia"
+              className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-[#C5A070]/45 hover:border-[#E5C585] text-white text-xs uppercase tracking-[0.18em] font-medium transition-all duration-300 cursor-pointer shadow-md text-center"
+            >
+              Liên Hệ Tư Vấn
+            </Link>
+          </MagneticWrap>
+        </motion.div>
 
         {/* 5. Balanced 3-Column Glassmorphic Social Proof Bar */}
         <div className="w-full max-w-xl mx-auto bg-black/50 backdrop-blur-md border border-white/15 rounded-2xl py-3 sm:py-3.5 px-2 shadow-2xl">
@@ -587,7 +621,7 @@ export function CinematicHeroBanner({
         )}
 
         {/* Animated Scroll Cue */}
-        <ScrollCue label="CUỘN ĐỂ KHÁM PHÁ" variant="dark" targetId="explore-content" />
+        <ScrollCue label="Scroll to explore" variant="dark" targetId="explore-content" />
       </div>
 
       {/* Global Embedded Keyframes for Ken Burns, Staggered Reveal and 10 Gentle Floating Sway Motions */}

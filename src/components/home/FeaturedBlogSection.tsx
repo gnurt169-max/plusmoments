@@ -57,7 +57,7 @@ export function FeaturedBlogSection({ posts }: FeaturedBlogSectionProps) {
                 className="flex"
               >
                 <article
-                  className="group flex flex-col w-full bg-white rounded-2xl overflow-hidden border border-[#E8E2D9] shadow-sm hover:shadow-md transition-all duration-300"
+                  className="group flex flex-col w-full bg-white rounded-2xl overflow-hidden border border-[#C5A070]/25 shadow-sm hover:shadow-[0_20px_50px_rgba(28,25,23,0.09)] hover:-translate-y-1.5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 >
                   {/* Thumbnail Container */}
                   <Link
@@ -90,8 +90,12 @@ export function FeaturedBlogSection({ posts }: FeaturedBlogSectionProps) {
                     </span>
                   </div>
 
-                  <h3 className="text-lg font-serif font-medium text-[#1C1917] group-hover:text-[#6E5A49] transition-colors duration-200 line-clamp-2 leading-snug mb-3">
-                    <Link href={`/blog/${post.slug}`} aria-label={`Đọc bài viết: ${post.title}`}>
+                  <h3 className="text-lg font-serif font-medium text-[#1C1917] group-hover:text-[#A68256] transition-colors duration-300 line-clamp-2 leading-snug mb-3">
+                    <Link
+                      href={`/blog/${post.slug}`}
+                      aria-label={`Đọc bài viết: ${post.title}`}
+                      className="bg-[length:0%_1px] bg-left-bottom bg-no-repeat bg-gradient-to-r from-[#A68256] to-[#C5A070] group-hover:bg-[length:100%_1px] transition-[background-size] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] pb-0.5"
+                    >
                       {post.title}
                     </Link>
                   </h3>

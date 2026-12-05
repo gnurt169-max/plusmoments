@@ -78,17 +78,17 @@ export function ScrollCue({
         {label}
       </span>
 
-      {/* Slim vertical track with animated drop */}
+      {/* Slim vertical track with breathing Champagne Gold hairline */}
       <div
-        className={`relative w-[1px] h-9 overflow-hidden rounded-full ${
-          isDark ? 'bg-white/25' : 'bg-stone-300'
+        className={`relative w-[1px] h-10 overflow-hidden rounded-full ${
+          isDark ? 'bg-[#C5A070]/30' : 'bg-[#A68256]/25'
         }`}
       >
         <div
-          className={`absolute top-0 left-0 w-full h-1/2 rounded-full animate-scroll-drop ${
+          className={`absolute top-0 left-0 w-full h-1/2 rounded-full animate-luxury-scroll-breathe ${
             isDark
-              ? 'bg-gradient-to-b from-transparent via-amber-300 to-white'
-              : 'bg-gradient-to-b from-transparent via-[#8C6D46] to-[#C5A059]'
+              ? 'bg-gradient-to-b from-transparent via-[#E5C585] to-[#A68256]'
+              : 'bg-gradient-to-b from-transparent via-[#A68256] to-[#C5A070]'
           }`}
         />
       </div>

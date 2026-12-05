@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ProtectedImage } from '@/components/common/ProtectedImage';
+import { LUXURY_EASE } from '@/lib/motion-tokens';
 import {
   X,
   ChevronLeft,
@@ -73,6 +75,15 @@ export function GalleryLightboxModal({
       }
     }
   }, [selectedIndex]);
+
+  // Lock background scroll cleanly while Luxury Lightbox is open
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   // Keyboard navigation (Esc, Left, Right)
   useEffect(() => {
@@ -158,15 +169,20 @@ export function GalleryLightboxModal({
   if (!currentItem) return null;
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-label={`Trình xem ảnh toàn màn hình album: ${albumTitle}`}
+      data-lenis-prevent
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.35, ease: LUXURY_EASE }}
       onClick={onClose}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className="fixed inset-0 z-50 bg-black/95 backdrop-blur-lg flex flex-col justify-between p-2 sm:p-4 animate-in fade-in duration-200 select-none touch-pan-y"
+      className="fixed inset-0 z-50 bg-[#141210]/95 backdrop-blur-lg flex flex-col justify-between p-2 sm:p-4 select-none touch-pan-y"
     >
       {/* Top Bar */}
       <div
@@ -250,30 +266,36 @@ export function GalleryLightboxModal({
           </button>
         )}
 
-        {/* Uncropped Protected Image with Scale Transform */}
-        <button
-          type="button"
-          aria-label={isZoomed ? 'Thu nhỏ ảnh' : 'Phóng to ảnh'}
-          className="transition-transform duration-300 ease-out flex items-center justify-center max-h-[75vh] sm:max-h-[80vh] max-w-[96vw] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2 rounded-xl border-none bg-transparent p-0"
-          style={{
-            transform: `scale(${zoomScale})`,
-            cursor: isZoomed ? 'zoom-out' : 'zoom-in',
-          }}
-          onClick={() => {
-            setIsZoomed((prev) => !prev);
-            setZoomScale((prev) => (prev > 1 ? 1 : 2));
-          }}
-        >
-          <ProtectedImage
-            src={currentItem.url}
-            alt={currentItem.altText || albumTitle}
-            priority
-            watermark
-            watermarkText="PlusMoments Photography"
-            wrapperClassName="rounded-xl shadow-2xl flex items-center justify-center"
-            imageClassName="max-h-[75vh] sm:max-h-[80vh] max-w-[96vw] w-auto h-auto object-contain"
-          />
-        </button>
+        {/* Uncropped Protected Image with Velvet Scale + Fade Transition */}
+        <AnimatePresence mode="wait">
+          <motion.button
+            key={currentItem.id}
+            type="button"
+            aria-label={isZoomed ? 'Thu nhỏ ảnh' : 'Phóng to ảnh'}
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: zoomScale }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.4, ease: LUXURY_EASE }}
+            className="flex items-center justify-center max-h-[75vh] sm:max-h-[80vh] max-w-[96vw] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 rounded-xl border-none bg-transparent p-0"
+            style={{
+              cursor: isZoomed ? 'zoom-out' : 'zoom-in',
+            }}
+            onClick={() => {
+              setIsZoomed((prev) => !prev);
+              setZoomScale((prev) => (prev > 1 ? 1 : 2));
+            }}
+          >
+            <ProtectedImage
+              src={currentItem.url}
+              alt={currentItem.altText || albumTitle}
+              priority
+              watermark
+              watermarkText="PlusMoments Photography"
+              wrapperClassName="rounded-xl shadow-2xl flex items-center justify-center"
+              imageClassName="max-h-[75vh] sm:max-h-[80vh] max-w-[96vw] w-auto h-auto object-contain"
+            />
+          </motion.button>
+        </AnimatePresence>
 
         {/* Desktop Next Button */}
         {validMedia.length > 1 && (
@@ -332,7 +354,7 @@ export function GalleryLightboxModal({
           ))}
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 

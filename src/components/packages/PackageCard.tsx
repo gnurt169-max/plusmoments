@@ -181,10 +181,10 @@ export function PackageCard({
     <article
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
-      className={`group relative rounded-2xl xl:rounded-3xl overflow-hidden flex flex-col w-full h-full transition-all duration-300 border cursor-pointer select-none ${
+      className={`group relative rounded-2xl xl:rounded-3xl overflow-hidden flex flex-col w-full h-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] border cursor-pointer select-none ${
         isSignature
-          ? 'bg-gradient-to-b from-[#FDFBF7] to-[#FAF7F2] border-[#C5A059] ring-2 ring-[#C5A059]/40 shadow-[0_20px_50px_rgba(197,160,89,0.15)] md:-translate-y-1.5 md:hover:-translate-y-2.5'
-          : 'bg-[#FAF8F5] border-[#E8E2D9] md:hover:border-[#C5A059]/60 shadow-sm md:hover:shadow-xl md:hover:-translate-y-1'
+          ? 'luxury-signature-border bg-gradient-to-b from-[#FDFBF7] to-[#FAF7F2] border-[#C5A070] ring-2 ring-[#C5A070]/45 md:-translate-y-1.5 md:hover:-translate-y-2.5'
+          : 'bg-[#FAF8F5] border-[#E8E2D9] md:hover:border-[#C5A070]/65 shadow-sm md:hover:shadow-xl md:hover:-translate-y-1'
       }`}
     >
       {/* 1. COVER IMAGE (ASPECT 4:3 COMPACT, PHONG CÁCH TẠP CHÍ CAO CẤP) */}

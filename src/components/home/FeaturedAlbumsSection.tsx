@@ -3,8 +3,10 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
-import { EditorialReveal } from '@/components/ui/EditorialReveal';
+import { CinematicCurtainReveal, MagneticWrap } from '@/components/motion/LuxuryPrimitives';
+import { LUXURY_EASE } from '@/lib/motion-tokens';
 
 export interface FeaturedAlbumItem {
   id: string;
@@ -182,13 +184,20 @@ export function FeaturedAlbumsSection({
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveTab(cat.id)}
-                className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-[13px] font-sans tracking-[0.14em] uppercase transition-all duration-300 cursor-pointer ${
+                className={`relative px-4 sm:px-5 py-2 rounded-full text-xs sm:text-[13px] font-sans tracking-[0.14em] uppercase transition-colors duration-300 cursor-pointer ${
                   isActive
-                    ? 'bg-[#1C1917] text-[#E5C585] shadow-sm font-medium'
+                    ? 'text-[#E5C585] font-medium'
                     : 'bg-[#F5F2EB] text-stone-600 hover:text-stone-900 hover:bg-[#EAE4DC]'
                 }`}
               >
-                {cat.label}
+                {isActive && (
+                  <motion.span
+                    layoutId="homeFeaturedConceptTab"
+                    transition={{ duration: 0.45, ease: LUXURY_EASE }}
+                    className="absolute inset-0 rounded-full bg-[#1C1917] shadow-sm -z-0"
+                  />
+                )}
+                <span className="relative z-10">{cat.label}</span>
               </button>
             );
           })}
@@ -197,56 +206,61 @@ export function FeaturedAlbumsSection({
 
       {/* =========================================================================
           2. BỐ CỤC ĐỒNG BỘ: 3 CỘT TRIPTYCH TRÊN DESKTOP & XẾP DỌC 1 CỘT TRÊN MOBILE
-          - Mobile (< 768px): grid-cols-1 gap-9, không vuốt ngang, ảnh aspect-[4/5]
-          - Desktop (>= 768px): md:grid-cols-3 gap-8 lg:gap-10, ảnh aspect-[3/4]
-          - Thẻ #1 (index === 0): Huy hiệu vàng đồng ✦ SIGNATURE STORY
-          - Toàn bộ ảnh sáng rõ 100%, thông tin đặt thanh lịch bên dưới khung ảnh
+          - Cinematic Curtain Image Reveal (clip-path + scale 1.08 -> 1 trong 1.1s)
+          - Hover: phóng mượt scale(1.05) 0.8s, lớp phủ gradient ấm + "Khám phá câu chuyện →"
+          - Soft Focus Hover: giảm nhẹ tương phản các thẻ xung quanh (opacity-85)
       ========================================================================= */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-9 md:gap-8 lg:gap-10">
+      <div className="group/gallery grid grid-cols-1 md:grid-cols-3 gap-9 md:gap-8 lg:gap-10">
         {displayedAlbums.map((album, idx) => {
           const coverSrc = getCoverImageSrc(album);
           const metaRight = getMetaRight(album);
           const isSignature = idx === 0;
 
           return (
-            <EditorialReveal
+            <div
               key={album.id || idx}
-              delay={idx * 90}
-              className="w-full group block"
+              className="w-full block transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:group-hover/gallery:opacity-85 md:hover:!opacity-100"
             >
               <Link
                 href={`/bo-suu-tap/${album.slug}`}
                 className="block group/card"
               >
-                {/* Khung ảnh chân dung chuẩn tạp chí cưới, không phủ đen đè chữ */}
-                <div className="relative w-full aspect-[4/5] md:aspect-[3/4] rounded-xl overflow-hidden bg-[#EAE4DC] shadow-sm hover:shadow-xl transition-all duration-500">
-                  <ProgressiveImage
-                    src={coverSrc}
-                    alt={album.title}
-                    aspectRatio="3/4"
-                    aspectClassName="aspect-[4/5] md:aspect-[3/4]"
-                    orientation="portrait"
-                    objectPosition="object-[50%_20%]"
-                    priority={idx < 3}
-                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 33vw, 420px"
-                    className="w-full h-full"
-                    imageClassName="object-cover w-full h-full object-[50%_20%] group-hover/card:scale-[1.04] transition-transform duration-700 ease-out select-none"
-                  />
+                {/* Khung ảnh chân dung với Cinematic Curtain Reveal */}
+                <CinematicCurtainReveal
+                  delay={idx * 0.12}
+                  className="relative w-full aspect-[4/5] md:aspect-[3/4] rounded-xl bg-[#EAE4DC] shadow-sm group-hover/card:shadow-2xl transition-shadow duration-500"
+                >
+                  <div className="relative w-full h-full">
+                    <ProgressiveImage
+                      src={coverSrc}
+                      alt={album.title}
+                      aspectRatio="3/4"
+                      aspectClassName="aspect-[4/5] md:aspect-[3/4]"
+                      orientation="portrait"
+                      objectPosition="object-[50%_20%]"
+                      priority={idx < 3}
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 33vw, 420px"
+                      className="w-full h-full"
+                      imageClassName="object-cover w-full h-full object-[50%_20%] group-hover/card:scale-105 transition-transform duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none"
+                    />
 
-                  {/* Huy hiệu Signature Story cho album đầu tiên */}
-                  {isSignature && (
-                    <div className="absolute top-3.5 left-3.5 bg-black/60 backdrop-blur-md text-[#E5C585] text-[10px] font-sans font-semibold tracking-[0.2em] uppercase px-3 py-1.5 rounded-full border border-[#C5A059]/40 shadow-sm flex items-center gap-1.5 z-10 pointer-events-none">
-                      <span>✦</span>
-                      <span>SIGNATURE STORY</span>
+                    {/* Lớp phủ gradient ấm tinh tế + nhãn Khám phá câu chuyện → khi hover */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#1C1917]/75 via-[#1C1917]/15 to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none z-10 flex items-end p-5">
+                      <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] font-medium text-[#FAF7F2] translate-y-2 group-hover/card:translate-y-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]">
+                        <span>Khám phá câu chuyện</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#E5C585]" />
+                      </span>
                     </div>
-                  )}
 
-                  {/* Nút thủy tinh mờ tinh tế xuất hiện khi hover trên Desktop */}
-                  <div className="hidden md:flex opacity-0 group-hover/card:opacity-100 transition-opacity duration-300 absolute top-3.5 right-3.5 bg-white/85 backdrop-blur-md text-[#1C1917] text-xs px-3.5 py-1.5 rounded-full shadow-sm items-center gap-1 font-medium pointer-events-none z-10">
-                    <span>Khám Phá Album</span>
-                    <span className="text-sm leading-none">↗</span>
+                    {/* Huy hiệu Signature Story cho album đầu tiên */}
+                    {isSignature && (
+                      <div className="absolute top-3.5 left-3.5 bg-black/60 backdrop-blur-md text-[#E5C585] text-[10px] font-sans font-semibold tracking-[0.2em] uppercase px-3 py-1.5 rounded-full border border-[#C5A059]/40 shadow-sm flex items-center gap-1.5 z-10 pointer-events-none">
+                        <span>✦</span>
+                        <span>SIGNATURE STORY</span>
+                      </div>
+                    )}
                   </div>
-                </div>
+                </CinematicCurtainReveal>
 
                 {/* Thông tin đặt thanh lịch bên dưới tấm ảnh */}
                 <div className="mt-3.5 sm:mt-4 text-left space-y-1">
@@ -261,29 +275,31 @@ export function FeaturedAlbumsSection({
                   </div>
 
                   {/* Dòng 2: Tiêu đề bộ sưu tập hiển thị tối đa 2 dòng cân đối */}
-                  <h3 className="font-serif text-xl lg:text-2xl text-[#1C1917] leading-snug mt-1.5 group-hover/card:text-[#8C6D46] transition-colors line-clamp-2">
+                  <h3 className="font-serif text-xl lg:text-2xl text-[#1C1917] leading-snug mt-1.5 group-hover/card:text-[#A68256] transition-colors line-clamp-2">
                     {album.title}
                   </h3>
                 </div>
               </Link>
-            </EditorialReveal>
+            </div>
           );
         })}
       </div>
 
       {/* =========================================================================
-          3. NÚT CTA CUỐI KHU VỰC — VIỀN VÀNG ĐỒNG THANH LỊCH DẪN SANG /BO-SUU-TAP
+          3. NÚT CTA CUỐI KHU VỰC — MAGNETIC CHAMPAGNE DẪN SANG /BO-SUU-TAP
       ========================================================================= */}
       <div className="mt-12 sm:mt-16 text-center">
-        <Link
-          href="/bo-suu-tap"
-          className="inline-flex items-center gap-3 px-8 sm:px-10 py-3.5 sm:py-4 rounded-full text-xs sm:text-[13px] font-medium tracking-[0.2em] uppercase border border-[#C5A059] text-[#8C6D46] bg-transparent hover:bg-[#1C1917] hover:text-[#E5C585] hover:border-[#1C1917] active:scale-95 transition-all duration-300 shadow-sm hover:shadow-lg cursor-pointer group"
-        >
-          <span>
-            Khám Phá Toàn Bộ Bộ Sưu Tập {totalAlbumsCount ? `(${totalAlbumsCount})` : ''}
-          </span>
-          <ArrowRight className="w-4 h-4 text-[#C5A059] group-hover:text-[#E5C585] transform group-hover:translate-x-1 transition-transform" />
-        </Link>
+        <MagneticWrap maxOffset={4}>
+          <Link
+            href="/bo-suu-tap"
+            className="luxury-cta-shimmer inline-flex items-center gap-3 px-8 sm:px-10 py-3.5 sm:py-4 rounded-full text-xs sm:text-[13px] font-medium tracking-[0.2em] uppercase border border-[#C5A070] text-[#8C6D46] bg-transparent hover:bg-[#1C1917] hover:text-[#E5C585] hover:border-[#1C1917] active:scale-95 transition-all duration-300 shadow-sm hover:shadow-lg cursor-pointer group"
+          >
+            <span>
+              Khám Phá Toàn Bộ Bộ Sưu Tập {totalAlbumsCount ? `(${totalAlbumsCount})` : ''}
+            </span>
+            <ArrowRight className="w-4 h-4 text-[#C5A070] group-hover:text-[#E5C585] transform group-hover:translate-x-1 transition-transform" />
+          </Link>
+        </MagneticWrap>
       </div>
     </div>
   );

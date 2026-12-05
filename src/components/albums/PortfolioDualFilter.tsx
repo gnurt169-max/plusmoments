@@ -2,8 +2,9 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { motion, AnimatePresence } from 'framer-motion';
 import { AlbumCard, AlbumCardData } from './AlbumCard';
-import { EditorialReveal } from '@/components/ui/EditorialReveal';
+import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import { Sparkles, MapPin, Film, RotateCcw, ArrowRight, Loader2 } from 'lucide-react';
 
 interface PortfolioDualFilterProps {
@@ -241,13 +242,20 @@ export function PortfolioDualFilter({
                 key={`m-concept-${c.value}`}
                 type="button"
                 onClick={() => handleConceptChange(c.value)}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] uppercase tracking-wider transition-all duration-200 select-none whitespace-nowrap cursor-pointer active:scale-95 ${
+                className={`relative shrink-0 px-3 py-1.5 rounded-full text-[11px] uppercase tracking-wider transition-colors duration-200 select-none whitespace-nowrap cursor-pointer active:scale-95 ${
                   isActive
-                    ? 'bg-charcoal-900 text-white font-semibold shadow-xs'
+                    ? 'text-[#FAF7F2] font-semibold'
                     : 'bg-[#FAF7F2] text-charcoal-700 hover:bg-[#F3EDE2] border border-[#E8E0D5]/80 font-normal'
                 }`}
               >
-                {c.shortLabel}
+                {isActive && (
+                  <motion.span
+                    layoutId="activeConceptTabMobile"
+                    transition={{ duration: 0.4, ease: LUXURY_EASE }}
+                    className="absolute inset-0 rounded-full bg-[#1C1917] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{c.shortLabel}</span>
               </button>
             );
           })}
@@ -341,13 +349,20 @@ export function PortfolioDualFilter({
                   key={`desktop-concept-${concept.value}`}
                   type="button"
                   onClick={() => handleConceptChange(concept.value)}
-                  className={`px-4 py-2 rounded-full text-xs uppercase tracking-wider transition-all duration-200 cursor-pointer select-none ${
+                  className={`relative px-4 py-2 rounded-full text-xs uppercase tracking-wider transition-colors duration-200 cursor-pointer select-none ${
                     isActive
-                      ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
+                      ? 'text-[#FAF7F2] font-semibold'
                       : 'bg-[#FAF7F2] text-charcoal-700 hover:bg-[#F3EDE2] border border-[#E8E0D5]/80 font-normal'
                   }`}
                 >
-                  {concept.label}
+                  {isActive && (
+                    <motion.span
+                      layoutId="activeConceptTab"
+                      transition={{ duration: 0.45, ease: LUXURY_EASE }}
+                      className="absolute inset-0 rounded-full bg-[#1C1917] shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{concept.label}</span>
                 </button>
               );
             })}
@@ -458,21 +473,35 @@ export function PortfolioDualFilter({
         </div>
       ) : (
         <div className="space-y-8 [overflow-anchor:none]">
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 lg:gap-6 [overflow-anchor:none]">
-            {visibleAlbums.map((album, idx) => (
-              <EditorialReveal
-                key={album.id}
-                delay={(idx % 4) * 60}
-                className="h-full"
-              >
-                <AlbumCard
-                  album={album}
-                  priority={idx < 4}
-                  idx={idx}
-                />
-              </EditorialReveal>
-            ))}
-          </div>
+          <motion.div
+            layout
+            className="group/gallery grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 lg:gap-6 [overflow-anchor:none]"
+          >
+            <AnimatePresence mode="popLayout">
+              {visibleAlbums.map((album, idx) => (
+                <motion.div
+                  layout
+                  key={album.id}
+                  initial={{ opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  viewport={LUXURY_VIEWPORT}
+                  transition={{
+                    duration: 0.65,
+                    delay: (idx % 4) * 0.06,
+                    ease: LUXURY_EASE,
+                  }}
+                  className="h-full transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:group-hover/gallery:opacity-85 md:hover:!opacity-100"
+                >
+                  <AlbumCard
+                    album={album}
+                    priority={idx < 4}
+                    idx={idx}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </motion.div>
 
           {/* PROGRESSIVE INFINITE SENTINEL & STATUS BAR */}
           {visibleCount < filteredAlbums.length && (

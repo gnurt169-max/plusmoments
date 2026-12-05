@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import { motion } from 'framer-motion';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
+import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import {
   Maximize2,
   Heart,
@@ -129,8 +131,16 @@ export function AlbumMasonryGallery({
     const isLiked = Boolean(likedPhotos[item.id]);
 
     return (
-      <div
-        className={`overflow-hidden rounded-2xl bg-white shadow-md hover:shadow-2xl border border-stone-200/80 group transition-all duration-300 relative w-full ${aspectClass}`}
+      <motion.div
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+        viewport={LUXURY_VIEWPORT}
+        transition={{
+          duration: 0.75,
+          delay: (originalIndex % 3) * 0.06,
+          ease: LUXURY_EASE,
+        }}
+        className={`overflow-hidden rounded-2xl bg-white shadow-md hover:shadow-2xl border border-stone-200/80 group transition-shadow duration-500 relative w-full ${aspectClass}`}
       >
         <ProgressiveImage
           src={item.url}
@@ -194,7 +204,7 @@ export function AlbumMasonryGallery({
             </p>
           </div>
         )}
-      </div>
+      </motion.div>
     );
   };
 

@@ -97,5 +97,99 @@ article figure,
   scrollbar-width: none;  /* Firefox */
 }
 
+/* ============================================================================
+   LUXURY EDITORIAL & CINEMATIC MOTION UTILITIES (plusmoments.vn)
+   GPU-accelerated transforms & opacity only, with prefers-reduced-motion guard
+============================================================================ */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+@keyframes luxury-ken-burns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(0, -0.5%, 0);
+  }
+}
+
+.animate-luxury-ken-burns {
+  animation: luxury-ken-burns 12s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+  will-change: transform;
+}
+
+@keyframes luxury-scroll-breathe {
+  0%,
+  100% {
+    transform: translateY(-100%);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(100%);
+    opacity: 1;
+  }
+}
+
+.animate-luxury-scroll-breathe {
+  animation: luxury-scroll-breathe 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Champagne Metallic Shimmer Sweep on CTA Buttons */
+.luxury-cta-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.luxury-cta-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-125%) skewX(-18deg);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(245, 224, 187, 0.42),
+    transparent
+  );
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.luxury-cta-shimmer:hover::after {
+  transform: translateX(125%) skewX(-18deg);
+}
+
+/* Subtle Luminous Champagne Border Glow for Signature / Luxury Packages */
+@keyframes champagne-border-glow {
+  0%,
+  100% {
+    box-shadow: 0 20px 50px rgba(166, 130, 86, 0.16), 0 0 0 1px rgba(197, 160, 112, 0.45);
+  }
+  50% {
+    box-shadow: 0 24px 58px rgba(197, 160, 112, 0.28), 0 0 0 2px rgba(197, 160, 112, 0.85);
+  }
+}
+
+.luxury-signature-border {
+  animation: champagne-border-glow 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-luxury-ken-burns,
+  .animate-luxury-scroll-breathe,
+  .luxury-signature-border {
+    animation: none !important;
+  }
+  .luxury-cta-shimmer::after {
+    display: none !important;
+  }
+}
+
 
 
