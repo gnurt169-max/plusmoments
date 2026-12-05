@@ -135,6 +135,9 @@ export async function PATCH(
     if (typeof body.musicPreset === 'string') {
       updateData.musicPreset = body.musicPreset.trim();
     }
+    if (typeof body.musicUrl === 'string') {
+      updateData.musicUrl = body.musicUrl.trim() || null;
+    }
     if (typeof body.bankQrImage === 'string') {
       updateData.bankQrImage = body.bankQrImage.trim() || null;
     }
@@ -149,6 +152,18 @@ export async function PATCH(
     }
     if (typeof body.bankOwner === 'string') {
       updateData.bankOwner = body.bankOwner.trim() || null;
+    }
+    if (typeof body.brideBankId === 'string') {
+      updateData.brideBankId = body.brideBankId.trim() || null;
+    }
+    if (typeof body.brideBankAccount === 'string') {
+      updateData.brideBankAccount = body.brideBankAccount.trim() || null;
+    }
+    if (typeof body.brideBankOwner === 'string') {
+      updateData.brideBankOwner = body.brideBankOwner.trim() || null;
+    }
+    if (typeof body.brideBankQrImage === 'string') {
+      updateData.brideBankQrImage = body.brideBankQrImage.trim() || null;
     }
     if (body.giftAmount !== undefined) {
       updateData.giftAmount = body.giftAmount ? Number(body.giftAmount) : null;
@@ -176,6 +191,25 @@ export async function PATCH(
           bankId: effectiveBankId,
           bankAccount: effectiveBankAccount,
           bankOwner: updateData.bankOwner !== undefined ? updateData.bankOwner : existing?.bankOwner,
+          giftAmount: updateData.giftAmount !== undefined ? updateData.giftAmount : existing?.giftAmount,
+          giftMessage: updateData.giftMessage !== undefined ? updateData.giftMessage : existing?.giftMessage,
+        });
+      }
+    }
+
+    // Auto-generate Bride VietQR if brideBankId & brideBankAccount are provided and brideBankQrImage is not set
+    if (!updateData.brideBankQrImage && (updateData.brideBankId || updateData.brideBankAccount)) {
+      const existing = await prisma.weddingInvitation.findUnique({
+        where: { id: params.id },
+        select: { brideBankId: true, brideBankAccount: true, brideBankOwner: true, giftAmount: true, giftMessage: true },
+      });
+      const effectiveBrideBankId = updateData.brideBankId || existing?.brideBankId;
+      const effectiveBrideBankAccount = updateData.brideBankAccount || existing?.brideBankAccount;
+      if (effectiveBrideBankId && effectiveBrideBankAccount) {
+        updateData.brideBankQrImage = buildVietQrUrl({
+          bankId: effectiveBrideBankId,
+          bankAccount: effectiveBrideBankAccount,
+          bankOwner: updateData.brideBankOwner !== undefined ? updateData.brideBankOwner : existing?.brideBankOwner,
           giftAmount: updateData.giftAmount !== undefined ? updateData.giftAmount : existing?.giftAmount,
           giftMessage: updateData.giftMessage !== undefined ? updateData.giftMessage : existing?.giftMessage,
         });

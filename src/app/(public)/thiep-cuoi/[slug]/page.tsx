@@ -1,16 +1,25 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
-import { getCachedPackages } from '@/lib/cached-queries';
 import { WeddingInvitationView } from '@/components/invitations/WeddingInvitationView';
 import { InvitationGalleryImage } from '@/lib/invitations/templates';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ to?: string; guest?: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps) {
-  const { slug } = await params;
+function sanitizeGuestParam(raw?: string | string[]): string | null {
+  if (!raw) return null;
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  const cleaned = val.replace(/\+/g, ' ').trim().slice(0, 80);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+export async function generateMetadata({ params, searchParams }: PageProps) {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const guestName = sanitizeGuestParam(sp?.to || sp?.guest);
+
   const invitation = await prisma.weddingInvitation.findUnique({
     where: { slug },
     select: {
@@ -38,45 +47,52 @@ export async function generateMetadata({ params }: PageProps) {
       year: 'numeric',
     }).format(new Date(invitation.ceremonyDate));
 
+  const greetingPrefix = guestName
+    ? `Trân trọng kính mời ${guestName} đến chung vui cùng`
+    : 'Trân trọng kính mời Quý khách đến chung vui cùng';
+
   return {
-    title: `Thiệp Cưới: ${invitation.groomName} & ${invitation.brideName} | PlusMoments`,
-    description: `Trân trọng kính mời bạn đến chung vui cùng ${invitation.groomName} & ${invitation.brideName} vào ngày ${dateText} tại ${invitation.venueName}.`,
+    title: `Thiệp Mời Cưới: ${invitation.groomName} & ${invitation.brideName} | PlusMoments`,
+    description: `${greetingPrefix} ${invitation.groomName} & ${invitation.brideName} vào ngày ${dateText} tại ${invitation.venueName}.`,
     openGraph: {
-      title: `Thiệp Cưới: ${invitation.groomName} & ${invitation.brideName}`,
-      description: `Hôn lễ diễn ra vào ngày ${dateText} tại ${invitation.venueName}.`,
+      title: guestName
+        ? `Thiệp Mời ${guestName} — Lễ Cưới ${invitation.groomName} & ${invitation.brideName}`
+        : `Thiệp Mời Cưới: ${invitation.groomName} & ${invitation.brideName}`,
+      description: `${greetingPrefix} ${invitation.groomName} & ${invitation.brideName} vào ngày ${dateText} tại ${invitation.venueName}.`,
       images: invitation.coverImage ? [{ url: invitation.coverImage }] : [],
     },
   };
 }
 
-export default async function WeddingInvitationPublicPage({ params }: PageProps) {
-  const { slug } = await params;
+export default async function WeddingInvitationPublicPage({
+  params,
+  searchParams,
+}: PageProps) {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const recipientName = sanitizeGuestParam(sp?.to || sp?.guest);
 
-  const [invitation, packages] = await Promise.all([
-    prisma.weddingInvitation.findUnique({
-      where: { slug },
-      include: {
-        rsvps: {
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-        },
+  const invitation = await prisma.weddingInvitation.findUnique({
+    where: { slug },
+    include: {
+      rsvps: {
+        orderBy: { createdAt: 'desc' },
+        take: 100,
       },
-    }),
-    getCachedPackages(),
-  ]);
+    },
+  });
 
   if (!invitation || !invitation.isPublished) {
     notFound();
   }
 
-  // Increment viewCount asynchronously
+  // Increment viewCount silently
   try {
     await prisma.weddingInvitation.update({
       where: { id: invitation.id },
       data: { viewCount: { increment: 1 } },
     });
-  } catch (err) {
-    // Silent fail for views
+  } catch {
+    // Silent fail for view counters
   }
 
   const galleryImages = (
@@ -88,14 +104,15 @@ export default async function WeddingInvitationPublicPage({ params }: PageProps)
     slug: invitation.slug,
     templateId: invitation.templateId,
     themeColor: invitation.themeColor,
+    fontFamily: invitation.fontFamily,
     groomName: invitation.groomName,
     brideName: invitation.brideName,
     groomParents: invitation.groomParents,
     brideParents: invitation.brideParents,
-    groomImage: (invitation as any).groomImage || null,
-    brideImage: (invitation as any).brideImage || null,
-    groomBio: (invitation as any).groomBio || null,
-    brideBio: (invitation as any).brideBio || null,
+    groomImage: invitation.groomImage || null,
+    brideImage: invitation.brideImage || null,
+    groomBio: invitation.groomBio || null,
+    brideBio: invitation.brideBio || null,
     ceremonyDate: invitation.ceremonyDate.toISOString(),
     ceremonyTimeText: invitation.ceremonyTimeText,
     venueName: invitation.venueName,
@@ -106,8 +123,18 @@ export default async function WeddingInvitationPublicPage({ params }: PageProps)
     coverImage: invitation.coverImage,
     galleryImages,
     musicPreset: invitation.musicPreset,
+    musicUrl: invitation.musicUrl || null,
     bankQrImage: invitation.bankQrImage,
     bankInfoText: invitation.bankInfoText,
+    bankId: invitation.bankId,
+    bankAccount: invitation.bankAccount,
+    bankOwner: invitation.bankOwner,
+    brideBankId: invitation.brideBankId,
+    brideBankAccount: invitation.brideBankAccount,
+    brideBankOwner: invitation.brideBankOwner,
+    brideBankQrImage: invitation.brideBankQrImage,
+    giftAmount: invitation.giftAmount,
+    giftMessage: invitation.giftMessage,
     rsvps: invitation.rsvps.map((r) => ({
       id: r.id,
       guestName: r.guestName,
@@ -119,20 +146,5 @@ export default async function WeddingInvitationPublicPage({ params }: PageProps)
     })),
   };
 
-  // Serialize packages safely for client consumption
-  const curatedPackages = (packages || []).slice(0, 3).map((pkg) => ({
-    id: pkg.id,
-    name: pkg.name,
-    slug: pkg.slug,
-    subtitle: pkg.subtitle,
-    price: Number(pkg.price) || 0,
-    originalPrice: pkg.originalPrice != null ? Number(pkg.originalPrice) : null,
-    unit: pkg.unit || 'trọn gói',
-    coverImage: pkg.coverImage || pkg.demoImages?.[0] || '/uploads/albums/pre-wedding/phim-truong-da-lat-01.webp',
-    highlightPoints: Array.isArray(pkg.highlightPoints) ? pkg.highlightPoints : [],
-    category: pkg.category,
-    badgeText: pkg.badgeText,
-  }));
-
-  return <WeddingInvitationView data={viewData} servicePackages={curatedPackages} />;
+  return <WeddingInvitationView data={viewData} recipientName={recipientName} />;
 }

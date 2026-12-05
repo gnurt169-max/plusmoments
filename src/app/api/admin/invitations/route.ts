@@ -87,15 +87,20 @@ export async function POST(request: Request) {
       storyText,
       coverImage,
       galleryImages,
-      templateId = 'timeless-ivory',
-      themeColor = '#8C6D46',
+      templateId = 'silk-champagne',
+      themeColor = '#A68256',
       fontFamily = 'cormorant',
       musicPreset = 'romantic-piano',
+      musicUrl,
       bankQrImage,
       bankInfoText,
       bankId,
       bankAccount,
       bankOwner,
+      brideBankId,
+      brideBankAccount,
+      brideBankOwner,
+      brideBankQrImage,
       giftAmount,
       giftMessage,
       customSlug,
@@ -176,6 +181,7 @@ export async function POST(request: Request) {
     let finalGroomImage = groomImage?.trim() || null;
     let finalBrideImage = brideImage?.trim() || null;
     let finalBankQrImage = bankQrImage?.trim() || null;
+    let finalBrideBankQrImage = brideBankQrImage?.trim() || null;
 
     // Auto-generate VietQR if bankId & bankAccount are provided and no custom QR image
     if (!finalBankQrImage && bankId?.trim() && bankAccount?.trim()) {
@@ -183,6 +189,17 @@ export async function POST(request: Request) {
         bankId: bankId.trim(),
         bankAccount: bankAccount.trim(),
         bankOwner: bankOwner?.trim(),
+        giftAmount: giftAmount ? Number(giftAmount) : null,
+        giftMessage: giftMessage?.trim(),
+      });
+    }
+
+    // Auto-generate Bride VietQR if brideBankId & brideBankAccount are provided
+    if (!finalBrideBankQrImage && brideBankId?.trim() && brideBankAccount?.trim()) {
+      finalBrideBankQrImage = buildVietQrUrl({
+        bankId: brideBankId.trim(),
+        bankAccount: brideBankAccount.trim(),
+        bankOwner: brideBankOwner?.trim(),
         giftAmount: giftAmount ? Number(giftAmount) : null,
         giftMessage: giftMessage?.trim(),
       });
@@ -229,6 +246,7 @@ export async function POST(request: Request) {
         finalGroomImage = rewriteUrl(finalGroomImage) || finalGroomImage;
         finalBrideImage = rewriteUrl(finalBrideImage) || finalBrideImage;
         finalBankQrImage = rewriteUrl(finalBankQrImage) || finalBankQrImage;
+        finalBrideBankQrImage = rewriteUrl(finalBrideBankQrImage) || finalBrideBankQrImage;
         finalGalleryImages = finalGalleryImages.map((img: any) => ({
           ...img,
           url: rewriteUrl(img.url) || img.url,
@@ -259,12 +277,17 @@ export async function POST(request: Request) {
         coverImage: finalCoverImage,
         galleryImages: finalGalleryImages,
         musicPreset,
+        musicUrl: musicUrl?.trim() || null,
         fontFamily: fontFamily || 'cormorant',
         bankQrImage: finalBankQrImage,
         bankInfoText: bankInfoText?.trim() || null,
         bankId: bankId?.trim() || null,
         bankAccount: bankAccount?.trim() || null,
         bankOwner: bankOwner?.trim() || null,
+        brideBankId: brideBankId?.trim() || null,
+        brideBankAccount: brideBankAccount?.trim() || null,
+        brideBankOwner: brideBankOwner?.trim() || null,
+        brideBankQrImage: finalBrideBankQrImage,
         giftAmount: giftAmount ? Number(giftAmount) : null,
         giftMessage: giftMessage?.trim() || null,
         editPasscode,

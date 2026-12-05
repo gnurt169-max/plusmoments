@@ -36,6 +36,9 @@ import {
   Lock,
   QrCode,
   RotateCw,
+  UserPlus,
+  Music,
+  FolderOpen,
 } from 'lucide-react';
 import {
   INVITATION_TEMPLATES,
@@ -45,9 +48,13 @@ import {
   buildVietQrUrl,
   generateRandomSlug,
   generateRandomPin,
+  resolveInvitationTemplate,
+  resolveInvitationThemeId,
 } from '@/lib/invitations/templates';
 import { VenueAutocompleteInput } from '@/components/invitations/VenueAutocompleteInput';
 import { AdminMediaPickerModal } from '@/components/admin/AdminMediaPickerModal';
+import { AdminAlbumPhotoPickerModal } from '@/components/admin/AdminAlbumPhotoPickerModal';
+import { AdminPersonalizedLinkModal } from '@/components/admin/AdminPersonalizedLinkModal';
 import { WeddingInvitationView } from '@/components/invitations/WeddingInvitationView';
 import { weddingAudioSynth } from '@/lib/invitations/wedding-audio-synth';
 import { formatVietnamDateTimeLocal } from '@/lib/utils';
@@ -86,9 +93,14 @@ interface AdminInvitationItem {
   coverImage: string;
   galleryImages: any[];
   musicPreset: string;
+  musicUrl?: string | null;
   bankId?: string | null;
   bankAccount?: string | null;
   bankOwner?: string | null;
+  brideBankId?: string | null;
+  brideBankAccount?: string | null;
+  brideBankOwner?: string | null;
+  brideBankQrImage?: string | null;
   giftAmount?: string | null;
   giftMessage?: string | null;
   bankQrImage?: string | null;
@@ -119,6 +131,7 @@ export default function AdminInvitationsPage() {
   const [selectedForRsvp, setSelectedForRsvp] = useState<AdminInvitationItem | null>(null);
   const [selectedForEdit, setSelectedForEdit] = useState<AdminInvitationItem | null>(null);
   const [selectedForDelete, setSelectedForDelete] = useState<AdminInvitationItem | null>(null);
+  const [selectedForLinks, setSelectedForLinks] = useState<AdminInvitationItem | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -136,6 +149,19 @@ export default function AdminInvitationsPage() {
 
   // Media Picker Modal State
   const [mediaPickerConfig, setMediaPickerConfig] = useState<{
+    isOpen: boolean;
+    multiple: boolean;
+    target: 'create-cover' | 'create-groom' | 'create-bride' | 'create-gallery' | 'edit-cover' | 'edit-groom' | 'edit-bride' | 'edit-gallery' | null;
+    title: string;
+  }>({
+    isOpen: false,
+    multiple: false,
+    target: null,
+    title: '',
+  });
+
+  // CMS Album Photo Picker Modal State
+  const [albumPickerConfig, setAlbumPickerConfig] = useState<{
     isOpen: boolean;
     multiple: boolean;
     target: 'create-cover' | 'create-groom' | 'create-bride' | 'create-gallery' | 'edit-cover' | 'edit-groom' | 'edit-bride' | 'edit-gallery' | null;
@@ -175,13 +201,18 @@ export default function AdminInvitationsPage() {
     storyText: '',
     coverImage: '',
     galleryImages: [] as Array<{ url: string; width?: number; height?: number; caption?: string }>,
-    templateId: 'timeless-ivory',
-    themeColor: '#8C6D46',
+    templateId: 'silk-champagne',
+    themeColor: '#A68256',
     fontFamily: 'cormorant',
     musicPreset: 'romantic-piano',
+    musicUrl: '',
     bankId: 'VCB',
     bankAccount: '',
     bankOwner: '',
+    brideBankId: 'VCB',
+    brideBankAccount: '',
+    brideBankOwner: '',
+    brideBankQrImage: '',
     giftAmount: '',
     giftMessage: 'Mung cuoi hai ban',
     bankQrImage: '',
@@ -222,9 +253,14 @@ export default function AdminInvitationsPage() {
     themeColor: string;
     fontFamily: string;
     musicPreset: string;
+    musicUrl: string;
     bankId: string;
     bankAccount: string;
     bankOwner: string;
+    brideBankId: string;
+    brideBankAccount: string;
+    brideBankOwner: string;
+    brideBankQrImage: string;
     giftAmount: string;
     giftMessage: string;
     bankQrImage: string;
@@ -250,13 +286,18 @@ export default function AdminInvitationsPage() {
     storyText: '',
     coverImage: '',
     galleryImages: [],
-    templateId: 'timeless-ivory',
-    themeColor: '#8C6D46',
+    templateId: 'silk-champagne',
+    themeColor: '#A68256',
     fontFamily: 'cormorant',
     musicPreset: 'romantic-piano',
+    musicUrl: '',
     bankId: 'VCB',
     bankAccount: '',
     bankOwner: '',
+    brideBankId: 'VCB',
+    brideBankAccount: '',
+    brideBankOwner: '',
+    brideBankQrImage: '',
     giftAmount: '',
     giftMessage: 'Mung cuoi hai ban',
     bankQrImage: '',
@@ -387,13 +428,18 @@ export default function AdminInvitationsPage() {
       storyText: inv.storyText || '',
       coverImage: inv.coverImage || '',
       galleryImages: Array.isArray(inv.galleryImages) ? inv.galleryImages : [],
-      templateId: inv.templateId || 'timeless-ivory',
-      themeColor: inv.themeColor || '#8C6D46',
+      templateId: resolveInvitationThemeId(inv.templateId),
+      themeColor: inv.themeColor || resolveInvitationTemplate(inv.templateId).defaultThemeColor,
       fontFamily: inv.fontFamily || 'cormorant',
       musicPreset: inv.musicPreset || 'romantic-piano',
+      musicUrl: inv.musicUrl || '',
       bankId: inv.bankId || 'VCB',
       bankAccount: inv.bankAccount || '',
       bankOwner: inv.bankOwner || '',
+      brideBankId: inv.brideBankId || 'VCB',
+      brideBankAccount: inv.brideBankAccount || '',
+      brideBankOwner: inv.brideBankOwner || '',
+      brideBankQrImage: inv.brideBankQrImage || '',
       giftAmount: inv.giftAmount || '',
       giftMessage: inv.giftMessage || 'Mung cuoi hai ban',
       bankQrImage: inv.bankQrImage || '',
@@ -632,6 +678,73 @@ export default function AdminInvitationsPage() {
     });
   };
 
+  // Open CMS Album Photo Picker
+  const openAlbumPicker = (
+    target: 'create-cover' | 'create-groom' | 'create-bride' | 'create-gallery' | 'edit-cover' | 'edit-groom' | 'edit-bride' | 'edit-gallery',
+    title: string,
+    multiple = false
+  ) => {
+    setAlbumPickerConfig({
+      isOpen: true,
+      multiple,
+      target,
+      title,
+    });
+  };
+
+  const handleAlbumPickerSelect = (selectedUrls: string[]) => {
+    if (!albumPickerConfig.target || selectedUrls.length === 0) return;
+    const firstUrl = selectedUrls[0];
+    switch (albumPickerConfig.target) {
+      case 'create-cover':
+        setCreateForm((prev) => ({ ...prev, coverImage: firstUrl }));
+        showToast('Đã chọn ảnh bìa từ Album CMS!');
+        break;
+      case 'create-groom':
+        setCreateForm((prev) => ({ ...prev, groomImage: firstUrl }));
+        showToast('Đã chọn ảnh Chú Rể từ Album CMS!');
+        break;
+      case 'create-bride':
+        setCreateForm((prev) => ({ ...prev, brideImage: firstUrl }));
+        showToast('Đã chọn ảnh Cô Dâu từ Album CMS!');
+        break;
+      case 'create-gallery': {
+        setCreateForm((prev) => {
+          const existing = new Set((prev.galleryImages || []).map((g: any) => (typeof g === 'string' ? g : g.url)));
+          const additions = selectedUrls
+            .filter((u) => !existing.has(u))
+            .map((url) => ({ url, width: 1200, height: 800, caption: '' }));
+          return { ...prev, galleryImages: [...(prev.galleryImages || []), ...additions] };
+        });
+        showToast(`Đã thêm ${selectedUrls.length} ảnh từ Album CMS!`);
+        break;
+      }
+      case 'edit-cover':
+        setEditForm((prev) => ({ ...prev, coverImage: firstUrl }));
+        showToast('Đã cập nhật ảnh bìa từ Album CMS!');
+        break;
+      case 'edit-groom':
+        setEditForm((prev) => ({ ...prev, groomImage: firstUrl }));
+        showToast('Đã cập nhật ảnh Chú Rể từ Album CMS!');
+        break;
+      case 'edit-bride':
+        setEditForm((prev) => ({ ...prev, brideImage: firstUrl }));
+        showToast('Đã cập nhật ảnh Cô Dâu từ Album CMS!');
+        break;
+      case 'edit-gallery': {
+        setEditForm((prev) => {
+          const existing = new Set((prev.galleryImages || []).map((g: any) => (typeof g === 'string' ? g : g.url)));
+          const additions = selectedUrls
+            .filter((u) => !existing.has(u))
+            .map((url) => ({ url, width: 1200, height: 800, caption: '' }));
+          return { ...prev, galleryImages: [...(prev.galleryImages || []), ...additions] };
+        });
+        showToast(`Đã thêm ${selectedUrls.length} ảnh từ Album CMS!`);
+        break;
+      }
+    }
+  };
+
   // Handle Media Picker Selection
   const handleMediaPickerSelect = (selectedUrls: string[], selectedItems: any[]) => {
     if (!mediaPickerConfig.target || selectedUrls.length === 0) return;
@@ -844,13 +957,18 @@ export default function AdminInvitationsPage() {
       storyText: '',
       coverImage: '',
       galleryImages: [],
-      templateId: 'timeless-ivory',
-      themeColor: '#8C6D46',
+      templateId: 'silk-champagne',
+      themeColor: '#A68256',
       fontFamily: 'cormorant',
       musicPreset: 'romantic-piano',
+      musicUrl: '',
       bankId: 'VCB',
       bankAccount: '',
       bankOwner: '',
+      brideBankId: 'VCB',
+      brideBankAccount: '',
+      brideBankOwner: '',
+      brideBankQrImage: '',
       giftAmount: '',
       giftMessage: 'Mung cuoi hai ban',
       bankQrImage: '',
@@ -1150,9 +1268,14 @@ export default function AdminInvitationsPage() {
       coverImage: createForm.coverImage,
       galleryImages: createForm.galleryImages,
       musicPreset: createForm.musicPreset,
+      musicUrl: createForm.musicUrl,
       bankId: createForm.bankId,
       bankAccount: createForm.bankAccount,
       bankOwner: createForm.bankOwner,
+      brideBankId: createForm.brideBankId,
+      brideBankAccount: createForm.brideBankAccount,
+      brideBankOwner: createForm.brideBankOwner,
+      brideBankQrImage: createForm.brideBankQrImage,
       giftAmount: createForm.giftAmount,
       giftMessage: createForm.giftMessage,
       bankQrImage: computedCreateQr,
@@ -1204,9 +1327,14 @@ export default function AdminInvitationsPage() {
       coverImage: editForm.coverImage,
       galleryImages: editForm.galleryImages,
       musicPreset: editForm.musicPreset,
+      musicUrl: editForm.musicUrl,
       bankId: editForm.bankId,
       bankAccount: editForm.bankAccount,
       bankOwner: editForm.bankOwner,
+      brideBankId: editForm.brideBankId,
+      brideBankAccount: editForm.brideBankAccount,
+      brideBankOwner: editForm.brideBankOwner,
+      brideBankQrImage: editForm.brideBankQrImage,
       giftAmount: editForm.giftAmount,
       giftMessage: editForm.giftMessage,
       bankQrImage: computedEditQr,
@@ -1518,7 +1646,7 @@ export default function AdminInvitationsPage() {
               </thead>
               <tbody className="divide-y divide-stone-100">
                 {filteredInvitations.map((inv) => {
-                  const tpl = INVITATION_TEMPLATES[inv.templateId] || INVITATION_TEMPLATES['timeless-ivory'];
+                  const tpl = resolveInvitationTemplate(inv.templateId);
                   const isPinRevealed = revealedPins[inv.id] || false;
                   const attendingCount = (inv.rsvps || []).filter((r) => r.attendance === 'ATTENDING').length;
                   const totalGuests = (inv.rsvps || []).reduce(
@@ -1661,11 +1789,21 @@ export default function AdminInvitationsPage() {
                       {/* Action buttons */}
                       <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
+                          {/* Personalized Guest Link Generator */}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedForLinks(inv)}
+                            className="p-1.5 rounded-lg border border-[#8C6D46]/35 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] transition-colors cursor-pointer"
+                            title="Tạo Link Mời Cá Nhân Hóa (?to=) gửi Zalo"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                          </button>
+
                           {/* Manage RSVP */}
                           <button
                             type="button"
                             onClick={() => setSelectedForRsvp(inv)}
-                            className="p-1.5 rounded-lg border border-stone-200 hover:bg-stone-100 text-stone-700 transition-colors"
+                            className="p-1.5 rounded-lg border border-stone-200 hover:bg-stone-100 text-stone-700 transition-colors cursor-pointer"
                             title="Quản lý RSVP & Lời Chúc"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
@@ -1725,8 +1863,18 @@ export default function AdminInvitationsPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setSelectedForLinks(selectedForRsvp)}
+                  className="h-8 px-3 rounded-lg border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Tạo link cá nhân hóa gửi Zalo"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Tạo Link Mời</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => handleExportCsv(selectedForRsvp)}
-                  className="h-8 px-3 rounded-lg border border-stone-300 hover:bg-stone-100 text-stone-700 text-xs font-medium flex items-center gap-1.5 transition-colors"
+                  className="h-8 px-3 rounded-lg border border-stone-300 hover:bg-stone-100 text-stone-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Xuất file CSV danh sách khách"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -2056,10 +2204,18 @@ export default function AdminInvitationsPage() {
                       <button
                         type="button"
                         onClick={() => openMediaPicker('edit-cover', 'Chọn Ảnh Bìa Thiệp Cưới (Edit)')}
-                        className="h-8 px-2.5 rounded-lg border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] font-medium text-[11px] flex items-center gap-1 transition-colors shadow-2xs"
+                        className="h-8 px-2.5 rounded-lg border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] font-medium text-[11px] flex items-center gap-1 transition-colors shadow-2xs cursor-pointer"
                       >
                         <ImageIcon className="w-3 h-3 text-[#8C6D46]" />
-                        <span>Chọn từ Kho Media</span>
+                        <span>Kho Media</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAlbumPicker('edit-cover', 'Chọn Ảnh Bìa Từ Album CMS')}
+                        className="h-8 px-2.5 rounded-lg border border-stone-900/20 bg-stone-900 hover:bg-[#8C6D46] text-white font-medium text-[11px] flex items-center gap-1 transition-colors shadow-2xs cursor-pointer"
+                      >
+                        <FolderOpen className="w-3 h-3" />
+                        <span>Album CMS</span>
                       </button>
                     </div>
                   </div>
@@ -2411,6 +2567,45 @@ export default function AdminInvitationsPage() {
                       />
                     </div>
                   )}
+
+                  {/* Hộp Mừng Cưới Nhà Gái / Cô Dâu (Tùy chọn) */}
+                  <div className="pt-3 border-t border-stone-200 space-y-2">
+                    <div className="text-[11px] font-semibold text-stone-700">
+                      Tài Khoản / Mã QR Nhà Gái (Cô Dâu — Tùy chọn để hiện 2 tab Mừng Chú Rể / Mừng Cô Dâu)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <select
+                        value={editForm.brideBankId}
+                        onChange={(e) => setEditForm({ ...editForm, brideBankId: e.target.value })}
+                        className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs bg-white"
+                      >
+                        {VIETQR_BANKS.map((b) => (
+                          <option key={b.id} value={b.id}>{b.shortName}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={editForm.brideBankAccount}
+                        onChange={(e) => setEditForm({ ...editForm, brideBankAccount: e.target.value })}
+                        placeholder="STK Cô Dâu / Nhà Gái"
+                        className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={editForm.brideBankOwner}
+                        onChange={(e) => setEditForm({ ...editForm, brideBankOwner: e.target.value.toUpperCase() })}
+                        placeholder="CHU TAI KHOAN CO DAU"
+                        className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs uppercase"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={editForm.brideBankQrImage}
+                      onChange={(e) => setEditForm({ ...editForm, brideBankQrImage: e.target.value })}
+                      placeholder="Hoặc dán URL ảnh QR Nhà Gái (để trống sẽ tự tạo VietQR từ STK trên)"
+                      className="w-full h-8 px-2.5 rounded-lg border border-stone-300 text-xs bg-white"
+                    />
+                  </div>
                 </div>
 
                 {/* Visual Gallery Image Manager (Drag and Drop enabled) */}
@@ -2459,10 +2654,18 @@ export default function AdminInvitationsPage() {
                       <button
                         type="button"
                         onClick={() => openMediaPicker('edit-gallery', 'Chọn Ảnh Cho Album (Edit)', true)}
-                        className="h-8 px-2.5 rounded-xl border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] font-medium text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs"
+                        className="h-8 px-2.5 rounded-xl border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] font-medium text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                       >
                         <ImageIcon className="w-3.5 h-3.5 text-[#8C6D46]" />
-                        <span>Chọn từ Kho Media</span>
+                        <span>Kho Media</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAlbumPicker('edit-gallery', 'Chọn Nhiều Ảnh Từ Album CMS', true)}
+                        className="h-8 px-2.5 rounded-xl border border-stone-900/20 bg-stone-900 hover:bg-[#8C6D46] text-white font-medium text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        <span>Album CMS</span>
                       </button>
                     </div>
                   </div>
@@ -2527,20 +2730,27 @@ export default function AdminInvitationsPage() {
                   </div>
                 </div>
 
-                {/* Template & Music Preset with Audio Preview */}
+                {/* Template & Music Preset + Custom MP3 URL */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-medium text-stone-700 mb-1">
-                      Mẫu Thiết Kế (Template)
+                      Giao Diện Thiệp Mỹ Thuật (4 Themes)
                     </label>
                     <select
-                      value={editForm.templateId}
-                      onChange={(e) => setEditForm({ ...editForm, templateId: e.target.value })}
+                      value={resolveInvitationThemeId(editForm.templateId)}
+                      onChange={(e) => {
+                        const tpl = resolveInvitationTemplate(e.target.value);
+                        setEditForm({
+                          ...editForm,
+                          templateId: tpl.id,
+                          themeColor: tpl.defaultThemeColor,
+                        });
+                      }}
                       className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#8C6D46]"
                     >
                       {Object.values(INVITATION_TEMPLATES).map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.name}
+                          {t.name} — {t.vietnameseName}
                         </option>
                       ))}
                     </select>
@@ -2548,7 +2758,7 @@ export default function AdminInvitationsPage() {
 
                   <div>
                     <label className="block font-medium text-stone-700 mb-1">
-                      Nhạc Nền Hôn Lễ
+                      Nhạc Nền Hôn Lễ (Preset Dương Cầm)
                     </label>
                     <div className="flex items-center gap-2">
                       <select
@@ -2586,6 +2796,20 @@ export default function AdminInvitationsPage() {
                       </button>
                     </div>
                   </div>
+                </div>
+
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1 flex items-center gap-1.5">
+                    <Music className="w-3.5 h-3.5 text-[#8C6D46]" />
+                    <span>Link Nhạc Nền MP3 Tùy Chỉnh (Để trống sẽ dùng nhạc dương cầm tự động)</span>
+                  </label>
+                  <input
+                    type="url"
+                    value={editForm.musicUrl}
+                    onChange={(e) => setEditForm({ ...editForm, musicUrl: e.target.value })}
+                    placeholder="https://.../wedding-song.mp3"
+                    className="w-full h-9 px-3 rounded-xl border border-stone-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#8C6D46]"
+                  />
                 </div>
 
                 {/* Story */}
@@ -2798,23 +3022,35 @@ export default function AdminInvitationsPage() {
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {[
-                      { id: 'timeless-ivory', name: 'Timeless Ivory', desc: 'Cổ Điển Sang Trọng' },
-                      { id: 'cinematic-noir', name: 'Cinematic Noir', desc: 'Điện Ảnh Tinh Tế' },
-                      { id: 'botanical-silk', name: 'Botanical Silk', desc: 'Thơ Mộng Tươi Sáng' },
-                      { id: 'minimalist-story', name: 'Minimalist Story', desc: 'Hiện Đại Tối Giản' },
-                    ].map((tpl) => (
+                    {Object.values(INVITATION_TEMPLATES).map((tpl) => (
                       <button
                         key={tpl.id}
                         type="button"
-                        onClick={() => setCreateForm({ ...createForm, templateId: tpl.id })}
-                        className={`p-2.5 rounded-xl border text-left transition-all ${createForm.templateId === tpl.id
-                          ? 'border-[#8C6D46] bg-white ring-2 ring-[#8C6D46]/20 shadow-xs'
-                          : 'border-stone-200 bg-white/70 hover:bg-white'
-                          }`}
+                        onClick={() =>
+                          setCreateForm({
+                            ...createForm,
+                            templateId: tpl.id,
+                            themeColor: tpl.defaultThemeColor,
+                          })
+                        }
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          createForm.templateId === tpl.id
+                            ? 'border-[#8C6D46] bg-white ring-2 ring-[#8C6D46]/25 shadow-xs'
+                            : 'border-stone-200 bg-white/70 hover:bg-white'
+                        }`}
                       >
-                        <div className="font-semibold text-stone-900 text-[11px]">{tpl.name}</div>
-                        <div className="text-[10px] text-stone-500">{tpl.desc}</div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="font-semibold text-stone-900 text-[11px] truncate">
+                            {tpl.name}
+                          </span>
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                            style={{ backgroundColor: tpl.palette.canvas }}
+                          />
+                        </div>
+                        <div className="text-[10px] text-stone-500 truncate">
+                          {tpl.vietnameseName}
+                        </div>
                       </button>
                     ))}
                   </div>
@@ -3076,10 +3312,18 @@ export default function AdminInvitationsPage() {
                       <button
                         type="button"
                         onClick={() => openMediaPicker('create-cover', 'Chọn Ảnh Bìa Thiệp Cưới (Tạo Mới)')}
-                        className="h-8 px-2.5 rounded-lg border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] font-medium text-[11px] flex items-center gap-1 transition-colors shadow-2xs"
+                        className="h-8 px-2.5 rounded-lg border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] font-medium text-[11px] flex items-center gap-1 transition-colors shadow-2xs cursor-pointer"
                       >
                         <ImageIcon className="w-3 h-3 text-[#8C6D46]" />
-                        <span>Chọn từ Kho Media</span>
+                        <span>Kho Media</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAlbumPicker('create-cover', 'Chọn Ảnh Bìa Từ Album CMS')}
+                        className="h-8 px-2.5 rounded-lg border border-stone-900/20 bg-stone-900 hover:bg-[#8C6D46] text-white font-medium text-[11px] flex items-center gap-1 transition-colors shadow-2xs cursor-pointer"
+                      >
+                        <FolderOpen className="w-3 h-3" />
+                        <span>Album CMS</span>
                       </button>
                     </div>
                   </div>
@@ -3300,10 +3544,18 @@ export default function AdminInvitationsPage() {
                       <button
                         type="button"
                         onClick={() => openMediaPicker('create-gallery', 'Chọn Ảnh Cho Album (Tạo Mới)', true)}
-                        className="h-8 px-2.5 rounded-xl border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] font-medium text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs"
+                        className="h-8 px-2.5 rounded-xl border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] font-medium text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                       >
                         <ImageIcon className="w-3.5 h-3.5 text-[#8C6D46]" />
-                        <span>Chọn từ Kho Media</span>
+                        <span>Kho Media</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAlbumPicker('create-gallery', 'Chọn Nhiều Ảnh Từ Album CMS', true)}
+                        className="h-8 px-2.5 rounded-xl border border-stone-900/20 bg-stone-900 hover:bg-[#8C6D46] text-white font-medium text-[11px] flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        <span>Album CMS</span>
                       </button>
                     </div>
                   </div>
@@ -3499,10 +3751,62 @@ export default function AdminInvitationsPage() {
                       />
                     </div>
                   )}
+
+                  {/* Hộp Mừng Cưới Nhà Gái / Cô Dâu (Tùy chọn) */}
+                  <div className="pt-3 border-t border-stone-200 space-y-2">
+                    <div className="text-[11px] font-semibold text-stone-700">
+                      Tài Khoản / Mã QR Nhà Gái (Cô Dâu — Tùy chọn hiện tab riêng)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <select
+                        value={createForm.brideBankId}
+                        onChange={(e) => setCreateForm({ ...createForm, brideBankId: e.target.value })}
+                        className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs bg-white"
+                      >
+                        {VIETQR_BANKS.map((b) => (
+                          <option key={b.id} value={b.id}>{b.shortName}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={createForm.brideBankAccount}
+                        onChange={(e) => setCreateForm({ ...createForm, brideBankAccount: e.target.value })}
+                        placeholder="STK Cô Dâu / Nhà Gái"
+                        className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={createForm.brideBankOwner}
+                        onChange={(e) => setCreateForm({ ...createForm, brideBankOwner: e.target.value.toUpperCase() })}
+                        placeholder="CHU TAI KHOAN CO DAU"
+                        className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs uppercase"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={createForm.brideBankQrImage}
+                      onChange={(e) => setCreateForm({ ...createForm, brideBankQrImage: e.target.value })}
+                      placeholder="Hoặc dán URL ảnh QR Nhà Gái (tự tạo VietQR nếu để trống)"
+                      className="w-full h-8 px-2.5 rounded-lg border border-stone-300 text-xs bg-white"
+                    />
+                  </div>
                 </div>
 
-                {/* Music & Story with Audio Preview */}
+                {/* Music & Story with Audio Preview + Custom MP3 URL */}
                 <div className="space-y-3">
+                  <div>
+                    <label className="block font-medium text-stone-700 mb-1 flex items-center gap-1.5">
+                      <Music className="w-3.5 h-3.5 text-[#8C6D46]" />
+                      <span>Link Nhạc Nền MP3 Tùy Chỉnh (Tùy chọn)</span>
+                    </label>
+                    <input
+                      type="url"
+                      value={createForm.musicUrl}
+                      onChange={(e) => setCreateForm({ ...createForm, musicUrl: e.target.value })}
+                      placeholder="https://.../wedding-song.mp3 (để trống sẽ dùng nhạc dương cầm tự động)"
+                      className="w-full h-9 px-3 rounded-xl border border-stone-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#8C6D46]"
+                    />
+                  </div>
                   <div>
                     <label className="block font-medium text-stone-700 mb-1">
                       Nhạc Nền Hôn Lễ
@@ -3728,6 +4032,30 @@ export default function AdminInvitationsPage() {
         onClose={() => setMediaPickerConfig((prev) => ({ ...prev, isOpen: false }))}
         onSelect={handleMediaPickerSelect}
       />
+
+      {/* ============================================================= */}
+      {/* 5. CMS ALBUM PHOTO PICKER MODAL                              */}
+      {/* ============================================================= */}
+      <AdminAlbumPhotoPickerModal
+        isOpen={albumPickerConfig.isOpen}
+        title={albumPickerConfig.title}
+        multiple={albumPickerConfig.multiple}
+        onClose={() => setAlbumPickerConfig((prev) => ({ ...prev, isOpen: false }))}
+        onSelect={handleAlbumPickerSelect}
+      />
+
+      {/* ============================================================= */}
+      {/* 6. PERSONALIZED GUEST LINK GENERATOR MODAL (?to=)            */}
+      {/* ============================================================= */}
+      {selectedForLinks && (
+        <AdminPersonalizedLinkModal
+          isOpen={Boolean(selectedForLinks)}
+          onClose={() => setSelectedForLinks(null)}
+          slug={selectedForLinks.slug}
+          groomName={selectedForLinks.groomName}
+          brideName={selectedForLinks.brideName}
+        />
+      )}
     </div>
   );
 }

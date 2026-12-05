@@ -70,8 +70,8 @@ export default function EditWeddingInvitationPage() {
   const [isDraggingAlbum, setIsDraggingAlbum] = useState<boolean>(false);
 
   // Invitation Form Data States
-  const [templateId, setTemplateId] = useState<string>('timeless-ivory');
-  const [themeColor, setThemeColor] = useState<string>('#8C6D46');
+  const [templateId, setTemplateId] = useState<string>('silk-champagne');
+  const [themeColor, setThemeColor] = useState<string>('#A68256');
   const [fontFamily, setFontFamily] = useState<string>('cormorant');
   const [musicPreset, setMusicPreset] = useState<string>('romantic-piano');
   const [groomName, setGroomName] = useState<string>('');
@@ -130,8 +130,8 @@ export default function EditWeddingInvitationPage() {
       const data = await res.json();
       if (data.success && data.valid && data.invitation) {
         const inv = data.invitation;
-        setTemplateId(inv.templateId || 'timeless-ivory');
-        setThemeColor(inv.themeColor || '#8C6D46');
+        setTemplateId(inv.templateId || 'silk-champagne');
+        setThemeColor(inv.themeColor || '#A68256');
         setFontFamily(inv.fontFamily || 'cormorant');
         setMusicPreset(inv.musicPreset || 'romantic-piano');
         setGroomName(inv.groomName || '');

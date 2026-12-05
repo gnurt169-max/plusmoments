@@ -108,6 +108,10 @@ export async function POST(req: Request) {
 
     // 4. Template stylistic vibe mapping
     const templateVibes: Record<string, string> = {
+      'silk-champagne': 'Phong cách Silk & Champagne: Quiet Luxury, cổ điển vĩnh cửu, tone kem lụa vàng đồng thanh lịch và trang trọng.',
+      'imperial-crimson': 'Phong cách Imperial Crimson: Đỏ son truyền thống hoàng gia, trang nghiêm sâu sắc, phù hợp Lễ Vu Quy & Gia Tiên.',
+      'noir-velvet': 'Phong cách Noir Velvet: Điện ảnh Black-Tie sâu lắng, cảm xúc thăng hoa, giàu chất thơ kiểu tạp chí Vogue.',
+      'botanical-sage': 'Phong cách Botanical Sage: Tự nhiên trong trẻo, hòa mình cùng hoa lá thiên nhiên, ngọt ngào và lãng mạn.',
       'timeless-ivory': 'Phong cách Timeless Ivory: Cổ điển, vĩnh cửu, thanh lịch, tone màu ngà ấm áp, câu từ trang trọng và tinh khôi.',
       'cinematic-noir': 'Phong cách Cinematic Noir: Điện ảnh sâu lắng, cảm xúc thăng hoa, ngôn từ sắc nét, giàu chất thơ và chiều sâu nội tâm.',
       'botanical-silk': 'Phong cách Botanical Silk: Tự nhiên, mềm mại như lụa, hòa mình cùng hoa lá thiên nhiên, ngọt ngào và tươi mới.',

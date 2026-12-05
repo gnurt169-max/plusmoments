@@ -677,8 +677,8 @@ model ClientGallery {
 model WeddingInvitation {
   id               String           @id @default(cuid())
   slug             String           @unique // Ví dụ "minh-trung-thanh-thao"
-  templateId       String           @default("timeless-ivory") // timeless-ivory | cinematic-noir | botanical-silk | minimalist-story
-  themeColor       String           @default("#8C6D46")
+  templateId       String           @default("silk-champagne") // silk-champagne | imperial-crimson | noir-velvet | botanical-sage (legacy supported)
+  themeColor       String           @default("#A68256")
   groomName        String
   brideName        String
   groomParents     String?
@@ -697,12 +697,17 @@ model WeddingInvitation {
   coverImage       String
   galleryImages    Json             // Mảng object: [{ id, url, width, height, orientation: 'portrait' | 'landscape', caption? }]
   musicPreset      String           @default("romantic-piano") // romantic-piano | acoustic-love | cinematic-orchestral | gentle-strings
+  musicUrl         String?          // Link nhạc nền MP3 tùy chỉnh (tùy chọn)
   fontFamily       String?          @default("cormorant")
   bankQrImage      String?
   bankInfoText     String?
-  bankId           String?          // Mã ngân hàng VietQR (VCB, TCB, MB, ACB, ...)
-  bankAccount      String?          // Số tài khoản ngân hàng
-  bankOwner        String?          // Tên chủ tài khoản
+  bankId           String?          // Mã ngân hàng VietQR Nhà Trai / Chính (VCB, TCB, MB, ACB, ...)
+  bankAccount      String?          // Số tài khoản ngân hàng Nhà Trai / Chính
+  bankOwner        String?          // Tên chủ tài khoản Nhà Trai / Chính
+  brideBankId      String?          // Mã ngân hàng VietQR Nhà Gái / Cô Dâu
+  brideBankAccount String?          // Số tài khoản ngân hàng Nhà Gái / Cô Dâu
+  brideBankOwner   String?          // Tên chủ tài khoản Nhà Gái / Cô Dâu
+  brideBankQrImage String?          // Ảnh QR mừng cưới Nhà Gái / Cô Dâu
   giftAmount       Int?             // Số tiền mừng cưới mặc định (VNĐ)
   giftMessage      String?          // Lời chúc chuyển khoản mặc định
   editPasscode     String           // Mã PIN 6 số để cặp đôi quay lại chỉnh sửa thiệp

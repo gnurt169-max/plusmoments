@@ -38,6 +38,8 @@ import {
   buildVietQrUrl,
   generateRandomSlug,
   generateRandomPin,
+  resolveInvitationTemplate,
+  resolveInvitationThemeId,
   InvitationGalleryImage,
 } from '@/lib/invitations/templates';
 import { WeddingInvitationView } from '@/components/invitations/WeddingInvitationView';
@@ -47,12 +49,12 @@ import { weddingAudioSynth } from '@/lib/invitations/wedding-audio-synth';
 export default function CreateWeddingInvitationPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialTemplate = searchParams.get('template') || 'timeless-ivory';
+  const initialTemplate = resolveInvitationThemeId(searchParams.get('template'));
 
   // Step 1: Templates, Styling & Font
   const [templateId, setTemplateId] = useState<string>(initialTemplate);
   const [themeColor, setThemeColor] = useState<string>(
-    INVITATION_TEMPLATES[initialTemplate]?.defaultThemeColor || '#8C6D46'
+    resolveInvitationTemplate(initialTemplate).defaultThemeColor
   );
   const [fontFamily, setFontFamily] = useState<string>('cormorant');
   const [musicPreset, setMusicPreset] = useState<string>('romantic-piano');
@@ -125,10 +127,9 @@ export default function CreateWeddingInvitationPage() {
 
   // When template changes, sync default theme color
   const handleTemplateSelect = (id: string) => {
-    setTemplateId(id);
-    if (INVITATION_TEMPLATES[id]) {
-      setThemeColor(INVITATION_TEMPLATES[id].defaultThemeColor);
-    }
+    const resolvedId = resolveInvitationThemeId(id);
+    setTemplateId(resolvedId);
+    setThemeColor(resolveInvitationTemplate(resolvedId).defaultThemeColor);
   };
 
   // Step Switcher with audio auto-pause
@@ -612,7 +613,7 @@ export default function CreateWeddingInvitationPage() {
                     Màu Sắc Điểm Nhấn (Accent Color)
                   </label>
                   <div className="flex items-center gap-3">
-                    {INVITATION_TEMPLATES[templateId]?.accentColors.map((c) => (
+                    {resolveInvitationTemplate(templateId).accentColors.map((c) => (
                       <button
                         key={c.hex}
                         type="button"

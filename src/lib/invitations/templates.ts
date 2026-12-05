@@ -7,15 +7,44 @@ export interface InvitationGalleryImage {
   caption?: string;
 }
 
+export type FineArtThemeId =
+  | 'silk-champagne'
+  | 'imperial-crimson'
+  | 'noir-velvet'
+  | 'botanical-sage';
+
+export interface FineArtPalette {
+  canvas: string;
+  surface: string;
+  card: string;
+  ink: string;
+  muted: string;
+  accent: string;
+  accentSoft: string;
+  border: string;
+  envelopeTop: string;
+  envelopeBottom: string;
+  flapFill: string;
+  flapStroke: string;
+  waxSealFrom: string;
+  waxSealMid: string;
+  waxSealTo: string;
+  waxSealInk: string;
+  isDark: boolean;
+}
+
 export interface InvitationTemplateConfig {
-  id: string;
+  id: FineArtThemeId;
   name: string;
+  vietnameseName: string;
   subtitle: string;
   description: string;
   badge: string;
+  occasion: string;
   previewCover: string;
   defaultThemeColor: string;
   accentColors: { label: string; hex: string }[];
+  palette: FineArtPalette;
   styleClasses: {
     fontSerif: string;
     bgWrapper: string;
@@ -27,104 +56,212 @@ export interface InvitationTemplateConfig {
   };
 }
 
-export const INVITATION_TEMPLATES: Record<string, InvitationTemplateConfig> = {
-  'timeless-ivory': {
-    id: 'timeless-ivory',
-    name: 'Timeless Ivory',
-    subtitle: 'Cổ Điển & Tinh Khôi',
-    description: 'Tone ngà hoàng gia sang trọng, khung viền đồng nhung thanh lịch và typography tinh tế phong cách đám cưới Paris.',
-    badge: 'Được Yêu Thích Nhất',
+export const INVITATION_TEMPLATES: Record<FineArtThemeId, InvitationTemplateConfig> = {
+  'silk-champagne': {
+    id: 'silk-champagne',
+    name: 'Silk & Champagne',
+    vietnameseName: 'Kem Lụa & Vàng Đồng',
+    subtitle: 'Quiet Luxury • Thanh Lịch & Vĩnh Cửu',
+    description:
+      'Giấy mỹ thuật kem lụa ấm áp, đường chỉ vàng đồng Champagne tinh tế và typography tạp chí Haute Couture cho tiệc cưới sang trọng.',
+    badge: 'Signature Best-Seller',
+    occasion: 'Tiệc khách sạn 5 sao • Luxury Ballroom',
     previewCover: '/images/templates/timeless-ivory.jpg',
-    defaultThemeColor: '#8C6D46',
+    defaultThemeColor: '#A68256',
     accentColors: [
-      { label: 'Gold Bronze', hex: '#8C6D46' },
-      { label: 'Royal Burgundy', hex: '#6B2D38' },
-      { label: 'Champagne', hex: '#A3885C' },
-      { label: 'Deep Amber', hex: '#92400E' },
+      { label: 'Champagne Gold', hex: '#A68256' },
+      { label: 'Warm Bronze', hex: '#8C6D46' },
+      { label: 'Pale Gold', hex: '#C5A070' },
+      { label: 'Deep Espresso', hex: '#4A3728' },
     ],
+    palette: {
+      canvas: '#FAF7F2',
+      surface: '#F3EDE4',
+      card: '#FDFBF7',
+      ink: '#1C1917',
+      muted: '#57534E',
+      accent: '#A68256',
+      accentSoft: '#D4B996',
+      border: 'rgba(166, 130, 86, 0.26)',
+      envelopeTop: '#FDFBF7',
+      envelopeBottom: '#F2EAE0',
+      flapFill: '#F7F1E7',
+      flapStroke: '#DFCBB2',
+      waxSealFrom: '#E8CC93',
+      waxSealMid: '#B99254',
+      waxSealTo: '#7D5C2B',
+      waxSealInk: '#2B1D0C',
+      isDark: false,
+    },
     styleClasses: {
       fontSerif: 'font-serif',
-      bgWrapper: 'bg-[#FAF8F5]',
-      cardBg: 'bg-white',
-      borderAccent: 'border-[#8C6D46]/25',
-      textPrimary: 'text-stone-900',
-      textSecondary: 'text-stone-600',
-      goldAccent: 'text-[#8C6D46]',
+      bgWrapper: 'bg-[#FAF7F2]',
+      cardBg: 'bg-[#FDFBF7]',
+      borderAccent: 'border-[#A68256]/25',
+      textPrimary: 'text-[#1C1917]',
+      textSecondary: 'text-[#57534E]',
+      goldAccent: 'text-[#A68256]',
     },
   },
-  'cinematic-noir': {
-    id: 'cinematic-noir',
-    name: 'Cinematic Noir',
-    subtitle: 'Điện Ảnh & Tối Giản',
-    description: 'Phong cách Vogue hiện đại với nền than trầm, tương phản sắc nét tôn vinh trọn vẹn từng khoảnh khắc ảnh cưới.',
-    badge: 'Phong Cách Vogue',
+  'imperial-crimson': {
+    id: 'imperial-crimson',
+    name: 'Imperial Crimson',
+    vietnameseName: 'Đỏ Son Truyền Thống & Vàng Kim',
+    subtitle: 'Di Sản Hoàng Gia • Lễ Vu Quy & Gia Tiên',
+    description:
+      'Sắc đỏ nhung son trầm quý phái hòa quyện ánh vàng kim ép nhũ, tôn vinh nét trang trọng cổ điển cho Lễ Gia Tiên & Lễ Vu Quy.',
+    badge: 'Lễ Vu Quy & Gia Tiên',
+    occasion: 'Lễ Gia Tiên • Tiệc Truyền Thống Áo Dài',
+    previewCover: '/images/templates/imperial-crimson.jpg',
+    defaultThemeColor: '#E6C896',
+    accentColors: [
+      { label: 'Imperial Gold', hex: '#E6C896' },
+      { label: 'Champagne Leaf', hex: '#C5A059' },
+      { label: 'Ivory Silk', hex: '#FBF6EE' },
+      { label: 'Antique Rose', hex: '#D4A5A5' },
+    ],
+    palette: {
+      canvas: '#5C161B',
+      surface: '#4A1115',
+      card: '#661A20',
+      ink: '#FBF6EE',
+      muted: '#E3D2BC',
+      accent: '#E6C896',
+      accentSoft: '#C5A059',
+      border: 'rgba(230, 200, 150, 0.28)',
+      envelopeTop: '#6A1B21',
+      envelopeBottom: '#4A1014',
+      flapFill: '#5E161B',
+      flapStroke: '#9A6B4A',
+      waxSealFrom: '#F3DBA6',
+      waxSealMid: '#CFA761',
+      waxSealTo: '#8C6828',
+      waxSealInk: '#3A1114',
+      isDark: true,
+    },
+    styleClasses: {
+      fontSerif: 'font-serif',
+      bgWrapper: 'bg-[#5C161B]',
+      cardBg: 'bg-[#661A20]',
+      borderAccent: 'border-[#E6C896]/30',
+      textPrimary: 'text-[#FBF6EE]',
+      textSecondary: 'text-[#E3D2BC]',
+      goldAccent: 'text-[#E6C896]',
+    },
+  },
+  'noir-velvet': {
+    id: 'noir-velvet',
+    name: 'Noir Velvet',
+    vietnameseName: 'Đen Nhung Điện Ảnh & Bạch Kim',
+    subtitle: 'Black-Tie Editorial • Tiệc Tối Sang Trọng',
+    description:
+      'Phong cách tạp chí Vogue điện ảnh với nền đen nhung sâu lắng và sắc ngà bạch kim, làm nổi bật trọn vẹn từng khung hình cưới.',
+    badge: 'Vogue Black-Tie',
+    occasion: 'Tiệc tối sang trọng • Ballroom Đêm',
     previewCover: '/images/templates/cinematic-noir.jpg',
-    defaultThemeColor: '#D4AF37',
+    defaultThemeColor: '#D6C7B2',
     accentColors: [
-      { label: 'Pure Gold', hex: '#D4AF37' },
-      { label: 'Platinum White', hex: '#E5E7EB' },
-      { label: 'Copper Rose', hex: '#B76E79' },
-      { label: 'Warm Sand', hex: '#C2B280' },
+      { label: 'Champagne Platinum', hex: '#D6C7B2' },
+      { label: 'Antique Gold', hex: '#C5A070' },
+      { label: 'Warm Pearl', hex: '#F5F0E8' },
+      { label: 'Copper Bronze', hex: '#A68256' },
     ],
+    palette: {
+      canvas: '#161412',
+      surface: '#211E1B',
+      card: '#1D1A17',
+      ink: '#F5F0E8',
+      muted: '#B8B0A4',
+      accent: '#D6C7B2',
+      accentSoft: '#A68256',
+      border: 'rgba(214, 199, 178, 0.22)',
+      envelopeTop: '#24201C',
+      envelopeBottom: '#141210',
+      flapFill: '#2A2622',
+      flapStroke: '#4D453C',
+      waxSealFrom: '#E5D5BC',
+      waxSealMid: '#B59B74',
+      waxSealTo: '#735E40',
+      waxSealInk: '#1A1612',
+      isDark: true,
+    },
     styleClasses: {
       fontSerif: 'font-serif',
-      bgWrapper: 'bg-[#121212]',
-      cardBg: 'bg-[#1C1C1E]',
-      borderAccent: 'border-white/15',
-      textPrimary: 'text-stone-100',
-      textSecondary: 'text-stone-400',
-      goldAccent: 'text-[#D4AF37]',
+      bgWrapper: 'bg-[#161412]',
+      cardBg: 'bg-[#1D1A17]',
+      borderAccent: 'border-[#D6C7B2]/20',
+      textPrimary: 'text-[#F5F0E8]',
+      textSecondary: 'text-[#B8B0A4]',
+      goldAccent: 'text-[#D6C7B2]',
     },
   },
-  'botanical-silk': {
-    id: 'botanical-silk',
-    name: 'Botanical Silk',
-    subtitle: 'Nàng Thơ & Thiên Nhiên',
-    description: 'Hơi thở lãng mạn nhẹ nhàng xứ sương mù, sắc xanh ngọc olive kết hợp đường viền lụa hữu cơ ấm áp.',
-    badge: 'Lãng Mạn & Trong Trẻo',
+  'botanical-sage': {
+    id: 'botanical-sage',
+    name: 'Botanical Sage',
+    vietnameseName: 'Xanh Ô-liu Nhạt & Giấy Bông',
+    subtitle: 'Garden Romance • Tiệc Ngoài Trời & Đà Lạt',
+    description:
+      'Sắc xanh ô-liu dịu nhẹ trên nền giấy bông hữu cơ hòa quyện sắc rêu trầm và vàng đồng, lý tưởng cho tiệc vườn & destination wedding.',
+    badge: 'Garden & Outdoor',
+    occasion: 'Tiệc sân vườn • Đà Lạt • Bãi Biển',
     previewCover: '/images/templates/botanical-silk.jpg',
-    defaultThemeColor: '#4A6B53',
+    defaultThemeColor: '#6E7F68',
     accentColors: [
-      { label: 'Olive Sage', hex: '#4A6B53' },
-      { label: 'Dusty Rose', hex: '#9C6674' },
-      { label: 'Earthy Clay', hex: '#8C5E47' },
-      { label: 'Forest Pine', hex: '#2C4A38' },
+      { label: 'Botanical Sage', hex: '#6E7F68' },
+      { label: 'Deep Moss', hex: '#3F523D' },
+      { label: 'Champagne Gold', hex: '#A68256' },
+      { label: 'Warm Clay', hex: '#9A745A' },
     ],
-    styleClasses: {
-      fontSerif: 'font-serif',
-      bgWrapper: 'bg-[#F4F6F3]',
-      cardBg: 'bg-white',
-      borderAccent: 'border-[#4A6B53]/25',
-      textPrimary: 'text-stone-900',
-      textSecondary: 'text-stone-600',
-      goldAccent: 'text-[#4A6B53]',
+    palette: {
+      canvas: '#F2F4EF',
+      surface: '#E6EAE1',
+      card: '#F9FAF7',
+      ink: '#232B24',
+      muted: '#535E54',
+      accent: '#6E7F68',
+      accentSoft: '#A68256',
+      border: 'rgba(110, 127, 104, 0.28)',
+      envelopeTop: '#F7F9F5',
+      envelopeBottom: '#E6EBE0',
+      flapFill: '#EEF2E9',
+      flapStroke: '#CBD4C3',
+      waxSealFrom: '#B7C5B0',
+      waxSealMid: '#7A8B74',
+      waxSealTo: '#4B5A46',
+      waxSealInk: '#F7F9F5',
+      isDark: false,
     },
-  },
-  'minimalist-story': {
-    id: 'minimalist-story',
-    name: 'Minimalist Story',
-    subtitle: 'Mộc Mạc & Chân Thành',
-    description: 'Tôn trọng vẻ đẹp nguyên bản, tập trung vào câu chuyện tình yêu và hình ảnh giàu cảm xúc của cặp đôi.',
-    badge: 'Hiện Đại Tối Giản',
-    previewCover: '/images/templates/minimalist-story.jpg',
-    defaultThemeColor: '#3A3A3C',
-    accentColors: [
-      { label: 'Charcoal', hex: '#3A3A3C' },
-      { label: 'Terracotta', hex: '#A45D43' },
-      { label: 'Muted Gold', hex: '#9A8050' },
-      { label: 'Warm Taupe', hex: '#736B60' },
-    ],
     styleClasses: {
       fontSerif: 'font-serif',
-      bgWrapper: 'bg-[#FBFBFA]',
-      cardBg: 'bg-white',
-      borderAccent: 'border-stone-200',
-      textPrimary: 'text-stone-900',
-      textSecondary: 'text-stone-600',
-      goldAccent: 'text-[#3A3A3C]',
+      bgWrapper: 'bg-[#F2F4EF]',
+      cardBg: 'bg-[#F9FAF7]',
+      borderAccent: 'border-[#6E7F68]/28',
+      textPrimary: 'text-[#232B24]',
+      textSecondary: 'text-[#535E54]',
+      goldAccent: 'text-[#6E7F68]',
     },
   },
 };
+
+const LEGACY_TEMPLATE_MAP: Record<string, FineArtThemeId> = {
+  'timeless-ivory': 'silk-champagne',
+  'minimalist-story': 'silk-champagne',
+  'cinematic-noir': 'noir-velvet',
+  'botanical-silk': 'botanical-sage',
+};
+
+export function resolveInvitationThemeId(templateId?: string | null): FineArtThemeId {
+  if (!templateId) return 'silk-champagne';
+  if (templateId in INVITATION_TEMPLATES) {
+    return templateId as FineArtThemeId;
+  }
+  return LEGACY_TEMPLATE_MAP[templateId] || 'silk-champagne';
+}
+
+export function resolveInvitationTemplate(templateId?: string | null): InvitationTemplateConfig {
+  const id = resolveInvitationThemeId(templateId);
+  return INVITATION_TEMPLATES[id];
+}
 
 export const MUSIC_PRESETS = [
   { id: 'romantic-piano', name: 'Romantic Piano (Ánh trăng & Phím dương cầm)', artist: 'PlusMoments Melodies' },
@@ -178,9 +315,9 @@ export const INVITATION_FONTS: InvitationFontOption[] = [
 ];
 
 export interface VietQrBankOption {
-  id: string; // Mã ngân hàng chuẩn VietQR
-  name: string; // Tên hiển thị đầy đủ
-  shortName: string; // Tên ngắn gọn phổ biến
+  id: string;
+  name: string;
+  shortName: string;
 }
 
 export const VIETQR_BANKS: VietQrBankOption[] = [
@@ -248,6 +385,112 @@ export function buildVietQrUrl(params: {
   }
 
   return url;
+}
+
+/**
+ * Formats ceremony date in Haute Couture magazine style:
+ * e.g. "SATURDAY • 12 . 12 . 2026"
+ */
+export function formatEditorialWeddingDate(dateInput: string | Date | undefined | null): string {
+  if (!dateInput) return '';
+  const d = new Date(dateInput);
+  if (isNaN(d.getTime())) return '';
+
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    weekday: 'long',
+  })
+    .format(d)
+    .toUpperCase();
+
+  const parts = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(d);
+
+  const day = parts.find((p) => p.type === 'day')?.value || '01';
+  const month = parts.find((p) => p.type === 'month')?.value || '01';
+  const year = parts.find((p) => p.type === 'year')?.value || '2026';
+
+  return `${weekday} • ${day} . ${month} . ${year}`;
+}
+
+/**
+ * Generates RFC 5545 .ics calendar file content for 1-click "Lưu vào Lịch"
+ */
+export function buildWeddingIcsContent(params: {
+  groomName: string;
+  brideName: string;
+  ceremonyDate: string | Date;
+  venueName: string;
+  venueAddress: string;
+  slug: string;
+}): string {
+  const start = new Date(params.ceremonyDate);
+  if (isNaN(start.getTime())) return '';
+
+  const end = new Date(start.getTime() + 4 * 60 * 60 * 1000); // 4-hour ceremony & reception window
+  const toIcsUtc = (d: Date) =>
+    d
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}Z$/, 'Z');
+
+  const escapeIcs = (str: string) =>
+    str
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+
+  const summary = escapeIcs(`Lễ Cưới ${params.groomName} & ${params.brideName}`);
+  const location = escapeIcs(
+    [params.venueName, params.venueAddress].filter(Boolean).join(', ')
+  );
+  const description = escapeIcs(
+    `Trân trọng kính mời Quý khách đến chung vui cùng ${params.groomName} & ${params.brideName}. Xem thiệp mời điện tử: https://plusmoments.vn/thiep-cuoi/${params.slug}`
+  );
+
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//PlusMoments//Bespoke Wedding Invitation//VI',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${params.slug}@plusmoments.vn`,
+    `DTSTAMP:${toIcsUtc(new Date())}`,
+    `DTSTART:${toIcsUtc(start)}`,
+    `DTEND:${toIcsUtc(end)}`,
+    `SUMMARY:${summary}`,
+    `LOCATION:${location}`,
+    `DESCRIPTION:${description}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+}
+
+export function downloadWeddingIcs(params: {
+  groomName: string;
+  brideName: string;
+  ceremonyDate: string | Date;
+  venueName: string;
+  venueAddress: string;
+  slug: string;
+}) {
+  const ics = buildWeddingIcsContent(params);
+  if (!ics || typeof window === 'undefined') return;
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Le-Cuoi-${params.slug || 'plusmoments'}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 export function generateRandomSlug(): string {
