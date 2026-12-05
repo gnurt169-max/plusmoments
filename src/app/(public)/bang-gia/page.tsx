@@ -13,27 +13,55 @@ import {
   computeReviewStats,
   getValidProductImages,
 } from '@/components/seo/JsonLdSchema';
-import { AllPackagesCatalog } from '@/components/pricing/AllPackagesCatalog';
-import { ConsultationForm } from '@/components/home/ConsultationForm';
-import { EditorialReveal } from '@/components/ui/EditorialReveal';
-import { HelpCircle, Sparkles, CheckCircle2 } from 'lucide-react';
+import {
+  BespokePricingAtelier,
+  type AtelierFaqItem,
+} from '@/components/pricing/BespokePricingAtelier';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import {
   extractPackageHighlights,
   extractPackageInclusions,
 } from '@/lib/package-features';
 
+const DEFAULT_ATELIER_FAQS: AtelierFaqItem[] = [
+  {
+    question: 'Dâu rể nên đặt lịch chụp ảnh và quay phim cưới trước bao lâu?',
+    answer:
+      'Để chủ động giữ ekip chính và khung ngày đẹp (đặc biệt các ngày cuối tuần hoặc mùa cưới cao điểm tháng 9 – tháng 3), hai bạn nên đặt lịch trước từ 1 đến 3 tháng. Với các lịch trình gấp hơn, PlusMoments vẫn luôn kiểm tra nhanh lịch ekip và hỗ trợ sắp xếp chu đáo nhất.',
+  },
+  {
+    question: 'PlusMoments có nhận chụp phóng sự cưới và quay phim ngoại tỉnh hoặc Destination Wedding không?',
+    answer:
+      'Có. Ekip PlusMoments thường xuyên tác nghiệp tại TP.HCM, các tỉnh miền Tây, miền Đông, Đà Lạt, Phú Quốc, Nha Trang và các điểm đến du lịch cưới. Mọi chi phí di chuyển – lưu trú (nếu có) đều được thống nhất minh bạch ngay từ đầu, cam kết không phát sinh chi phí ẩn.',
+  },
+  {
+    question: 'Có thể tùy chỉnh thêm máy chụp phóng sự hoặc máy quay phim theo quy mô khách mời không?',
+    answer:
+      'Hoàn toàn được. Tùy vào số lượng bàn tiệc (ví dụ từ 20 bàn, 40 bàn hay tổ chức song song lễ gia tiên hai nhà), chuyên viên PlusMoments sẽ tư vấn bố trí thêm máy chụp phóng sự, máy quay 4K hoặc Flycam để đảm bảo không bỏ lỡ bất kỳ khoảnh khắc nào của gia đình và quan khách.',
+  },
+  {
+    question: 'Sau ngày cưới bao lâu thì nhận được ảnh chỉnh màu, phim cưới và Photobook?',
+    answer:
+      'Trong vòng 24 – 48 giờ sau lễ cưới, ekip sẽ gửi trước bộ ảnh chọn lọc nhanh để hai bạn chia sẻ niềm vui cùng người thân. Toàn bộ ảnh hậu kỳ màu điện ảnh và phim cưới hoàn thiện được bàn giao trong khoảng 10 – 15 ngày làm việc; Photobook in thủ công hoàn thiện sau 7 – 10 ngày kể từ lúc dâu rể duyệt layout.',
+  },
+  {
+    question: 'Dâu rể có được bàn giao toàn bộ file ảnh gốc và lưu trữ dài lâu không?',
+    answer:
+      'Có. 100% gói dịch vụ tại PlusMoments đều bàn giao đầy đủ file gốc chất lượng cao cùng toàn bộ file đã chỉnh màu. Ngoài ra, dữ liệu của cặp đôi được sao lưu an toàn trên hệ thống lưu trữ dự phòng và cổng xem/chọn ảnh riêng tư trực tuyến.',
+  },
+];
+
 export const metadata: Metadata = {
-  title: 'Bảng Giá Dịch Vụ Cưới Trọn Gói 2026 | PlusMoments Studio',
+  title: 'Gói Dịch Vụ Cưới Thiết Kế Riêng | Bespoke Atelier — PlusMoments',
   description:
-    'Bảng giá trọn gói tất cả các dịch vụ chụp ảnh cưới Pre-Wedding ngoại cảnh, studio phong cách Hàn Quốc, phóng sự cưới tại TP.HCM. Cam kết 100% không phát sinh chi phí.',
+    'Khám phá hồ sơ chi tiết các gói chụp ảnh cưới, phóng sự cưới và phim cưới điện ảnh tại PlusMoments Studio. Tùy biến linh hoạt theo lịch trình Lễ Gia Tiên, Tiệc Cưới Nhà Hàng và Destination Wedding — cam kết minh bạch ekip, không phát sinh chi phí ẩn.',
   alternates: {
     canonical: 'https://plusmoments.vn/bang-gia',
   },
   openGraph: {
-    title: 'Bảng Giá Dịch Vụ Cưới Trọn Gói 2026 | PlusMoments Studio',
+    title: 'Gói Dịch Vụ Cưới Thiết Kế Riêng | Bespoke Atelier — PlusMoments',
     description:
-      'Bảng giá trọn gói tất cả các dịch vụ chụp ảnh cưới Pre-Wedding ngoại cảnh, studio phong cách Hàn Quốc, phóng sự cưới tại TP.HCM. Cam kết 100% không phát sinh chi phí.',
+      'Khám phá hồ sơ chi tiết các gói chụp ảnh cưới, phóng sự cưới và phim cưới điện ảnh tại PlusMoments Studio. Minh bạch ekip & hạng mục bàn giao.',
     url: 'https://plusmoments.vn/bang-gia',
     siteName: 'PlusMoments Wedding Pictures & Films',
     locale: 'vi_VN',
@@ -43,15 +71,15 @@ export const metadata: Metadata = {
         url: 'https://plusmoments.vn/images/og-image.jpg',
         width: 1200,
         height: 630,
-        alt: 'Bảng Giá Dịch Vụ Cưới Trọn Gói 2026 | PlusMoments Studio',
+        alt: 'Gói Dịch Vụ Cưới Thiết Kế Riêng | PlusMoments Studio',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Bảng Giá Dịch Vụ Cưới Trọn Gói 2026 | PlusMoments Studio',
+    title: 'Gói Dịch Vụ Cưới Thiết Kế Riêng | PlusMoments Studio',
     description:
-      'Bảng giá trọn gói tất cả các dịch vụ chụp ảnh cưới Pre-Wedding ngoại cảnh, studio phong cách Hàn Quốc, phóng sự cưới tại TP.HCM. Cam kết 100% không phát sinh chi phí.',
+      'Hồ sơ chi tiết các gói dịch vụ chụp ảnh & phim cưới cao cấp tại PlusMoments Studio.',
     images: ['https://plusmoments.vn/images/og-image.jpg'],
   },
 };
@@ -67,8 +95,8 @@ export default async function BangGiaPage() {
   ]);
 
   const { aggregateRating, reviews } = computeReviewStats(testimonials);
-
-  const baseUrl = settings.canonicalBaseUrl || 'https://plusmoments.vn';
+  const baseUrl = (settings.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
+  const zaloUrl = settings.zaloUrl || 'https://zalo.me/0901577993';
 
   const packages: PricingPackageData[] = packagesRaw.map((pkg) => {
     const coreHighlights = extractPackageHighlights(pkg);
@@ -80,7 +108,10 @@ export default async function BangGiaPage() {
       category: pkg.category,
       subtitle: pkg.subtitle,
       price: pkg.price !== null && pkg.price !== undefined ? Number(pkg.price) : 0,
-      originalPrice: pkg.originalPrice !== null && pkg.originalPrice !== undefined ? Number(pkg.originalPrice) : null,
+      originalPrice:
+        pkg.originalPrice !== null && pkg.originalPrice !== undefined
+          ? Number(pkg.originalPrice)
+          : null,
       unit: pkg.unit,
       coverImage: pkg.coverImage,
       demoImages: pkg.demoImages,
@@ -90,7 +121,7 @@ export default async function BangGiaPage() {
       isPopular: pkg.isPopular,
       isFeatured: pkg.isFeatured,
       highlights: coreHighlights,
-      coreHighlights: coreHighlights,
+      coreHighlights,
       inclusionsList: fullInclusions,
       features: fullInclusions,
       fullFeatures: fullInclusions,
@@ -103,8 +134,8 @@ export default async function BangGiaPage() {
     };
   });
 
-  // Dynamic FAQs from Database with fallback to SystemSetting JSON if needed
-  let faqs = faqsRaw.map((f) => ({
+  // Dynamic FAQs from Database with SystemSetting JSON & Editorial fallback
+  let faqs: AtelierFaqItem[] = faqsRaw.map((f) => ({
     question: f.question,
     answer: f.answer,
   }));
@@ -127,6 +158,10 @@ export default async function BangGiaPage() {
     }
   }
 
+  if (faqs.length === 0) {
+    faqs = DEFAULT_ATELIER_FAQS;
+  }
+
   const studioFallbackImage =
     (settings as any)?.heroImage ||
     settings.logoDarkUrl ||
@@ -135,12 +170,12 @@ export default async function BangGiaPage() {
     '/og-image.jpg';
 
   return (
-    <div className="pt-32 pb-24 space-y-20">
+    <>
       {/* Structured Schema Data */}
       <BreadcrumbJsonLd
         items={[
           { name: 'Trang chủ', item: baseUrl },
-          { name: 'Bảng Giá Dịch Vụ Cưới', item: `${baseUrl}/bang-gia` },
+          { name: 'Gói Dịch Vụ Cưới', item: `${baseUrl}/bang-gia` },
         ]}
       />
       <PricingPackagesJsonLd
@@ -173,74 +208,12 @@ export default async function BangGiaPage() {
       />
       {faqs.length > 0 && <FaqJsonLd faqs={faqs} />}
 
-      {/* HEADER SECTION */}
-      <EditorialReveal className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
-        <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.25em] px-4 py-1.5 rounded-full bg-amber-100/70 border border-amber-200 text-amber-900">
-          BESPOKE WEDDING COLLECTIONS
-        </span>
-        <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl font-light text-charcoal-900">
-          Dịch Vụ Cưới Thiết Kế Riêng
-        </h1>
-        <p className="text-xs sm:text-sm font-light text-charcoal-600 max-w-2xl mx-auto leading-relaxed">
-          Khám phá tất cả các gói dịch vụ ảnh cưới cao cấp của PlusMoments. Tùy biến linh hoạt theo bối cảnh & phong cách riêng, nhận tư vấn chuyên sâu cùng ưu đãi đặc biệt hôm nay.
-        </p>
-      </EditorialReveal>
-
-      {/* FULL CATALOG WITH CATEGORY FILTER */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 className="sr-only">Danh Sách Bảng Giá Các Gói Chụp Ảnh Cưới</h2>
-        <AllPackagesCatalog packages={packages} isSummary={false} />
-      </div>
-
-      {/* FAQ SECTION - Only render when FAQs exist */}
-      {faqs.length > 0 && (
-        <EditorialReveal className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl mx-auto pt-6 space-y-8">
-            <div className="text-center space-y-2">
-              <h2 className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900">
-                Câu Hỏi Thường Gặp
-              </h2>
-              <p className="text-xs text-charcoal-500 font-light">
-                Giải đáp các thắc mắc phổ biến của các cặp dâu rể khi đặt lịch tại PlusMoments.
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              {faqs.map((faq, index) => (
-                <div
-                  key={index}
-                  className="bg-white p-6 rounded-2xl border border-champagne-dark/30 shadow-sm space-y-2"
-                >
-                  <h3 className="font-serif text-base font-medium text-charcoal-900 flex items-start gap-2">
-                    <HelpCircle className="w-4 h-4 text-luxury-600 shrink-0 mt-0.5" />
-                    <span>{faq.question}</span>
-                  </h3>
-                  <p className="text-xs sm:text-sm text-charcoal-600 pl-6 font-light leading-relaxed">
-                    {faq.answer}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </EditorialReveal>
-      )}
-
-      {/* CONSULTATION FORM ANCHOR */}
-      <EditorialReveal id="tu-van-goi" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-        <div className="bg-white border-2 border-champagne-gold/40 rounded-3xl p-8 sm:p-12 shadow-xl">
-          <div className="text-center space-y-2 mb-8">
-            <Sparkles className="w-7 h-7 text-luxury-500 mx-auto" />
-            <h2 className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900">
-              Đăng Ký Nhận Tư Vấn Trực Tiếp
-            </h2>
-            <p className="text-xs sm:text-sm text-charcoal-500 font-light">
-              Chuyên viên PlusMoments sẽ gửi demo album đầy đủ và báo giá ưu đãi độc quyền theo ngày cưới của bạn.
-            </p>
-          </div>
-          <ConsultationForm />
-        </div>
-      </EditorialReveal>
-    </div>
+      {/* BESPOKE FULL PRICING ATELIER EXPERIENCE */}
+      <BespokePricingAtelier
+        packages={packages}
+        faqs={faqs}
+        zaloUrl={zaloUrl}
+      />
+    </>
   );
 }
-
