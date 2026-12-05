@@ -5,7 +5,7 @@ description: Quy chuẩn thiết kế chuyển động Editorial Luxury & Cinema
 
 # Luxury Motion Design — Editorial & Cinematic Wedding Standard (`plusmoments.vn`)
 
-Skill này định nghĩa bộ tiêu chuẩn chuyển động thống nhất cho toàn bộ giao diện công khai của **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**. Mọi hiệu ứng mới hoặc nâng cấp UI đều phải tuân thủ triết lý, bộ 8 hiệu ứng chuẩn và kỷ luật hiệu năng/SEO dưới đây.
+Skill này định nghĩa bộ tiêu chuẩn chuyển động thống nhất cho toàn bộ giao diện công khai của **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**. Mọi hiệu ứng mới hoặc nâng cấp UI đều phải tuân thủ triết lý, bộ 8 hiệu ứng chuẩn, kỷ luật hiệu năng/SEO dưới đây và phối hợp đồng bộ với ngôn ngữ kiến trúc thị giác tại **[.agent/skills/editorial-luxury-ui/SKILL.md](../editorial-luxury-ui/SKILL.md)**.
 
 ---
 
