@@ -216,13 +216,14 @@ function renderContentWithImages(
                 src={targetImg.url}
                 alt={targetImg.alt || postTitle}
                 orientation={targetImg.orientation}
+                objectPosition="object-[50%_18%]"
                 aspectRatio={isPortrait ? '3/4' : '3/2'}
                 aspectClassName={isPortrait ? 'aspect-[3/4]' : 'aspect-[3/2]'}
                 priority={false}
                 watermark
                 watermarkText="PlusMoments Photography"
-                className="rounded-2xl border border-[#E8E2D9] shadow-sm"
-                imageClassName="w-full h-full object-cover block"
+                className="rounded-sm border border-[#A68256]/22"
+                imageClassName="w-full h-full object-cover object-[50%_18%] block"
               />
             </div>
             {targetImg.caption && (
@@ -253,13 +254,14 @@ function renderContentWithImages(
               src={mdUrl}
               alt={mdAlt || matchedImg?.alt || postTitle}
               orientation={matchedImg?.orientation || 'landscape'}
+              objectPosition="object-[50%_18%]"
               aspectRatio={isPortrait ? '3/4' : '3/2'}
               aspectClassName={isPortrait ? 'aspect-[3/4]' : 'aspect-[3/2]'}
               priority={false}
               watermark
               watermarkText="PlusMoments Photography"
-              className="rounded-2xl border border-[#E8E2D9] shadow-sm"
-              imageClassName="w-full h-full object-cover block"
+              className="rounded-sm border border-[#A68256]/22"
+              imageClassName="w-full h-full object-cover object-[50%_18%] block"
             />
           </div>
           {(italicCaption || mdAlt) && (
@@ -323,13 +325,14 @@ function renderBlogFigureCard(
         src={img.url}
         alt={img.alt || 'Hình ảnh phóng sự cưới'}
         orientation={img.orientation}
+        objectPosition="object-[50%_18%]"
         aspectRatio={resolvedAspect.includes('3/4') ? '3/4' : '3/2'}
         aspectClassName={resolvedAspect}
         priority={isPriority}
         watermark
         watermarkText="PlusMoments Photography"
-        className="rounded-2xl border border-[#E8E2D9] shadow-sm"
-        imageClassName="w-full h-full object-cover block"
+        className="rounded-sm border border-[#A68256]/22"
+        imageClassName="w-full h-full object-cover object-[50%_18%] block"
       />
       {img.caption && (
         <figcaption className="mt-2.5 sm:mt-3 text-center text-xs sm:text-sm text-[#78716C] italic font-serif max-w-xl px-4 leading-relaxed">
@@ -636,17 +639,18 @@ export default async function BlogPostPage({ params }: Props) {
           </div>
         </div>
 
-        {/* Featured Wide Cover Image (Art Print Frame) */}
-        <div className="relative aspect-[16/9] w-full rounded-sm overflow-hidden border border-[#A68256]/22 bg-[#F3EDE4]">
+        {/* Featured Wide Cover Image (Art Print Frame, Portrait-Safe Focal Point) */}
+        <div className="relative aspect-[16/10] w-full rounded-sm overflow-hidden border border-[#A68256]/22 bg-[#F3EDE4]">
           <ProgressiveImage
             src={post.coverImage || ''}
             alt={post.title}
             priority={true}
-            aspectRatio="16/9"
-            aspectClassName="aspect-[16/9]"
+            objectPosition="object-[50%_18%]"
+            aspectRatio="16/10"
+            aspectClassName="aspect-[16/10]"
             sizes="(max-width: 1024px) 100vw, 1024px"
             className="w-full h-full"
-            imageClassName="w-full h-full object-cover"
+            imageClassName="w-full h-full object-cover object-[50%_18%]"
           />
         </div>
 
@@ -796,11 +800,12 @@ export default async function BlogPostPage({ params }: Props) {
                     <ProgressiveImage
                       src={album.coverImage || ''}
                       alt={album.title}
+                      objectPosition="object-[50%_18%]"
                       aspectRatio="4/3"
                       aspectClassName="aspect-[4/3]"
                       sizes="(max-width: 640px) 92vw, (max-width: 1024px) 45vw, 320px"
                       className="w-full h-full"
-                      imageClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+                      imageClassName="w-full h-full object-cover object-[50%_18%] group-hover:scale-105 transition-transform duration-700 ease-out"
                     />
                     {album.concept && (
                       <span className="absolute top-3 left-3 z-10 px-2.5 py-0.5 rounded-full bg-charcoal-900/80 backdrop-blur-xs text-[10px] uppercase tracking-wider text-champagne-light font-medium">

@@ -56,7 +56,7 @@ export function AlbumCard({ album, priority = false, idx = 0 }: AlbumCardProps) 
             priority={priority}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 420px"
             className="w-full h-full"
-            imageClassName="object-cover group-hover:scale-105 transition-transform duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none pointer-events-none"
+            imageClassName="object-cover object-[50%_18%] group-hover:scale-105 transition-transform duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none pointer-events-none"
           />
           {album.videoUrl && (
             <div className="absolute top-2.5 right-2.5 px-2 py-0.5 bg-[#181512]/75 backdrop-blur-md rounded-sm text-[9px] tracking-[0.16em] uppercase font-medium text-[#D4B996] flex items-center gap-1 border border-[#D4B996]/35">

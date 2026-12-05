@@ -70,9 +70,10 @@ export function FeaturedBlogSection({ posts }: FeaturedBlogSectionProps) {
                       src={post.coverImage || '/placeholder.jpg'}
                       alt={post.title}
                       aspectRatio="16/10"
+                      objectPosition="object-[50%_18%]"
                       sizes="(max-width: 640px) 92vw, (max-width: 1024px) 45vw, 420px"
                       className="w-full h-full"
-                      imageClassName="object-cover transition-transform duration-700 group-hover:scale-105 select-none pointer-events-none"
+                      imageClassName="object-cover object-[50%_18%] transition-transform duration-700 group-hover:scale-105 select-none pointer-events-none"
                     />
                     {post.category && (
                       <span className="absolute top-3 left-3 z-20 px-3 py-1 bg-white/90 backdrop-blur-md text-[11px] font-medium tracking-wider uppercase text-[#2E2824] rounded-full shadow-sm pointer-events-none">

@@ -205,27 +205,39 @@ export function FeaturedAlbumsSection({
       )}
 
       {/* =========================================================================
-          2. CURATED EXHIBITION GRID — BẤT ĐỐI XỨNG PHÒNG TRANH (4:5 XEN KẼ 16:10)
-          - Card #0: Portrait 4:5 (5 cols), Card #1: Landscape 16:10 lệch nhịp (7 cols, md:mt-14),
-            Card #2: Landscape 16:10 trung tâm (8 cols)
-          - Khung ảnh nghệ thuật rounded-sm viền mảnh hairline #A68256/22
+          2. CURATED EXHIBITION GRID — BẤT ĐỐI XỨNG PHÒNG TRANH & PORTRAIT-SAFE
+          - Card #0 (Cột trái / thẻ đứng): aspect-[4/5] + object-[50%_18%]
+          - Card #1 (Cột phải / thẻ ngang cân đối): aspect-[4/3] + object-[50%_18%] (không dùng 16:9/16:10 dẹt gây cắt đầu)
+          - Card #2 (Thẻ ngang lớn phía dưới): aspect-[4/3] md:aspect-[16/10] + object-[50%_20%]
           - Chú thích phòng tranh tối giản: Eyebrow Concept + Tên cặp đôi/Tiêu đề Serif + gạch mảnh vàng đồng mở rộng khi hover
       ========================================================================= */}
       <div className="group/gallery grid grid-cols-1 md:grid-cols-12 gap-10 lg:gap-12 items-start">
         {displayedAlbums.map((album, idx) => {
           const coverSrc = getCoverImageSrc(album);
           const isSignature = idx === 0;
-          const isLandscapeFeature = idx % 2 === 1 || (idx === 2 && displayedAlbums.length === 3);
+          const isBottomHero = idx === 2 && displayedAlbums.length === 3;
+          const isRightCard = idx === 1;
 
           const colSpanClass =
             idx === 0
               ? 'md:col-span-5'
               : idx === 1
-              ? 'md:col-span-7 md:mt-14'
-              : 'md:col-span-8 md:col-start-3';
+              ? 'md:col-span-7 md:mt-10'
+              : 'md:col-span-10 md:col-start-2';
 
-          const aspectClass = isLandscapeFeature ? 'aspect-[16/10]' : 'aspect-[4/5]';
-          const aspectRatioProp = isLandscapeFeature ? '16/10' : '4/5';
+          const aspectClass = isBottomHero
+            ? 'aspect-[4/3] md:aspect-[16/10]'
+            : isRightCard
+            ? 'aspect-[4/3]'
+            : 'aspect-[4/5]';
+
+          const aspectRatioProp = isBottomHero
+            ? '16/10'
+            : isRightCard
+            ? '4/3'
+            : '4/5';
+
+          const focalPosition = isBottomHero ? 'object-[50%_20%]' : 'object-[50%_18%]';
 
           return (
             <div
@@ -247,18 +259,18 @@ export function FeaturedAlbumsSection({
                       alt={album.title}
                       aspectRatio={aspectRatioProp}
                       aspectClassName={aspectClass}
-                      orientation={isLandscapeFeature ? 'landscape' : 'portrait'}
-                      objectPosition={isLandscapeFeature ? 'object-center' : 'object-[50%_20%]'}
+                      orientation={idx === 0 ? 'portrait' : 'landscape'}
+                      objectPosition={focalPosition}
                       priority={idx < 3}
                       sizes={
-                        isLandscapeFeature
-                          ? '(max-width: 768px) 100vw, 60vw'
+                        isBottomHero
+                          ? '(max-width: 768px) 100vw, 80vw'
+                          : isRightCard
+                          ? '(max-width: 768px) 100vw, 58vw'
                           : '(max-width: 768px) 100vw, 42vw'
                       }
                       className="w-full h-full"
-                      imageClassName={`object-cover w-full h-full ${
-                        isLandscapeFeature ? 'object-center' : 'object-[50%_20%]'
-                      } group-hover/card:scale-105 transition-transform duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none`}
+                      imageClassName={`object-cover w-full h-full ${focalPosition} group-hover/card:scale-105 transition-transform duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none`}
                     />
 
                     {/* Lớp phủ gradient ấm tinh tế + nhãn Khám phá câu chuyện → khi hover */}

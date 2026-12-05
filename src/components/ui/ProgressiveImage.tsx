@@ -93,8 +93,8 @@ export function ProgressiveImage({
     aspectClassName ||
     (aspectRatio ? `aspect-[${aspectRatio.replace(/\s+/g, '')}]` : defaultAspectClass);
 
-  // Default portrait focal point to 50% 18% (prioritize head/face to prevent cropping)
-  const defaultObjectPosition = isPortrait ? 'object-[50%_18%]' : 'object-center';
+  // Default focal point to 50% 18% across all wedding photography (always prioritize head/face to prevent cropping)
+  const defaultObjectPosition = 'object-[50%_18%]';
   const resolvedObjectPosition = objectPosition || defaultObjectPosition;
 
   // Mark loaded and remember permanently in module cache

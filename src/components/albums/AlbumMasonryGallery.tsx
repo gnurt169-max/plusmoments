@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
 import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import {
@@ -122,11 +121,11 @@ export function AlbumMasonryGallery({
   const currentItem = selectedIndex !== null ? validMedia[selectedIndex] : null;
   const isCurrentLiked = currentItem ? Boolean(likedPhotos[currentItem.id]) : false;
 
-  // Single Photo Card Render Component
+  // Single Photo Card Render Component (Natural uncropped aspect ratio w-full h-auto)
   const renderPhotoCard = (
     item: GalleryMediaItem,
     originalIndex: number,
-    aspectClass: string
+    _aspectClass: string
   ) => {
     const isLiked = Boolean(likedPhotos[item.id]);
 
@@ -140,37 +139,29 @@ export function AlbumMasonryGallery({
           delay: (originalIndex % 3) * 0.06,
           ease: LUXURY_EASE,
         }}
-        className={`overflow-hidden rounded-2xl bg-white shadow-md hover:shadow-2xl border border-stone-200/80 group transition-shadow duration-500 relative w-full ${aspectClass}`}
+        onClick={() => handleOpenLightbox(originalIndex)}
+        onContextMenu={(e) => e.preventDefault()}
+        onDragStart={(e) => e.preventDefault()}
+        className="overflow-hidden rounded-sm bg-[#F3EDE4] border border-[#A68256]/20 hover:border-[#A68256]/50 shadow-[0_6px_22px_rgba(28,25,23,0.04)] hover:shadow-[0_14px_36px_rgba(28,25,23,0.1)] group transition-all duration-500 relative w-full cursor-pointer select-none"
       >
-        <ProgressiveImage
+        <img
           src={item.url}
           alt={item.altText || `${albumTitle} - Ảnh cưới ${originalIndex + 1}`}
-          priority={false}
-          orientation={item.orientation}
-          objectPosition={item.orientation === 'portrait' ? 'object-[50%_18%]' : 'object-center'}
-          aspectRatio={
-            aspectClass.includes('16/9')
-              ? '16/9'
-              : aspectClass.includes('4/5')
-              ? '4/5'
-              : aspectClass.includes('3/4')
-              ? '3/4'
-              : '3/2'
-          }
-          aspectClassName={aspectClass}
-          sizes={
-            aspectClass.includes('16/9')
-              ? '100vw'
-              : aspectClass.includes('4/5')
-              ? '(max-width: 640px) 100vw, (max-width: 1024px) 33vw, 420px'
-              : aspectClass.includes('3/4')
-              ? '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 420px'
-              : '(max-width: 768px) 100vw, 640px'
-          }
-          onClick={() => handleOpenLightbox(originalIndex)}
-          className="w-full h-full cursor-pointer"
-          imageClassName="w-full h-full object-cover block group-hover:scale-[1.03] transition-transform duration-700 ease-out"
+          width={item.width || undefined}
+          height={item.height || undefined}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          className="w-full h-auto block pointer-events-none select-none group-hover:scale-[1.02] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
         />
+
+        {/* Subtle luxury watermark */}
+        <div
+          className="absolute bottom-3 right-3 z-15 pointer-events-none select-none px-2.5 py-1 rounded-sm bg-black/35 backdrop-blur-xs text-[10px] tracking-widest uppercase font-serif text-white/80 border border-white/10"
+          aria-hidden="true"
+        >
+          PlusMoments Photography
+        </div>
 
         {/* Heart Button on Top-Right Corner (compact, subtle, never blocks head/face) */}
         <button
@@ -187,12 +178,9 @@ export function AlbumMasonryGallery({
         </button>
 
         {/* Hover overlay hint */}
-        <div
-          onClick={() => handleOpenLightbox(originalIndex)}
-          className="absolute inset-0 z-20 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center cursor-pointer pointer-events-none"
-        >
-          <span className="p-3 bg-white/90 backdrop-blur-xs text-charcoal-900 rounded-full shadow-lg transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
-            <Maximize2 className="w-4 h-4 text-luxury-700" />
+        <div className="absolute inset-0 z-10 bg-[#181512]/25 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center pointer-events-none">
+          <span className="p-3 bg-[#FAF7F2]/90 backdrop-blur-xs text-[#1C1917] rounded-full shadow-lg transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
+            <Maximize2 className="w-4 h-4 text-[#A68256]" />
           </span>
         </div>
 

@@ -107,6 +107,11 @@ Mỗi section phải thể hiện rõ 3 tầng phân cấp chữ chuẩn tạp c
 - **Bất đối xứng có chủ đích (Editorial Rhythm):**
   - Kết hợp tỷ lệ chân dung dọc **`aspect-[4/5]`** xen kẽ khung ngang điện ảnh **`aspect-[16/10]`** (hoặc `3:2`) tạo nhịp điệu thị giác giàu cảm xúc như tạp chí in.
   - Có thể kết hợp khoảng lệch cột tinh tế trên Desktop (`md:mt-10` cho cột xen kẽ) và khoảng cách thoáng (`gap-8 lg:gap-12`).
+- **Quy tắc bắt buộc Portrait-Safe Cropping (Chống cắt đầu & khuôn mặt cô dâu chú rể):**
+  - **TUYỆT ĐỐI KHÔNG BAO GIỜ dùng `object-center` mặc định** cho ảnh cưới, ảnh bìa Album, ảnh minh họa Blog hay avatar cặp đôi.
+  - Luôn đặt tâm lấy nét ưu tiên vùng đầu/khuôn mặt ở 1/3 phía trên bằng **`object-[50%_18%]`** (hoặc `object-[50%_20%]` cho banner ngang rộng).
+  - Ưu tiên khung tỷ lệ cân đối cho ảnh bìa Album: **`aspect-[4/5]`** (thẻ đứng) và **`aspect-[4/3]`** hoặc **`aspect-[5/4]`** (thẻ ngang) thay vì `aspect-[16/9]` quá dẹt dễ xén mất đầu người.
+  - Trong trang chi tiết Album (`/bo-suu-tap/[slug]`), hiển thị gallery theo **tỷ lệ tự nhiên nguyên bản (`w-full h-auto`)** để bảo toàn 100% bố cục tác phẩm của nhiếp ảnh gia.
 - **Chú thích tối giản kiểu phòng tranh (Museum Placard Caption):**
   - Đặt gọn bên dưới khung ảnh: Dòng 1 là Eyebrow siêu nhỏ (`10px - 11px`, `tracking-[0.2em]`, `#8C8275`) ghi Concept / Địa điểm; Dòng 2 là Tiêu đề Serif thanh mảnh (`#1C1917`), tuyệt đối không đè chữ rối rắm lên mặt cô dâu chú rể.
 
@@ -157,4 +162,4 @@ Mỗi section phải thể hiện rõ 3 tầng phân cấp chữ chuẩn tạp c
 - [ ] Tiêu đề Display Serif dùng `font-normal`/`font-medium`, `leading-[1.12]` và điểm xuyết `italic`.
 - [ ] Khoảng thở giữa các section đạt `py-24 md:py-32`.
 - [ ] Không lạm dụng `rounded-3xl` hay `shadow-xl` tối nặng; dùng `rounded-xl`/`rounded-2xl` (thẻ), `rounded-none`/`rounded-sm` (ảnh nghệ thuật) và viền mảnh `1px solid rgba(166, 130, 86, 0.22)`.
-- [ ] Lưới ảnh phòng tranh có nhịp bất đối xứng (`4:5` xen kẽ `16:10`), chú thích tối giản đặt ngoài vùng ảnh.
+- [ ] Lưới ảnh phòng tranh có nhịp bất đối xứng (`4:5` xen kẽ `4:3` / `16:10`), toàn bộ ảnh bìa cưới dùng **`object-[50%_18%]`** (không dùng `object-center` gây cắt đầu), và ảnh trong chi tiết Album giữ tỷ lệ gốc `w-full h-auto`.

@@ -365,7 +365,7 @@ export function CinematicHeroBanner({
               priority
               unoptimized
               sizes="100vw"
-              className="object-cover object-center select-none pointer-events-none"
+              className="object-cover object-[50%_20%] select-none pointer-events-none"
             />
           </div>
         ) : null}
@@ -421,7 +421,7 @@ export function CinematicHeroBanner({
                         fill
                         unoptimized
                         sizes="(max-width: 1280px) 240px, 320px"
-                        className="object-cover object-[50%_20%] select-none transition-transform duration-700 group-hover:scale-108"
+                        className="object-cover object-[50%_18%] select-none transition-transform duration-700 group-hover:scale-108"
                       />
 
                       {/* Subtle warm shimmer gradient overlay */}
@@ -576,7 +576,7 @@ export function CinematicHeroBanner({
                         fill
                         unoptimized
                         sizes="140px"
-                        className="object-cover object-[50%_20%] select-none"
+                        className="object-cover object-[50%_18%] select-none"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-white/10 opacity-50" />
                       <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[#E5C585] text-[7.5px] font-mono font-semibold">

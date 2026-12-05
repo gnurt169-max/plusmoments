@@ -101,7 +101,7 @@ export function TestimonialsSection({
                         alt={test.coupleNames}
                         fill
                         sizes="48px"
-                        className="object-cover"
+                        className="object-cover object-[50%_18%]"
                       />
                     </div>
                   )}
