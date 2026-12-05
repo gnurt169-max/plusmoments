@@ -153,7 +153,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
           {/* Dynamic Category Pills with Smooth Framer Motion layoutId */}
           <nav
             aria-label="Lọc chuyên mục Cẩm Nang Cưới"
-            className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 lg:flex-wrap no-scrollbar"
+            className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory px-5 -mx-5 sm:px-6 sm:-mx-6 lg:mx-0 lg:px-0 pb-1 lg:pb-0 lg:flex-wrap"
           >
             {categoryItems.map((item) => {
               const isActive = selectedCategory === item.name;
@@ -163,7 +163,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   type="button"
                   onClick={() => handleSelectCategory(item.name)}
                   aria-pressed={isActive}
-                  className={`relative shrink-0 px-4 py-2 rounded-full text-xs tracking-[0.12em] uppercase transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] ${
+                  className={`relative shrink-0 snap-start whitespace-nowrap min-h-[44px] lg:min-h-0 px-4 py-2 rounded-full text-xs tracking-[0.12em] uppercase transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] ${
                     isActive
                       ? 'text-[#FAF7F2] font-medium'
                       : 'text-[#57534E] hover:text-[#1C1917] border border-[#A68256]/25 bg-[#FDFBF7]/75 hover:border-[#A68256]/55'

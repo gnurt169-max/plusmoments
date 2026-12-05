@@ -72,8 +72,8 @@ export function AllPackagesCatalog({
     <div className="w-full space-y-10">
       {/* CATEGORY FILTER TABS (Tự bọc dòng mềm mại, không bao giờ tràn mép phải màn hình 100vw) */}
       {dynamicCategories.length > 1 && (
-        <div className="flex items-center justify-center px-4">
-          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 p-1.5 bg-[#F5F2EB] rounded-2xl sm:rounded-full border border-stone-200/90 shadow-2xs max-w-full">
+        <div className="flex items-center md:justify-center">
+          <div className="flex flex-nowrap items-center overflow-x-auto no-scrollbar snap-x snap-mandatory gap-2 px-5 -mx-5 w-[calc(100%+2.5rem)] md:w-auto md:mx-0 md:inline-flex md:flex-wrap md:justify-center md:gap-1.5 md:p-1.5 md:bg-[#F5F2EB] md:rounded-full md:border md:border-stone-200/90 md:shadow-2xs md:max-w-full">
             {categories.map((cat) => {
               const isActive =
                 cat.key === 'ALL'
@@ -86,10 +86,10 @@ export function AllPackagesCatalog({
                   onClick={() => setSelectedCategory(cat.key)}
                   aria-label={`Lọc gói dịch vụ: ${cat.label}`}
                   aria-pressed={isActive}
-                  className={`px-3.5 sm:px-6 py-2 rounded-full text-xs uppercase tracking-wider font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`shrink-0 snap-start min-h-[44px] md:min-h-0 px-4 sm:px-6 py-2 rounded-full text-xs uppercase tracking-wider font-medium transition-all whitespace-nowrap cursor-pointer ${
                     isActive
                       ? 'bg-[#2E2824] text-white shadow-sm font-semibold'
-                      : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/50'
+                      : 'bg-[#FDFBF7] md:bg-transparent border border-[#A68256]/25 md:border-transparent text-stone-600 hover:text-stone-900 hover:bg-stone-200/50'
                   }`}
                 >
                   {cat.label}

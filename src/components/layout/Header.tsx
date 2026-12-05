@@ -4,13 +4,16 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { Menu, X, Sparkles, Phone, MapPin, MessageCircle, ArrowRight } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { X, Phone, MapPin, ArrowRight } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { trackHotlineClick, trackZaloClick } from '@/lib/tracking';
 import { ChampagneScrollProgress, MagneticWrap } from '@/components/motion/LuxuryPrimitives';
 
 // Tách biệt hoàn toàn JS & CSS của Modal tư vấn khỏi thanh Header Above-the-fold
+const LUXURY_EASE = [0.22, 1, 0.36, 1] as const;
+
 const ConsultationModal = dynamic(
   () => import('@/components/common/ConsultationModal'),
   { ssr: false }
@@ -91,10 +94,10 @@ export function Header(props: HeaderProps) {
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-40 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] min-h-[72px] sm:min-h-[80px] h-20 flex items-center ${
+        className={`fixed top-0 left-0 right-0 z-40 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] h-16 lg:h-20 flex items-center ${
           isTransparentHero
-            ? 'bg-gradient-to-b from-[#14110F]/65 via-[#14110F]/25 to-transparent border-b border-transparent py-4'
-            : 'bg-[#FAF7F2]/90 backdrop-blur-md border-b border-[#A68256]/20 shadow-[0_8px_30px_rgba(28,25,23,0.06)] py-3'
+            ? 'bg-gradient-to-b from-[#14110F]/65 via-[#14110F]/25 to-transparent border-b border-transparent lg:py-4'
+            : 'bg-[#FAF7F2]/90 backdrop-blur-md border-b border-[#A68256]/20 shadow-[0_8px_30px_rgba(28,25,23,0.06)] lg:py-3'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
@@ -172,24 +175,25 @@ export function Header(props: HeaderProps) {
             </div>
           </div>
 
-          {/* MOBILE & TABLET LAYOUT (< lg): Centered Logo & Thumb-friendly Hamburger */}
-          <div className="flex lg:hidden items-center justify-between relative h-10">
-            {/* Left: Hamburger Button */}
+          {/* MOBILE & TABLET TOP BAR (< lg): 3-Point Balanced Couture Layout */}
+          <div className="flex lg:hidden items-center justify-between relative h-16">
+            {/* Left: Asymmetric 2-Line Editorial Menu Button (44x44 touch target) */}
             <button
               type="button"
-              aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu điều hướng'}
+              aria-label="Mở menu điều hướng"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="pm-mobile-drawer"
               onClick={() => setMobileMenuOpen(true)}
-              className={`p-2 -ml-2 rounded-xl active:scale-95 transition-all cursor-pointer z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 ${
-                isTransparentHero
-                  ? 'text-white hover:bg-white/10'
-                  : 'text-[#1C1917] hover:bg-stone-200/60'
+              className={`relative z-10 w-11 h-11 -ml-2 pl-2 inline-flex flex-col items-start justify-center gap-[7px] rounded-full active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 ${
+                isTransparentHero ? 'text-[#FAF7F2]' : 'text-[#1C1917]'
               }`}
             >
-              <Menu className="w-6 h-6" />
+              <span className="block w-[22px] h-[1.5px] rounded-full bg-current" aria-hidden="true" />
+              <span className="block w-[14px] h-[1.5px] rounded-full bg-current" aria-hidden="true" />
             </button>
 
-            {/* Center: Brand Logo (Centered perfectly on mobile) */}
-            <div className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center">
+            {/* Center: Brand Logo (Absolute Optical Center) */}
+            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center max-w-[60vw]">
               <Link href="/" className="inline-block hover:opacity-85 transition-opacity outline-none border-0 select-none">
                 <BrandLogo
                   variant={isTransparentHero ? 'light' : 'dark'}
@@ -198,8 +202,18 @@ export function Header(props: HeaderProps) {
               </Link>
             </div>
 
-            {/* Right: Spacer for perfect symmetrical balance with hamburger button */}
-            <div className="w-10 h-10 -mr-2 pointer-events-none" aria-hidden="true" />
+            {/* Right: Slim Champagne "Tư Vấn" Thumb Button */}
+            <button
+              type="button"
+              onClick={() => setIsConsultModalOpen(true)}
+              aria-label="Mở form tư vấn concept cưới"
+              className={`relative z-10 -mr-1 min-h-[44px] min-w-[44px] px-2 inline-flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.16em] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 rounded-full ${
+                isTransparentHero ? 'text-[#E5C585]' : 'text-[#856740]'
+              }`}
+            >
+              <Phone className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
+              <span className="hidden min-[380px]:inline">Tư Vấn</span>
+            </button>
           </div>
         </div>
 
@@ -210,112 +224,129 @@ export function Header(props: HeaderProps) {
       {/* =========================================================================
           FULLSCREEN CINEMATIC MOBILE DRAWER (Mobile-First Experience)
       ========================================================================= */}
-      {mobileMenuOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          data-lenis-prevent
-          className="lg:hidden fixed inset-0 z-50 bg-[#FAF7F2] text-[#1C1917] flex flex-col justify-between p-6 sm:p-8 animate-in fade-in duration-200 select-none overflow-y-auto"
-        >
-          {/* Top Bar: Brand Logo & Close Button */}
-          <div className="flex items-center justify-between border-b border-[#E6DDD0] pb-4">
-            <Link
-              href="/"
-              onClick={() => setMobileMenuOpen(false)}
-              className="inline-block"
-            >
-              <BrandLogo variant="dark" logoAccentColor="#856740" />
-            </Link>
-
-            <button
-              type="button"
-              aria-label="Đóng menu"
-              onClick={() => setMobileMenuOpen(false)}
-              className="p-2.5 rounded-full bg-[#EAE2D5] hover:bg-[#DDD2C0] text-[#1C1917] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#856740] focus-visible:ring-offset-2"
-            >
-              <X className="w-6 h-6" />
-            </button>
-          </div>
-
-          {/* Navigation Links: Editorial magazine table of contents */}
-          <nav className="py-8 space-y-1" aria-label="Menu di động toàn màn hình">
-            <p className="text-[10px] font-sans uppercase tracking-[0.24em] text-[#A68256] font-semibold pb-3">
-              ✦ Mục Lục PlusMoments
-            </p>
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            id="pm-mobile-drawer"
+            key="pm-mobile-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu điều hướng PlusMoments"
+            data-lenis-prevent
+            initial={{ opacity: 0, y: -16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.45, ease: LUXURY_EASE }}
+            className="lg:hidden fixed inset-0 z-50 h-[100dvh] bg-[#FAF7F2] text-[#1C1917] flex flex-col select-none overflow-y-auto overscroll-contain"
+          >
+            {/* Drawer Top Bar: mirrors 3-point header (Close — Logo — spacer) */}
+            <div className="relative shrink-0 flex items-center justify-between h-16 px-4 border-b border-[#A68256]/20">
+              <button
+                type="button"
+                aria-label="Đóng menu"
                 onClick={() => setMobileMenuOpen(false)}
-                className="group flex items-center justify-between py-3.5 border-b border-[#A68256]/20 hover:border-[#A68256] transition-colors"
+                className="relative z-10 w-11 h-11 -ml-2 inline-flex items-center justify-center rounded-full text-[#1C1917] hover:bg-[#F3EDE4] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256]"
               >
-                <div className="flex items-baseline gap-3.5">
-                  <span className="font-mono text-[11px] text-[#A68256] font-medium">
-                    {link.num}
-                  </span>
-                  <span className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] group-hover:text-[#A68256] tracking-tight transition-colors">
-                    {link.name}
-                  </span>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#A68256]/70 group-hover:text-[#A68256] group-hover:translate-x-1 transition-all" />
+                <X className="w-5 h-5 stroke-[1.5]" />
+              </button>
+
+              <Link
+                href="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 inline-block"
+              >
+                <BrandLogo variant="dark" logoAccentColor="#856740" />
               </Link>
-            ))}
-          </nav>
 
-          {/* Bottom Drawer Content: Direct Contacts & Showroom Address */}
-          <div className="space-y-4 pt-4 border-t border-[#E6DDD0]">
-            {/* Showroom Address */}
-            <div className="flex items-start gap-2.5 text-xs">
-              <MapPin className="w-4 h-4 text-[#9A7448] shrink-0 mt-0.5" />
-              <span className="text-[#44403C] font-medium leading-relaxed">{studioAddress}</span>
+              <span className="w-11 h-11" aria-hidden="true" />
             </div>
 
-            {/* Quick Contact Buttons Row */}
-            <div className="grid grid-cols-2 gap-3">
-              <a
-                href={`tel:${cleanPhone}`}
-                onClick={() => {
-                  trackHotlineClick(cleanPhone, 'mobile_fullscreen_drawer', contact.googleAdsPhoneConversionLabel);
-                  setMobileMenuOpen(false);
-                }}
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border border-[#E6DDD0] text-[#1C1917] text-xs font-semibold shadow-2xs hover:bg-[#F5EFE6] transition-colors"
-              >
-                <Phone className="w-4 h-4 text-emerald-600" />
-                <span>{hotlineDisplay}</span>
-              </a>
+            {/* Editorial Magazine Table of Contents */}
+            <nav className="flex-1 px-5 pt-8 pb-6" aria-label="Menu di động toàn màn hình">
+              <p className="text-[10px] font-sans uppercase tracking-[0.24em] text-[#A68256] font-semibold pb-4">
+                ✦ Mục Lục PlusMoments
+              </p>
+              <ul>
+                {navLinks.map((link, index) => {
+                  const isActiveRoute =
+                    pathname === link.href || (link.href !== '/' && pathname?.startsWith(`${link.href}/`));
+                  return (
+                    <motion.li
+                      key={link.href}
+                      initial={{ opacity: 0, y: 14 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.5, delay: 0.08 + index * 0.05, ease: LUXURY_EASE }}
+                    >
+                      <Link
+                        href={link.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="group flex items-center justify-between min-h-[56px] py-3 border-b border-[#A68256]/18"
+                      >
+                        <span className="flex items-baseline gap-4">
+                          <span className="font-serif italic text-sm text-[#A68256] w-6">
+                            {link.num}.
+                          </span>
+                          <span
+                            className={`font-serif text-2xl sm:text-3xl font-normal tracking-tight transition-colors ${
+                              isActiveRoute ? 'text-[#A68256]' : 'text-[#1C1917] group-hover:text-[#A68256]'
+                            }`}
+                          >
+                            {link.name}
+                          </span>
+                        </span>
+                        <ArrowRight className="w-4 h-4 text-[#A68256]/60 group-hover:text-[#A68256] group-hover:translate-x-1 transition-all" />
+                      </Link>
+                    </motion.li>
+                  );
+                })}
+              </ul>
+            </nav>
 
-              <a
-                href={zaloUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => {
-                  trackZaloClick(cleanPhone, 'mobile_fullscreen_drawer', contact.googleAdsZaloConversionLabel);
-                  setMobileMenuOpen(false);
-                }}
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border border-[#E6DDD0] text-[#1C1917] text-xs font-semibold shadow-2xs hover:bg-[#F5EFE6] transition-colors"
-              >
-                <div className="w-4 h-4 rounded-full bg-[#0068FF] text-white flex items-center justify-center text-[8px] font-bold">
-                  Z
+            {/* Studio Concierge Footer */}
+            <div className="shrink-0 px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] border-t border-[#A68256]/20 bg-[#F3EDE4]/60 space-y-4">
+              <div className="space-y-2.5 text-[13px]">
+                <div className="flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span className="text-[#57534E] font-light leading-relaxed">{studioAddress}</span>
                 </div>
-                <span>Chat Zalo</span>
-              </a>
-            </div>
+                <a
+                  href={`tel:${cleanPhone}`}
+                  onClick={() => {
+                    trackHotlineClick(cleanPhone, 'mobile_fullscreen_drawer', contact.googleAdsPhoneConversionLabel);
+                  }}
+                  className="flex items-center gap-2.5 min-h-[44px] text-[#1C1917]"
+                >
+                  <Phone className="w-4 h-4 text-[#A68256] shrink-0" aria-hidden="true" />
+                  <span className="font-serif text-lg tracking-wide">{hotlineDisplay}</span>
+                  <span className="text-[10px] uppercase tracking-[0.18em] text-[#8C8275]">Hotline</span>
+                </a>
+                <a
+                  href={zaloUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    trackZaloClick(cleanPhone, 'mobile_fullscreen_drawer', contact.googleAdsZaloConversionLabel);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] font-medium text-[#856740] underline underline-offset-4 decoration-[#A68256]/40"
+                >
+                  Chat Zalo với Concierge
+                </a>
+              </div>
 
-            {/* Full-width CTA Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setIsConsultModalOpen(true);
-              }}
-              className="w-full py-3.5 rounded-xl bg-[#1C1917] hover:bg-stone-800 text-[#E5C799] font-serif text-sm uppercase tracking-wider font-semibold shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-[#E5C799]" />
-              <span>Tư Vấn Concept &amp; Gói Chụp</span>
-            </button>
-          </div>
-        </div>
-      )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setIsConsultModalOpen(true);
+                }}
+                className="w-full min-h-[48px] rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center gap-2 active:scale-[0.99] transition-colors cursor-pointer"
+              >
+                <span>Đặt Lịch Tư Vấn Riêng ✦</span>
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Global Consultation Modal (Chỉ nạp JS/CSS khi người dùng click mở) */}
       {isConsultModalOpen && (

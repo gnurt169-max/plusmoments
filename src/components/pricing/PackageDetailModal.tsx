@@ -1133,7 +1133,7 @@ export function PackageDetailModal({
                     <img
                       src={imgUrl}
                       alt={`Thumbnail ${i + 1}`}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover object-[50%_18%]"
                       loading="lazy"
                     />
                   </button>

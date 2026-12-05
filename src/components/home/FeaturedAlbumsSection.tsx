@@ -176,7 +176,7 @@ export function FeaturedAlbumsSection({
           1. BỘ LỌC CONCEPT NHẸ NHÀNG (TỰ ĐỘNG ẨN CÁC TAB KHÔNG CÓ DỮ LIỆU)
       ========================================================================= */}
       {availableCategories.length > 2 && (
-        <div className="flex items-center justify-center flex-wrap gap-2 sm:gap-2.5">
+        <div className="flex flex-nowrap items-center overflow-x-auto no-scrollbar snap-x snap-mandatory gap-2 px-5 -mx-5 md:mx-0 md:px-0 md:flex-wrap md:justify-center md:overflow-visible sm:gap-2.5">
           {availableCategories.map((cat) => {
             const isActive = activeTab === cat.id;
             return (
@@ -184,7 +184,7 @@ export function FeaturedAlbumsSection({
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveTab(cat.id)}
-                className={`relative px-4 sm:px-5 py-2 rounded-full text-xs sm:text-[13px] font-sans tracking-[0.14em] uppercase transition-colors duration-300 cursor-pointer ${
+                className={`relative shrink-0 snap-start whitespace-nowrap min-h-[44px] md:min-h-0 px-4 sm:px-5 py-2 rounded-full text-xs sm:text-[13px] font-sans tracking-[0.14em] uppercase transition-colors duration-300 cursor-pointer ${
                   isActive
                     ? 'text-[#E5C585] font-medium'
                     : 'bg-[#F5F2EB] text-stone-600 hover:text-stone-900 hover:bg-[#EAE4DC]'

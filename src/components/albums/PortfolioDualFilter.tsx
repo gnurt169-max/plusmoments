@@ -229,7 +229,7 @@ export function PortfolioDualFilter({
       ========================================================================= */}
       <div className="md:hidden bg-white/95 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 border border-[#E8E0D5] shadow-xs space-y-2 select-none">
         {/* TẦNG 1: CONCEPT — Cuộn ngang 1 dòng */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 scroll-smooth -mx-1 px-1">
+        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory py-0.5 scroll-smooth -mx-2.5 px-2.5">
           {conceptsList.map((c) => {
             const isActive =
               c.value === 'Tất Cả'
@@ -242,7 +242,7 @@ export function PortfolioDualFilter({
                 key={`m-concept-${c.value}`}
                 type="button"
                 onClick={() => handleConceptChange(c.value)}
-                className={`relative shrink-0 px-3 py-1.5 rounded-full text-[11px] uppercase tracking-wider transition-colors duration-200 select-none whitespace-nowrap cursor-pointer active:scale-95 ${
+                className={`relative shrink-0 snap-start min-h-[40px] px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-wider transition-colors duration-200 select-none whitespace-nowrap cursor-pointer active:scale-95 ${
                   isActive
                     ? 'text-[#FAF7F2] font-semibold'
                     : 'bg-[#FAF7F2] text-charcoal-700 hover:bg-[#F3EDE2] border border-[#E8E0D5]/80 font-normal'
@@ -262,7 +262,7 @@ export function PortfolioDualFilter({
         </div>
 
         {/* TẦNG 2: ĐỊA ĐIỂM + VIDEO HIGHLIGHT — Cuộn ngang 1 dòng */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 scroll-smooth -mx-1 px-1">
+        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory py-0.5 scroll-smooth -mx-2.5 px-2.5">
           {hasVideoCount > 0 && (
             <button
               type="button"
@@ -289,7 +289,7 @@ export function PortfolioDualFilter({
                 key={`m-loc-${loc.value}`}
                 type="button"
                 onClick={() => handleLocationChange(loc.value)}
-                className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-medium transition-all duration-200 select-none whitespace-nowrap cursor-pointer active:scale-95 ${
+                className={`shrink-0 snap-start min-h-[40px] inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-[11px] font-medium transition-all duration-200 select-none whitespace-nowrap cursor-pointer active:scale-95 ${
                   isActive
                     ? 'bg-amber-900 text-white font-semibold shadow-xs'
                     : 'bg-[#FAF7F2] text-stone-700 hover:bg-[#F3EDE2] border border-[#E8E0D5]/80'

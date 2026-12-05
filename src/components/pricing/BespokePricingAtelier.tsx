@@ -227,10 +227,10 @@ export function BespokePricingAtelier({
       {/* ================================================================= */}
       <nav
         aria-label="Điều hướng nhanh trang Gói Dịch Vụ"
-        className="sticky top-[64px] md:top-[76px] z-30 bg-[#FAF7F2]/92 backdrop-blur-md border-y border-[#A68256]/22"
+        className="sticky top-16 lg:top-20 z-30 bg-[#FAF7F2]/92 backdrop-blur-md border-y border-[#A68256]/22"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-3 text-xs whitespace-nowrap">
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar snap-x px-5 -mx-5 sm:px-6 sm:-mx-6 lg:mx-0 lg:px-0 py-3 text-xs whitespace-nowrap">
             {/* Section Jumps */}
             <button
               type="button"

@@ -177,6 +177,14 @@ export default async function PublicLayout({
               hasPublishedBlogs={hasPublishedBlogs}
             />
           )}
+
+          {/* Mobile-only spacer so the thumb-zone concierge bar never covers footer content */}
+          {!isInvitationGuestPage && (
+            <div
+              aria-hidden="true"
+              className="md:hidden h-[calc(4.5rem+env(safe-area-inset-bottom))] bg-[#1C1917]"
+            />
+          )}
         </div>
       </LuxuryMotionProvider>
     </ContactProvider>

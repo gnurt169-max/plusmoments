@@ -1,16 +1,65 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { Phone } from 'lucide-react';
+import { Phone, MessageCircle } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
 import { trackHotlineClick, trackZaloClick, trackMessengerClick } from '@/lib/tracking';
+
+const ConsultationModal = dynamic(
+  () => import('@/components/common/ConsultationModal'),
+  { ssr: false }
+);
 
 export function VerticalFloatingContact() {
   const pathname = usePathname();
   const isInvitationGuestPage = /^\/thiep-cuoi\/[^\/]+$/.test(pathname || '') && pathname !== '/thiep-cuoi/tao-moi';
   const { contact } = useContact();
   const [mounted, setMounted] = useState(false);
+  const [isDockVisible, setIsDockVisible] = useState(true);
+  const [isConsultModalOpen, setIsConsultModalOpen] = useState(false);
+  const lastScrollYRef = useRef(0);
+  const tickingRef = useRef(false);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Smart Scroll Hide/Show for the mobile thumb-zone concierge bar
+  // (rAF-throttled passive listener; hides on scroll-down, reappears on scroll-up or when scrolling stops)
+  useEffect(() => {
+    if (!mounted || isInvitationGuestPage) return;
+    lastScrollYRef.current = window.scrollY;
+
+    const handleScroll = () => {
+      if (tickingRef.current) return;
+      tickingRef.current = true;
+      window.requestAnimationFrame(() => {
+        const currentY = window.scrollY;
+        const delta = currentY - lastScrollYRef.current;
+
+        if (currentY < 80) {
+          setIsDockVisible(true);
+        } else if (delta > 12) {
+          setIsDockVisible(false);
+        } else if (delta < -8) {
+          setIsDockVisible(true);
+        }
+
+        if (Math.abs(delta) > 8) {
+          lastScrollYRef.current = currentY;
+        }
+        tickingRef.current = false;
+      });
+
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = setTimeout(() => setIsDockVisible(true), 800);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, [mounted, isInvitationGuestPage]);
 
   // Trì hoãn khởi tạo widget nổi sau khi main-thread rảnh (requestIdleCallback)
   useEffect(() => {
@@ -50,9 +99,59 @@ export function VerticalFloatingContact() {
   };
 
   return (
+    <>
+    {/* =====================================================================
+        MOBILE (< md): SMART THUMB-ZONE GLASS CONCIERGE BAR (auto-hide on scroll down)
+    ===================================================================== */}
+    <aside
+      aria-label="Thanh liên hệ nhanh PlusMoments trên di động"
+      className={`md:hidden fixed inset-x-4 z-40 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] select-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        isDockVisible
+          ? 'translate-y-0 opacity-100'
+          : 'translate-y-[140%] opacity-0 pointer-events-none'
+      }`}
+    >
+      <div className="rounded-full bg-[#1C1917]/92 backdrop-blur-md border border-[#A68256]/35 px-2 py-1.5 shadow-[0_14px_36px_rgba(24,21,18,0.32)] flex items-center gap-1">
+        <button
+          type="button"
+          onClick={handleHotlineClick}
+          aria-label={`Gọi ngay hotline ${contact.hotlineDisplay || contact.hotline}`}
+          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-medium active:bg-white/10 transition-colors cursor-pointer"
+        >
+          <Phone className="w-3.5 h-3.5 text-[#D4B996] stroke-[1.75]" aria-hidden="true" />
+          <span>Gọi Ngay</span>
+        </button>
+
+        <span className="w-px h-5 bg-[#A68256]/30" aria-hidden="true" />
+
+        <a
+          href={contact.zaloUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={handleZaloClick}
+          aria-label={`Chat Zalo với PlusMoments (${contact.zaloPhone})`}
+          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-medium active:bg-white/10 transition-colors"
+        >
+          <MessageCircle className="w-3.5 h-3.5 text-[#D4B996] stroke-[1.75]" aria-hidden="true" />
+          <span>Chat Zalo</span>
+        </a>
+
+        <button
+          type="button"
+          onClick={() => setIsConsultModalOpen(true)}
+          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 rounded-full bg-[#A68256] active:bg-[#8E6D45] text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-semibold transition-colors cursor-pointer"
+        >
+          <span>Tư Vấn ✦</span>
+        </button>
+      </div>
+    </aside>
+
+    {/* =====================================================================
+        DESKTOP (>= md): QUIET LUXURY FLOATING CONCIERGE DOCK
+    ===================================================================== */}
     <aside
       aria-label="Khay liên hệ trực tiếp PlusMoments"
-      className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center pointer-events-auto select-none"
+      className="hidden md:flex fixed bottom-6 right-6 z-40 items-center pointer-events-auto select-none"
     >
       {/* QUIET LUXURY CONCIERGE DOCK — Compact, Champagne Hairline #A68256/40, Zero Bounce */}
       <div className="bg-[#181512]/90 backdrop-blur-md border border-[#A68256]/40 rounded-full p-1 sm:p-1.5 flex items-center gap-1 sm:gap-1.5 shadow-[0_12px_32px_rgba(24,21,18,0.28)]">
@@ -123,6 +222,17 @@ export function VerticalFloatingContact() {
         )}
       </div>
     </aside>
+
+    {isConsultModalOpen && (
+      <ConsultationModal
+        isOpen={isConsultModalOpen}
+        onClose={() => setIsConsultModalOpen(false)}
+        title="Tư Vấn Concept & Gói Dịch Vụ Cưới"
+        subtitle="Để lại thông tin để PlusMoments liên hệ tư vấn bối cảnh, váy cưới và lịch trình chụp ảnh cưới hoàn hảo nhất."
+        source="mobile_concierge_bar"
+      />
+    )}
+    </>
   );
 }
 
