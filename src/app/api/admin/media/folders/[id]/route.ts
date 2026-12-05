@@ -4,7 +4,7 @@ import path from 'path';
 import { prisma } from '@/lib/prisma';
 import { cleanupDanglingFolderReferences, cleanupDanglingMediaReferences } from '@/lib/media-cleanup';
 import { deleteImageWithVariants } from '@/lib/image-variants';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSession, requireMediaAdminAction } from '@/lib/auth';
 import { resolveFolder, readFolderImages } from '@/lib/media-folder-resolver';
 
 export const dynamic = 'force-dynamic';
@@ -129,10 +129,9 @@ export async function PUT(request: Request, { params }: Props) {
 
 export async function DELETE(request: Request, { params }: Props) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireMediaAdminAction();
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const folder = await resolveFolder(params.id);
 

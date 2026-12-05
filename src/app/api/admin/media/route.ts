@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSession, requireMediaAdminAction } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 
 import { cleanupDanglingMediaReferences, revalidateMediaRelatedPaths } from '@/lib/media-cleanup';
@@ -355,10 +355,9 @@ export async function GET(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requireMediaAdminAction();
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const { searchParams } = new URL(request.url);
     let targetUrl = searchParams.get('url');

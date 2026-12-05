@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { deleteImageWithVariants } from '@/lib/image-variants';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSession, requireMediaAdminAction } from '@/lib/auth';
 import { getImageDimensions, ImageOrientation } from '@/lib/image-dimensions';
 
 import { resolveFolder, readFolderImages } from '@/lib/media-folder-resolver';
@@ -158,10 +158,9 @@ export async function GET(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireMediaAdminAction();
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const { searchParams } = new URL(request.url);
     const targetUrl = searchParams.get('url');

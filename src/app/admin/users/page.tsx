@@ -24,6 +24,7 @@ import {
 import {
   MODULE_PRESETS,
   MODULE_PRESET_MAP,
+  generateUsernameFromFullName,
   sanitizePermissions,
   type ModulePermission,
 } from '@/lib/rbac';
@@ -94,10 +95,33 @@ export default function AdminUsersPage() {
   const [formFullName, setFormFullName] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formPassword, setFormPassword] = useState('');
+  const [isUsernameEdited, setIsUsernameEdited] = useState(false);
+  const [isEmailEdited, setIsEmailEdited] = useState(false);
   const [formRole, setFormRole] = useState<'ADMIN' | 'EDITOR' | 'SUPER_ADMIN'>('EDITOR');
   const [formPermissions, setFormPermissions] = useState<ModulePermission[]>(['ALBUMS']);
   const [formDisplayLabel, setFormDisplayLabel] = useState('Phụ trách Bộ Sưu Tập Album');
   const [createSubmitting, setCreateSubmitting] = useState(false);
+
+  const handleFullNameChange = (value: string) => {
+    setFormFullName(value);
+    const generated = generateUsernameFromFullName(value);
+    if (!isUsernameEdited) {
+      setFormUsername(generated);
+    }
+    if (!isEmailEdited) {
+      setFormEmail(generated ? `${generated}@plusmoments.vn` : '');
+    }
+  };
+
+  const handleUsernameChange = (value: string) => {
+    setFormUsername(value);
+    setIsUsernameEdited(value.trim().length > 0);
+  };
+
+  const handleEmailChange = (value: string) => {
+    setFormEmail(value);
+    setIsEmailEdited(value.trim().length > 0);
+  };
 
   // Edit form state
   const [editFullName, setEditFullName] = useState('');
@@ -223,6 +247,8 @@ export default function AdminUsersPage() {
         setFormFullName('');
         setFormEmail('');
         setFormPassword('');
+        setIsUsernameEdited(false);
+        setIsEmailEdited(false);
         setFormRole('EDITOR');
         setFormPermissions(['ALBUMS']);
         setFormDisplayLabel('Phụ trách Bộ Sưu Tập Album');
@@ -412,7 +438,11 @@ export default function AdminUsersPage() {
 
         <button
           type="button"
-          onClick={() => setIsCreateModalOpen(true)}
+          onClick={() => {
+            setIsUsernameEdited(false);
+            setIsEmailEdited(false);
+            setIsCreateModalOpen(true);
+          }}
           className="self-start md:self-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider transition-colors shadow-sm cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
@@ -718,12 +748,7 @@ export default function AdminUsersPage() {
         >
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden my-8">
             <div className="px-6 py-4 bg-[#1C1917] text-[#FAF7F2] flex items-center justify-between">
-              <div>
-                <h3 className="font-serif text-lg font-normal">Thêm Thành Viên Mới</h3>
-                <p className="text-[11px] text-stone-400">
-                  Chọn vai trò &amp; phân hệ phụ trách cho thành viên trong nhóm 7 người.
-                </p>
-              </div>
+              <h3 className="font-serif text-lg font-normal">Thêm Thành Viên Mới</h3>
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
@@ -745,8 +770,8 @@ export default function AdminUsersPage() {
                       type="text"
                       required
                       value={formFullName}
-                      onChange={(e) => setFormFullName(e.target.value)}
-                      placeholder="VD: Minh Anh"
+                      onChange={(e) => handleFullNameChange(e.target.value)}
+                      placeholder=""
                       className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
                     />
                   </div>
@@ -761,8 +786,8 @@ export default function AdminUsersPage() {
                     required
                     minLength={3}
                     value={formUsername}
-                    onChange={(e) => setFormUsername(e.target.value)}
-                    placeholder="VD: minhanh_albums"
+                    onChange={(e) => handleUsernameChange(e.target.value)}
+                    placeholder=""
                     className="w-full px-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
                   />
                 </div>
@@ -776,8 +801,8 @@ export default function AdminUsersPage() {
                     <input
                       type="email"
                       value={formEmail}
-                      onChange={(e) => setFormEmail(e.target.value)}
-                      placeholder="ten@plusmoments.vn"
+                      onChange={(e) => handleEmailChange(e.target.value)}
+                      placeholder=""
                       className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
                     />
                   </div>
@@ -795,7 +820,7 @@ export default function AdminUsersPage() {
                       minLength={6}
                       value={formPassword}
                       onChange={(e) => setFormPassword(e.target.value)}
-                      placeholder="VD: Plus@2026"
+                      placeholder=""
                       className="w-full pl-9 pr-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
                     />
                   </div>
@@ -915,7 +940,7 @@ export default function AdminUsersPage() {
                       type="text"
                       value={formDisplayLabel}
                       onChange={(e) => setFormDisplayLabel(e.target.value)}
-                      placeholder="VD: Phụ trách Bộ Sưu Tập Album"
+                      placeholder=""
                       className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
                     />
                   </div>

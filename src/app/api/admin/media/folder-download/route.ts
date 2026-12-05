@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requireMediaAdminAction } from '@/lib/auth';
 import * as archiverModule from 'archiver';
 import path from 'path';
 import fs from 'fs';
@@ -166,10 +166,8 @@ async function processFolderDownload(folderIdentifier: string) {
  */
 export async function GET(req: NextRequest) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requireMediaAdminAction();
+    if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(req.url);
     const folderId = searchParams.get('folderId') || searchParams.get('slug') || searchParams.get('id');
@@ -190,10 +188,8 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requireMediaAdminAction();
+    if (!auth.authorized) return auth.response;
 
     let body: any = {};
     try {

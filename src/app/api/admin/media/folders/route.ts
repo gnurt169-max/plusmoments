@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSession, requireMediaAdminAction } from '@/lib/auth';
 import { cleanupDanglingFolderReferences } from '@/lib/media-cleanup';
 
 export const dynamic = 'force-dynamic';
@@ -350,13 +350,9 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: 'Chưa đăng nhập quyền quản trị.' },
-        { status: 401 }
-      );
-    }
+    const auth = await requireMediaAdminAction();
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const body = await request.json();
     const { ids } = body;

@@ -234,6 +234,41 @@ export async function requirePermission(
 }
 
 /**
+ * Strict guard for destructive Media delete / original file download endpoints.
+ * Only SUPER_ADMIN & ADMIN may delete or download original studio media assets.
+ */
+export async function requireMediaAdminAction(): Promise<
+  | { authorized: true; session: SessionUser }
+  | { authorized: false; response: NextResponse }
+> {
+  const session = await getFreshAdminSession();
+  if (!session) {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        { success: false, error: 'Chưa đăng nhập hoặc phiên làm việc đã hết hạn.' },
+        { status: 401 }
+      ),
+    };
+  }
+
+  if (!hasModulePermission(session, 'ADMIN_ONLY')) {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        {
+          success: false,
+          error: 'Chỉ Quản trị tổng mới có quyền xóa hoặc tải tài nguyên gốc',
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { authorized: true, session };
+}
+
+/**
  * Sets the secure HTTP-Only admin session cookie
  * Automatically sets secure: false when accessed via http://localhost or unencrypted HTTP
  */

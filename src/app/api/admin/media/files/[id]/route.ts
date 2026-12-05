@@ -3,7 +3,7 @@ import path from 'path';
 import { prisma } from '@/lib/prisma';
 import { cleanupDanglingMediaReferences, revalidateMediaRelatedPaths } from '@/lib/media-cleanup';
 import { deleteImageWithVariants } from '@/lib/image-variants';
-import { getAdminSession } from '@/lib/auth';
+import { requireMediaAdminAction } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
@@ -14,10 +14,9 @@ interface Props {
 
 export async function DELETE(request: Request, { params }: Props) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requireMediaAdminAction();
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const fileId = params.id;
 

@@ -31,7 +31,12 @@ Mỗi tài khoản `EDITOR` được cấp **1 hoặc nhiều mã quyền** tron
 
 ### 1.3. Quyền Dùng Chung An Toàn Cho Mọi `EDITOR`
 - **`/admin` (Tổng Quan Dashboard):** Được phép truy cập, nhưng **chỉ hiển thị các thẻ KPI & lối tắt truy cập nhanh thuộc đúng phân hệ trong `user.permissions`** (không lộ doanh thu tổng hoặc dữ liệu Leads/Đơn hàng của phân hệ khác nếu không có quyền).
-- **`/admin/media` (Kho Lưu Trữ Media):** Được phép truy cập và tải ảnh lên (`/api/admin/media*`, `/api/admin/upload*`) để phục vụ bài viết, album, gói dịch vụ hoặc thiệp cưới thuộc phạm vi công việc của mình.
+- **`/admin/media` (Kho Lưu Trữ Media — Chế độ Read & Upload Only cho `EDITOR`):**
+  - `EDITOR` được phép **Xem** thư viện ảnh, **Sao chép URL**, **Tạo thư mục mới** và **Upload ảnh mới** phục vụ bài viết/album/thiệp của mình.
+  - **TUYỆT ĐỐI KHÓA đối với `EDITOR` (Bảo vệ 2 lớp UI + API):**
+    - Không hiển thị nút Xóa ảnh, Xóa thư mục, checkbox chọn hàng loạt để xóa/tải, và nút Tải xuống / Download (cả trên lưới ảnh lẫn modal xem chi tiết).
+    - Chặn tải ảnh gốc qua chuột phải (`onContextMenu={(e) => e.preventDefault()}`) và `draggable={false}` trên toàn bộ khung xem trước ảnh của `EDITOR`.
+    - Toàn bộ API xóa/tải Media (`/api/admin/media/**/route.ts` `DELETE`, `bulk-delete`, `download`, `folder-download`, `deduplicate`) bắt buộc kiểm tra `requireMediaAdminAction()` và trả HTTP **`403`** (`"Chỉ Quản trị tổng mới có quyền xóa hoặc tải tài nguyên gốc"`) nếu không phải `ADMIN`/`SUPER_ADMIN`.
 
 ### 1.4. Vùng Cấm Tuyệt Đối Với `EDITOR` (Strict Admin-Only Zones)
 Bất kỳ tài khoản nào có vai trò `EDITOR` (hoặc `USER`) đều **tuyệt đối bị chặn** ở cả giao diện lẫn API đối với các khu vực sau:
@@ -116,7 +121,12 @@ Thiết kế trang **`/admin/users`** giúp Admin tổng thiết lập và bàn 
      - `06. Liên Hệ & Lịch` (`CONTACT`) — Leads, Lịch Đỏ–Xanh & Chi nhánh
 2. **Hiển Thị Huy Hiệu Phân Hệ Trên Bảng Thành Viên:**
    - Mỗi dòng thành viên hiện rõ vai trò (`Quản Trị Tổng` hoặc `Biên Tập Viên`) cùng danh sách huy hiệu các phân hệ đang nắm giữ.
-3. **Nút "Copy Thông Tin Đăng Nhập" Một Chạm:**
+3. **Tự Động Sinh Username & Email `@plusmoments.vn` Theo Tên Việt Nam (`generateUsernameFromFullName`):**
+   - Quy tắc chuẩn: bỏ dấu tiếng Việt (`đ/Đ -> d`, chuẩn hóa NFD), chữ thường, lấy **Tên chính (từ cuối)** + **chữ cái đầu các từ đứng trước (Họ + Tên đệm)** theo thứ tự trái sang phải:
+     - VD: `"Lê Nguyễn Minh Trung"` → `trunglnm` & `trunglnm@plusmoments.vn`; `"Dương Thị Kim Oanh"` → `oanhdtk` & `oanhdtk@plusmoments.vn`; `"Trương Thị Trâm Anh"` → `anhttt` & `anhttt@plusmoments.vn`.
+   - Tự động điền vào ô Username & Email khi Admin gõ Họ & Tên; dùng cờ `isUsernameEdited` / `isEmailEdited` để tôn trọng chỉnh sửa thủ công và tự động kích hoạt lại nếu xóa trống.
+   - Modal **Thêm Thành Viên Mới** giữ giao diện sạch tối giản: không đặt dòng phụ đề thừa dưới tiêu đề modal và không dùng chữ `placeholder` mẫu trên các ô input.
+4. **Nút "Copy Thông Tin Đăng Nhập" Một Chạm:**
    - Sau khi tạo mới hoặc đặt lại mật khẩu cho thành viên, cung cấp nút **`Copy Thông Tin Đăng Nhập`** sao chép sẵn mẫu bàn giao chuyên nghiệp gửi qua Zalo/Email:
      ```text
      ✦ Tài khoản quản trị PlusMoments CMS

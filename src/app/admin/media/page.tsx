@@ -154,6 +154,8 @@ interface MediaStats {
 
 export default function AdminMediaPage() {
   const [currentUser, setCurrentUser] = useState<{ id: string; role: string } | null>(null);
+  const isMediaAdmin =
+    currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'ADMIN';
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [rootMedia, setRootMedia] = useState<MediaItem[]>([]);
   const [allMedia, setAllMedia] = useState<MediaItem[]>([]);
@@ -2006,8 +2008,8 @@ export default function AdminMediaPage() {
               </div>
             </div>
 
-            {/* BULK ACTION BAR FOR FOLDERS */}
-            {filteredFolders.length > 0 && (
+            {/* BULK ACTION BAR FOR FOLDERS (ADMIN ONLY) */}
+            {isMediaAdmin && filteredFolders.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-stone-50/80 border border-stone-200/80 rounded-2xl text-xs">
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-2 cursor-pointer select-none font-medium text-charcoal-700 hover:text-charcoal-900">
@@ -2127,7 +2129,8 @@ export default function AdminMediaPage() {
                         </div>
                       )}
 
-                      {/* Selection Checkbox with stopPropagation */}
+                      {/* Selection Checkbox with stopPropagation (ADMIN ONLY) */}
+                      {isMediaAdmin && (
                       <div
                         onClick={(e) => {
                           e.stopPropagation();
@@ -2143,6 +2146,7 @@ export default function AdminMediaPage() {
                           className="w-4 h-4 rounded border-stone-300 text-luxury-600 focus:ring-luxury-500 cursor-pointer accent-[#C5A880]"
                         />
                       </div>
+                      )}
 
                       {/* Cover Photo / Thumbnail Box */}
                     <div className="relative w-full h-32 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80 flex items-center justify-center">
@@ -2151,6 +2155,8 @@ export default function AdminMediaPage() {
                           src={getThumbnailUrl(f.coverImage)}
                           alt={f.name}
                           loading="lazy"
+                          draggable={isMediaAdmin}
+                          onContextMenu={!isMediaAdmin ? (e) => e.preventDefault() : undefined}
                           decoding="async"
                           onError={(e) => {
                             if (f.coverImage && e.currentTarget.src !== f.coverImage) {
@@ -2202,23 +2208,23 @@ export default function AdminMediaPage() {
                       </span>
 
                       <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                        {/* Nút Tải Toàn Bộ Thư Mục */}
-                        <button
-                          type="button"
-                          onClick={(e) => handleDownloadFolder(f.id || f.slug, f.name || f.slug, e)}
-                          disabled={downloadingFolderId === (f.id || f.slug)}
-                          className="p-1.5 text-stone-400 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                          title="Tải toàn bộ ảnh trong thư mục này (.ZIP)"
-                        >
-                          {downloadingFolderId === (f.id || f.slug) ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-600" />
-                          ) : (
-                            <Download className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-
-                        {currentUser?.role !== 'USER' && (
+                        {/* Nút Tải Toàn Bộ Thư Mục, Đổi Tên & Xóa (ADMIN ONLY) */}
+                        {isMediaAdmin && (
                           <>
+                            <button
+                              type="button"
+                              onClick={(e) => handleDownloadFolder(f.id || f.slug, f.name || f.slug, e)}
+                              disabled={downloadingFolderId === (f.id || f.slug)}
+                              className="p-1.5 text-stone-400 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="Tải toàn bộ ảnh trong thư mục này (.ZIP)"
+                            >
+                              {downloadingFolderId === (f.id || f.slug) ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-600" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => {
@@ -2313,7 +2319,7 @@ export default function AdminMediaPage() {
 
           {currentFolder ? (
             <div className="flex items-center gap-2">
-              {currentUser?.role !== 'USER' && (
+              {isMediaAdmin && (
                 <>
                   <button
                     type="button"
@@ -2335,28 +2341,28 @@ export default function AdminMediaPage() {
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Xóa Thư Mục</span>
                   </button>
+
+                  <button
+                    type="button"
+                    disabled={downloadingFolderId === (currentFolder.id || currentFolder.slug)}
+                    onClick={(e) => handleDownloadFolder(currentFolder.id || currentFolder.slug, currentFolder.name, e)}
+                    className="px-3.5 py-1.5 rounded-xl border border-luxury-300 bg-luxury-50 hover:bg-luxury-100 text-xs text-luxury-900 font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
+                    title="Tải toàn bộ ảnh trong thư mục này dưới dạng .ZIP"
+                  >
+                    {downloadingFolderId === (currentFolder.id || currentFolder.slug) ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-700" />
+                        <span>Đang Nén...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-3.5 h-3.5 text-luxury-700" />
+                        <span>Tải Thư Mục (.ZIP)</span>
+                      </>
+                    )}
+                  </button>
                 </>
               )}
-
-              <button
-                type="button"
-                disabled={downloadingFolderId === (currentFolder.id || currentFolder.slug)}
-                onClick={(e) => handleDownloadFolder(currentFolder.id || currentFolder.slug, currentFolder.name, e)}
-                className="px-3.5 py-1.5 rounded-xl border border-luxury-300 bg-luxury-50 hover:bg-luxury-100 text-xs text-luxury-900 font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
-                title="Tải toàn bộ ảnh trong thư mục này dưới dạng .ZIP"
-              >
-                {downloadingFolderId === (currentFolder.id || currentFolder.slug) ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-700" />
-                    <span>Đang Nén...</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3.5 h-3.5 text-luxury-700" />
-                    <span>Tải Thư Mục (.ZIP)</span>
-                  </>
-                )}
-              </button>
 
               <button
                 type="button"
@@ -2982,9 +2988,11 @@ export default function AdminMediaPage() {
                       <img
                         src={getThumbnailUrl(item.url)}
                         alt={item.name}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 select-none"
                         loading="lazy"
                         decoding="async"
+                        draggable={isMediaAdmin}
+                        onContextMenu={!isMediaAdmin ? (e) => e.preventDefault() : undefined}
                         onLoad={(e) => handleImageLoad(item.url, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
                         onError={(e) => {
                           if (e.currentTarget.src !== item.url) {
@@ -2993,7 +3001,8 @@ export default function AdminMediaPage() {
                         }}
                       />
 
-                    {/* Selection Checkbox */}
+                    {/* Selection Checkbox (ADMIN ONLY) */}
+                    {isMediaAdmin && (
                     <button
                       type="button"
                       onClick={(e) => toggleSelectImage(itemKey, e)}
@@ -3010,6 +3019,7 @@ export default function AdminMediaPage() {
                         }`}
                       />
                     </button>
+                    )}
 
                     {/* Format, Dimensions & AI Status Badges */}
                     <div className="absolute top-2 left-2 flex flex-col items-start gap-1 z-20 pointer-events-auto max-w-[calc(100%-3.2rem)]">
@@ -3200,27 +3210,29 @@ export default function AdminMediaPage() {
                       )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => handleDownloadSingle(item.url, item.filename || item.name, e)}
-                      className="p-1.5 text-stone-500 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer"
-                      title="Tải tệp này về máy"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                    </button>
+                    {isMediaAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDownloadSingle(item.url, item.filename || item.name, e)}
+                          className="p-1.5 text-stone-500 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer"
+                          title="Tải tệp này về máy"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
 
-                    {(!currentUser || currentUser.role !== 'USER' || !item.uploadedById || item.uploadedById === currentUser.id) && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeleteTarget(item);
-                        }}
-                        className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                        title="Xóa ảnh khỏi server"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(item);
+                          }}
+                          className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                          title="Xóa ảnh khỏi server"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -3517,11 +3529,16 @@ export default function AdminMediaPage() {
       >
         {lightboxItem && (
           <div className="space-y-4 pt-2">
-            <div className="relative max-h-[65vh] flex items-center justify-center bg-stone-900/90 rounded-2xl overflow-hidden p-2">
+            <div
+              className="relative max-h-[65vh] flex items-center justify-center bg-stone-900/90 rounded-2xl overflow-hidden p-2 select-none"
+              onContextMenu={!isMediaAdmin ? (e) => e.preventDefault() : undefined}
+            >
               <img
                 src={lightboxItem.url}
                 alt={lightboxItem.name}
-                className="max-h-[60vh] max-w-full object-contain rounded-xl shadow-2xl"
+                draggable={isMediaAdmin}
+                onContextMenu={!isMediaAdmin ? (e) => e.preventDefault() : undefined}
+                className="max-h-[60vh] max-w-full object-contain rounded-xl shadow-2xl select-none"
               />
             </div>
 
@@ -3555,15 +3572,17 @@ export default function AdminMediaPage() {
                 {lightboxItem.url}
               </span>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDownloadSingle(lightboxItem.url, lightboxItem.filename || lightboxItem.name)}
-                  className="px-3.5 py-2 rounded-xl bg-luxury-600 text-white text-xs font-medium flex items-center gap-2 hover:bg-luxury-700 cursor-pointer shadow-xs transition-colors"
-                  title="Tải tệp này về máy tính"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Tải Xuống</span>
-                </button>
+                {isMediaAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadSingle(lightboxItem.url, lightboxItem.filename || lightboxItem.name)}
+                    className="px-3.5 py-2 rounded-xl bg-luxury-600 text-white text-xs font-medium flex items-center gap-2 hover:bg-luxury-700 cursor-pointer shadow-xs transition-colors"
+                    title="Tải tệp này về máy tính"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Tải Xuống</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handleCopyUrl(lightboxItem.url)}
@@ -3578,8 +3597,8 @@ export default function AdminMediaPage() {
         )}
       </Modal>
 
-      {/* FLOATING ACTION BAR FOR BULK ACTIONS */}
-      {selectedFileIds.length > 0 && (
+      {/* FLOATING ACTION BAR FOR BULK ACTIONS (ADMIN ONLY) */}
+      {isMediaAdmin && selectedFileIds.length > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-charcoal-900/95 text-white px-5 sm:px-6 py-3 rounded-2xl shadow-2xl backdrop-blur-md border border-stone-700/60 flex items-center gap-3 sm:gap-5 animate-fade-in text-xs">
           <div className="flex items-center gap-2.5 pr-3 sm:pr-4 border-r border-stone-700">
             <span className="w-6 h-6 rounded-full bg-luxury-600 text-white font-mono font-bold text-[11px] flex items-center justify-center">

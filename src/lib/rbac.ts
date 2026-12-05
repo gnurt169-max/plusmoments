@@ -267,3 +267,35 @@ export function getScopeVietnameseName(scope: RouteAccessScope): string {
   if (scope === 'SHARED') return 'Dùng Chung';
   return MODULE_PRESET_MAP[scope]?.label || scope;
 }
+
+/**
+ * Generates Vietnamese corporate username from full name:
+ * Last word (given name) + first letter of each preceding word (surname + middle names).
+ * Examples:
+ *   "Lê Nguyễn Minh Trung" -> "trunglnm"
+ *   "Dương Thị Kim Oanh"   -> "oanhdtk"
+ *   "Trương Thị Trâm Anh"  -> "anhttt"
+ *   "Trung"                -> "trung"
+ */
+export function generateUsernameFromFullName(fullName: string): string {
+  const cleaned = fullName
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .trim();
+
+  if (!cleaned) return '';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0];
+
+  const firstName = parts[parts.length - 1];
+  const initials = parts
+    .slice(0, -1)
+    .map((word) => word[0])
+    .join('');
+
+  return `${firstName}${initials}`;
+}
