@@ -8,6 +8,7 @@ description: Quy chuẩn thiết kế UX/UI khu vực Gói Dịch Vụ Cưới (
 Skill này chuẩn hóa kiến trúc thị giác, bố cục và trải nghiệm đọc quyền lợi cho khu vực **Gói Dịch Vụ Cưới (Service Packages)** trên **Trang Chủ (`/`)** và trang **`/bang-gia`** của **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**.
 
 Luôn phối hợp đồng bộ với:
+- Trang chi tiết Gói Dịch Vụ `/bang-gia`: **[.agent/skills/bespoke-full-pricing-atelier/SKILL.md](../bespoke-full-pricing-atelier/SKILL.md)**
 - Kiến trúc thị giác Quiet Luxury: **[.agent/skills/editorial-luxury-ui/SKILL.md](../editorial-luxury-ui/SKILL.md)**
 - Chuyển động điện ảnh 60fps: **[.agent/skills/luxury-motion-design/SKILL.md](../luxury-motion-design/SKILL.md)**
 
