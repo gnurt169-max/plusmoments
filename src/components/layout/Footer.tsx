@@ -377,6 +377,14 @@ export async function Footer(props: FooterProps) {
                   Xem toàn bộ gói dịch vụ &rarr;
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/lich-cuoi"
+                  className="text-[#FAF7F2]/80 hover:text-[#C5A070] transition-colors inline-flex items-center gap-1"
+                >
+                  Lịch Đỏ – Lịch Xanh mùa cưới
+                </Link>
+              </li>
             </ul>
           </div>
 

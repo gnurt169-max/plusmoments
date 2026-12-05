@@ -814,6 +814,21 @@ model UrlIndexStatus {
   @@index([verdict])
 }
 
+// -----------------------------------------------------------------------------
+// 20. WEDDING DEMAND CALENDAR (LỊCH ĐỎ - LỊCH XANH OVERRIDES)
+// -----------------------------------------------------------------------------
+model CalendarDayOverride {
+  id          String   @id @default(cuid())
+  dateKey     String   @unique // Định dạng "YYYY-MM-DD", VD: "2026-12-12"
+  demandLevel String   // "HIGH" | "MEDIUM" | "LOW" | "FULL"
+  customLabel String?  // VD: "Ngày Đại Cát • Cưới Hỏi", "Lễ Tình Nhân 14/2", "Đã nhận đủ 3 ekip"
+  maxSlots    Int      @default(3)
+  adminNote   String?  @db.Text
+  updatedAt   DateTime @updatedAt
+
+  @@index([demandLevel])
+}
+
 
 
 

@@ -8,6 +8,7 @@ interface ConsultationModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultPackage?: string;
+  defaultWeddingDate?: string;
   promoText?: string;
   title?: string;
   subtitle?: string;
@@ -18,6 +19,7 @@ export function ConsultationModal({
   isOpen,
   onClose,
   defaultPackage = '',
+  defaultWeddingDate = '',
   promoText = 'Bảo lưu ưu đãi 2.000.000đ khi đăng ký tư vấn hôm nay',
   title = 'Đăng Ký Tư Vấn & Nhận Báo Giá Trọn Gói',
   subtitle,
@@ -32,6 +34,7 @@ export function ConsultationModal({
     >
       <ConsultationForm
         defaultPackage={defaultPackage}
+        defaultWeddingDate={defaultWeddingDate}
         onSuccess={onClose}
         redirectOnSuccess={false}
         source={source}

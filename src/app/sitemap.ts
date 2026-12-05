@@ -94,6 +94,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: 'weekly',
         priority: 0.9,
       },
+      {
+        url: `${baseUrl}/lich-cuoi`,
+        lastModified: siteLastModified,
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      },
       ...(blogPosts.length > 0
         ? [
             {

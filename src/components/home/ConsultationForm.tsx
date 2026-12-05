@@ -9,6 +9,7 @@ import { CheckCircle2, Sparkles, Loader2, ArrowRight } from 'lucide-react';
 
 interface ConsultationFormProps {
   defaultPackage?: string;
+  defaultWeddingDate?: string;
   onSuccess?: () => void;
   className?: string;
   redirectOnSuccess?: boolean;
@@ -17,6 +18,7 @@ interface ConsultationFormProps {
 
 export function ConsultationForm({
   defaultPackage = '',
+  defaultWeddingDate = '',
   onSuccess,
   className = '',
   redirectOnSuccess,
@@ -41,7 +43,7 @@ export function ConsultationForm({
     phone: '',
     zalo: '',
     customerEmail: '',
-    weddingDate: '',
+    weddingDate: defaultWeddingDate,
     expectedPackage: defaultPackage,
     estimatedBudget: 'Từ 15 - 25 triệu',
     notes: '',
@@ -60,6 +62,13 @@ export function ConsultationForm({
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [honeypot, setHoneypot] = useState('');
+
+  // Sync weddingDate when user picks a date from Lịch Đỏ - Lịch Xanh
+  useEffect(() => {
+    if (defaultWeddingDate) {
+      setFormData((prev) => ({ ...prev, weddingDate: defaultWeddingDate }));
+    }
+  }, [defaultWeddingDate]);
 
   // Auto-capture UTM and GCLID on mount from URL or session storage
   useEffect(() => {
