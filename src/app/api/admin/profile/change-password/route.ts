@@ -44,8 +44,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // Verify current password if provided
-    if (currentPassword && typeof currentPassword === 'string') {
+    const isCurrentlyBlank = !user.passwordHash || user.passwordHash.trim() === '';
+
+    // Verify current password if account is not blank-password
+    if (!isCurrentlyBlank && currentPassword && typeof currentPassword === 'string') {
       const isMatch = await verifyPassword(currentPassword, user.passwordHash);
       if (!isMatch) {
         return NextResponse.json(
@@ -61,7 +63,11 @@ export async function POST(request: Request) {
     // 1. Update in database
     await prisma.adminUser.update({
       where: { id: user.id },
-      data: { passwordHash: newHashedPassword },
+      data: {
+        passwordHash: newHashedPassword,
+        mustChangePassword: false,
+        passwordChangedAt: new Date(),
+      },
     });
 
     // 2. Direct Sync into Static Seed/Mockup Code for SUPER_ADMIN

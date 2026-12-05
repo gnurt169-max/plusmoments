@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   LogOut,
   ArrowRight,
+  Info,
 } from 'lucide-react';
 
 interface ForceChangePasswordGateProps {
@@ -26,6 +27,7 @@ export function ForceChangePasswordGate({
   displayLabel,
   hasBlankPassword = false,
 }: ForceChangePasswordGateProps) {
+  const [isBlankPassword, setIsBlankPassword] = useState<boolean>(Boolean(hasBlankPassword));
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -34,6 +36,26 @@ export function ForceChangePasswordGate({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Đồng bộ trực tiếp trạng thái hasBlankPassword từ /api/auth/me để tránh mọi cache cũ
+  useEffect(() => {
+    setIsBlankPassword(Boolean(hasBlankPassword));
+  }, [hasBlankPassword]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.success) return;
+        const blankFlag = Boolean(data.hasBlankPassword ?? data.user?.hasBlankPassword);
+        setIsBlankPassword(blankFlag);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +71,7 @@ export function ForceChangePasswordGate({
       setErrorMsg('Mật khẩu xác nhận không khớp với mật khẩu mới.');
       return;
     }
-    if (!hasBlankPassword && newPassword === currentPassword) {
+    if (!isBlankPassword && newPassword === currentPassword) {
       setErrorMsg('Mật khẩu mới không được trùng với mật khẩu tạm hiện tại.');
       return;
     }
@@ -60,7 +82,7 @@ export function ForceChangePasswordGate({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          currentPassword: hasBlankPassword ? '' : currentPassword,
+          currentPassword: isBlankPassword ? '' : currentPassword,
           newPassword,
           confirmPassword,
         }),
@@ -101,7 +123,7 @@ export function ForceChangePasswordGate({
             ✦ BẢO MẬT TÀI KHOẢN PLUSMOMENTS
           </p>
           <h1 className="font-serif text-2xl font-normal leading-snug">
-            {hasBlankPassword
+            {isBlankPassword
               ? 'Tạo Mật Khẩu Mới Lần Đầu Để Kích Hoạt Tài Khoản'
               : 'Đổi Mật Khẩu Lần Đầu Để Kích Hoạt Tài Khoản'}
           </h1>
@@ -114,6 +136,15 @@ export function ForceChangePasswordGate({
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-7 space-y-4">
+          {isBlankPassword && (
+            <div className="p-3.5 rounded-xl bg-[#F3EDE4] border border-[#A68256]/30 text-[#57534E] text-xs flex items-start gap-2.5 leading-relaxed">
+              <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#A68256]" />
+              <span>
+                Tài khoản của bạn chưa có mật khẩu. Vui lòng thiết lập mật khẩu mới để kích hoạt.
+              </span>
+            </div>
+          )}
+
           {errorMsg && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -128,30 +159,30 @@ export function ForceChangePasswordGate({
             </div>
           )}
 
-          {!hasBlankPassword && (
-          <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-              Mật khẩu tạm hiện tại *
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type={showCurrent ? 'text' : 'password'}
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
-              />
-              <button
-                type="button"
-                onClick={() => setShowCurrent((v) => !v)}
-                aria-label={showCurrent ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
-              >
-                {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+          {!isBlankPassword && (
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                Mật khẩu tạm hiện tại *
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showCurrent ? 'text' : 'password'}
+                  required={!isBlankPassword}
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrent((v) => !v)}
+                  aria-label={showCurrent ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                >
+                  {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
-          </div>
           )}
 
           <div>

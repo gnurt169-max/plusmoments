@@ -243,7 +243,7 @@ export default function AdminMediaPage() {
   const prevJobProgressRef = useRef<{ processed: number; status: string }>({ processed: 0, status: 'IDLE' });
   const currentFolderRef = useRef<FolderItem | null>(null);
   currentFolderRef.current = currentFolder;
-  const onRefreshMediaListRef = useRef<(silent?: boolean) => void>(() => {});
+  const onRefreshMediaListRef = useRef<(silent?: boolean) => void>(() => { });
   const hasRefetchedOnCompleteRef = useRef<string | null>(null);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -392,7 +392,7 @@ export default function AdminMediaPage() {
           setCurrentUser({ id: data.user.userId, role: data.user.role });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [fetchMedia]);
 
   // Completely stable fetchAiJobStatus callback: uses ref for onRefreshMediaList to break dependency cycles
@@ -948,11 +948,11 @@ export default function AdminMediaPage() {
             setStats((prev) =>
               prev
                 ? {
-                    ...prev,
-                    totalFiles: prev.totalFiles + 1,
-                    totalBytes: prev.totalBytes + (data.file?.size || file.size),
-                    formattedTotalSize: formatBytes(prev.totalBytes + (data.file?.size || file.size)),
-                  }
+                  ...prev,
+                  totalFiles: prev.totalFiles + 1,
+                  totalBytes: prev.totalBytes + (data.file?.size || file.size),
+                  formattedTotalSize: formatBytes(prev.totalBytes + (data.file?.size || file.size)),
+                }
                 : null
             );
           } catch (err: any) {
@@ -1833,11 +1833,10 @@ export default function AdminMediaPage() {
           <button
             type="button"
             onClick={handleBackToRoot}
-            className={`flex items-center gap-1.5 font-medium transition-colors cursor-pointer ${
-              !currentFolder
-                ? 'text-luxury-800 font-semibold'
-                : 'text-stone-500 hover:text-charcoal-900'
-            }`}
+            className={`flex items-center gap-1.5 font-medium transition-colors cursor-pointer ${!currentFolder
+              ? 'text-luxury-800 font-semibold'
+              : 'text-stone-500 hover:text-charcoal-900'
+              }`}
           >
             <FolderArchive className="w-4 h-4 text-luxury-600" />
             <span>Kho Media Gốc</span>
@@ -1849,20 +1848,20 @@ export default function AdminMediaPage() {
               {(currentFolder.isInvitation ||
                 currentFolder.slug.startsWith('invitation-') ||
                 currentFolder.path.includes('/invitations/')) && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrentFolder(null);
-                      setFolderFilterCategory('INVITATIONS');
-                    }}
-                    className="flex items-center gap-1 text-rose-700 hover:underline font-medium cursor-pointer"
-                  >
-                    <span>💌 Thiệp Cưới Online</span>
-                  </button>
-                  <ChevronRight className="w-3.5 h-3.5 text-stone-300 shrink-0" />
-                </>
-              )}
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentFolder(null);
+                        setFolderFilterCategory('INVITATIONS');
+                      }}
+                      className="flex items-center gap-1 text-rose-700 hover:underline font-medium cursor-pointer"
+                    >
+                      <span>💌 Thiệp Cưới Online</span>
+                    </button>
+                    <ChevronRight className="w-3.5 h-3.5 text-stone-300 shrink-0" />
+                  </>
+                )}
               <div className="flex items-center gap-1.5 text-charcoal-900 font-semibold bg-stone-100 px-3 py-1 rounded-lg">
                 <Folder className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
                 <span className="truncate max-w-[200px] sm:max-w-md">{currentFolder.name}</span>
@@ -1955,8 +1954,8 @@ export default function AdminMediaPage() {
                     {folderFilterCategory === 'INVITATIONS'
                       ? `Thư Mục Thiệp Cưới Online (${filteredFolders.length})`
                       : folderFilterCategory === 'ALBUMS'
-                      ? `Thư Mục Album Cưới (${filteredFolders.length})`
-                      : `Danh Sách Tất Cả Thư Mục (${filteredFolders.length})`}
+                        ? `Thư Mục Album Cưới (${filteredFolders.length})`
+                        : `Danh Sách Tất Cả Thư Mục (${filteredFolders.length})`}
                   </span>
                 </h2>
                 <p className="text-xs text-charcoal-500 font-light mt-0.5">
@@ -1968,22 +1967,20 @@ export default function AdminMediaPage() {
                   <button
                     type="button"
                     onClick={() => setFolderFilterCategory('ALL')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                      folderFilterCategory === 'ALL'
-                        ? 'bg-[#1C1917] text-white shadow-xs font-semibold'
-                        : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${folderFilterCategory === 'ALL'
+                      ? 'bg-[#1C1917] text-white shadow-xs font-semibold'
+                      : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
+                      }`}
                   >
                     Tất Cả Thư Mục ({folders.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setFolderFilterCategory('ALBUMS')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                      folderFilterCategory === 'ALBUMS'
-                        ? 'bg-amber-800 text-white shadow-xs font-semibold'
-                        : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${folderFilterCategory === 'ALBUMS'
+                      ? 'bg-amber-800 text-white shadow-xs font-semibold'
+                      : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
+                      }`}
                   >
                     <Folder className="w-3.5 h-3.5 fill-amber-300" />
                     <span>Album Ảnh ({albumFoldersCount})</span>
@@ -1991,11 +1988,10 @@ export default function AdminMediaPage() {
                   <button
                     type="button"
                     onClick={() => setFolderFilterCategory('INVITATIONS')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                      folderFilterCategory === 'INVITATIONS'
-                        ? 'bg-rose-700 text-white shadow-xs font-semibold'
-                        : 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/60'
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${folderFilterCategory === 'INVITATIONS'
+                      ? 'bg-rose-700 text-white shadow-xs font-semibold'
+                      : 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/60'
+                      }`}
                   >
                     <span>💌 Thiệp Cưới Online ({invitationFoldersCount})</span>
                   </button>
@@ -2120,13 +2116,12 @@ export default function AdminMediaPage() {
                       onDragOver={(e) => handleFolderDragOver(e, f.slug)}
                       onDragLeave={(e) => handleFolderDragLeave(e, f.slug)}
                       onDrop={(e) => handleFolderDrop(e, f)}
-                      className={`group rounded-2xl border transition-all duration-300 p-4 cursor-pointer flex flex-col justify-between space-y-3 relative overflow-hidden ${
-                        isDragTarget
-                          ? 'border-[#B8860B] ring-4 ring-[#B8860B]/40 bg-amber-50/70 scale-[1.02] shadow-xl'
-                          : isSelected
+                      className={`group rounded-2xl border transition-all duration-300 p-4 cursor-pointer flex flex-col justify-between space-y-3 relative overflow-hidden ${isDragTarget
+                        ? 'border-[#B8860B] ring-4 ring-[#B8860B]/40 bg-amber-50/70 scale-[1.02] shadow-xl'
+                        : isSelected
                           ? 'border-[#C5A880] ring-2 ring-[#C5A880]/30 shadow-md bg-amber-50/15'
                           : 'border-stone-200 bg-white hover:border-luxury-400 hover:shadow-lg'
-                      }`}
+                        }`}
                     >
                       {/* Drag target overlay badge */}
                       {isDragTarget && (
@@ -2140,130 +2135,130 @@ export default function AdminMediaPage() {
 
                       {/* Selection Checkbox with stopPropagation (ADMIN ONLY) */}
                       {isMediaAdmin && (
-                      <div
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleSelectFolder(folderKey, e);
-                        }}
-                        className="absolute top-2.5 left-2.5 z-10 p-1 rounded-lg bg-white/85 hover:bg-white backdrop-blur-xs shadow-xs transition-colors cursor-pointer"
-                        title={isSelected ? 'Bỏ chọn thư mục' : 'Chọn thư mục'}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => {}}
-                          className="w-4 h-4 rounded border-stone-300 text-luxury-600 focus:ring-luxury-500 cursor-pointer accent-[#C5A880]"
-                        />
-                      </div>
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSelectFolder(folderKey, e);
+                          }}
+                          className="absolute top-2.5 left-2.5 z-10 p-1 rounded-lg bg-white/85 hover:bg-white backdrop-blur-xs shadow-xs transition-colors cursor-pointer"
+                          title={isSelected ? 'Bỏ chọn thư mục' : 'Chọn thư mục'}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => { }}
+                            className="w-4 h-4 rounded border-stone-300 text-luxury-600 focus:ring-luxury-500 cursor-pointer accent-[#C5A880]"
+                          />
+                        </div>
                       )}
 
                       {/* Cover Photo / Thumbnail Box */}
-                    <div className="relative w-full h-32 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80 flex items-center justify-center">
-                      {f.coverImage ? (
-                        <img
-                          src={getThumbnailUrl(f.coverImage)}
-                          alt={f.name}
-                          loading="lazy"
-                          draggable={isMediaAdmin}
-                          onContextMenu={!isMediaAdmin ? (e) => e.preventDefault() : undefined}
-                          decoding="async"
-                          onError={(e) => {
-                            if (f.coverImage && e.currentTarget.src !== f.coverImage) {
-                              e.currentTarget.src = f.coverImage;
-                            }
-                          }}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      ) : (
-                        <div className="text-stone-300 flex flex-col items-center gap-1">
-                          <Folder className="w-10 h-10 fill-amber-100 text-amber-400" />
-                          <span className="text-[10px] text-stone-400 font-mono">Thư mục trống</span>
-                        </div>
-                      )}
-
-                      {/* Invitation Badge */}
-                      {(f.isInvitation ||
-                        f.slug.startsWith('invitation-') ||
-                        f.path.includes('/invitations/')) && (
-                        <div className="absolute top-2 left-10 z-10 px-2 py-0.5 rounded-full bg-rose-900/85 backdrop-blur-xs text-white text-[9px] font-semibold tracking-wider flex items-center gap-1 shadow-xs">
-                          <span>💌 Thiệp Cưới</span>
-                        </div>
-                      )}
-
-                      {/* Floating Badge */}
-                      <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-white text-[10px] font-mono">
-                        {f.imageCount} ảnh
-                      </div>
-                    </div>
-
-                    {/* Folder Info */}
-                    <div className="space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-serif text-sm font-semibold text-charcoal-900 group-hover:text-luxury-800 transition-colors line-clamp-1">
-                          {f.name}
-                        </h3>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-stone-500 font-mono">
-                        <span>{f.formattedSize}</span>
-                        <span className="text-[10px] text-stone-400">{f.slug}</span>
-                      </div>
-                    </div>
-
-                    {/* Actions Bar */}
-                    <div className="flex items-center justify-between pt-2 border-t border-stone-100 text-xs">
-                      <span className="text-[11px] text-luxury-700 font-medium group-hover:underline flex items-center gap-1">
-                        <span>Xem thư mục</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </span>
-
-                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                        {/* Nút Tải Toàn Bộ Thư Mục, Đổi Tên & Xóa (ADMIN ONLY) */}
-                        {isMediaAdmin && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={(e) => handleDownloadFolder(f.id || f.slug, f.name || f.slug, e)}
-                              disabled={downloadingFolderId === (f.id || f.slug)}
-                              className="p-1.5 text-stone-400 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                              title="Tải toàn bộ ảnh trong thư mục này (.ZIP)"
-                            >
-                              {downloadingFolderId === (f.id || f.slug) ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-600" />
-                              ) : (
-                                <Download className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRenameTargetFolder(f);
-                                setRenameFolderName(f.name);
-                              }}
-                              className="p-1.5 text-stone-400 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer"
-                              title="Đổi tên thư mục"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDeleteTargetFolder(f);
-                              }}
-                              className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                              title="Xóa toàn bộ thư mục"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+                      <div className="relative w-full h-32 rounded-xl overflow-hidden bg-stone-100 border border-stone-200/80 flex items-center justify-center">
+                        {f.coverImage ? (
+                          <img
+                            src={getThumbnailUrl(f.coverImage)}
+                            alt={f.name}
+                            loading="lazy"
+                            draggable={isMediaAdmin}
+                            onContextMenu={!isMediaAdmin ? (e) => e.preventDefault() : undefined}
+                            decoding="async"
+                            onError={(e) => {
+                              if (f.coverImage && e.currentTarget.src !== f.coverImage) {
+                                e.currentTarget.src = f.coverImage;
+                              }
+                            }}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                        ) : (
+                          <div className="text-stone-300 flex flex-col items-center gap-1">
+                            <Folder className="w-10 h-10 fill-amber-100 text-amber-400" />
+                            <span className="text-[10px] text-stone-400 font-mono">Thư mục trống</span>
+                          </div>
                         )}
+
+                        {/* Invitation Badge */}
+                        {(f.isInvitation ||
+                          f.slug.startsWith('invitation-') ||
+                          f.path.includes('/invitations/')) && (
+                            <div className="absolute top-2 left-10 z-10 px-2 py-0.5 rounded-full bg-rose-900/85 backdrop-blur-xs text-white text-[9px] font-semibold tracking-wider flex items-center gap-1 shadow-xs">
+                              <span>💌 Thiệp Cưới</span>
+                            </div>
+                          )}
+
+                        {/* Floating Badge */}
+                        <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-white text-[10px] font-mono">
+                          {f.imageCount} ảnh
+                        </div>
+                      </div>
+
+                      {/* Folder Info */}
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-serif text-sm font-semibold text-charcoal-900 group-hover:text-luxury-800 transition-colors line-clamp-1">
+                            {f.name}
+                          </h3>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-stone-500 font-mono">
+                          <span>{f.formattedSize}</span>
+                          <span className="text-[10px] text-stone-400">{f.slug}</span>
+                        </div>
+                      </div>
+
+                      {/* Actions Bar */}
+                      <div className="flex items-center justify-between pt-2 border-t border-stone-100 text-xs">
+                        <span className="text-[11px] text-luxury-700 font-medium group-hover:underline flex items-center gap-1">
+                          <span>Xem thư mục</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </span>
+
+                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                          {/* Nút Tải Toàn Bộ Thư Mục, Đổi Tên & Xóa (ADMIN ONLY) */}
+                          {isMediaAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => handleDownloadFolder(f.id || f.slug, f.name || f.slug, e)}
+                                disabled={downloadingFolderId === (f.id || f.slug)}
+                                className="p-1.5 text-stone-400 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                title="Tải toàn bộ ảnh trong thư mục này (.ZIP)"
+                              >
+                                {downloadingFolderId === (f.id || f.slug) ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-600" />
+                                ) : (
+                                  <Download className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRenameTargetFolder(f);
+                                  setRenameFolderName(f.name);
+                                }}
+                                className="p-1.5 text-stone-400 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer"
+                                title="Đổi tên thư mục"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeleteTargetFolder(f);
+                                }}
+                                className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                                title="Xóa toàn bộ thư mục"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -2304,974 +2299,961 @@ export default function AdminMediaPage() {
           </div>
         </div>
       ) : (
-      <div className="bg-white rounded-3xl border border-stone-200 shadow-sm p-6 sm:p-8 space-y-6">
-        {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-5">
-          <div>
-            <h2 className="font-serif text-lg sm:text-xl font-light text-charcoal-900 flex items-center gap-2">
-              <ImageIcon className="w-5 h-5 text-luxury-600" />
-              <span>
+        <div className="bg-white rounded-3xl border border-stone-200 shadow-sm p-6 sm:p-8 space-y-6">
+          {/* Section Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-5">
+            <div>
+              <h2 className="font-serif text-lg sm:text-xl font-light text-charcoal-900 flex items-center gap-2">
+                <ImageIcon className="w-5 h-5 text-luxury-600" />
+                <span>
+                  {currentFolder
+                    ? `Ảnh Trong Thư Mục "${currentFolder.name}"`
+                    : 'Ảnh Ngoài Thư Mục Gốc (Root Media)'}
+                </span>
+                <span className="text-xs font-mono text-stone-400">
+                  ({filteredAndSortedMedia.length} ảnh)
+                </span>
+              </h2>
+              <p className="text-xs text-charcoal-500 font-light mt-0.5">
                 {currentFolder
-                  ? `Ảnh Trong Thư Mục "${currentFolder.name}"`
-                  : 'Ảnh Ngoài Thư Mục Gốc (Root Media)'}
-              </span>
-              <span className="text-xs font-mono text-stone-400">
-                ({filteredAndSortedMedia.length} ảnh)
-              </span>
-            </h2>
-            <p className="text-xs text-charcoal-500 font-light mt-0.5">
-              {currentFolder
-                ? 'Toàn bộ hình ảnh WebP thuộc riêng thư mục này trên máy chủ VPS.'
-                : 'Tệp tài nguyên dùng chung & ảnh tải lên ngoài thư mục'}
-            </p>
-          </div>
-
-          {currentFolder ? (
-            <div className="flex items-center gap-2">
-              {isMediaAdmin && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenameTargetFolder(currentFolder);
-                      setRenameFolderName(currentFolder.name);
-                    }}
-                    className="px-3 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-xs text-charcoal-700 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Edit2 className="w-3.5 h-3.5 text-luxury-600" />
-                    <span>Đổi Tên</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTargetFolder(currentFolder)}
-                    className="px-3 py-1.5 rounded-xl border border-red-200 hover:bg-red-50 text-xs text-red-600 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Xóa Thư Mục</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={downloadingFolderId === (currentFolder.id || currentFolder.slug)}
-                    onClick={(e) => handleDownloadFolder(currentFolder.id || currentFolder.slug, currentFolder.name, e)}
-                    className="px-3.5 py-1.5 rounded-xl border border-luxury-300 bg-luxury-50 hover:bg-luxury-100 text-xs text-luxury-900 font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
-                    title="Tải toàn bộ ảnh trong thư mục này dưới dạng .ZIP"
-                  >
-                    {downloadingFolderId === (currentFolder.id || currentFolder.slug) ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-700" />
-                        <span>Đang Nén...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Download className="w-3.5 h-3.5 text-luxury-700" />
-                        <span>Tải Thư Mục (.ZIP)</span>
-                      </>
-                    )}
-                  </button>
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setIsDrivePickerOpen(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-luxury-900 hover:bg-black text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-              >
-                <HardDrive className="w-3.5 h-3.5 text-luxury-400" />
-                <span>Thêm Ảnh Từ Drive</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleBulkConvertChunks}
-                disabled={isStartingAi || chunkCounts.notChunked === 0}
-                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-600 via-amber-700 to-yellow-600 hover:from-amber-700 hover:to-amber-800 text-white text-xs font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
-                title="Quét toàn bộ ảnh chưa tạo chunk trong thư mục để AI đọc ngữ cảnh và gom cụm Chunks"
-              >
-                {isStartingAi || aiJob?.status === 'RUNNING' ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>AI Đang Tạo Chunks ({aiJob?.processed || 0}/{aiJob?.total || chunkCounts.notChunked})...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5 text-amber-200" />
-                    <span>Convert Chunks Chưa Xử Lý ({chunkCounts.notChunked})</span>
-                  </>
-                )}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIsRootMediaExpanded(false)}
-              className="px-3.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-charcoal-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs self-start sm:self-auto"
-              title="Thu gọn danh sách ảnh gốc"
-            >
-              <span>Thu Gọn</span>
-              <ChevronUp className="w-4 h-4 text-stone-500" />
-            </button>
-          )}
-        </div>
-
-        {/* DRAG-AND-DROP UPLOAD ZONE */}
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-              const targetSlug = currentFolder ? currentFolder.slug : undefined;
-              const targetName = currentFolder ? currentFolder.name : 'Kho Media Gốc';
-              uploadFilesWithQueue(e.dataTransfer.files, targetSlug, targetName);
-            }
-          }}
-          onClick={() => fileInputRef.current?.click()}
-          className="relative border-2 border-dashed border-amber-300 hover:border-[#B8860B] bg-gradient-to-b from-amber-50/40 via-white to-amber-50/20 rounded-3xl p-6 sm:p-7 text-center cursor-pointer transition-all duration-300 hover:shadow-sm group"
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files && e.target.files.length > 0) {
-                const targetSlug = currentFolder ? currentFolder.slug : undefined;
-                const targetName = currentFolder ? currentFolder.name : 'Kho Media Gốc';
-                uploadFilesWithQueue(e.target.files, targetSlug, targetName);
-                e.target.value = '';
-              }
-            }}
-          />
-
-          <div className="flex flex-col items-center justify-center space-y-2.5">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100/90 text-amber-800 flex items-center justify-center group-hover:scale-110 group-hover:bg-[#B8860B] group-hover:text-white transition-all duration-300 shadow-2xs">
-              <Upload className="w-5 h-5 stroke-[2.2]" />
-            </div>
-
-            <div className="space-y-1">
-              <h3 className="font-serif text-sm sm:text-base font-medium text-charcoal-900">
-                Kéo thả nhiều ảnh vào đây hoặc <span className="text-[#B8860B] underline underline-offset-4 font-semibold">chọn tệp từ máy tính</span>
-              </h3>
-              <p className="text-xs text-charcoal-500 font-light max-w-lg mx-auto">
-                {currentFolder ? (
-                  <>
-                    Tải trực tiếp vào thư mục{' '}
-                    <strong className="text-charcoal-900 font-semibold font-serif">"{currentFolder.name}"</strong>
-                  </>
-                ) : (
-                  'Tải ảnh vào Kho Media Gốc (hoặc kéo thả thẳng vào từng thẻ thư mục bên trên để gom nhóm)'
-                )}
+                  ? 'Toàn bộ hình ảnh WebP thuộc riêng thư mục này trên máy chủ VPS.'
+                  : 'Tệp tài nguyên dùng chung & ảnh tải lên ngoài thư mục'}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-[11px] text-stone-500 font-mono">
-              <span className="px-2.5 py-0.5 rounded-full bg-stone-100 border border-stone-200">
-                ✓ Tự động nén WebP & biến thể (-sm, -md)
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/80 text-amber-900 font-medium">
-                ⚡ Hàng đợi xử lý tối đa 3 luồng đồng thời
-              </span>
-            </div>
-          </div>
-        </div>
+            {currentFolder ? (
+              <div className="flex items-center gap-2">
+                {isMediaAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameTargetFolder(currentFolder);
+                        setRenameFolderName(currentFolder.name);
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-xs text-charcoal-700 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 text-luxury-600" />
+                      <span>Đổi Tên</span>
+                    </button>
 
-        {/* SEARCH & FILTER TOOLBAR */}
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
-          {/* Search Box */}
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm theo tên ảnh, tên file hoặc đường dẫn..."
-              className="w-full pl-10 pr-4 py-2 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 shadow-2xs font-light"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTargetFolder(currentFolder)}
+                      className="px-3 py-1.5 rounded-xl border border-red-200 hover:bg-red-50 text-xs text-red-600 font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Xóa Thư Mục</span>
+                    </button>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Chunk Status Filter Tabs */}
-            <div className="flex items-center bg-stone-100 p-0.5 rounded-xl text-xs border border-stone-200">
-              <button
-                type="button"
-                onClick={() => setChunkStatusFilter('ALL')}
-                className={`px-3 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                  chunkStatusFilter === 'ALL'
-                    ? 'bg-white text-charcoal-900 shadow-2xs font-semibold'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-                title="Tất cả ảnh"
-              >
-                <span>Tất cả</span>
-                <span className="text-[10px] text-stone-400 font-mono">({chunkCounts.all})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setChunkStatusFilter('CHUNKED')}
-                className={`px-3 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                  chunkStatusFilter === 'CHUNKED'
-                    ? 'bg-white text-emerald-800 shadow-2xs font-semibold ring-1 ring-emerald-400'
-                    : 'text-stone-600 hover:text-emerald-800'
-                }`}
-                title="Chỉ hiển thị ảnh đã tạo Chunks"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Đã Chunk</span>
-                <span className="text-[10px] text-emerald-700 font-mono font-bold">({chunkCounts.chunked})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setChunkStatusFilter('NOT_CHUNKED')}
-                className={`px-3 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                  chunkStatusFilter === 'NOT_CHUNKED'
-                    ? 'bg-white text-amber-900 shadow-2xs font-semibold ring-1 ring-amber-400'
-                    : 'text-stone-600 hover:text-amber-800'
-                }`}
-                title="Chỉ hiển thị ảnh chưa được tạo Chunks"
-              >
-                <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
-                <span>Chưa Chunk</span>
-                <span className="text-[10px] text-amber-700 font-mono font-bold">({chunkCounts.notChunked})</span>
-              </button>
-            </div>
-
-            {/* Orientation Segmented Control */}
-            <div className="flex items-center bg-stone-200/60 p-0.5 rounded-xl text-xs border border-stone-200/80">
-              <button
-                type="button"
-                onClick={() => setSelectedOrientation('all')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1 ${
-                  selectedOrientation === 'all'
-                    ? 'bg-white text-charcoal-900 shadow-2xs font-semibold'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-                title="Tất cả định hướng ảnh"
-              >
-                <span>Tất cả</span>
-                <span className="text-[10px] text-stone-400 font-mono">({orientationCounts.all})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSelectedOrientation('landscape')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                  selectedOrientation === 'landscape'
-                    ? 'bg-white text-luxury-900 shadow-2xs font-semibold ring-1 ring-luxury-400'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-                title="Chỉ lọc ảnh ngang (Landscape)"
-              >
-                <RectangleHorizontal className="w-3.5 h-3.5 text-luxury-600" />
-                <span>Ảnh ngang</span>
-                <span className="text-[10px] text-stone-400 font-mono">({orientationCounts.landscape})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSelectedOrientation('portrait')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                  selectedOrientation === 'portrait'
-                    ? 'bg-white text-luxury-900 shadow-2xs font-semibold ring-1 ring-luxury-400'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-                title="Chỉ lọc ảnh dọc (Portrait)"
-              >
-                <RectangleVertical className="w-3.5 h-3.5 text-luxury-600" />
-                <span>Ảnh dọc</span>
-                <span className="text-[10px] text-stone-400 font-mono">({orientationCounts.portrait})</span>
-              </button>
-            </div>
-
-            {/* Format Filter */}
-            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-stone-200 shadow-2xs">
-              <Layers className="w-3.5 h-3.5 text-stone-400" />
-              <select
-                aria-label="Lọc theo định dạng ảnh"
-                value={selectedFormat}
-                onChange={(e) => setSelectedFormat(e.target.value)}
-                className="text-xs bg-transparent border-none focus:outline-none text-charcoal-700 cursor-pointer font-medium"
-              >
-                <option value="ALL">Tất cả định dạng</option>
-                {availableFormats.map((fmt) => (
-                  <option key={fmt} value={fmt}>
-                    Định dạng {fmt}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Sort Dropdown */}
-            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-stone-200 shadow-2xs">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-stone-400" />
-              <select
-                aria-label="Sắp xếp danh sách tệp"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="text-xs bg-transparent border-none focus:outline-none text-charcoal-700 cursor-pointer font-medium"
-              >
-                <option value="newest">Mới nhất trước</option>
-                <option value="oldest">Cũ nhất trước</option>
-                <option value="size_desc">Dung lượng lớn nhất</option>
-                <option value="size_asc">Dung lượng nhỏ nhất</option>
-                <option value="name_asc">Tên (A → Z)</option>
-              </select>
-            </div>
-
-            {/* Select All / Deselect All Button */}
-            {filteredAndSortedMedia.length > 0 && (
-              <button
-                type="button"
-                onClick={handleSelectAllVisible}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer shadow-2xs ${
-                  selectedFileIds.length > 0 && selectedFileIds.length === filteredAndSortedMedia.length
-                    ? 'bg-luxury-100 border-luxury-300 text-luxury-900'
-                    : 'bg-white border-stone-200 text-charcoal-700 hover:bg-stone-50'
-                }`}
-                title="Chọn hoặc bỏ chọn tất cả ảnh đang hiển thị"
-              >
-                <CheckSquare className="w-3.5 h-3.5 text-luxury-600" />
-                <span>
-                  {selectedFileIds.length > 0 && selectedFileIds.length === filteredAndSortedMedia.length
-                    ? 'Bỏ chọn'
-                    : `Chọn tất cả (${filteredAndSortedMedia.length})`}
-                </span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* PHASE 2: OBSERVABLE BACKGROUND AI CONTEXT & CHUNKING PIPELINE BANNER */}
-        {aiJob && (aiJob.status === 'RUNNING' || aiJob.status === 'COMPLETED' || aiJob.status === 'FAILED' || aiJob.status === 'CANCELLED') && (
-          <div className="bg-gradient-to-br from-amber-50/80 via-white to-stone-50 border border-amber-200/90 rounded-2xl p-4 sm:p-5 shadow-sm transition-all duration-300 space-y-3.5 mb-6">
-            {/* Top Bar: Status Header + Action Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-100/80 pb-3">
-              <div className="flex items-center gap-2.5">
-                {aiJob.status === 'RUNNING' ? (
-                  <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 shadow-xs">
-                    <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
-                  </div>
-                ) : aiJob.status === 'COMPLETED' ? (
-                  <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-xs">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-700" />
-                  </div>
-                ) : aiJob.status === 'CANCELLED' ? (
-                  <div className="w-8 h-8 rounded-xl bg-stone-200 text-stone-700 flex items-center justify-center shrink-0 shadow-xs">
-                    <Pause className="w-4 h-4 text-stone-700" />
-                  </div>
-                ) : (
-                  <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 shadow-xs">
-                    <AlertCircle className="w-4 h-4 text-rose-700" />
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-charcoal-900 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                      <span>
-                        {aiJob.status === 'RUNNING' && 'Tiến Trình AI Đọc Ngữ Cảnh & Chia Chunks'}
-                        {aiJob.status === 'COMPLETED' && 'Đã Hoàn Tất Phân Loại Chunks AI'}
-                        {aiJob.status === 'CANCELLED' && 'Tiến Trình AI Đã Tạm Dừng'}
-                        {aiJob.status === 'FAILED' && 'Tiến Trình AI Gặp Lỗi'}
-                      </span>
-                    </h3>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
-                      {aiJob.status === 'RUNNING' && 'ĐANG CHẠY NGẦM'}
-                      {aiJob.status === 'COMPLETED' && 'HOÀN THÀNH 100%'}
-                      {aiJob.status === 'CANCELLED' && 'TẠM DỪNG'}
-                      {aiJob.status === 'FAILED' && 'CẦN CHẠY LẠI'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-stone-500 font-light mt-0.5">
-                    {aiJob.status === 'RUNNING' && (
-                      <>
-                        AI đang phân tích thị giác: <strong className="text-stone-800 font-medium">{aiJob.currentFileName || 'Đang nạp ảnh...'}</strong> ({aiJob.processed}/{aiJob.total} ảnh)
-                      </>
-                    )}
-                    {aiJob.status === 'COMPLETED' && `Đã phân loại thành công ${aiJob.successCount}/${aiJob.total} ảnh vào ${aiJob.chunksCreated.length} cụm Chunks.`}
-                    {aiJob.status === 'CANCELLED' && `Đã dừng ở ảnh ${aiJob.processed}/${aiJob.total}. Bấm "Chạy Lại AI" để tiếp tục.`}
-                    {aiJob.status === 'FAILED' && (aiJob.error || 'Có lỗi xảy ra trong quá trình gọi API Gemini.')}
-                  </p>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2 self-end sm:self-center">
-                {aiJob.status === 'RUNNING' && (
-                  <button
-                    type="button"
-                    onClick={handleCancelAiJob}
-                    className="px-3 py-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                    title="Tạm dừng tiến trình phân tích"
-                  >
-                    <Pause className="w-3.5 h-3.5" />
-                    <span>Dừng</span>
-                  </button>
-                )}
-
-                {(aiJob.status === 'COMPLETED' || aiJob.status === 'CANCELLED' || aiJob.status === 'FAILED') && (
-                  <button
-                    type="button"
-                    onClick={handleRetryAiJob}
-                    disabled={isStartingAi}
-                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-                    title="Chạy lại các ảnh chưa hoàn tất hoặc gom lại toàn bộ"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Chạy Lại AI</span>
-                  </button>
+                    <button
+                      type="button"
+                      disabled={downloadingFolderId === (currentFolder.id || currentFolder.slug)}
+                      onClick={(e) => handleDownloadFolder(currentFolder.id || currentFolder.slug, currentFolder.name, e)}
+                      className="px-3.5 py-1.5 rounded-xl border border-luxury-300 bg-luxury-50 hover:bg-luxury-100 text-xs text-luxury-900 font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
+                      title="Tải toàn bộ ảnh trong thư mục này dưới dạng .ZIP"
+                    >
+                      {downloadingFolderId === (currentFolder.id || currentFolder.slug) ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-luxury-700" />
+                          <span>Đang Nén...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3.5 h-3.5 text-luxury-700" />
+                          <span>Tải Thư Mục (.ZIP)</span>
+                        </>
+                      )}
+                    </button>
+                  </>
                 )}
 
                 <button
                   type="button"
-                  onClick={() => setIsAiDrawerExpanded(!isAiDrawerExpanded)}
-                  className="px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
-                  title={isAiDrawerExpanded ? 'Thu gọn chi tiết' : 'Mở rộng chi tiết'}
+                  onClick={() => setIsDrivePickerOpen(true)}
+                  className="px-3.5 py-1.5 rounded-xl bg-luxury-900 hover:bg-black text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                 >
-                  {isAiDrawerExpanded ? (
+                  <HardDrive className="w-3.5 h-3.5 text-luxury-400" />
+                  <span>Thêm Ảnh Từ Drive</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleBulkConvertChunks}
+                  disabled={isStartingAi || chunkCounts.notChunked === 0}
+                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-600 via-amber-700 to-yellow-600 hover:from-amber-700 hover:to-amber-800 text-white text-xs font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+                  title="Quét toàn bộ ảnh chưa tạo chunk trong thư mục để AI đọc ngữ cảnh và gom cụm Chunks"
+                >
+                  {isStartingAi || aiJob?.status === 'RUNNING' ? (
                     <>
-                      <ChevronUp className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Thu Gọn</span>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>AI Đang Tạo Chunks ({aiJob?.processed || 0}/{aiJob?.total || chunkCounts.notChunked})...</span>
                     </>
                   ) : (
                     <>
-                      <ChevronDown className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Chi Tiết</span>
+                      <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+                      <span>Convert Chunks Chưa Xử Lý ({chunkCounts.notChunked})</span>
                     </>
                   )}
                 </button>
-
-                {aiJob.status !== 'RUNNING' && (
-                  <button
-                    type="button"
-                    onClick={handleDismissAiJob}
-                    className="p-1.5 text-stone-400 hover:text-stone-700 rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
-                    title="Đóng thông báo"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
               </div>
-            </div>
-
-            {/* Progress Bar Row */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-mono">
-                <span className="text-stone-600 font-medium">
-                  Tiến độ: <strong className="text-stone-900">{aiJob.processed} / {aiJob.total} ảnh</strong>
-                  {aiJob.successCount > 0 && <span className="text-emerald-700 ml-2">✓ {aiJob.successCount} thành công</span>}
-                  {aiJob.failedCount > 0 && <span className="text-rose-700 ml-2">✕ {aiJob.failedCount} lỗi</span>}
-                </span>
-                <span className="text-amber-800 font-bold">
-                  {aiJob.total > 0 ? Math.min(100, Math.round((aiJob.processed / aiJob.total) * 100)) : 0}%
-                </span>
-              </div>
-              <div className="w-full h-2.5 bg-stone-200/80 rounded-full overflow-hidden p-0.5 shadow-inner">
-                <div
-                  className="h-full bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-500 rounded-full transition-all duration-500 ease-out shadow-xs"
-                  style={{
-                    width: `${aiJob.total > 0 ? Math.min(100, Math.round((aiJob.processed / aiJob.total) * 100)) : 0}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Expandable Section: Clustered Chunks + Live Logs */}
-            {isAiDrawerExpanded && (
-              <div className="space-y-3 pt-2 border-t border-amber-100/60">
-                {/* Real-time Chunks Clustered */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-charcoal-800 flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Cụm Chunks Đã Gom Nhóm ({aiJob.chunksCreated.length}):</span>
-                    </span>
-                    {selectedChunkFilter !== 'ALL' && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenCreateAlbumModal(selectedChunkFilter)}
-                          className="px-2.5 py-1 rounded-lg bg-luxury-800 hover:bg-luxury-900 text-white text-[11px] font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-                          title="Tạo nhanh bộ sưu tập nháp từ cụm ảnh này"
-                        >
-                          <FolderPlus className="w-3.5 h-3.5 text-luxury-300" />
-                          <span>Tạo Album từ Chunk này</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedChunkFilter('ALL')}
-                          className="text-[11px] text-amber-700 hover:text-amber-900 underline font-medium cursor-pointer"
-                        >
-                          Bỏ lọc cụm (Xem tất cả)
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {aiJob.chunksCreated.length === 0 ? (
-                    <p className="text-xs text-stone-400 italic">Đang chờ AI phân tích những bức ảnh đầu tiên để bắt đầu gom nhóm...</p>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedChunkFilter('ALL')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                          selectedChunkFilter === 'ALL'
-                            ? 'bg-charcoal-900 text-white shadow-xs'
-                            : 'bg-white border border-stone-200 text-stone-700 hover:border-amber-400'
-                        }`}
-                      >
-                        <span>Tất cả</span>
-                        <span className="font-mono text-[10px] opacity-75">({aiJob.total})</span>
-                      </button>
-
-                      {aiJob.chunksCreated.map((chunk) => (
-                        <button
-                          key={chunk.id}
-                          type="button"
-                          onClick={() => setSelectedChunkFilter(selectedChunkFilter === chunk.name ? 'ALL' : chunk.name)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
-                            selectedChunkFilter === chunk.name
-                              ? 'bg-amber-600 text-white ring-2 ring-amber-300'
-                              : 'bg-white border border-amber-200 text-stone-800 hover:bg-amber-50/50'
-                          }`}
-                          title={`Xem ${chunk.count} ảnh thuộc cụm "${chunk.name}"`}
-                        >
-                          <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
-                          <span className="font-medium">{chunk.name}</span>
-                          <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-mono font-bold">
-                            {chunk.count}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Real-time Logs Box */}
-                <div>
-                  <div className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-charcoal-800">
-                    <FileText className="w-3.5 h-3.5 text-stone-500" />
-                    <span>Nhật Ký Xử Lý Trực Tiếp (Real-time Logs):</span>
-                  </div>
-                  <div className="bg-stone-900 text-stone-200 p-3 rounded-xl max-h-36 overflow-y-auto font-mono text-[11px] leading-relaxed space-y-1 shadow-inner">
-                    {aiJob.logs && aiJob.logs.length > 0 ? (
-                      aiJob.logs.map((log, idx) => (
-                        <div key={idx} className="flex items-start gap-1.5">
-                          <span className="text-stone-300">{log}</span>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="text-stone-500 italic">Chưa có nhật ký ghi nhận.</div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* LOADING STATE */}
-        {loading || folderLoading ? (
-          <div className="py-20 text-center text-charcoal-400 space-y-3">
-            <Loader2 className="w-7 h-7 animate-spin text-luxury-600 mx-auto" />
-            <p className="text-xs font-light">Đang đọc tài nguyên ảnh trên máy chủ...</p>
-          </div>
-        ) : filteredAndSortedMedia.length === 0 ? (
-          <div className="py-16 text-center border-2 border-dashed border-stone-200 rounded-2xl p-8 space-y-3">
-            <ImageIcon className="w-10 h-10 text-stone-300 mx-auto" />
-            <div className="space-y-1">
-              <h4 className="font-serif text-base font-light text-charcoal-900">
-                {searchQuery
-                  ? 'Không tìm thấy ảnh phù hợp'
-                  : selectedOrientation !== 'all'
-                  ? `Không có ${selectedOrientation === 'landscape' ? 'ảnh ngang' : 'ảnh dọc'} nào`
-                  : 'Chưa có ảnh nào'}
-              </h4>
-              <p className="text-xs text-stone-500 max-w-md mx-auto">
-                {searchQuery
-                  ? 'Thử tìm với từ khóa khác hoặc xóa bộ lọc định dạng / hướng ảnh.'
-                  : selectedOrientation !== 'all'
-                  ? `Thử chuyển sang "Tất cả" để xem toàn bộ ${baseFilteredMedia.length} ảnh.`
-                  : 'Sử dụng nút "Import Từ Google Drive" hoặc kéo thả ảnh để tải lên hệ thống.'}
-              </p>
-            </div>
-            {selectedOrientation !== 'all' && (
+            ) : (
               <button
                 type="button"
-                onClick={() => setSelectedOrientation('all')}
-                className="px-3.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-charcoal-800 text-xs font-medium transition-colors cursor-pointer"
+                onClick={() => setIsRootMediaExpanded(false)}
+                className="px-3.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-charcoal-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs self-start sm:self-auto"
+                title="Thu gọn danh sách ảnh gốc"
               >
-                Bỏ lọc hướng ảnh (xem {baseFilteredMedia.length} ảnh)
+                <span>Thu Gọn</span>
+                <ChevronUp className="w-4 h-4 text-stone-500" />
               </button>
             )}
           </div>
-        ) : (
-          /* IMAGES GRID */
-          <>
-            {selectedChunkFilter !== 'ALL' && (
-              <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-                <div className="flex items-center gap-3">
-                  <span className="p-2 rounded-xl bg-amber-500 text-white shadow-xs">
-                    <Sparkles className="w-4 h-4" />
+
+          {/* DRAG-AND-DROP UPLOAD ZONE */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                const targetSlug = currentFolder ? currentFolder.slug : undefined;
+                const targetName = currentFolder ? currentFolder.name : 'Kho Media Gốc';
+                uploadFilesWithQueue(e.dataTransfer.files, targetSlug, targetName);
+              }
+            }}
+            onClick={() => fileInputRef.current?.click()}
+            className="relative border-2 border-dashed border-amber-300 hover:border-[#B8860B] bg-gradient-to-b from-amber-50/40 via-white to-amber-50/20 rounded-3xl p-6 sm:p-7 text-center cursor-pointer transition-all duration-300 hover:shadow-sm group"
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  const targetSlug = currentFolder ? currentFolder.slug : undefined;
+                  const targetName = currentFolder ? currentFolder.name : 'Kho Media Gốc';
+                  uploadFilesWithQueue(e.target.files, targetSlug, targetName);
+                  e.target.value = '';
+                }
+              }}
+            />
+
+            <div className="flex flex-col items-center justify-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100/90 text-amber-800 flex items-center justify-center group-hover:scale-110 group-hover:bg-[#B8860B] group-hover:text-white transition-all duration-300 shadow-2xs">
+                <Upload className="w-5 h-5 stroke-[2.2]" />
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="font-serif text-sm sm:text-base font-medium text-charcoal-900">
+                  Kéo thả nhiều ảnh vào đây hoặc <span className="text-[#B8860B] underline underline-offset-4 font-semibold">chọn tệp từ máy tính</span>
+                </h3>
+                <p className="text-xs text-charcoal-500 font-light max-w-lg mx-auto">
+                  {currentFolder ? (
+                    <>
+                      Tải trực tiếp vào thư mục{' '}
+                      <strong className="text-charcoal-900 font-semibold font-serif">"{currentFolder.name}"</strong>
+                    </>
+                  ) : (
+                    'Tải ảnh vào Kho Media Gốc (hoặc kéo thả thẳng vào từng thẻ thư mục bên trên để gom nhóm)'
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-[11px] text-stone-500 font-mono">
+                <span className="px-2.5 py-0.5 rounded-full bg-stone-100 border border-stone-200">
+                  ✓ Tự động nén WebP & biến thể (-sm, -md)
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/80 text-amber-900 font-medium">
+                  ⚡ Hàng đợi xử lý tối đa 3 luồng đồng thời
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* SEARCH & FILTER TOOLBAR */}
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
+            {/* Search Box */}
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm theo tên ảnh, tên file hoặc đường dẫn..."
+                className="w-full pl-10 pr-4 py-2 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 shadow-2xs font-light"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Chunk Status Filter Tabs */}
+              <div className="flex items-center bg-stone-100 p-0.5 rounded-xl text-xs border border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setChunkStatusFilter('ALL')}
+                  className={`px-3 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${chunkStatusFilter === 'ALL'
+                    ? 'bg-white text-charcoal-900 shadow-2xs font-semibold'
+                    : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  title="Tất cả ảnh"
+                >
+                  <span>Tất cả</span>
+                  <span className="text-[10px] text-stone-400 font-mono">({chunkCounts.all})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setChunkStatusFilter('CHUNKED')}
+                  className={`px-3 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${chunkStatusFilter === 'CHUNKED'
+                    ? 'bg-white text-emerald-800 shadow-2xs font-semibold ring-1 ring-emerald-400'
+                    : 'text-stone-600 hover:text-emerald-800'
+                    }`}
+                  title="Chỉ hiển thị ảnh đã tạo Chunks"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Đã Chunk</span>
+                  <span className="text-[10px] text-emerald-700 font-mono font-bold">({chunkCounts.chunked})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setChunkStatusFilter('NOT_CHUNKED')}
+                  className={`px-3 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${chunkStatusFilter === 'NOT_CHUNKED'
+                    ? 'bg-white text-amber-900 shadow-2xs font-semibold ring-1 ring-amber-400'
+                    : 'text-stone-600 hover:text-amber-800'
+                    }`}
+                  title="Chỉ hiển thị ảnh chưa được tạo Chunks"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Chưa Chunk</span>
+                  <span className="text-[10px] text-amber-700 font-mono font-bold">({chunkCounts.notChunked})</span>
+                </button>
+              </div>
+
+              {/* Orientation Segmented Control */}
+              <div className="flex items-center bg-stone-200/60 p-0.5 rounded-xl text-xs border border-stone-200/80">
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrientation('all')}
+                  className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1 ${selectedOrientation === 'all'
+                    ? 'bg-white text-charcoal-900 shadow-2xs font-semibold'
+                    : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  title="Tất cả định hướng ảnh"
+                >
+                  <span>Tất cả</span>
+                  <span className="text-[10px] text-stone-400 font-mono">({orientationCounts.all})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrientation('landscape')}
+                  className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${selectedOrientation === 'landscape'
+                    ? 'bg-white text-luxury-900 shadow-2xs font-semibold ring-1 ring-luxury-400'
+                    : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  title="Chỉ lọc ảnh ngang (Landscape)"
+                >
+                  <RectangleHorizontal className="w-3.5 h-3.5 text-luxury-600" />
+                  <span>Ảnh ngang</span>
+                  <span className="text-[10px] text-stone-400 font-mono">({orientationCounts.landscape})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrientation('portrait')}
+                  className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${selectedOrientation === 'portrait'
+                    ? 'bg-white text-luxury-900 shadow-2xs font-semibold ring-1 ring-luxury-400'
+                    : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  title="Chỉ lọc ảnh dọc (Portrait)"
+                >
+                  <RectangleVertical className="w-3.5 h-3.5 text-luxury-600" />
+                  <span>Ảnh dọc</span>
+                  <span className="text-[10px] text-stone-400 font-mono">({orientationCounts.portrait})</span>
+                </button>
+              </div>
+
+              {/* Format Filter */}
+              <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-stone-200 shadow-2xs">
+                <Layers className="w-3.5 h-3.5 text-stone-400" />
+                <select
+                  aria-label="Lọc theo định dạng ảnh"
+                  value={selectedFormat}
+                  onChange={(e) => setSelectedFormat(e.target.value)}
+                  className="text-xs bg-transparent border-none focus:outline-none text-charcoal-700 cursor-pointer font-medium"
+                >
+                  <option value="ALL">Tất cả định dạng</option>
+                  {availableFormats.map((fmt) => (
+                    <option key={fmt} value={fmt}>
+                      Định dạng {fmt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Sort Dropdown */}
+              <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-stone-200 shadow-2xs">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-stone-400" />
+                <select
+                  aria-label="Sắp xếp danh sách tệp"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as any)}
+                  className="text-xs bg-transparent border-none focus:outline-none text-charcoal-700 cursor-pointer font-medium"
+                >
+                  <option value="newest">Mới nhất trước</option>
+                  <option value="oldest">Cũ nhất trước</option>
+                  <option value="size_desc">Dung lượng lớn nhất</option>
+                  <option value="size_asc">Dung lượng nhỏ nhất</option>
+                  <option value="name_asc">Tên (A → Z)</option>
+                </select>
+              </div>
+
+              {/* Select All / Deselect All Button */}
+              {filteredAndSortedMedia.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSelectAllVisible}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer shadow-2xs ${selectedFileIds.length > 0 && selectedFileIds.length === filteredAndSortedMedia.length
+                    ? 'bg-luxury-100 border-luxury-300 text-luxury-900'
+                    : 'bg-white border-stone-200 text-charcoal-700 hover:bg-stone-50'
+                    }`}
+                  title="Chọn hoặc bỏ chọn tất cả ảnh đang hiển thị"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 text-luxury-600" />
+                  <span>
+                    {selectedFileIds.length > 0 && selectedFileIds.length === filteredAndSortedMedia.length
+                      ? 'Bỏ chọn'
+                      : `Chọn tất cả (${filteredAndSortedMedia.length})`}
                   </span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* PHASE 2: OBSERVABLE BACKGROUND AI CONTEXT & CHUNKING PIPELINE BANNER */}
+          {aiJob && (aiJob.status === 'RUNNING' || aiJob.status === 'COMPLETED' || aiJob.status === 'FAILED' || aiJob.status === 'CANCELLED') && (
+            <div className="bg-gradient-to-br from-amber-50/80 via-white to-stone-50 border border-amber-200/90 rounded-2xl p-4 sm:p-5 shadow-sm transition-all duration-300 space-y-3.5 mb-6">
+              {/* Top Bar: Status Header + Action Controls */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-100/80 pb-3">
+                <div className="flex items-center gap-2.5">
+                  {aiJob.status === 'RUNNING' ? (
+                    <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 shadow-xs">
+                      <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
+                    </div>
+                  ) : aiJob.status === 'COMPLETED' ? (
+                    <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-xs">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                    </div>
+                  ) : aiJob.status === 'CANCELLED' ? (
+                    <div className="w-8 h-8 rounded-xl bg-stone-200 text-stone-700 flex items-center justify-center shrink-0 shadow-xs">
+                      <Pause className="w-4 h-4 text-stone-700" />
+                    </div>
+                  ) : (
+                    <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 shadow-xs">
+                      <AlertCircle className="w-4 h-4 text-rose-700" />
+                    </div>
+                  )}
+
                   <div>
-                    <h4 className="text-xs font-semibold text-charcoal-900">
-                      Đang lọc theo cụm Chunk: <span className="text-amber-800 font-bold">"{selectedChunkFilter}"</span>
-                    </h4>
-                    <p className="text-[11px] text-stone-500 font-light">
-                      Hiển thị {filteredAndSortedMedia.length} ảnh thuộc cụm phân loại ngữ cảnh AI này.
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-semibold text-charcoal-900 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                        <span>
+                          {aiJob.status === 'RUNNING' && 'Tiến Trình AI Đọc Ngữ Cảnh & Chia Chunks'}
+                          {aiJob.status === 'COMPLETED' && 'Đã Hoàn Tất Phân Loại Chunks AI'}
+                          {aiJob.status === 'CANCELLED' && 'Tiến Trình AI Đã Tạm Dừng'}
+                          {aiJob.status === 'FAILED' && 'Tiến Trình AI Gặp Lỗi'}
+                        </span>
+                      </h3>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
+                        {aiJob.status === 'RUNNING' && 'ĐANG CHẠY NGẦM'}
+                        {aiJob.status === 'COMPLETED' && 'HOÀN THÀNH 100%'}
+                        {aiJob.status === 'CANCELLED' && 'TẠM DỪNG'}
+                        {aiJob.status === 'FAILED' && 'CẦN CHẠY LẠI'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-500 font-light mt-0.5">
+                      {aiJob.status === 'RUNNING' && (
+                        <>
+                          AI đang phân tích thị giác: <strong className="text-stone-800 font-medium">{aiJob.currentFileName || 'Đang nạp ảnh...'}</strong> ({aiJob.processed}/{aiJob.total} ảnh)
+                        </>
+                      )}
+                      {aiJob.status === 'COMPLETED' && `Đã phân loại thành công ${aiJob.successCount}/${aiJob.total} ảnh vào ${aiJob.chunksCreated.length} cụm Chunks.`}
+                      {aiJob.status === 'CANCELLED' && `Đã dừng ở ảnh ${aiJob.processed}/${aiJob.total}. Bấm "Chạy Lại AI" để tiếp tục.`}
+                      {aiJob.status === 'FAILED' && (aiJob.error || 'Có lỗi xảy ra trong quá trình gọi API Gemini.')}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedChunkFilter('ALL')}
-                    className="px-3 py-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-medium transition-colors cursor-pointer"
-                  >
-                    Bỏ lọc (Xem tất cả)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenCreateAlbumModal(selectedChunkFilter)}
-                    className="px-3.5 py-1.5 rounded-xl bg-luxury-800 hover:bg-luxury-900 text-white text-xs font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
-                  >
-                    <FolderPlus className="w-3.5 h-3.5 text-luxury-300" />
-                    <span>Tạo Album từ Chunk này</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-              {visibleMedia.map((item) => {
-                const itemKey = item.id || item.url;
-                const isSelected =
-                  selectedFileIds.includes(itemKey) ||
-                  selectedFileIds.includes(item.url) ||
-                  selectedFileIds.includes(item.id);
-
-                const itemOri = getItemOrientation(item);
-                const itemWidth = item.width || loadedDimensions[item.url]?.width;
-                const itemHeight = item.height || loadedDimensions[item.url]?.height;
-
-                return (
-                  <div
-                    key={item.id || item.url}
-                    className={`group bg-white rounded-2xl border overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between ${
-                      isSelected
-                        ? 'border-luxury-500 ring-2 ring-luxury-400/60 shadow-md'
-                        : 'border-stone-200'
-                    }`}
-                  >
-                    {/* Image Container with Preview */}
-                    <div
-                      onClick={(e) => {
-                        if (selectedFileIds.length > 0) {
-                          toggleSelectImage(itemKey, e);
-                        } else {
-                          setLightboxItem(item);
-                        }
-                      }}
-                      className="relative aspect-4/3 bg-stone-100 overflow-hidden cursor-pointer"
-                    >
-                      <img
-                        src={getThumbnailUrl(item.url)}
-                        alt={item.name}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 select-none"
-                        loading="lazy"
-                        decoding="async"
-                        draggable={isMediaAdmin}
-                        onContextMenu={!isMediaAdmin ? (e) => e.preventDefault() : undefined}
-                        onLoad={(e) => handleImageLoad(item.url, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
-                        onError={(e) => {
-                          if (e.currentTarget.src !== item.url) {
-                            e.currentTarget.src = item.url;
-                          }
-                        }}
-                      />
-
-                    {/* Selection Checkbox (ADMIN ONLY) */}
-                    {isMediaAdmin && (
+                {/* Action Buttons */}
+                <div className="flex items-center gap-2 self-end sm:self-center">
+                  {aiJob.status === 'RUNNING' && (
                     <button
                       type="button"
-                      onClick={(e) => toggleSelectImage(itemKey, e)}
-                      className={`absolute top-2 right-2 z-20 w-6 h-6 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-luxury-600 text-white shadow-md ring-2 ring-white/80'
-                          : 'bg-black/40 text-white/40 hover:text-white hover:bg-black/70 border border-white/30 backdrop-blur-xs'
-                      }`}
-                      title={isSelected ? 'Bỏ chọn ảnh này' : 'Chọn ảnh này'}
+                      onClick={handleCancelAiJob}
+                      className="px-3 py-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                      title="Tạm dừng tiến trình phân tích"
                     >
-                      <Check
-                        className={`w-3.5 h-3.5 stroke-[3] transition-opacity ${
-                          isSelected ? 'opacity-100' : 'opacity-0 hover:opacity-100'
-                        }`}
-                      />
+                      <Pause className="w-3.5 h-3.5" />
+                      <span>Dừng</span>
                     </button>
+                  )}
+
+                  {(aiJob.status === 'COMPLETED' || aiJob.status === 'CANCELLED' || aiJob.status === 'FAILED') && (
+                    <button
+                      type="button"
+                      onClick={handleRetryAiJob}
+                      disabled={isStartingAi}
+                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                      title="Chạy lại các ảnh chưa hoàn tất hoặc gom lại toàn bộ"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Chạy Lại AI</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsAiDrawerExpanded(!isAiDrawerExpanded)}
+                    className="px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                    title={isAiDrawerExpanded ? 'Thu gọn chi tiết' : 'Mở rộng chi tiết'}
+                  >
+                    {isAiDrawerExpanded ? (
+                      <>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Thu Gọn</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Chi Tiết</span>
+                      </>
                     )}
+                  </button>
 
-                    {/* Format, Dimensions & AI Status Badges */}
-                    <div className="absolute top-2 left-2 flex flex-col items-start gap-1 z-20 pointer-events-auto max-w-[calc(100%-3.2rem)]">
-                      <div className="flex items-center gap-1">
-                        <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-white text-[10px] font-mono uppercase font-medium">
-                          {item.format}
-                        </span>
-                        {itemWidth && itemHeight && (
-                          <span className="px-2 py-0.5 rounded-full bg-black/40 backdrop-blur-xs text-stone-200 text-[9px] font-mono">
-                            {itemWidth}×{itemHeight}
-                          </span>
-                        )}
-                      </div>
+                  {aiJob.status !== 'RUNNING' && (
+                    <button
+                      type="button"
+                      onClick={handleDismissAiJob}
+                      className="p-1.5 text-stone-400 hover:text-stone-700 rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
+                      title="Đóng thông báo"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                      {/* AI Chunk Status Badge */}
-                      {processingMediaIds.includes(item.id || item.url) || item.chunkStatus === 'PROCESSING' || item.aiStatus === 'RUNNING' || (aiJob?.status === 'RUNNING' && (aiJob?.currentFileName?.includes(item.name) || aiJob?.currentFileName?.includes(item.filename))) ? (
-                        <span className="relative z-10 px-2 py-0.5 rounded-md bg-amber-500/95 backdrop-blur-xs text-white text-[9px] font-medium flex items-center gap-1 shadow-xs animate-pulse">
-                          <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                          <span>⟳ Đang xử lý...</span>
-                        </span>
-                      ) : (item.chunkStatus === 'CHUNKED' || Boolean(item.chunkTitle) || item.aiStatus === 'DONE') ? (
-                        <div className="flex flex-col items-start gap-1">
-                          <span
-                            className="px-2 py-0.5 rounded-md bg-emerald-700/95 backdrop-blur-xs text-white text-[9px] font-semibold flex items-center gap-1 shadow-xs"
-                            title={`Đã chunk: ${item.chunkTitle || item.chunkName || 'Ảnh cưới'}${item.aiContext ? `\nNgữ cảnh: ${item.aiContext}` : ''}${item.pineconeSynced ? '\n🌲 Đã đồng bộ Pinecone Vector DB' : ''}`}
+              {/* Progress Bar Row */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-mono">
+                  <span className="text-stone-600 font-medium">
+                    Tiến độ: <strong className="text-stone-900">{aiJob.processed} / {aiJob.total} ảnh</strong>
+                    {aiJob.successCount > 0 && <span className="text-emerald-700 ml-2">✓ {aiJob.successCount} thành công</span>}
+                    {aiJob.failedCount > 0 && <span className="text-rose-700 ml-2">✕ {aiJob.failedCount} lỗi</span>}
+                  </span>
+                  <span className="text-amber-800 font-bold">
+                    {aiJob.total > 0 ? Math.min(100, Math.round((aiJob.processed / aiJob.total) * 100)) : 0}%
+                  </span>
+                </div>
+                <div className="w-full h-2.5 bg-stone-200/80 rounded-full overflow-hidden p-0.5 shadow-inner">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-500 rounded-full transition-all duration-500 ease-out shadow-xs"
+                    style={{
+                      width: `${aiJob.total > 0 ? Math.min(100, Math.round((aiJob.processed / aiJob.total) * 100)) : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Expandable Section: Clustered Chunks + Live Logs */}
+              {isAiDrawerExpanded && (
+                <div className="space-y-3 pt-2 border-t border-amber-100/60">
+                  {/* Real-time Chunks Clustered */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold text-charcoal-800 flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Cụm Chunks Đã Gom Nhóm ({aiJob.chunksCreated.length}):</span>
+                      </span>
+                      {selectedChunkFilter !== 'ALL' && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCreateAlbumModal(selectedChunkFilter)}
+                            className="px-2.5 py-1 rounded-lg bg-luxury-800 hover:bg-luxury-900 text-white text-[11px] font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                            title="Tạo nhanh bộ sưu tập nháp từ cụm ảnh này"
                           >
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
-                            <span>✓ Đã Chunk</span>
-                            {item.pineconeSynced && (
-                              <span title="Đã lưu vector vào Pinecone Vector DB" className="text-[10px]">
-                                🌲
+                            <FolderPlus className="w-3.5 h-3.5 text-luxury-300" />
+                            <span>Tạo Album từ Chunk này</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedChunkFilter('ALL')}
+                            className="text-[11px] text-amber-700 hover:text-amber-900 underline font-medium cursor-pointer"
+                          >
+                            Bỏ lọc cụm (Xem tất cả)
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {aiJob.chunksCreated.length === 0 ? (
+                      <p className="text-xs text-stone-400 italic">Đang chờ AI phân tích những bức ảnh đầu tiên để bắt đầu gom nhóm...</p>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedChunkFilter('ALL')}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${selectedChunkFilter === 'ALL'
+                            ? 'bg-charcoal-900 text-white shadow-xs'
+                            : 'bg-white border border-stone-200 text-stone-700 hover:border-amber-400'
+                            }`}
+                        >
+                          <span>Tất cả</span>
+                          <span className="font-mono text-[10px] opacity-75">({aiJob.total})</span>
+                        </button>
+
+                        {aiJob.chunksCreated.map((chunk) => (
+                          <button
+                            key={chunk.id}
+                            type="button"
+                            onClick={() => setSelectedChunkFilter(selectedChunkFilter === chunk.name ? 'ALL' : chunk.name)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${selectedChunkFilter === chunk.name
+                              ? 'bg-amber-600 text-white ring-2 ring-amber-300'
+                              : 'bg-white border border-amber-200 text-stone-800 hover:bg-amber-50/50'
+                              }`}
+                            title={`Xem ${chunk.count} ảnh thuộc cụm "${chunk.name}"`}
+                          >
+                            <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                            <span className="font-medium">{chunk.name}</span>
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-mono font-bold">
+                              {chunk.count}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Real-time Logs Box */}
+                  <div>
+                    <div className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-charcoal-800">
+                      <FileText className="w-3.5 h-3.5 text-stone-500" />
+                      <span>Nhật Ký Xử Lý Trực Tiếp (Real-time Logs):</span>
+                    </div>
+                    <div className="bg-stone-900 text-stone-200 p-3 rounded-xl max-h-36 overflow-y-auto font-mono text-[11px] leading-relaxed space-y-1 shadow-inner">
+                      {aiJob.logs && aiJob.logs.length > 0 ? (
+                        aiJob.logs.map((log, idx) => (
+                          <div key={idx} className="flex items-start gap-1.5">
+                            <span className="text-stone-300">{log}</span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-stone-500 italic">Chưa có nhật ký ghi nhận.</div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* LOADING STATE */}
+          {loading || folderLoading ? (
+            <div className="py-20 text-center text-charcoal-400 space-y-3">
+              <Loader2 className="w-7 h-7 animate-spin text-luxury-600 mx-auto" />
+              <p className="text-xs font-light">Đang đọc tài nguyên ảnh trên máy chủ...</p>
+            </div>
+          ) : filteredAndSortedMedia.length === 0 ? (
+            <div className="py-16 text-center border-2 border-dashed border-stone-200 rounded-2xl p-8 space-y-3">
+              <ImageIcon className="w-10 h-10 text-stone-300 mx-auto" />
+              <div className="space-y-1">
+                <h4 className="font-serif text-base font-light text-charcoal-900">
+                  {searchQuery
+                    ? 'Không tìm thấy ảnh phù hợp'
+                    : selectedOrientation !== 'all'
+                      ? `Không có ${selectedOrientation === 'landscape' ? 'ảnh ngang' : 'ảnh dọc'} nào`
+                      : 'Chưa có ảnh nào'}
+                </h4>
+                <p className="text-xs text-stone-500 max-w-md mx-auto">
+                  {searchQuery
+                    ? 'Thử tìm với từ khóa khác hoặc xóa bộ lọc định dạng / hướng ảnh.'
+                    : selectedOrientation !== 'all'
+                      ? `Thử chuyển sang "Tất cả" để xem toàn bộ ${baseFilteredMedia.length} ảnh.`
+                      : 'Sử dụng nút "Import Từ Google Drive" hoặc kéo thả ảnh để tải lên hệ thống.'}
+                </p>
+              </div>
+              {selectedOrientation !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrientation('all')}
+                  className="px-3.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-charcoal-800 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  Bỏ lọc hướng ảnh (xem {baseFilteredMedia.length} ảnh)
+                </button>
+              )}
+            </div>
+          ) : (
+            /* IMAGES GRID */
+            <>
+              {selectedChunkFilter !== 'ALL' && (
+                <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-center gap-3">
+                    <span className="p-2 rounded-xl bg-amber-500 text-white shadow-xs">
+                      <Sparkles className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h4 className="text-xs font-semibold text-charcoal-900">
+                        Đang lọc theo cụm Chunk: <span className="text-amber-800 font-bold">"{selectedChunkFilter}"</span>
+                      </h4>
+                      <p className="text-[11px] text-stone-500 font-light">
+                        Hiển thị {filteredAndSortedMedia.length} ảnh thuộc cụm phân loại ngữ cảnh AI này.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedChunkFilter('ALL')}
+                      className="px-3 py-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-medium transition-colors cursor-pointer"
+                    >
+                      Bỏ lọc (Xem tất cả)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCreateAlbumModal(selectedChunkFilter)}
+                      className="px-3.5 py-1.5 rounded-xl bg-luxury-800 hover:bg-luxury-900 text-white text-xs font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
+                    >
+                      <FolderPlus className="w-3.5 h-3.5 text-luxury-300" />
+                      <span>Tạo Album từ Chunk này</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+                {visibleMedia.map((item) => {
+                  const itemKey = item.id || item.url;
+                  const isSelected =
+                    selectedFileIds.includes(itemKey) ||
+                    selectedFileIds.includes(item.url) ||
+                    selectedFileIds.includes(item.id);
+
+                  const itemOri = getItemOrientation(item);
+                  const itemWidth = item.width || loadedDimensions[item.url]?.width;
+                  const itemHeight = item.height || loadedDimensions[item.url]?.height;
+
+                  return (
+                    <div
+                      key={item.id || item.url}
+                      className={`group bg-white rounded-2xl border overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between ${isSelected
+                        ? 'border-luxury-500 ring-2 ring-luxury-400/60 shadow-md'
+                        : 'border-stone-200'
+                        }`}
+                    >
+                      {/* Image Container with Preview */}
+                      <div
+                        onClick={(e) => {
+                          if (selectedFileIds.length > 0) {
+                            toggleSelectImage(itemKey, e);
+                          } else {
+                            setLightboxItem(item);
+                          }
+                        }}
+                        className="relative aspect-4/3 bg-stone-100 overflow-hidden cursor-pointer"
+                      >
+                        <img
+                          src={getThumbnailUrl(item.url)}
+                          alt={item.name}
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 select-none"
+                          loading="lazy"
+                          decoding="async"
+                          draggable={isMediaAdmin}
+                          onContextMenu={!isMediaAdmin ? (e) => e.preventDefault() : undefined}
+                          onLoad={(e) => handleImageLoad(item.url, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+                          onError={(e) => {
+                            if (e.currentTarget.src !== item.url) {
+                              e.currentTarget.src = item.url;
+                            }
+                          }}
+                        />
+
+                        {/* Selection Checkbox (ADMIN ONLY) */}
+                        {isMediaAdmin && (
+                          <button
+                            type="button"
+                            onClick={(e) => toggleSelectImage(itemKey, e)}
+                            className={`absolute top-2 right-2 z-20 w-6 h-6 rounded-lg flex items-center justify-center transition-all cursor-pointer ${isSelected
+                              ? 'bg-luxury-600 text-white shadow-md ring-2 ring-white/80'
+                              : 'bg-black/40 text-white/40 hover:text-white hover:bg-black/70 border border-white/30 backdrop-blur-xs'
+                              }`}
+                            title={isSelected ? 'Bỏ chọn ảnh này' : 'Chọn ảnh này'}
+                          >
+                            <Check
+                              className={`w-3.5 h-3.5 stroke-[3] transition-opacity ${isSelected ? 'opacity-100' : 'opacity-0 hover:opacity-100'
+                                }`}
+                            />
+                          </button>
+                        )}
+
+                        {/* Format, Dimensions & AI Status Badges */}
+                        <div className="absolute top-2 left-2 flex flex-col items-start gap-1 z-20 pointer-events-auto max-w-[calc(100%-3.2rem)]">
+                          <div className="flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-white text-[10px] font-mono uppercase font-medium">
+                              {item.format}
+                            </span>
+                            {itemWidth && itemHeight && (
+                              <span className="px-2 py-0.5 rounded-full bg-black/40 backdrop-blur-xs text-stone-200 text-[9px] font-mono">
+                                {itemWidth}×{itemHeight}
                               </span>
                             )}
-                          </span>
-                          {(item.chunkTitle || item.chunkName) && (
-                            <span
-                              className="px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-xs text-emerald-200 text-[8.5px] font-medium max-w-[160px] truncate shadow-2xs"
-                              title={`${item.chunkTitle || item.chunkName}${item.aiContext ? ` - ${item.aiContext}` : ''}`}
-                            >
-                              {item.chunkTitle || item.chunkName}
+                          </div>
+
+                          {/* AI Chunk Status Badge */}
+                          {processingMediaIds.includes(item.id || item.url) || item.chunkStatus === 'PROCESSING' || item.aiStatus === 'RUNNING' || (aiJob?.status === 'RUNNING' && (aiJob?.currentFileName?.includes(item.name) || aiJob?.currentFileName?.includes(item.filename))) ? (
+                            <span className="relative z-10 px-2 py-0.5 rounded-md bg-amber-500/95 backdrop-blur-xs text-white text-[9px] font-medium flex items-center gap-1 shadow-xs animate-pulse">
+                              <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                              <span>⟳ Đang xử lý...</span>
+                            </span>
+                          ) : (item.chunkStatus === 'CHUNKED' || Boolean(item.chunkTitle) || item.aiStatus === 'DONE') ? (
+                            <div className="flex flex-col items-start gap-1">
+                              <span
+                                className="px-2 py-0.5 rounded-md bg-emerald-700/95 backdrop-blur-xs text-white text-[9px] font-semibold flex items-center gap-1 shadow-xs"
+                                title={`Đã chunk: ${item.chunkTitle || item.chunkName || 'Ảnh cưới'}${item.aiContext ? `\nNgữ cảnh: ${item.aiContext}` : ''}${item.pineconeSynced ? '\n🌲 Đã đồng bộ Pinecone Vector DB' : ''}`}
+                              >
+                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                <span>✓ Đã Chunk</span>
+                                {item.pineconeSynced && (
+                                  <span title="Đã lưu vector vào Pinecone Vector DB" className="text-[10px]">
+                                    🌲
+                                  </span>
+                                )}
+                              </span>
+                              {(item.chunkTitle || item.chunkName) && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-xs text-emerald-200 text-[8.5px] font-medium max-w-[160px] truncate shadow-2xs"
+                                  title={`${item.chunkTitle || item.chunkName}${item.aiContext ? ` - ${item.aiContext}` : ''}`}
+                                >
+                                  {item.chunkTitle || item.chunkName}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-md bg-stone-700/90 backdrop-blur-xs text-stone-200 text-[9px] font-medium shadow-xs">
+                              Chưa Chunk
                             </span>
                           )}
                         </div>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-md bg-stone-700/90 backdrop-blur-xs text-stone-200 text-[9px] font-medium shadow-xs">
-                          Chưa Chunk
-                        </span>
-                      )}
-                    </div>
 
-                    {/* Hover Orientation & Dimensions Badge */}
-                    <div className="absolute bottom-2 left-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                      <div className="px-2 py-0.5 rounded-md bg-stone-900/90 backdrop-blur-xs text-white text-[9px] font-mono flex items-center justify-center gap-1 shadow-md">
-                        {itemOri === 'landscape' ? (
-                          <>
-                            <RectangleHorizontal className="w-2.5 h-2.5 text-amber-400 shrink-0" />
-                            <span>Ngang</span>
-                          </>
-                        ) : itemOri === 'portrait' ? (
-                          <>
-                            <RectangleVertical className="w-2.5 h-2.5 text-amber-400 shrink-0" />
-                            <span>Dọc</span>
-                          </>
-                        ) : itemOri === 'square' ? (
-                          <span>Vuông</span>
-                        ) : null}
-                        {itemWidth && itemHeight && (
-                          <>
-                            <span className="text-stone-400">•</span>
-                            <span>{itemWidth}×{itemHeight}</span>
-                          </>
-                        )}
+                        {/* Hover Orientation & Dimensions Badge */}
+                        <div className="absolute bottom-2 left-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                          <div className="px-2 py-0.5 rounded-md bg-stone-900/90 backdrop-blur-xs text-white text-[9px] font-mono flex items-center justify-center gap-1 shadow-md">
+                            {itemOri === 'landscape' ? (
+                              <>
+                                <RectangleHorizontal className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                                <span>Ngang</span>
+                              </>
+                            ) : itemOri === 'portrait' ? (
+                              <>
+                                <RectangleVertical className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                                <span>Dọc</span>
+                              </>
+                            ) : itemOri === 'square' ? (
+                              <span>Vuông</span>
+                            ) : null}
+                            {itemWidth && itemHeight && (
+                              <>
+                                <span className="text-stone-400">•</span>
+                                <span>{itemWidth}×{itemHeight}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Hover Overlay Hint for Lightbox */}
+                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setLightboxItem(item);
+                            }}
+                            className="p-2 bg-white/90 rounded-full text-charcoal-900 shadow-md transform translate-y-2 group-hover:translate-y-0 transition-transform pointer-events-auto cursor-pointer hover:bg-white"
+                            title="Xem ảnh phóng to"
+                          >
+                            <Maximize2 className="w-4 h-4 text-luxury-700" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Info & Metadata */}
+                      <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
+                        <div>
+                          <h3
+                            className="font-serif text-xs font-semibold text-charcoal-900 truncate"
+                            title={item.filename}
+                          >
+                            {item.name}
+                          </h3>
+                          <p className="text-[10px] text-stone-400 font-mono truncate">{item.filename}</p>
+                          {item.uploaderName && (
+                            <p className="text-[10px] text-stone-500 truncate mt-0.5">
+                              Đăng bởi: <span className="font-medium text-stone-700">{item.uploaderName}</span>
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between text-[10px] text-stone-500 pt-2 border-t border-stone-100 font-mono">
+                          <span className="font-medium text-luxury-700 flex items-center gap-1">
+                            {itemOri === 'landscape' && (
+                              <span title="Ảnh ngang">
+                                <RectangleHorizontal className="w-2.5 h-2.5 text-amber-600" />
+                              </span>
+                            )}
+                            {itemOri === 'portrait' && (
+                              <span title="Ảnh dọc">
+                                <RectangleVertical className="w-2.5 h-2.5 text-amber-600" />
+                              </span>
+                            )}
+                            <span>{item.formattedSize}</span>
+                          </span>
+                          <span className="text-stone-400">{new Date(item.modifiedAt).toLocaleDateString('vi-VN')}</span>
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div
+                          className="flex items-center justify-between gap-1 pt-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {processingMediaIds.includes(item.id || item.url) ? (
+                            <span className="relative z-20 pointer-events-auto py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shrink-0 animate-pulse">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>Đang xử lý...</span>
+                            </span>
+                          ) : item.chunkStatus !== 'CHUNKED' && !item.chunkTitle && item.aiStatus !== 'DONE' ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleConvertSingleImage(item);
+                              }}
+                              disabled={processingMediaIds.includes(item.id || item.url)}
+                              className="relative z-20 pointer-events-auto py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-700 hover:to-yellow-700 text-white shadow-2xs transition-all flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
+                              title="Bấm để AI đọc ngữ cảnh và tạo chunk cho tấm ảnh này"
+                            >
+                              <Sparkles className="w-3 h-3 text-amber-200" />
+                              <span>Convert Chunks</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleConvertSingleImage(item);
+                              }}
+                              disabled={processingMediaIds.includes(item.id || item.url)}
+                              className="relative z-20 pointer-events-auto py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-stone-50 hover:bg-stone-100 text-stone-700 border border-stone-200 transition-all flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                              title="Chạy lại AI để cập nhật ngữ cảnh chunk cho ảnh này"
+                            >
+                              <RotateCcw className="w-3 h-3 text-stone-500" />
+                              <span>Re-chunk</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopyUrl(item.url, e)}
+                            className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${copiedUrl === item.url
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-stone-100 hover:bg-stone-200 text-charcoal-700'
+                              }`}
+                            title="Sao chép URL ảnh"
+                          >
+                            {copiedUrl === item.url ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Đã chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 text-stone-500" />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
+
+                          {isMediaAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => handleDownloadSingle(item.url, item.filename || item.name, e)}
+                                className="p-1.5 text-stone-500 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer"
+                                title="Tải tệp này về máy"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeleteTarget(item);
+                                }}
+                                className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                                title="Xóa ảnh khỏi server"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-
-                    {/* Hover Overlay Hint for Lightbox */}
-                    <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setLightboxItem(item);
-                        }}
-                        className="p-2 bg-white/90 rounded-full text-charcoal-900 shadow-md transform translate-y-2 group-hover:translate-y-0 transition-transform pointer-events-auto cursor-pointer hover:bg-white"
-                        title="Xem ảnh phóng to"
-                      >
-                        <Maximize2 className="w-4 h-4 text-luxury-700" />
-                      </button>
-                    </div>
-                  </div>
-
-                {/* Info & Metadata */}
-                <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
-                  <div>
-                    <h3
-                      className="font-serif text-xs font-semibold text-charcoal-900 truncate"
-                      title={item.filename}
-                    >
-                      {item.name}
-                    </h3>
-                    <p className="text-[10px] text-stone-400 font-mono truncate">{item.filename}</p>
-                    {item.uploaderName && (
-                      <p className="text-[10px] text-stone-500 truncate mt-0.5">
-                        Đăng bởi: <span className="font-medium text-stone-700">{item.uploaderName}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] text-stone-500 pt-2 border-t border-stone-100 font-mono">
-                    <span className="font-medium text-luxury-700 flex items-center gap-1">
-                      {itemOri === 'landscape' && (
-                        <span title="Ảnh ngang">
-                          <RectangleHorizontal className="w-2.5 h-2.5 text-amber-600" />
-                        </span>
-                      )}
-                      {itemOri === 'portrait' && (
-                        <span title="Ảnh dọc">
-                          <RectangleVertical className="w-2.5 h-2.5 text-amber-600" />
-                        </span>
-                      )}
-                      <span>{item.formattedSize}</span>
-                    </span>
-                    <span className="text-stone-400">{new Date(item.modifiedAt).toLocaleDateString('vi-VN')}</span>
-                  </div>
-
-                    {/* Action Buttons */}
-                  <div
-                    className="flex items-center justify-between gap-1 pt-1.5"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {processingMediaIds.includes(item.id || item.url) ? (
-                      <span className="relative z-20 pointer-events-auto py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shrink-0 animate-pulse">
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                        <span>Đang xử lý...</span>
-                      </span>
-                    ) : item.chunkStatus !== 'CHUNKED' && !item.chunkTitle && item.aiStatus !== 'DONE' ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleConvertSingleImage(item);
-                        }}
-                        disabled={processingMediaIds.includes(item.id || item.url)}
-                        className="relative z-20 pointer-events-auto py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-700 hover:to-yellow-700 text-white shadow-2xs transition-all flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
-                        title="Bấm để AI đọc ngữ cảnh và tạo chunk cho tấm ảnh này"
-                      >
-                        <Sparkles className="w-3 h-3 text-amber-200" />
-                        <span>Convert Chunks</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleConvertSingleImage(item);
-                        }}
-                        disabled={processingMediaIds.includes(item.id || item.url)}
-                        className="relative z-20 pointer-events-auto py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-stone-50 hover:bg-stone-100 text-stone-700 border border-stone-200 transition-all flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
-                        title="Chạy lại AI để cập nhật ngữ cảnh chunk cho ảnh này"
-                      >
-                        <RotateCcw className="w-3 h-3 text-stone-500" />
-                        <span>Re-chunk</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={(e) => handleCopyUrl(item.url, e)}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        copiedUrl === item.url
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-stone-100 hover:bg-stone-200 text-charcoal-700'
-                      }`}
-                      title="Sao chép URL ảnh"
-                    >
-                      {copiedUrl === item.url ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Đã chép</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5 text-stone-500" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-
-                    {isMediaAdmin && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDownloadSingle(item.url, item.filename || item.name, e)}
-                          className="p-1.5 text-stone-500 hover:text-luxury-700 hover:bg-luxury-50 rounded-lg transition-colors cursor-pointer"
-                          title="Tải tệp này về máy"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteTarget(item);
-                          }}
-                          className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                          title="Xóa ảnh khỏi server"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
 
-        {/* INFINITE SCROLL SENTINEL & LOAD MORE BUTTON */}
-        {visibleCount < filteredAndSortedMedia.length && (
-          <div ref={sentinelRef} className="py-6 flex flex-col items-center justify-center gap-2">
-            <div className="flex items-center gap-2 text-xs text-stone-500 font-mono">
-              <Loader2 className="w-4 h-4 animate-spin text-luxury-600" />
-              <span>
-                Đang hiển thị {visibleMedia.length} / {filteredAndSortedMedia.length} ảnh...
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setVisibleCount((prev) => Math.min(prev + 24, filteredAndSortedMedia.length))}
-              className="px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs text-charcoal-700 font-medium transition-colors shadow-2xs cursor-pointer"
-            >
-              Tải thêm 24 ảnh ({filteredAndSortedMedia.length - visibleMedia.length} ảnh còn lại)
-            </button>
-          </div>
-        )}
-      </>
+              {/* INFINITE SCROLL SENTINEL & LOAD MORE BUTTON */}
+              {visibleCount < filteredAndSortedMedia.length && (
+                <div ref={sentinelRef} className="py-6 flex flex-col items-center justify-center gap-2">
+                  <div className="flex items-center gap-2 text-xs text-stone-500 font-mono">
+                    <Loader2 className="w-4 h-4 animate-spin text-luxury-600" />
+                    <span>
+                      Đang hiển thị {visibleMedia.length} / {filteredAndSortedMedia.length} ảnh...
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => Math.min(prev + 24, filteredAndSortedMedia.length))}
+                    className="px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs text-charcoal-700 font-medium transition-colors shadow-2xs cursor-pointer"
+                  >
+                    Tải thêm 24 ảnh ({filteredAndSortedMedia.length - visibleMedia.length} ảnh còn lại)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
-    </div>
-  )}
 
       {/* MODAL 1: CREATE FOLDER */}
       <Modal
@@ -3690,11 +3672,10 @@ export default function AdminMediaPage() {
           <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
             {/* Root folder option */}
             <label
-              className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
-                targetFolderForMove === 'root'
-                  ? 'border-luxury-500 bg-luxury-50/50 shadow-xs'
-                  : 'border-stone-200 hover:border-stone-300 bg-white'
-              }`}
+              className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${targetFolderForMove === 'root'
+                ? 'border-luxury-500 bg-luxury-50/50 shadow-xs'
+                : 'border-stone-200 hover:border-stone-300 bg-white'
+                }`}
             >
               <div className="flex items-center gap-3">
                 <input
@@ -3723,13 +3704,12 @@ export default function AdminMediaPage() {
               return (
                 <label
                   key={f.slug}
-                  className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
-                    isCurrent
-                      ? 'border-stone-200 bg-stone-50 opacity-60 cursor-not-allowed'
-                      : targetFolderForMove === folderIdentifier
+                  className={`flex items-center justify-between p-3 rounded-xl border transition-all ${isCurrent
+                    ? 'border-stone-200 bg-stone-50 opacity-60 cursor-not-allowed'
+                    : targetFolderForMove === folderIdentifier
                       ? 'border-luxury-500 bg-luxury-50/50 shadow-xs cursor-pointer'
                       : 'border-stone-200 hover:border-stone-300 bg-white cursor-pointer'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <input

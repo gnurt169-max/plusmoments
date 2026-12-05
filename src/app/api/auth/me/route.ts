@@ -12,7 +12,11 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
-      user: session,
+      hasBlankPassword: Boolean(session.hasBlankPassword),
+      user: {
+        ...session,
+        hasBlankPassword: Boolean(session.hasBlankPassword),
+      },
     });
   } catch (error: any) {
     return NextResponse.json(
