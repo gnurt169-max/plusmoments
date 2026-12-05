@@ -11,6 +11,7 @@ Luôn phối hợp đồng bộ với:
 - Kiến trúc thị giác Quiet Luxury: **[.agent/skills/editorial-luxury-ui/SKILL.md](../editorial-luxury-ui/SKILL.md)**
 - Chuyển động điện ảnh 60fps: **[.agent/skills/luxury-motion-design/SKILL.md](../luxury-motion-design/SKILL.md)**
 - Trưng bày ảnh cưới Zero-Crop & Cinema Lightbox: **[.agent/skills/luxury-album-exhibition/SKILL.md](../luxury-album-exhibition/SKILL.md)**
+- Sinh & trình diễn Thiệp Mẫu từ Album thật: **[.agent/skills/curated-invitation-showcase/SKILL.md](../curated-invitation-showcase/SKILL.md)**
 
 ---
 
