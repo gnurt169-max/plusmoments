@@ -787,6 +787,30 @@ model BlogAutoConfig {
   updatedAt      DateTime @updatedAt
 }
 
+// -----------------------------------------------------------------------------
+// 19. SITE-WIDE GOOGLE INDEX COVERAGE AUDITOR
+// -----------------------------------------------------------------------------
+model UrlIndexStatus {
+  id                String    @id @default(cuid())
+  url               String    @unique
+  category          String    // "CORE" | "ALBUM" | "BLOG" | "INVITATION"
+  title             String
+  isIndexed         Boolean   @default(false)
+  verdict           String?   // "PASS" | "NEUTRAL" | "FAIL" | "UNKNOWN"
+  coverageState     String?   // Mô tả chi tiết từ Google Search Console
+  userCanonical     String?
+  googleCanonical   String?
+  canonicalMismatch Boolean   @default(false)
+  lastCrawlTime     DateTime?
+  lastCheckedAt     DateTime?
+  lastRequestedAt   DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  @@index([category])
+  @@index([isIndexed])
+  @@index([verdict])
+}
+
 
 
 

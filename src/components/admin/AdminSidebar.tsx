@@ -25,6 +25,7 @@ import {
   Heart,
   Sparkles,
   CalendarClock,
+  SearchCheck,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
 
@@ -55,6 +56,7 @@ const navItems: NavItem[] = [
   { name: 'Studio & Chi Nhánh', href: '/admin/locations', icon: MapPin, roles: ['SUPER_ADMIN', 'ADMIN'] },
   { name: 'Khách Hàng (Leads)', href: '/admin/leads', icon: Users, roles: ['SUPER_ADMIN', 'ADMIN'] },
   { name: 'Cấu Hình Thông Báo', href: '/admin/notifications', icon: BellRing, roles: ['SUPER_ADMIN', 'ADMIN'] },
+  { name: 'Kiểm Tra Google Index', href: '/admin/seo-index', icon: SearchCheck, roles: ['SUPER_ADMIN', 'ADMIN'], badge: 'SEO' },
   { name: 'Cài Đặt & Tracking SEO', href: '/admin/settings', icon: SettingsIcon, roles: ['SUPER_ADMIN', 'ADMIN'] },
 
   // SUPER_ADMIN & ADMIN

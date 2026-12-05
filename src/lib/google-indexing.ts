@@ -19,7 +19,39 @@ export interface GoogleIndexResult {
 
 const DEFAULT_BASE_URL = 'https://plusmoments.vn';
 const INDEXING_SCOPE = 'https://www.googleapis.com/auth/indexing';
+const WEBMASTERS_READONLY_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 const INDEXING_ENDPOINT = 'https://indexing.googleapis.com/v3/urlNotifications:publish';
+const URL_INSPECTION_ENDPOINT = 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect';
+
+export interface GoogleUrlInspectionItem {
+  url: string;
+  ok: boolean;
+  configured: boolean;
+  isIndexed: boolean;
+  verdict: 'PASS' | 'NEUTRAL' | 'FAIL' | 'UNKNOWN';
+  coverageState: string;
+  userCanonical: string | null;
+  googleCanonical: string | null;
+  canonicalMismatch: boolean;
+  lastCrawlTime: string | null;
+  error?: string;
+}
+
+export function getGscSiteUrl(baseUrl?: string | null): string {
+  const cleanBase = getCanonicalBaseUrl(baseUrl);
+  let domainHost = 'plusmoments.vn';
+  try {
+    domainHost = new URL(cleanBase).hostname.replace(/^www\./i, '');
+  } catch {
+    domainHost = 'plusmoments.vn';
+  }
+  return `sc-domain:${domainHost}`;
+}
+
+export function buildGoogleSiteSearchUrl(targetUrl: string): string {
+  const clean = targetUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  return `https://www.google.com/search?q=${encodeURIComponent(`site:${clean}`)}`;
+}
 
 export function getCanonicalBaseUrl(customBase?: string | null): string {
   const raw = customBase || process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_BASE_URL;
@@ -89,7 +121,10 @@ function base64UrlEncode(input: string | Buffer): string {
     .replace(/\//g, '_');
 }
 
-async function fetchGoogleAccessToken(sa: GoogleServiceAccount): Promise<string> {
+async function fetchGoogleAccessTokenWithScope(
+  sa: GoogleServiceAccount,
+  scope: string
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const tokenUri = sa.token_uri || 'https://oauth2.googleapis.com/token';
 
@@ -97,7 +132,7 @@ async function fetchGoogleAccessToken(sa: GoogleServiceAccount): Promise<string>
   const claimSet = base64UrlEncode(
     JSON.stringify({
       iss: sa.client_email,
-      scope: INDEXING_SCOPE,
+      scope,
       aud: tokenUri,
       iat: now,
       exp: now + 3600,
@@ -131,6 +166,10 @@ async function fetchGoogleAccessToken(sa: GoogleServiceAccount): Promise<string>
   }
 
   return tokenData.access_token as string;
+}
+
+async function fetchGoogleAccessToken(sa: GoogleServiceAccount): Promise<string> {
+  return fetchGoogleAccessTokenWithScope(sa, INDEXING_SCOPE);
 }
 
 /**
@@ -341,6 +380,148 @@ export async function requestGoogleBatchIndex(
     total: uniqueUrls.length,
     succeeded,
     failed,
+    results,
+  };
+}
+
+function normalizeCanonicalForCompare(u?: string | null): string {
+  if (!u) return '';
+  return u.trim().replace(/\/+$/, '').toLowerCase();
+}
+
+/**
+ * Inspect a batch of URLs (recommended <= 10/call) via Google Search Console URL Inspection API.
+ * Uses scope `webmasters.readonly` (and `indexing`) signed with GOOGLE_INDEXING_CREDENTIALS.
+ */
+export async function inspectGoogleUrlsBatch(
+  urls: string[],
+  baseUrl?: string | null
+): Promise<{
+  configured: boolean;
+  siteUrl: string;
+  results: GoogleUrlInspectionItem[];
+  message?: string;
+}> {
+  const siteUrl = getGscSiteUrl(baseUrl);
+  const uniqueUrls = Array.from(new Set(urls.map((u) => u.trim()).filter(Boolean))).slice(0, 10);
+  const sa = parseGoogleIndexingCredentials();
+
+  if (!sa) {
+    return {
+      configured: false,
+      siteUrl,
+      results: [],
+      message:
+        'Chưa cấu hình biến môi trường GOOGLE_INDEXING_CREDENTIALS (Service Account JSON). Bạn vẫn có thể bấm "Soi trên GSC" / "Tìm trên Google" hoặc tự đánh dấu trạng thái từng URL.',
+    };
+  }
+
+  const accessToken = await fetchGoogleAccessTokenWithScope(
+    sa,
+    `${WEBMASTERS_READONLY_SCOPE} ${INDEXING_SCOPE}`
+  );
+
+  const results: GoogleUrlInspectionItem[] = [];
+
+  for (let i = 0; i < uniqueUrls.length; i++) {
+    const url = uniqueUrls[i];
+    if (i > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    }
+
+    try {
+      const res = await fetch(URL_INSPECTION_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          inspectionUrl: url,
+          siteUrl,
+          languageCode: 'vi',
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const apiErr = data?.error?.message || `HTTP ${res.status}`;
+        results.push({
+          url,
+          ok: false,
+          configured: true,
+          isIndexed: false,
+          verdict: 'UNKNOWN',
+          coverageState: `Lỗi API: ${apiErr}`,
+          userCanonical: null,
+          googleCanonical: null,
+          canonicalMismatch: false,
+          lastCrawlTime: null,
+          error: apiErr,
+        });
+        continue;
+      }
+
+      const indexStatus = data?.inspectionResult?.indexStatusResult || {};
+      const rawVerdict = String(indexStatus.verdict || 'UNKNOWN').toUpperCase();
+      const verdict: 'PASS' | 'NEUTRAL' | 'FAIL' | 'UNKNOWN' =
+        rawVerdict === 'PASS' || rawVerdict === 'NEUTRAL' || rawVerdict === 'FAIL'
+          ? rawVerdict
+          : 'UNKNOWN';
+
+      const isIndexed = verdict === 'PASS';
+      const coverageState =
+        typeof indexStatus.coverageState === 'string' && indexStatus.coverageState.trim()
+          ? indexStatus.coverageState.trim()
+          : isIndexed
+            ? 'Submitted and indexed'
+            : 'Chưa xác định trạng thái từ Google';
+      const userCanonical =
+        typeof indexStatus.userCanonical === 'string' ? indexStatus.userCanonical : null;
+      const googleCanonical =
+        typeof indexStatus.googleCanonical === 'string' ? indexStatus.googleCanonical : null;
+      const canonicalMismatch = Boolean(
+        userCanonical &&
+          googleCanonical &&
+          normalizeCanonicalForCompare(userCanonical) !==
+            normalizeCanonicalForCompare(googleCanonical)
+      );
+      const lastCrawlTime =
+        typeof indexStatus.lastCrawlTime === 'string' ? indexStatus.lastCrawlTime : null;
+
+      results.push({
+        url,
+        ok: true,
+        configured: true,
+        isIndexed,
+        verdict,
+        coverageState,
+        userCanonical,
+        googleCanonical,
+        canonicalMismatch,
+        lastCrawlTime,
+      });
+    } catch (err: any) {
+      results.push({
+        url,
+        ok: false,
+        configured: true,
+        isIndexed: false,
+        verdict: 'UNKNOWN',
+        coverageState: `Lỗi kết nối: ${err?.message || 'Network error'}`,
+        userCanonical: null,
+        googleCanonical: null,
+        canonicalMismatch: false,
+        lastCrawlTime: null,
+        error: err?.message || 'Network error',
+      });
+    }
+  }
+
+  return {
+    configured: true,
+    siteUrl,
     results,
   };
 }

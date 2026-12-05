@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import Image from 'next/image';
 import {
   Plus,
@@ -924,6 +925,15 @@ export default function AdminAlbumsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/admin/seo-index"
+            className="px-4 py-2.5 bg-stone-900 hover:bg-[#8C6D46] text-white rounded-xl text-xs uppercase tracking-wider font-semibold flex items-center gap-2 transition-all shadow-xs"
+            title="Mở bảng Kiểm Tra Trạng Thái Google Index Toàn Trang (URL Inspection API)"
+          >
+            <SearchCheck className="w-4 h-4 text-amber-300" />
+            <span>Kiểm Tra Google Index</span>
+          </Link>
+
           <button
             type="button"
             onClick={handleReindexAllPages}
