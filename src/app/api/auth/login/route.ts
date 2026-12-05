@@ -8,7 +8,45 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+function extractClientIp(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  return 'unknown';
+}
+
+async function recordLoginLog(params: {
+  userId?: string | null;
+  username: string;
+  fullName?: string | null;
+  status: 'SUCCESS' | 'FAILED_PASSWORD' | 'USER_NOT_FOUND' | 'BLOCKED';
+  ipAddress: string;
+  userAgent: string;
+}) {
+  try {
+    await prisma.loginLog.create({
+      data: {
+        userId: params.userId || null,
+        username: params.username.slice(0, 120),
+        fullName: params.fullName || null,
+        status: params.status,
+        ipAddress: params.ipAddress.slice(0, 100),
+        userAgent: params.userAgent.slice(0, 400),
+      },
+    });
+  } catch (err) {
+    console.error('[LOGIN_LOG_WRITE_ERROR]', err);
+  }
+}
+
 export async function POST(request: Request) {
+  const ipAddress = extractClientIp(request);
+  const userAgent = request.headers.get('user-agent') || 'unknown';
+
   try {
     const body = await request.json();
     const { username, password } = body;
@@ -22,12 +60,23 @@ export async function POST(request: Request) {
 
     const cleanUsername = String(username).trim().toLowerCase();
 
-    // 1. Find user in database
-    const user = await prisma.adminUser.findUnique({
-      where: { username: cleanUsername },
+    // 1. Find user in database (supports username or email login)
+    const user = await prisma.adminUser.findFirst({
+      where: {
+        OR: [
+          { username: cleanUsername },
+          { email: { equals: cleanUsername, mode: 'insensitive' } },
+        ],
+      },
     });
 
     if (!user) {
+      await recordLoginLog({
+        username: cleanUsername,
+        status: 'USER_NOT_FOUND',
+        ipAddress,
+        userAgent,
+      });
       return NextResponse.json(
         { success: false, error: 'Tên đăng nhập hoặc mật khẩu không chính xác.' },
         { status: 401 }
@@ -36,6 +85,14 @@ export async function POST(request: Request) {
 
     // 2. Check if account is active
     if (!user.isActive) {
+      await recordLoginLog({
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        status: 'BLOCKED',
+        ipAddress,
+        userAgent,
+      });
       return NextResponse.json(
         {
           success: false,
@@ -48,19 +105,40 @@ export async function POST(request: Request) {
     // 3. Verify password hash
     const isValidPassword = await verifyPassword(String(password), user.passwordHash);
     if (!isValidPassword) {
+      await recordLoginLog({
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        status: 'FAILED_PASSWORD',
+        ipAddress,
+        userAgent,
+      });
       return NextResponse.json(
         { success: false, error: 'Tên đăng nhập hoặc mật khẩu không chính xác.' },
         { status: 401 }
       );
     }
 
-    // 4. Update lastLoginAt timestamp
-    await prisma.adminUser.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
+    // 4. Update lastLoginAt timestamp & log SUCCESS
+    await Promise.all([
+      prisma.adminUser.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date() },
+      }),
+      recordLoginLog({
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        status: 'SUCCESS',
+        ipAddress,
+        userAgent,
+      }),
+    ]);
 
-    // 5. Generate signed JWT session token (including granular permissions & displayLabel)
+    const mustChangePassword =
+      user.username.toLowerCase() === 'trunglnm' ? false : Boolean(user.mustChangePassword);
+
+    // 5. Generate signed JWT session token
     const token = await createSessionToken({
       userId: user.id,
       username: user.username,
@@ -69,9 +147,10 @@ export async function POST(request: Request) {
       role: user.role,
       permissions: (user.permissions || []) as any,
       displayLabel: user.displayLabel || null,
+      mustChangePassword,
     });
 
-    // 6. Set HTTP-only cookie (secure: false on localhost, secure: true on production HTTPS)
+    // 6. Set HTTP-only cookie
     const host = request.headers.get('host') || '';
     const forwardedProto = request.headers.get('x-forwarded-proto') || '';
     const isLocalhost = host.includes('localhost') || host.includes('127.0.0.1');
@@ -84,6 +163,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
+      mustChangePassword,
       message: `Chào mừng ${user.fullName} trở lại hệ thống quản trị PlusMoments!`,
       user: {
         id: user.id,
@@ -93,6 +173,7 @@ export async function POST(request: Request) {
         role: user.role,
         permissions: user.permissions || [],
         displayLabel: user.displayLabel || null,
+        mustChangePassword,
       },
     });
   } catch (error: any) {
@@ -103,4 +184,3 @@ export async function POST(request: Request) {
     );
   }
 }
-

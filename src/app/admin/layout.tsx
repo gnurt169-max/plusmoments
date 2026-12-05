@@ -7,6 +7,7 @@ import { AdminMediaJobBanner } from '@/components/admin/AdminMediaJobBanner';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { AdminHeader } from '@/components/admin/AdminHeader';
 import { AdminForbiddenView } from '@/components/admin/AdminForbiddenView';
+import { ForceChangePasswordGate } from '@/components/admin/ForceChangePasswordGate';
 import { getFreshAdminSession } from '@/lib/auth';
 import {
   canAccessAdminPath,
@@ -26,8 +27,20 @@ export default async function AdminLayout({
     return <>{children}</>;
   }
 
-  // Layer 2 Server Route Guard: check live DB role & module permissions
+  // Layer 2 Server Route Guard: check live DB role, mandatory password change & module permissions
   const session = await getFreshAdminSession();
+
+  // Force first-login password change gate (blocks ALL /admin/* pages until activated)
+  if (session?.mustChangePassword) {
+    return (
+      <ForceChangePasswordGate
+        fullName={session.fullName}
+        username={session.username}
+        displayLabel={session.displayLabel}
+      />
+    );
+  }
+
   const isAuthorizedForRoute = session ? canAccessAdminPath(session, pathname) : true;
   const requiredScope = getRequiredScopeForAdminPath(pathname);
 

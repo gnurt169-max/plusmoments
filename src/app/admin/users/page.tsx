@@ -20,6 +20,7 @@ import {
   Check,
   Sparkles,
   X,
+  History,
 } from 'lucide-react';
 import {
   MODULE_PRESETS,
@@ -28,6 +29,7 @@ import {
   sanitizePermissions,
   type ModulePermission,
 } from '@/lib/rbac';
+import { LoginAuditLogPanel } from '@/components/admin/LoginAuditLogPanel';
 
 interface AdminUserItem {
   id: string;
@@ -37,6 +39,7 @@ interface AdminUserItem {
   role: 'SUPER_ADMIN' | 'ADMIN' | 'EDITOR' | 'USER';
   permissions: ModulePermission[];
   displayLabel: string | null;
+  mustChangePassword?: boolean;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -77,6 +80,7 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [currentUserRole, setCurrentUserRole] = useState<string>('ADMIN');
   const [currentUsername, setCurrentUsername] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<'USERS' | 'AUDIT_LOGS'>('USERS');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -100,6 +104,7 @@ export default function AdminUsersPage() {
   const [formRole, setFormRole] = useState<'ADMIN' | 'EDITOR' | 'SUPER_ADMIN'>('EDITOR');
   const [formPermissions, setFormPermissions] = useState<ModulePermission[]>(['ALBUMS']);
   const [formDisplayLabel, setFormDisplayLabel] = useState('Phụ trách Bộ Sưu Tập Album');
+  const [formMustChangePassword, setFormMustChangePassword] = useState(true);
   const [createSubmitting, setCreateSubmitting] = useState(false);
 
   const handleFullNameChange = (value: string) => {
@@ -134,6 +139,7 @@ export default function AdminUsersPage() {
   // Reset password state
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetForceChange, setResetForceChange] = useState(true);
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
@@ -227,6 +233,7 @@ export default function AdminUsersPage() {
           role: formRole,
           permissions: formRole === 'EDITOR' ? formPermissions : [],
           displayLabel: formDisplayLabel,
+          mustChangePassword: formMustChangePassword,
         }),
       });
       const data = await res.json();
@@ -252,6 +259,7 @@ export default function AdminUsersPage() {
         setFormRole('EDITOR');
         setFormPermissions(['ALBUMS']);
         setFormDisplayLabel('Phụ trách Bộ Sưu Tập Album');
+        setFormMustChangePassword(true);
         fetchUsers();
       }
     } catch {
@@ -360,6 +368,7 @@ export default function AdminUsersPage() {
     setSelectedUser(user);
     setNewPassword('');
     setConfirmPassword('');
+    setResetForceChange(user.username.toLowerCase() !== 'trunglnm');
     setResetError(null);
     setResetSuccess(null);
     setIsResetPasswordModalOpen(true);
@@ -385,7 +394,10 @@ export default function AdminUsersPage() {
       const res = await fetch(`/api/admin/users/${selectedUser.id}/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newPassword }),
+        body: JSON.stringify({
+          newPassword,
+          mustChangePassword: resetForceChange,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -419,6 +431,8 @@ export default function AdminUsersPage() {
     return user.role === 'EDITOR' || user.role === 'USER';
   };
 
+  const isOwnerTrunglnm = currentUsername.trim().toLowerCase() === 'trunglnm';
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
       {/* HEADER */}
@@ -441,6 +455,7 @@ export default function AdminUsersPage() {
           onClick={() => {
             setIsUsernameEdited(false);
             setIsEmailEdited(false);
+            setFormMustChangePassword(true);
             setIsCreateModalOpen(true);
           }}
           className="self-start md:self-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider transition-colors shadow-sm cursor-pointer"
@@ -449,6 +464,42 @@ export default function AdminUsersPage() {
           <span>Thêm Thành Viên Mới</span>
         </button>
       </div>
+
+      {/* SUPER ADMIN (trunglnm) EXCLUSIVE TAB BAR */}
+      {isOwnerTrunglnm && (
+        <div className="flex items-center gap-2 border-b border-stone-200 pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('USERS')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === 'USERS'
+                ? 'bg-[#1C1917] text-[#FAF7F2]'
+                : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Danh Sách Thành Viên ({users.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('AUDIT_LOGS')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === 'AUDIT_LOGS'
+                ? 'bg-[#1C1917] text-[#FAF7F2]'
+                : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <History className="w-4 h-4 text-[#A68256]" />
+            <span>Nhật Ký Đăng Nhập</span>
+          </button>
+        </div>
+      )}
+
+      {isOwnerTrunglnm && activeTab === 'AUDIT_LOGS' ? (
+        <LoginAuditLogPanel />
+      ) : (
+      <>
 
       {/* RECENT CREDENTIALS HANDOVER BANNER */}
       {recentHandover && (
@@ -630,28 +681,37 @@ export default function AdminUsersPage() {
                       </td>
 
                       <td className="py-4 px-4">
-                        <button
-                          type="button"
-                          disabled={!manageable}
-                          onClick={() => handleToggleActive(user)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                            user.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-stone-100 text-stone-500 border-stone-200'
-                          } ${manageable ? 'cursor-pointer hover:opacity-80' : 'opacity-60 cursor-not-allowed'}`}
-                        >
-                          {user.isActive ? (
-                            <>
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Hoạt động</span>
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Đã khóa</span>
-                            </>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!manageable}
+                            onClick={() => handleToggleActive(user)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                              user.isActive
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-stone-100 text-stone-500 border-stone-200'
+                            } ${manageable ? 'cursor-pointer hover:opacity-80' : 'opacity-60 cursor-not-allowed'}`}
+                          >
+                            {user.isActive ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Hoạt động</span>
+                              </>
+                            ) : (
+                              <>
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>Đã khóa</span>
+                              </>
+                            )}
+                          </button>
+
+                          {user.mustChangePassword && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-medium">
+                              <KeyRound className="w-2.5 h-2.5" />
+                              <span>Chờ đổi MK lần đầu</span>
+                            </span>
                           )}
-                        </button>
+                        </div>
                       </td>
 
                       <td className="py-4 px-4 text-stone-500">
@@ -709,10 +769,11 @@ export default function AdminUsersPage() {
                               <button
                                 type="button"
                                 onClick={() => openResetPasswordModal(user)}
-                                title="Đặt lại mật khẩu"
-                                className="p-1.5 rounded-lg text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
+                                title="Reset mật khẩu & bắt buộc đổi lại ở lần đăng nhập sau"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-amber-800 bg-amber-50/70 hover:bg-amber-100 border border-amber-200/70 text-[11px] font-medium transition-colors cursor-pointer"
                               >
-                                <KeyRound className="w-4 h-4" />
+                                <KeyRound className="w-3.5 h-3.5" />
+                                <span className="hidden 2xl:inline">Reset MK &amp; Bắt Đổi Lại</span>
                               </button>
                               {user.username !== currentUsername && user.username !== 'trunglnm' && (
                                 <button
@@ -735,6 +796,8 @@ export default function AdminUsersPage() {
             </table>
           </div>
         </div>
+      )}
+      </>
       )}
 
       {/* =====================================================================
@@ -946,6 +1009,19 @@ export default function AdminUsersPage() {
                   </div>
                 </div>
               )}
+
+              {/* MANDATORY FIRST-LOGIN PASSWORD CHANGE CHECKBOX */}
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formMustChangePassword}
+                  onChange={(e) => setFormMustChangePassword(e.target.checked)}
+                  className="accent-[#A68256]"
+                />
+                <span className="text-xs font-medium text-[#1C1917]">
+                  Bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên
+                </span>
+              </label>
 
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
                 <button
@@ -1211,6 +1287,20 @@ export default function AdminUsersPage() {
                   className="w-full px-3 py-2.5 text-xs font-mono rounded-xl border border-stone-200 focus:outline-none focus:border-[#A68256]"
                 />
               </div>
+
+              {selectedUser.username.toLowerCase() !== 'trunglnm' && (
+                <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={resetForceChange}
+                    onChange={(e) => setResetForceChange(e.target.checked)}
+                    className="accent-[#A68256]"
+                  />
+                  <span className="text-xs font-medium text-[#1C1917]">
+                    Bắt buộc thành viên đổi mật khẩu ở lần đăng nhập tiếp theo
+                  </span>
+                </label>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button

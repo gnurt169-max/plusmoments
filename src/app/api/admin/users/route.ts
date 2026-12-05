@@ -33,6 +33,8 @@ export async function GET() {
           role: true,
           permissions: true,
           displayLabel: true,
+          mustChangePassword: true,
+          passwordChangedAt: true,
           isActive: true,
           lastLoginAt: true,
           createdAt: true,
@@ -58,6 +60,8 @@ export async function GET() {
           role: true,
           permissions: true,
           displayLabel: true,
+          mustChangePassword: true,
+          passwordChangedAt: true,
           isActive: true,
           lastLoginAt: true,
           createdAt: true,
@@ -87,7 +91,7 @@ export async function POST(request: Request) {
     const session = auth.session;
 
     const body = await request.json();
-    const { username, fullName, email, password, role, permissions, displayLabel } = body;
+    const { username, fullName, email, password, role, permissions, displayLabel, mustChangePassword } = body;
 
     // Role restrictions for ADMIN (can create EDITOR / USER accounts)
     if (session.role === AdminRole.ADMIN) {
@@ -163,6 +167,12 @@ export async function POST(request: Request) {
         role: targetRole,
         permissions: cleanPermissions,
         displayLabel: cleanDisplayLabel,
+        mustChangePassword:
+          targetRole === AdminRole.SUPER_ADMIN
+            ? false
+            : mustChangePassword !== undefined
+              ? Boolean(mustChangePassword)
+              : true,
         isActive: true,
       },
       select: {
@@ -173,6 +183,7 @@ export async function POST(request: Request) {
         role: true,
         permissions: true,
         displayLabel: true,
+        mustChangePassword: true,
         isActive: true,
         createdAt: true,
       },

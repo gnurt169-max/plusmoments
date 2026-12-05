@@ -139,7 +139,20 @@ Thiết kế trang **`/admin/users`** giúp Admin tổng thiết lập và bàn 
 
 ---
 
-## 4. Checklist Kiểm Duyệt Hệ Thống Phân Quyền `/admin` (RBAC QA)
+## 4. Bắt Buộc Đổi Mật Khẩu Lần Đầu & Nhật Ký Đăng Nhập Độc Quyền (`trunglnm`)
+
+1. **Bắt Buộc Đổi Mật Khẩu Lần Đầu (`mustChangePassword`):**
+   - Mọi tài khoản mới tạo (và tài khoản vừa được Admin reset mật khẩu tạm) được gắn `mustChangePassword = true` (trừ Super Admin `trunglnm`).
+   - Khi đăng nhập với `mustChangePassword === true`:
+     - `src/app/admin/layout.tsx` khóa toàn bộ giao diện `/admin/*` bằng màn hình toàn trang **`Đổi Mật Khẩu Lần Đầu Để Kích Hoạt Tài Khoản`** (`ForceChangePasswordGate`, cũng có route riêng `/admin/change-password`).
+     - Mọi API bảo vệ bởi `requirePermission(...)` đều trả HTTP **`403`** cho tới khi thành viên hoàn tất `POST /api/admin/change-password` (mật khẩu mới tối thiểu 8 ký tự, khác mật khẩu tạm, tự động làm mới JWT cookie và đưa thẳng vào phân hệ được giao).
+2. **Nhật Ký Đăng Nhập (`LoginLog`) Độc Quyền Cho `trunglnm`:**
+   - API đăng nhập (`/api/auth/login`) ghi log đầy đủ (`SUCCESS`, `FAILED_PASSWORD`, `USER_NOT_FOUND`, `BLOCKED`) kèm IP thực (`x-forwarded-for` / `x-real-ip`) và `user-agent`.
+   - API `GET /api/admin/login-logs` và tab **`Nhật Ký Đăng Nhập`** trong `/admin/users` **chỉ mở duy nhất cho `username === "trunglnm"`**; mọi tài khoản khác (kể cả `ADMIN` phụ) bị trả HTTP **`403`** và hoàn toàn không thấy tab này.
+
+---
+
+## 5. Checklist Kiểm Duyệt Hệ Thống Phân Quyền `/admin` (RBAC QA)
 
 - [ ] `User` trong `prisma/schema.prisma` có `permissions String[] @default([])` và JWT/Session hoặc `/api/auth/me` trả về đầy đủ `role` + `permissions`.
 - [ ] `SUPER_ADMIN` / `ADMIN` giữ toàn quyền truy cập không bị gián đoạn; `EDITOR` chỉ thấy đúng các mục được cấp quyền + `/admin` + `/admin/media`.

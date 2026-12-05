@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession, hashPassword } from '@/lib/auth';
+import { requirePermission, hashPassword } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 import { syncSuperAdminPasswordToSeeds } from '@/lib/seed-sync';
 
@@ -18,15 +18,9 @@ interface RouteContext {
  */
 export async function POST(request: Request, { params }: RouteContext) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-    }
-
-    // RBAC: SUPER_ADMIN and ADMIN can reset passwords
-    if (session.role !== AdminRole.SUPER_ADMIN && session.role !== AdminRole.ADMIN) {
-      return NextResponse.json({ error: 'Bạn không có quyền đặt lại mật khẩu' }, { status: 403 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const { id } = params;
     const targetUser = await prisma.adminUser.findUnique({
@@ -37,11 +31,13 @@ export async function POST(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'Không tìm thấy tài khoản quản trị' }, { status: 404 });
     }
 
-    // Scoped restriction for ADMIN: can only reset password for USER or their own account
+    // Scoped restriction for ADMIN: can reset password for EDITOR/USER or self
     if (session.role === AdminRole.ADMIN) {
-      if (targetUser.role !== AdminRole.USER && session.userId !== targetUser.id) {
+      const isScopedMember =
+        targetUser.role === AdminRole.EDITOR || targetUser.role === AdminRole.USER;
+      if (!isScopedMember && session.userId !== targetUser.id) {
         return NextResponse.json(
-          { error: 'Bạn chỉ có quyền đặt lại mật khẩu cho tài khoản người dùng thông thường (USER) hoặc tài khoản của chính mình.' },
+          { error: 'Bạn chỉ có quyền đặt lại mật khẩu cho Thành Viên Phân Hệ (EDITOR) hoặc tài khoản của chính mình.' },
           { status: 403 }
         );
       }
@@ -60,11 +56,18 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
 
     const passwordHash = await hashPassword(newPassword);
+    const shouldForceChange =
+      targetUser.username === 'trunglnm'
+        ? false
+        : body.mustChangePassword !== undefined
+          ? Boolean(body.mustChangePassword)
+          : targetUser.id !== session.userId;
 
     await prisma.adminUser.update({
       where: { id },
       data: {
         passwordHash,
+        mustChangePassword: shouldForceChange,
       },
     });
 

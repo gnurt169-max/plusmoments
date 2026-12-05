@@ -20,17 +20,20 @@ model AdminUser {
   fullName     String
   email        String?    @unique
   passwordHash String
-  role         AdminRole  @default(USER)
-  permissions  String[]   @default([]) // Module RBAC: ["HOMEPAGE", "ALBUMS", "PACKAGES", "BLOG", "INVITATIONS", "CONTACT"]
-  displayLabel String?    // VD: "Phụ trách Bộ Sưu Tập", "Phụ trách Cẩm Nang Cưới"
-  isActive     Boolean    @default(true)
-  lastLoginAt  DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  role               AdminRole  @default(USER)
+  permissions        String[]   @default([]) // Module RBAC: ["HOMEPAGE", "ALBUMS", "PACKAGES", "BLOG", "INVITATIONS", "CONTACT"]
+  displayLabel       String?    // VD: "Phụ trách Bộ Sưu Tập", "Phụ trách Cẩm Nang Cưới"
+  mustChangePassword Boolean    @default(true)
+  passwordChangedAt  DateTime?
+  isActive           Boolean    @default(true)
+  lastLoginAt        DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
 
-  albums       Album[]     @relation("UserAlbums")
-  posts        BlogPost[]  @relation("UserPosts")
-  mediaFiles   MediaFile[] @relation("UserMedia")
+  albums             Album[]     @relation("UserAlbums")
+  posts              BlogPost[]  @relation("UserPosts")
+  mediaFiles         MediaFile[] @relation("UserMedia")
+  loginLogs          LoginLog[]
 
   @@index([username])
   @@index([role])
@@ -830,6 +833,25 @@ model CalendarDayOverride {
   updatedAt   DateTime @updatedAt
 
   @@index([demandLevel])
+}
+
+// -----------------------------------------------------------------------------
+// 21. ADMIN LOGIN AUDIT LOG (EXCLUSIVE SUPER ADMIN "trunglnm")
+// -----------------------------------------------------------------------------
+model LoginLog {
+  id        String     @id @default(cuid())
+  userId    String?
+  user      AdminUser? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  username  String
+  fullName  String?
+  status    String     // "SUCCESS" | "FAILED_PASSWORD" | "USER_NOT_FOUND" | "BLOCKED"
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime   @default(now())
+
+  @@index([username])
+  @@index([status])
+  @@index([createdAt])
 }
 
 

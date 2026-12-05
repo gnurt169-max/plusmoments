@@ -18,6 +18,7 @@ export interface SessionUser {
   role: AdminRole;
   permissions?: ModulePermission[];
   displayLabel?: string | null;
+  mustChangePassword?: boolean;
 }
 
 export const SESSION_COOKIE_NAME = 'admin_session';
@@ -114,6 +115,8 @@ export async function createSessionToken(user: SessionUser): Promise<string> {
     role: user.role,
     permissions: sanitizePermissions(user.permissions),
     displayLabel: user.displayLabel || null,
+    mustChangePassword:
+      user.username?.toLowerCase() === 'trunglnm' ? false : Boolean(user.mustChangePassword),
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -129,14 +132,17 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
 
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
+    const username = payload.username as string;
     return {
       userId: payload.userId as string,
-      username: payload.username as string,
+      username,
       fullName: payload.fullName as string,
       email: (payload.email as string) || null,
       role: payload.role as AdminRole,
       permissions: sanitizePermissions(payload.permissions),
       displayLabel: (payload.displayLabel as string) || null,
+      mustChangePassword:
+        username?.toLowerCase() === 'trunglnm' ? false : Boolean(payload.mustChangePassword),
     };
   } catch {
     return null;
@@ -177,11 +183,13 @@ export async function getFreshAdminSession(): Promise<SessionUser | null> {
         role: true,
         permissions: true,
         displayLabel: true,
+        mustChangePassword: true,
         isActive: true,
       },
     });
     if (!dbUser || !dbUser.isActive) return null;
 
+    const isOwner = dbUser.username.toLowerCase() === 'trunglnm';
     return {
       userId: dbUser.id,
       username: dbUser.username,
@@ -190,6 +198,7 @@ export async function getFreshAdminSession(): Promise<SessionUser | null> {
       role: dbUser.role,
       permissions: sanitizePermissions(dbUser.permissions),
       displayLabel: dbUser.displayLabel,
+      mustChangePassword: isOwner ? false : Boolean(dbUser.mustChangePassword),
     };
   } catch {
     return session;
@@ -213,6 +222,20 @@ export async function requirePermission(
       response: NextResponse.json(
         { success: false, error: 'Chưa đăng nhập hoặc phiên làm việc đã hết hạn.' },
         { status: 401 }
+      ),
+    };
+  }
+
+  if (session.mustChangePassword) {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        {
+          success: false,
+          mustChangePassword: true,
+          error: 'Vui lòng đổi mật khẩu lần đầu để kích hoạt tài khoản trước khi thực hiện thao tác.',
+        },
+        { status: 403 }
       ),
     };
   }
