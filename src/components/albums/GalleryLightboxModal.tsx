@@ -154,8 +154,8 @@ export function GalleryLightboxModal({
       lastTapRef.current = now;
     }
 
-    // Detect horizontal swipe
-    if (!isZoomed && Math.abs(dx) > 50 && Math.abs(dy) < 70 && dt < 400) {
+    // Detect horizontal swipe (>= 48px)
+    if (!isZoomed && Math.abs(dx) >= 48 && Math.abs(dy) < 75 && dt < 450) {
       if (dx < 0) {
         handleNext();
       } else {
@@ -167,6 +167,9 @@ export function GalleryLightboxModal({
   };
 
   if (!currentItem) return null;
+
+  const formattedIndex = String(selectedIndex + 1).padStart(2, '0');
+  const formattedTotal = String(validMedia.length).padStart(2, '0');
 
   return (
     <motion.div
@@ -182,41 +185,41 @@ export function GalleryLightboxModal({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className="fixed inset-0 z-50 bg-[#141210]/95 backdrop-blur-lg flex flex-col justify-between p-2 sm:p-4 select-none touch-pan-y"
+      className="fixed inset-0 z-50 bg-[#12100E]/96 backdrop-blur-xl flex flex-col justify-between p-2 sm:p-4 select-none touch-pan-y"
     >
       {/* Top Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex items-center justify-between text-white z-30 pt-2 px-2 sm:px-4"
+        className="flex items-center justify-between text-[#FAF7F2] z-30 pt-2 px-2 sm:px-5"
       >
-        {/* Left: Counter & Album Title */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <span className="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-xs text-[11px] font-mono font-medium text-amber-200">
-            {selectedIndex + 1} / {validMedia.length}
+        {/* Left: Zero-Padded Counter & Album Title */}
+        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+          <span className="px-3 py-1 rounded-full bg-white/10 border border-[#A68256]/35 backdrop-blur-xs text-[11px] font-mono tracking-wider font-medium text-[#D4B996] shrink-0">
+            {formattedIndex} / {formattedTotal}
           </span>
-          <span className="text-xs font-serif font-light text-stone-300 truncate max-w-[140px] sm:max-w-md">
+          <span className="text-xs sm:text-sm font-serif font-normal text-[#FAF7F2]/85 truncate max-w-[150px] sm:max-w-md">
             {albumTitle}
           </span>
         </div>
 
-        {/* Right: Actions (Heart Concept, Zoom Toggle, Close) */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* Right: Actions (Heart Concept, Zoom 1x/2x Toggle, Close) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Heart Button */}
           <button
             type="button"
             onClick={(e) => onToggleLike(currentItem.id, e)}
             aria-label={isCurrentLiked ? 'Bỏ thích ảnh này' : 'Thích ảnh này'}
             title={isCurrentLiked ? 'Xóa khỏi Concept Yêu Thích' : 'Lưu Concept Yêu Thích'}
-            className={`p-2 sm:p-2.5 rounded-full transition-all active:scale-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2 ${
+            className={`p-2 sm:p-2.5 rounded-full transition-all active:scale-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 focus-visible:ring-offset-[#12100E] ${
               isCurrentLiked
-                ? 'bg-rose-500/20 text-rose-500 border border-rose-500/50'
-                : 'bg-white/10 hover:bg-white/20 text-white'
+                ? 'bg-rose-500/20 text-rose-400 border border-rose-400/50'
+                : 'bg-white/10 hover:bg-white/20 border border-white/10 text-[#FAF7F2]'
             }`}
           >
-            <Heart className={`w-4 h-4 sm:w-5 sm:h-5 ${isCurrentLiked ? 'fill-current' : ''}`} />
+            <Heart className={`w-4 h-4 sm:w-4.5 sm:h-4.5 ${isCurrentLiked ? 'fill-current' : ''}`} />
           </button>
 
-          {/* Zoom Toggle */}
+          {/* Zoom 1x / 2x Toggle */}
           <button
             type="button"
             onClick={(e) => {
@@ -224,15 +227,22 @@ export function GalleryLightboxModal({
               setIsZoomed((prev) => !prev);
               setZoomScale((prev) => (prev > 1 ? 1 : 2));
             }}
-            aria-label={isZoomed ? 'Thu nhỏ ảnh' : 'Phóng to ảnh'}
-            title={isZoomed ? 'Thu nhỏ (1x)' : 'Phóng to (2x)'}
-            className="p-2 sm:p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2"
+            aria-label={isZoomed ? 'Thu nhỏ ảnh về 1x' : 'Phóng to ảnh 2x'}
+            title={isZoomed ? 'Thu nhỏ (1x)' : 'Phóng to chi tiết (2x)'}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 focus-visible:ring-offset-[#12100E] ${
+              isZoomed
+                ? 'bg-[#A68256]/25 border-[#C5A070]/60 text-[#D4B996]'
+                : 'bg-white/10 hover:bg-white/20 border-white/10 text-[#FAF7F2]'
+            }`}
           >
             {isZoomed ? (
-              <ZoomOut className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300" />
+              <ZoomOut className="w-4 h-4 text-[#D4B996]" />
             ) : (
-              <ZoomIn className="w-4 h-4 sm:w-5 sm:h-5" />
+              <ZoomIn className="w-4 h-4" />
             )}
+            <span className="text-[11px] font-mono tracking-wide">
+              {isZoomed ? '2x' : '1x'}
+            </span>
           </button>
 
           {/* Close Button */}
@@ -241,9 +251,12 @@ export function GalleryLightboxModal({
             onClick={onClose}
             aria-label="Đóng trình xem ảnh"
             title="Đóng (ESC)"
-            className="p-2 sm:p-2.5 rounded-full bg-white/15 hover:bg-white/30 text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2"
+            className="inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-full bg-white/12 hover:bg-white/25 border border-white/15 text-[#FAF7F2] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 focus-visible:ring-offset-[#12100E]"
           >
-            <X className="w-5 h-5" />
+            <span className="hidden sm:inline text-[10px] font-mono uppercase tracking-widest text-[#FAF7F2]/70">
+              ESC
+            </span>
+            <X className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
           </button>
         </div>
       </div>
@@ -259,10 +272,10 @@ export function GalleryLightboxModal({
             type="button"
             onClick={handlePrev}
             aria-label="Xem ảnh trước"
-            title="Ảnh trước (Mũi tên trái)"
-            className="hidden md:flex absolute left-3 sm:left-6 z-30 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white transition-all backdrop-blur-xs cursor-pointer shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2"
+            title="Ảnh trước (←)"
+            className="hidden md:flex absolute left-3 sm:left-6 z-30 p-3 rounded-full bg-[#1C1917]/75 hover:bg-[#1C1917] border border-[#A68256]/30 hover:border-[#C5A070] text-[#FAF7F2] transition-all backdrop-blur-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 focus-visible:ring-offset-[#12100E]"
           >
-            <ChevronLeft className="w-6 h-6" />
+            <ChevronLeft className="w-5 h-5" />
           </button>
         )}
 
@@ -276,7 +289,7 @@ export function GalleryLightboxModal({
             animate={{ opacity: 1, scale: zoomScale }}
             exit={{ opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.4, ease: LUXURY_EASE }}
-            className="flex items-center justify-center max-h-[75vh] sm:max-h-[80vh] max-w-[96vw] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 rounded-xl border-none bg-transparent p-0"
+            className="flex items-center justify-center max-h-[75vh] sm:max-h-[80vh] max-w-[94vw] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 rounded-sm border-none bg-transparent p-0"
             style={{
               cursor: isZoomed ? 'zoom-out' : 'zoom-in',
             }}
@@ -291,8 +304,8 @@ export function GalleryLightboxModal({
               priority
               watermark
               watermarkText="PlusMoments Photography"
-              wrapperClassName="rounded-xl shadow-2xl flex items-center justify-center"
-              imageClassName="max-h-[75vh] sm:max-h-[80vh] max-w-[96vw] w-auto h-auto object-contain"
+              wrapperClassName="rounded-sm shadow-2xl flex items-center justify-center"
+              imageClassName="max-h-[75vh] sm:max-h-[80vh] max-w-[94vw] w-auto h-auto object-contain"
             />
           </motion.button>
         </AnimatePresence>
@@ -303,31 +316,31 @@ export function GalleryLightboxModal({
             type="button"
             onClick={handleNext}
             aria-label="Xem ảnh tiếp theo"
-            title="Ảnh tiếp theo (Mũi tên phải)"
-            className="hidden md:flex absolute right-3 sm:right-6 z-30 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white transition-all backdrop-blur-xs cursor-pointer shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2"
+            title="Ảnh tiếp theo (→)"
+            className="hidden md:flex absolute right-3 sm:right-6 z-30 p-3 rounded-full bg-[#1C1917]/75 hover:bg-[#1C1917] border border-[#A68256]/30 hover:border-[#C5A070] text-[#FAF7F2] transition-all backdrop-blur-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 focus-visible:ring-offset-[#12100E]"
           >
-            <ChevronRight className="w-6 h-6" />
+            <ChevronRight className="w-5 h-5" />
           </button>
         )}
       </div>
 
-      {/* Bottom Area: Caption & Horizontal Thumbnail Strip */}
+      {/* Bottom Area: Caption & Horizontal Filmstrip Thumbnail Strip */}
       <div
         onClick={(e) => e.stopPropagation()}
         className="z-30 space-y-2 pt-1 pb-1 max-w-4xl mx-auto w-full"
       >
         {/* Caption / Swipe Tip */}
-        <div className="text-center text-xs text-stone-300 font-light px-4 truncate">
+        <div className="text-center text-xs text-[#E7DFD5] font-light px-4 truncate">
           {currentItem.caption ? (
-            <p className="font-serif italic text-amber-200">{currentItem.caption}</p>
+            <p className="font-serif italic text-[#D4B996]">{currentItem.caption}</p>
           ) : (
-            <p className="text-[11px] text-stone-400">
-              Vuốt ngang để đổi ảnh • Chạm 2 lần để phóng to chi tiết váy cưới
+            <p className="text-[11px] text-[#A8A29E] tracking-wide">
+              Vuốt ngang hoặc dùng phím ← → để đổi ảnh • Chạm đúp để phóng to chi tiết 2x
             </p>
           )}
         </div>
 
-        {/* HORIZONTAL THUMBNAIL STRIP */}
+        {/* HORIZONTAL FILMSTRIP THUMBNAIL STRIP */}
         <div
           ref={thumbnailScrollRef}
           className="flex items-center gap-2 overflow-x-auto scrollbar-none py-1.5 px-3 max-w-full justify-start sm:justify-center"
@@ -336,18 +349,22 @@ export function GalleryLightboxModal({
             <button
               key={thumb.id}
               type="button"
-              onClick={() => onSelectIndex(idx)}
+              onClick={() => {
+                onSelectIndex(idx);
+                setIsZoomed(false);
+                setZoomScale(1);
+              }}
               aria-label={`Chuyển đến ảnh ${idx + 1}`}
-              className={`relative shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden transition-all duration-200 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2 ${
+              className={`relative shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-sm overflow-hidden transition-all duration-300 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A070] focus-visible:ring-offset-2 focus-visible:ring-offset-[#12100E] ${
                 selectedIndex === idx
-                  ? 'ring-2 ring-amber-400 border-amber-300 scale-105 opacity-100 shadow-md'
-                  : 'border-white/20 opacity-40 hover:opacity-80'
+                  ? 'ring-2 ring-[#C5A070] border-[#D4B996] scale-105 opacity-100'
+                  : 'border-white/15 opacity-40 hover:opacity-85'
               }`}
             >
               <img
                 src={thumb.url}
                 alt=""
-                className="w-full h-full object-cover pointer-events-none"
+                className="w-full h-full object-cover object-[50%_18%] pointer-events-none"
                 loading="lazy"
               />
             </button>

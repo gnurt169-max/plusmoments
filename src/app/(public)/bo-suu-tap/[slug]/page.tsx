@@ -6,19 +6,17 @@ import dynamic from 'next/dynamic';
 import { getCachedAlbumBySlug, getCachedAlbums, getCachedPackages, getCachedSystemSettings } from '@/lib/cached-queries';
 import { formatDate, toAbsoluteUrl } from '@/lib/utils';
 import { ImageGalleryJsonLd, BreadcrumbJsonLd } from '@/components/seo/JsonLdSchema';
-import { AlbumMasonryGallery } from '@/components/albums/AlbumMasonryGallery';
+import { AlbumLookbookGallery } from '@/components/album/AlbumLookbookGallery';
 import { AlbumVideoFacade } from '@/components/albums/AlbumVideoFacade';
-import { GoogleDriveVideoList, type GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
+import { GoogleDriveVideoList } from '@/components/ui/GoogleDriveVideoPlayer';
 import { ProtectedImage } from '@/components/common/ProtectedImage';
 import { LinkedPackageCard } from '@/components/common/LinkedPackageCard';
-import { AlbumLeftRail } from '@/components/albums/AlbumLeftRail';
-import { AlbumRightRail } from '@/components/albums/AlbumRightRail';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
 import { ScrollProgressBar } from '@/components/ui/ScrollProgressBar';
 import { FloatingStoryPill } from '@/components/ui/FloatingStoryPill';
-import { NextStoryTeaser } from '@/components/common/NextStoryTeaser';
 import { AlbumLeadTrigger } from '@/components/albums/AlbumLeadTrigger';
-import { MapPin, Calendar, Heart, ArrowLeft, Sparkles, Image as ImageIcon, ArrowRight } from 'lucide-react';
+import { ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
+import { MapPin, Calendar, Heart, Sparkles, ArrowRight, MessageCircle, ChevronRight } from 'lucide-react';
 import { normalizeLocationLabel } from '@/lib/album-utils';
 import { resolveMediaListDimensions, resolveImageDimension } from '@/lib/server-image-dimensions';
 
@@ -156,6 +154,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
 
   const baseUrl = (settings.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
   const albumUrl = `${baseUrl}/bo-suu-tap/${album.slug}`;
+  const zaloHref = settings.zaloUrl || 'https://zalo.me/0901577993';
 
   const albumSeoKeywords: string[] =
     Array.isArray((album as any).seoKeywords) && (album as any).seoKeywords.length > 0
@@ -173,16 +172,21 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
     -1
   );
 
-  // Find next album for the Next Story Teaser & Side Rail
-  const currentIdx = allAlbums.findIndex((a) => a.slug === params.slug);
-  const nextAlbum =
-    allAlbums.length > 1
-      ? allAlbums[(currentIdx + 1) % allAlbums.length]
-      : null;
+  // Select up to 3 related/next published albums (prioritizing same concept first)
+  const otherAlbums = allAlbums.filter((a) => a.id !== album.id && a.slug !== params.slug);
+  const sameConceptAlbums = album.concept
+    ? otherAlbums.filter(
+        (a) => a.concept && a.concept.toLowerCase() === album.concept?.toLowerCase()
+      )
+    : [];
+  const remainingAlbums = otherAlbums.filter(
+    (a) => !sameConceptAlbums.some((sc) => sc.id === a.id)
+  );
+  const relatedAlbums = [...sameConceptAlbums, ...remainingAlbums].slice(0, 3);
 
   // Resolve active package or fallback package with safe number serialization
   const rawPackage = album.package || allPackages[0] || null;
-  const sideRailPackage = rawPackage
+  const serializedFallbackPackage = rawPackage
     ? {
         id: rawPackage.id,
         name: rawPackage.name,
@@ -191,36 +195,28 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
         originalPrice: rawPackage.originalPrice != null ? Number(rawPackage.originalPrice) : null,
         unit: rawPackage.unit || 'trọn gói',
         subtitle: rawPackage.subtitle,
+        coverImage: (rawPackage as any).coverImage || null,
         highlightPoints: rawPackage.highlightPoints,
         category: rawPackage.category,
       }
     : null;
 
-  const sideRailNextStory = nextAlbum
-    ? {
-        title: nextAlbum.title,
-        slug: nextAlbum.slug,
-        coupleNames: nextAlbum.coupleNames,
-        location: nextAlbum.location ? normalizeLocationLabel(nextAlbum.location) : null,
-        concept: nextAlbum.concept,
-        coverImage: nextAlbum.coverImage,
-        categoryName: nextAlbum.concept || 'Album Mới',
-      }
-    : null;
-
-  // Resolve true physical dimensions (portrait vs landscape) to eliminate jumping/resizing
+  // Resolve true physical dimensions (portrait vs landscape) to eliminate CLS & preserve zero-crop
   const rawResolvedMedia = await resolveMediaListDimensions(album.media);
   const resolvedMedia = rawResolvedMedia.map((m, idx) => ({
     ...m,
     altText: buildEnrichedAltText(m.altText, album.title, album.coupleNames, primarySeoKeyword, idx),
   }));
 
-  // Resolve coverImage true dimensions to adapt Hero layout
+  // Resolve coverImage true dimensions to adapt Hero Cover frame cleanly without cropping heads
   const coverDimension = await resolveImageDimension(album.coverImage);
   const isCoverPortrait = coverDimension.orientation === 'portrait';
+  const conceptLabel = album.concept || 'Signature Editorial';
+  const locationDisplay = normalizeLocationLabel(album.location);
+  const sapoText = album.description || album.subtitle || null;
 
   return (
-    <div className="pt-28 pb-24">
+    <div className="bg-[#FAF7F2] min-h-screen pt-28 md:pt-32 pb-24">
       {/* 1. EDITORIAL READING PROGRESS BAR */}
       <ScrollProgressBar targetContentId="album-gallery-content" />
 
@@ -231,7 +227,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
         conceptName={album.concept}
         targetFormId="consultation-section"
         targetContentId="album-gallery-content"
-        targetCtaZoneId="linked-package-section"
+        targetCtaZoneId="bespoke-inquiry-banner"
       />
 
       {/* Schema.org BreadcrumbList, ImageGallery & Organization */}
@@ -264,83 +260,95 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
       />
 
       {/* =========================================================================
-          TẦNG 1: KHỐI HERO GIỚI THIỆU BỘ SƯU TẬP (NẰM TRÊN CÙNG, RỘNG RÃI MAX-W-5XL)
+          SECTION 1: EDITORIAL ALBUM HEADER & HERO COVER (LOOKBOOK OPENING)
       ========================================================================= */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-12 mb-12 sm:mb-16">
-        {/* Album Header Info - Harmonious Editorial Header */}
-        <EditorialReveal className="text-center max-w-3xl mx-auto">
-          {/* Centered Back Link */}
-          <div>
+      <header className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 md:space-y-14 mb-16 md:mb-24">
+        <EditorialReveal className="text-center max-w-4xl mx-auto space-y-5">
+          {/* Compact Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="inline-flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-[0.2em] text-[#78716C]"
+          >
             <Link
               href="/bo-suu-tap"
-              className="text-[11px] uppercase tracking-[0.2em] text-[#8C6D46] hover:opacity-75 mb-4 inline-flex items-center gap-1.5 transition-opacity"
+              className="hover:text-[#A68256] transition-colors"
             >
-              <ArrowLeft className="w-3 h-3" />
-              <span>Tất cả bộ sưu tập</span>
+              Bộ Sưu Tập
             </Link>
+            <ChevronRight className="w-3 h-3 text-[#A68256]/60" />
+            <span className="text-[#1C1917] font-medium">{conceptLabel}</span>
+          </nav>
+
+          {/* Champagne Gold Concept Eyebrow */}
+          <div>
+            <span className="inline-flex items-center gap-2.5 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+              <span>✦ {conceptLabel}</span>
+              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+            </span>
           </div>
 
-          {/* Concept Badge */}
-          {album.concept && (
-            <div className="mb-4">
-              <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
-                <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-                <span>✦ {album.concept}</span>
-                <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-              </span>
-            </div>
-          )}
-
-          {/* Refined Display Serif Title */}
-          <h1 className="font-serif font-normal text-3xl sm:text-4xl md:text-5xl leading-[1.12] tracking-tight text-[#1C1917] max-w-2xl mx-auto">
+          {/* Display Serif H1 Title */}
+          <h1 className="font-serif font-normal text-3xl md:text-5xl lg:text-6xl leading-[1.15] tracking-tight text-[#1C1917] max-w-4xl mx-auto">
             {album.title}
           </h1>
 
-          {/* Metadata Row */}
-          <div className="flex flex-wrap items-center justify-center gap-4 text-xs tracking-wide text-[#78716C] pt-3">
-            {album.coupleNames && (
-              <span className="flex items-center gap-1.5 font-medium text-[#1C1917]">
-                <Heart className="w-3 h-3 fill-rose-500/20 text-rose-500" />
-                <span>{album.coupleNames}</span>
-              </span>
-            )}
-            {album.coupleNames && <span>•</span>}
-            <span className="flex items-center gap-1.5">
-              <MapPin className="w-3 h-3 text-[#A8A29E]" />
-              <span>{normalizeLocationLabel(album.location)}</span>
-            </span>
-            {album.shootingDate && (
-              <>
-                <span>•</span>
-                <span className="flex items-center gap-1.5 font-mono">
-                  <Calendar className="w-3 h-3 text-[#A8A29E]" />
-                  <span>{formatDate(album.shootingDate)}</span>
-                </span>
-              </>
-            )}
-            <span>•</span>
-            <span className="flex items-center gap-1.5 font-mono text-[#78716C]">
-              <ImageIcon className="w-3 h-3 text-[#A8A29E]" />
-              <span>{album.media.length} tác phẩm</span>
-            </span>
-          </div>
-
-          {/* Champagne Gold Divider Line */}
-          <div className="w-12 h-[1px] bg-[#C5A059]/60 mx-auto my-6" aria-hidden="true" />
-
-          {/* Magazine Editorial Story Description */}
-          {album.description && (
-            <p className="max-w-xl mx-auto text-[15px] leading-[1.85] text-[#57534E] font-normal">
-              {album.description}
+          {/* Centered Editorial Sapo */}
+          {sapoText && (
+            <p className="max-w-2xl mx-auto text-[15px] md:text-base text-[#57534E] leading-relaxed font-light pt-1">
+              {sapoText}
             </p>
           )}
+
+          {/* Hairline-Separated Metadata Strip with Quick Consultation CTA */}
+          <div className="pt-4">
+            <div className="border-y border-[#A68256]/25 py-4 px-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-xs text-[#57534E]">
+              {album.coupleNames && (
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#1C1917]">
+                  <Heart className="w-3.5 h-3.5 text-[#A68256] fill-[#A68256]/20" />
+                  <span>{album.coupleNames}</span>
+                </span>
+              )}
+              {album.coupleNames && (
+                <span className="text-[#A68256]/40" aria-hidden="true">•</span>
+              )}
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#A68256]" />
+                <span>{locationDisplay}</span>
+              </span>
+              <span className="text-[#A68256]/40" aria-hidden="true">•</span>
+              <span className="font-mono text-[#1C1917] tracking-wide">
+                {resolvedMedia.length} Frames
+              </span>
+              {album.shootingDate && (
+                <>
+                  <span className="text-[#A68256]/40" aria-hidden="true">•</span>
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <Calendar className="w-3.5 h-3.5 text-[#A68256]" />
+                    <span>{formatDate(album.shootingDate)}</span>
+                  </span>
+                </>
+              )}
+              <span className="text-[#A68256]/40" aria-hidden="true">•</span>
+              <span className="uppercase tracking-[0.16em] text-[10px] font-medium text-[#A68256]">
+                PlusMoments Signature
+              </span>
+              <span className="hidden sm:inline text-[#A68256]/40" aria-hidden="true">|</span>
+              <a
+                href="#consultation-section"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] transition-colors"
+              >
+                <span>Tư Vấn Concept Này ✦</span>
+              </a>
+            </div>
+          </div>
         </EditorialReveal>
 
-        {/* 1. ALBUM COVER HERO - Quiet Luxury Gallery Mount (Zero Cropping) */}
+        {/* Hero Cover Frame (Portrait-Safe object-[50%_18%], Zero Head Cropping) */}
         {album.coverImage && (
           isCoverPortrait ? (
-            <div className="relative w-full max-w-xl mx-auto flex items-center justify-center overflow-hidden rounded-xl bg-[#F3EDE4]/70 p-2.5 sm:p-4 border border-[#A68256]/22">
-              <div className="relative z-10 w-full aspect-[3/4] max-h-[82vh] rounded-sm overflow-hidden">
+            <div className="max-w-xl mx-auto overflow-hidden rounded-sm bg-[#F3EDE4] p-2.5 sm:p-4 border border-[#A68256]/22">
+              <div className="relative w-full aspect-[3/4] max-h-[84vh] overflow-hidden rounded-xs">
                 <ProtectedImage
                   src={album.coverImage}
                   alt={coverSeoAlt}
@@ -355,33 +363,31 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
               </div>
             </div>
           ) : (
-            <div className="relative w-full max-w-5xl mx-auto flex items-center justify-center overflow-hidden rounded-xl bg-[#F3EDE4]/70 p-2.5 sm:p-4 border border-[#A68256]/22">
+            <div className="max-w-6xl mx-auto overflow-hidden rounded-sm bg-[#F3EDE4] p-2.5 sm:p-4 border border-[#A68256]/22">
               <ProtectedImage
                 src={album.coverImage}
                 alt={coverSeoAlt}
                 priority
-                objectPosition="object-center"
-                sizes="(max-width: 1024px) 95vw, 1024px"
+                objectPosition="object-[50%_18%]"
+                sizes="(max-width: 1024px) 95vw, 1152px"
                 watermark
                 watermarkText="PlusMoments Photography"
-                wrapperClassName="relative z-10 w-full max-h-[82vh] rounded-sm transition-transform duration-700 hover:scale-[1.01] flex items-center justify-center overflow-hidden"
-                imageClassName="w-full h-auto max-h-[82vh] object-contain"
+                wrapperClassName="relative w-full max-h-[84vh] overflow-hidden rounded-xs flex items-center justify-center"
+                imageClassName="w-full h-auto max-h-[84vh] object-cover object-[50%_18%]"
               />
             </div>
           )
         )}
 
-        {/* 2. CINEMATIC VIDEO HIGHLIGHT & TEASER (FACADE LAZY-LOADED) */}
+        {/* Cinematic Video Highlight & Teaser (if available) */}
         {album.videoUrl && (
-          <div className="space-y-4 pt-6">
-            <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-              <span className="text-xs uppercase tracking-widest text-charcoal-600 font-semibold flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-luxury-600" />
-                <span>Video Highlight & Teaser Cưới Điện Ảnh</span>
+          <div className="max-w-5xl mx-auto space-y-4 pt-4">
+            <div className="flex items-center justify-between border-b border-[#A68256]/20 pb-3">
+              <span className="text-[11px] uppercase tracking-[0.2em] text-[#1C1917] font-medium flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-[#A68256]" />
+                <span>Video Highlight &amp; Teaser Cưới Điện Ảnh</span>
               </span>
-              <span className="text-xs font-mono text-stone-600">
-                Chất lượng 4K UltraHD
-              </span>
+              <span className="text-[11px] font-mono text-[#78716C]">4K UltraHD</span>
             </div>
             <AlbumVideoFacade
               videoUrl={album.videoUrl}
@@ -390,225 +396,299 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
             />
           </div>
         )}
-      </div>
+      </header>
 
       {/* =========================================================================
-          TẦNG 2: BỐ CỤC 3 CỘT (CỘT TRÁI: GÓI DỊCH VỤ - CỘT GIỮA: LƯỚI ẢNH - CỘT PHẢI: TIẾP THEO)
+          SECTION 2: ZERO-CROP EDITORIAL LOOKBOOK GALLERY & WEDDING FILMS
       ========================================================================= */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 xl:grid-cols-[230px_minmax(0,1fr)_230px] gap-8 items-start">
-          {/* CỘT 1 (BÊN TRÁI): Gói Thực Hiện (Sticky top-28, tự ẩn khi cuộn tới bottom package) */}
-          <AlbumLeftRail
-            packageData={sideRailPackage}
-            targetBottomSectionId="linked-package-section"
-          />
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-20 md:space-y-28">
+        <div id="album-gallery-content" className="space-y-16">
+          {/* Google Drive Wedding Films (if available) */}
+          {(album as any).videoLinks &&
+            Array.isArray((album as any).videoLinks) &&
+            (album as any).videoLinks.length > 0 && (
+              <section className="max-w-5xl mx-auto space-y-4">
+                <div className="flex items-center justify-between border-b border-[#A68256]/20 pb-3">
+                  <span className="text-[11px] uppercase tracking-[0.2em] text-[#1C1917] font-medium flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-[#A68256]" />
+                    <span>Thước Phim Kỷ Niệm (Wedding Film)</span>
+                  </span>
+                  <span className="text-[11px] font-mono text-[#78716C]">
+                    Phim cưới &amp; Highlight
+                  </span>
+                </div>
 
-          {/* CỘT 2 (Ở GIỮA): Toàn Bộ Góc Ảnh Trong Album */}
-          <main className="min-w-0 space-y-12">
-            <div id="album-gallery-content" className="space-y-12">
-              {/* THƯỚC PHIM KỶ NIỆM (WEDDING FILM) - GOOGLE DRIVE VIDEOS */}
-              {(album as any).videoLinks && Array.isArray((album as any).videoLinks) && (album as any).videoLinks.length > 0 && (
-                <section className="space-y-4">
-                  <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-                    <span className="text-xs uppercase tracking-widest text-[#1C1917] font-semibold flex items-center gap-2">
-                      <Sparkles className="w-3.5 h-3.5 text-[#8C6D46]" />
-                      <span>Thước Phim Kỷ Niệm (Wedding Film)</span>
-                    </span>
-                    <span className="text-xs font-mono text-stone-500">
-                      Phim cưới & Highlight
-                    </span>
-                  </div>
+                <GoogleDriveVideoList
+                  videos={(album as any).videoLinks}
+                  coverImage={album.coverImage}
+                />
+              </section>
+            )}
 
-                  <GoogleDriveVideoList
-                    videos={(album as any).videoLinks}
-                    coverImage={album.coverImage}
-                  />
-                </section>
+          {/* Zero-Crop Rhythmic Editorial Lookbook + Velvet Cinema Lightbox */}
+          <section aria-label={`Bộ sưu tập ảnh cưới ${album.title}`}>
+            <AlbumLookbookGallery media={resolvedMedia} albumTitle={album.title} />
+
+            {/* Subtle 100% completion sentinel */}
+            <AlbumLeadTrigger
+              slug={album.slug}
+              albumTitle={album.title}
+              conceptName={album.concept}
+              targetContentId="album-gallery-content"
+            />
+          </section>
+        </div>
+
+        {/* =========================================================================
+            SECTION 3: EDITORIAL SEO ARTICLE (WARM IVORY CARD WITH DROP CAP)
+        ========================================================================= */}
+        {editorialBlocks.length > 0 && (
+          <EditorialReveal
+            as="article"
+            className="bg-[#FDFBF7] border border-[#A68256]/20 rounded-xl max-w-3xl mx-auto p-8 md:p-14 space-y-6"
+          >
+            <div className="space-y-3 pb-6 border-b border-[#A68256]/20">
+              <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
+                <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
+                <span>✦ Editorial Journal • PlusMoments Studio</span>
+              </span>
+              <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] leading-[1.2]">
+                Câu Chuyện &amp; Ngôn Ngữ Nghệ Thuật Bộ Ảnh {album.title}
+              </h2>
+            </div>
+
+            <div className="space-y-5 text-[15px] leading-[1.85] text-[#57534E] font-light max-w-[65ch]">
+              {(() => {
+                let firstParagraphRendered = false;
+                return editorialBlocks.map((block, idx) => {
+                  if (block.type === 'h2') {
+                    return (
+                      <h2
+                        key={idx}
+                        className="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] pt-4 leading-[1.25]"
+                      >
+                        {block.content}
+                      </h2>
+                    );
+                  }
+                  if (block.type === 'h3') {
+                    return (
+                      <h3
+                        key={idx}
+                        className="font-serif text-lg font-medium text-[#1C1917] pt-2 leading-snug"
+                      >
+                        {block.content}
+                      </h3>
+                    );
+                  }
+                  if (block.type === 'li') {
+                    return (
+                      <div key={idx} className="flex items-start gap-2.5 pl-1">
+                        <span className="text-[#A68256] text-xs mt-1.5 shrink-0">✦</span>
+                        <span>{block.content}</span>
+                      </div>
+                    );
+                  }
+                  const isDropCap = !firstParagraphRendered && block.content.trim().length > 40;
+                  if (isDropCap) firstParagraphRendered = true;
+                  return (
+                    <p
+                      key={idx}
+                      className={
+                        isDropCap
+                          ? 'first-letter:float-left first-letter:font-serif first-letter:text-5xl first-letter:leading-[0.82] first-letter:pr-3 first-letter:pt-1 first-letter:text-[#A68256] first-letter:font-normal'
+                          : undefined
+                      }
+                    >
+                      {block.content}
+                    </p>
+                  );
+                });
+              })()}
+            </div>
+
+            {/* SEO Topic Tags & Internal Links */}
+            <div className="pt-6 border-t border-[#A68256]/20 space-y-5">
+              {albumSeoKeywords.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {albumSeoKeywords.map((kw, idx) => (
+                    <span
+                      key={idx}
+                      className="px-3 py-1 rounded-full bg-[#FAF7F2] border border-[#A68256]/20 text-[11px] text-[#78716C]"
+                    >
+                      # {kw}
+                    </span>
+                  ))}
+                </div>
               )}
 
-              <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-                  <span className="text-xs uppercase tracking-widest text-charcoal-600 font-semibold flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-luxury-600" />
-                    <span>Toàn Bộ Góc Ảnh Trong Album</span>
-                  </span>
-                  <span className="text-xs font-mono text-stone-600">
-                    Nhấp vào ảnh để xem chi tiết
-                  </span>
-                </div>
-
-                <AlbumMasonryGallery media={resolvedMedia} albumTitle={album.title} />
-
-                {/* Sentinel and Trigger for 100% completion popup */}
-                <AlbumLeadTrigger
-                  slug={album.slug}
-                  albumTitle={album.title}
-                  conceptName={album.concept}
-                  targetContentId="album-gallery-content"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Link
+                  href="/bo-suu-tap"
+                  className="flex items-center justify-between gap-2 px-4 py-3 rounded-lg bg-[#FAF7F2] hover:bg-[#F3EDE4] border border-[#A68256]/20 text-xs font-medium text-[#1C1917] transition-colors group"
+                >
+                  <span>Bộ Sưu Tập Cưới</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#A68256] group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </Link>
+                <Link
+                  href="/bang-gia"
+                  className="flex items-center justify-between gap-2 px-4 py-3 rounded-lg bg-[#FAF7F2] hover:bg-[#F3EDE4] border border-[#A68256]/20 text-xs font-medium text-[#1C1917] transition-colors group"
+                >
+                  <span>Gói Dịch Vụ Cưới</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#A68256] group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </Link>
+                <Link
+                  href="/lien-he"
+                  className="flex items-center justify-between gap-2 px-4 py-3 rounded-lg bg-[#1C1917] hover:bg-[#A68256] text-xs font-medium text-[#FAF7F2] transition-colors group"
+                >
+                  <span>Đặt Lịch Tư Vấn Riêng</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#D4B996] group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </Link>
               </div>
             </div>
+          </EditorialReveal>
+        )}
 
-            {/* RICH EDITORIAL SEO ARTICLE (MAGAZINE INTERVIEW STYLE WITH SUBTLE DROP CAP) */}
-            {editorialBlocks.length > 0 && (
-              <EditorialReveal
-                as="article"
-                className="bg-[#FDFBF7] border border-[#A68256]/22 rounded-xl p-7 sm:p-11 lg:p-14 space-y-6"
+        {/* =========================================================================
+            SECTION 4: BESPOKE INQUIRY BANNER & LINKED PACKAGE
+        ========================================================================= */}
+        <section id="bespoke-inquiry-banner" className="space-y-10">
+          <EditorialReveal className="bg-[#F3EDE4]/85 border border-[#A68256]/25 rounded-xl max-w-4xl mx-auto p-8 sm:p-12 md:p-14 text-center space-y-6">
+            <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
+              <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
+              <span>✦ Bespoke Wedding Experience</span>
+              <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
+            </span>
+
+            <h2 className="font-serif font-normal text-2xl sm:text-3xl md:text-4xl text-[#1C1917] leading-[1.2] max-w-2xl mx-auto">
+              Lưu giữ câu chuyện tình yêu của riêng hai bạn theo cách tinh tế nhất
+            </h2>
+
+            <p className="text-sm sm:text-[15px] text-[#57534E] font-light leading-relaxed max-w-xl mx-auto">
+              Mỗi bộ ảnh tại PlusMoments đều được thiết kế riêng từ bảng ánh sáng, trang phục cưới đến mạch cảm xúc. Chia sẻ cùng ekip ý tưởng của hai bạn để nhận bản gợi ý concept cá nhân hóa.
+            </p>
+
+            <ChampagneDivider className="mx-auto max-w-[120px]" />
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
+              <a
+                href="#consultation-section"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-medium transition-colors"
               >
-                <div className="space-y-2.5 pb-6 border-b border-[#A68256]/20">
-                  <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
-                    <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-                    <span>✦ Editorial Journal • PlusMoments Studio</span>
-                  </span>
-                  <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] leading-[1.15]">
-                    Câu Chuyện &amp; Ngôn Ngữ Nghệ Thuật Bộ Ảnh {album.title}
-                  </h2>
-                </div>
-
-                <div className="space-y-4 text-[15px] leading-[1.85] text-[#57534E] font-light max-w-[65ch]">
-                  {(() => {
-                    let firstParagraphRendered = false;
-                    return editorialBlocks.map((block, idx) => {
-                      if (block.type === 'h2') {
-                        return (
-                          <h2
-                            key={idx}
-                            className="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] pt-4 leading-[1.2]"
-                          >
-                            {block.content}
-                          </h2>
-                        );
-                      }
-                      if (block.type === 'h3') {
-                        return (
-                          <h3
-                            key={idx}
-                            className="font-serif text-lg font-medium text-[#1C1917] pt-2 leading-snug"
-                          >
-                            {block.content}
-                          </h3>
-                        );
-                      }
-                      if (block.type === 'li') {
-                        return (
-                          <div key={idx} className="flex items-start gap-2.5 pl-1">
-                            <span className="text-[#A68256] font-bold text-xs mt-1.5 shrink-0">✦</span>
-                            <span>{block.content}</span>
-                          </div>
-                        );
-                      }
-                      const isDropCap = !firstParagraphRendered && block.content.trim().length > 40;
-                      if (isDropCap) firstParagraphRendered = true;
-                      return (
-                        <p
-                          key={idx}
-                          className={
-                            isDropCap
-                              ? 'first-letter:float-left first-letter:font-serif first-letter:text-5xl first-letter:leading-[0.82] first-letter:pr-3 first-letter:pt-1 first-letter:text-[#A68256] first-letter:font-normal'
-                              : undefined
-                          }
-                        >
-                          {block.content}
-                        </p>
-                      );
-                    });
-                  })()}
-                </div>
-
-                {/* Internal Links & Topic Tags */}
-                <div className="pt-6 border-t border-[#E8E2D9] space-y-4">
-                  {albumSeoKeywords.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {albumSeoKeywords.map((kw, idx) => (
-                        <span
-                          key={idx}
-                          className="px-3 py-1 rounded-full bg-white border border-[#E5DDD2] text-[11px] text-[#78716C] font-normal"
-                        >
-                          # {kw}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                    <Link
-                      href="/bo-suu-tap"
-                      className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-white hover:bg-[#F5F2EB] border border-[#E8E2D9] text-xs font-medium text-[#1C1917] transition-colors group"
-                    >
-                      <span>Xem thêm Bộ Sưu Tập Cưới</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#8C6D46] group-hover:translate-x-0.5 transition-transform shrink-0" />
-                    </Link>
-                    <Link
-                      href="/bang-gia"
-                      className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-white hover:bg-[#F5F2EB] border border-[#E8E2D9] text-xs font-medium text-[#1C1917] transition-colors group"
-                    >
-                      <span>Khám phá Gói Dịch Vụ Cưới</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#8C6D46] group-hover:translate-x-0.5 transition-transform shrink-0" />
-                    </Link>
-                    <Link
-                      href="/lien-he"
-                      className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#231F1D] hover:bg-[#8C6D46] text-xs font-medium text-white transition-colors group"
-                    >
-                      <span>Liên hệ tư vấn riêng</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-amber-300 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                    </Link>
-                  </div>
-                </div>
-              </EditorialReveal>
-            )}
-
-            {/* LINKED PRICING PACKAGE (CROSS-SELL WIDGET DÀNH CHO CẢ MOBILE LẪN DESKTOP) */}
-            <div id="linked-package-section" className="pt-8">
-              {album.package ? (
-                <LinkedPackageCard
-                  packageData={album.package}
-                  badgeText="✨ BỘ ẢNH ĐƯỢC THỰC HIỆN VỚI GÓI"
-                />
-              ) : rawPackage ? (
-                <LinkedPackageCard
-                  packageData={sideRailPackage as any}
-                  badgeText="✨ GÓI CHỤP GỢI Ý CHO PHONG CÁCH NÀY"
-                />
-              ) : null}
+                <span>Nhận Tư Vấn Concept Này</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#D4B996]" />
+              </a>
+              <a
+                href={zaloHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#FDFBF7] hover:bg-[#FAF7F2] border border-[#A68256]/45 text-[#1C1917] text-xs uppercase tracking-[0.18em] font-medium transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-[#A68256]" />
+                <span>Chat Zalo Với Ekip</span>
+              </a>
             </div>
+          </EditorialReveal>
 
-            {/* NEXT STORY TEASER (HIỂN THỊ DƯỚI ĐÁY CHO CẢ MOBILE & TABLET) */}
-            {nextAlbum && (
-              <div className="pt-4">
-                <NextStoryTeaser
-                  type="album"
-                  title={nextAlbum.title}
-                  subtitle={nextAlbum.subtitle || nextAlbum.description}
-                  coverImage={nextAlbum.coverImage}
-                  href={`/bo-suu-tap/${nextAlbum.slug}`}
-                  badge={nextAlbum.concept}
-                  coupleNames={nextAlbum.coupleNames}
-                />
-              </div>
-            )}
+          {/* Linked Package Cross-Sell (Zero Numeric Prices) */}
+          <div id="linked-package-section" className="max-w-4xl mx-auto">
+            {album.package ? (
+              <LinkedPackageCard
+                packageData={album.package}
+                badgeText="✦ BỘ ẢNH ĐƯỢC THỰC HIỆN VỚI GÓI"
+              />
+            ) : serializedFallbackPackage ? (
+              <LinkedPackageCard
+                packageData={serializedFallbackPackage as any}
+                badgeText="✦ GÓI DỊCH VỤ GỢI Ý CHO CONCEPT NÀY"
+              />
+            ) : null}
+          </div>
+        </section>
 
-            {/* Consultation CTA tailored to this album */}
-            <EditorialReveal id="consultation-section" className="pt-16 max-w-2xl mx-auto">
-              <div className="bg-white border-2 border-champagne-gold/40 rounded-3xl p-8 sm:p-10 shadow-xl text-center space-y-4">
-                <Sparkles className="w-8 h-8 text-luxury-500 mx-auto" />
-                <h2 className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900">
-                  Yêu Thích Phong Cách Này?
-                </h2>
-                <p className="text-xs sm:text-sm text-charcoal-600 font-light leading-relaxed">
-                  Để lại thông tin để PlusMoments tư vấn địa điểm, lựa chọn trang phục cưới và báo giá chi tiết cho bộ ảnh tương tự.
-                </p>
-                <div className="pt-2">
-                  <ConsultationForm defaultPackage={album.concept} />
-                </div>
-              </div>
+        {/* =========================================================================
+            SECTION 5: "KHÁM PHÁ CÂU CHUYỆN TIẾP THEO" (NEXT / RELATED ALBUMS)
+        ========================================================================= */}
+        {relatedAlbums.length > 0 && (
+          <section className="pt-10 border-t border-[#A68256]/20 space-y-10">
+            <EditorialReveal className="text-center space-y-3">
+              <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
+                <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
+                <span>✦ Next Exhibitions</span>
+                <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
+              </span>
+              <h2 className="font-serif font-normal text-2xl sm:text-3xl md:text-4xl text-[#1C1917]">
+                Khám Phá Câu Chuyện Tiếp Theo
+              </h2>
             </EditorialReveal>
-          </main>
 
-          {/* CỘT 3 (BÊN PHẢI): Câu Chuyện Kế Tiếp (Sticky top-28, chỉ hiện trên Desktop xl) */}
-          <AlbumRightRail nextStory={sideRailNextStory} />
-        </div>
-      </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+              {relatedAlbums.map((rel) => (
+                <Link
+                  key={rel.id}
+                  href={`/bo-suu-tap/${rel.slug}`}
+                  className="group block space-y-4"
+                >
+                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-sm bg-[#F3EDE4] border border-[#A68256]/20">
+                    {rel.coverImage ? (
+                      <img
+                        src={rel.coverImage}
+                        alt={rel.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover object-[50%_18%] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[#A8A29E] font-serif italic text-sm">
+                        PlusMoments
+                      </div>
+                    )}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100E]/30 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 text-center px-2">
+                    <span className="block text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-medium">
+                      ✦ {rel.concept || 'Wedding Story'}
+                    </span>
+                    <h3 className="font-serif font-normal text-lg sm:text-xl text-[#1C1917] group-hover:text-[#A68256] transition-colors leading-snug line-clamp-2">
+                      {rel.title}
+                    </h3>
+                    <p className="text-xs text-[#78716C] font-light">
+                      {[rel.coupleNames, rel.location ? normalizeLocationLabel(rel.location) : null]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* =========================================================================
+            SECTION 6: BESPOKE CONSULTATION FORM ANCHOR
+        ========================================================================= */}
+        <EditorialReveal id="consultation-section" className="max-w-2xl mx-auto pt-4">
+          <div className="bg-[#FDFBF7] border border-[#A68256]/25 rounded-xl p-8 sm:p-12 text-center space-y-4">
+            <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Private Consultation</span>
+            </span>
+            <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917]">
+              Đặt Lịch Tư Vấn Concept Tương Tự
+            </h2>
+            <p className="text-xs sm:text-sm text-[#57534E] font-light leading-relaxed max-w-lg mx-auto">
+              Để lại thông tin để chuyên viên PlusMoments gửi trọn bộ gợi ý địa điểm, váy cưới nhập khẩu và lịch trình chụp phù hợp nhất cho hai bạn.
+            </p>
+            <div className="pt-3">
+              <ConsultationForm defaultPackage={album.concept} />
+            </div>
+          </div>
+        </EditorialReveal>
+      </main>
     </div>
   );
 }
-
