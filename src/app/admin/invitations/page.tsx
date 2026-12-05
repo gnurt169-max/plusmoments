@@ -55,6 +55,7 @@ import { VenueAutocompleteInput } from '@/components/invitations/VenueAutocomple
 import { AdminMediaPickerModal } from '@/components/admin/AdminMediaPickerModal';
 import { AdminAlbumPhotoPickerModal } from '@/components/admin/AdminAlbumPhotoPickerModal';
 import { AdminPersonalizedLinkModal } from '@/components/admin/AdminPersonalizedLinkModal';
+import { AdminSampleFromAlbumModal } from '@/components/admin/AdminSampleFromAlbumModal';
 import { WeddingInvitationView } from '@/components/invitations/WeddingInvitationView';
 import { weddingAudioSynth } from '@/lib/invitations/wedding-audio-synth';
 import { formatVietnamDateTimeLocal } from '@/lib/utils';
@@ -132,6 +133,8 @@ export default function AdminInvitationsPage() {
   const [selectedForEdit, setSelectedForEdit] = useState<AdminInvitationItem | null>(null);
   const [selectedForDelete, setSelectedForDelete] = useState<AdminInvitationItem | null>(null);
   const [selectedForLinks, setSelectedForLinks] = useState<AdminInvitationItem | null>(null);
+  const [isSeedingSamples, setIsSeedingSamples] = useState(false);
+  const [isSampleFromAlbumOpen, setIsSampleFromAlbumOpen] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -1390,6 +1393,29 @@ export default function AdminInvitationsPage() {
     }
   };
 
+  // 1-Click Generate / Refresh 4 Luxury Sample Invitations from Real CMS Albums
+  const handleSeedFourSamples = async () => {
+    try {
+      setIsSeedingSamples(true);
+      const res = await fetch('/api/admin/invitations/seed-samples', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'all' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(data.message || `Đã tạo/đồng bộ ${data.createdCount || 4} thiệp mẫu từ kho Album thật!`);
+        await fetchInvitations();
+      } else {
+        showToast(data.error || 'Không thể sinh thiệp mẫu từ Album');
+      }
+    } catch (err: any) {
+      showToast('Lỗi kết nối khi tạo thiệp mẫu: ' + (err?.message || ''));
+    } finally {
+      setIsSeedingSamples(false);
+    }
+  };
+
   // Delete Invitation Action
   const handleDeleteInvitation = async () => {
     if (!selectedForDelete) return;
@@ -1501,11 +1527,38 @@ export default function AdminInvitationsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isSeedingSamples}
+            onClick={handleSeedFourSamples}
+            className="h-10 px-3.5 rounded-xl bg-stone-900 hover:bg-[#8C6D46] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+            title="Tự động rút ảnh thật từ 4 Album tiêu biểu trong database để tạo/cập nhật 4 mẫu thiệp Haute Couture"
+          >
+            {isSeedingSamples ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            )}
+            <span>
+              {isSeedingSamples ? 'Đang Đồng Bộ...' : '✨ Tạo 4 Thiệp Mẫu Từ Ảnh Album'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsSampleFromAlbumOpen(true)}
+            className="h-10 px-3 rounded-xl border border-[#8C6D46]/40 bg-[#8C6D46]/10 hover:bg-[#8C6D46]/20 text-[#8C6D46] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Chọn 1 Album bất kỳ trong CMS để biến thành thiệp mẫu chỉ với 1 bấm"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>Từ 1 Album</span>
+          </button>
+
           <button
             type="button"
             onClick={fetchInvitations}
-            className="h-10 px-3.5 rounded-xl border border-stone-300 hover:bg-stone-100 text-stone-700 text-xs font-medium flex items-center gap-1.5 transition-colors"
+            className="h-10 px-3.5 rounded-xl border border-stone-300 hover:bg-stone-100 text-stone-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
             title="Làm mới danh sách"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1513,8 +1566,9 @@ export default function AdminInvitationsPage() {
           </button>
 
           <button
+            type="button"
             onClick={openCreateModal}
-            className="h-10 px-4 rounded-xl bg-[#8C6D46] hover:bg-[#725735] text-white text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-xs"
+            className="h-10 px-4 rounded-xl bg-[#8C6D46] hover:bg-[#725735] text-white text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Tạo Thiệp Cưới Mới</span>
@@ -1679,8 +1733,15 @@ export default function AdminInvitationsPage() {
                           {inv.groomName} <span className="text-[#8C6D46] italic">&</span> {inv.brideName}
                         </div>
 
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono mt-1 bg-stone-100 text-stone-600 border border-stone-200">
-                          <span>{tpl.name}</span>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-stone-100 text-stone-600 border border-stone-200">
+                            <span>{tpl.name}</span>
+                          </span>
+                          {inv.slug.startsWith('mau-thiep-') && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#8C6D46]/12 text-[#8C6D46] border border-[#8C6D46]/30">
+                              ✦ Thiệp Mẫu
+                            </span>
+                          )}
                         </div>
 
                         {/* Public Link with Copy & New Tab */}
@@ -4056,6 +4117,18 @@ export default function AdminInvitationsPage() {
           brideName={selectedForLinks.brideName}
         />
       )}
+
+      {/* ============================================================= */}
+      {/* 7. CREATE SAMPLE INVITATION FROM ANY SINGLE CMS ALBUM         */}
+      {/* ============================================================= */}
+      <AdminSampleFromAlbumModal
+        isOpen={isSampleFromAlbumOpen}
+        onClose={() => setIsSampleFromAlbumOpen(false)}
+        onCreated={async (msg) => {
+          showToast(msg);
+          await fetchInvitations();
+        }}
+      />
     </div>
   );
 }

@@ -507,7 +507,7 @@ export function WeddingInvitationView({
 
   const handleCopyAccount = (account: string, key: string) => {
     if (!account) return;
-    navigator.clipboard?.writeText(account).catch(() => {});
+    navigator.clipboard?.writeText(account).catch(() => { });
     setCopiedAccountKey(key);
     setTimeout(() => setCopiedAccountKey(null), 2000);
   };
@@ -524,9 +524,9 @@ export function WeddingInvitationView({
   const hasParents = Boolean(data.groomParents?.trim() || data.brideParents?.trim());
   const hasPortraits = Boolean(
     data.groomImage?.trim() ||
-      data.brideImage?.trim() ||
-      data.groomBio?.trim() ||
-      data.brideBio?.trim()
+    data.brideImage?.trim() ||
+    data.groomBio?.trim() ||
+    data.brideBio?.trim()
   );
   const hasStory = Boolean(data.storyText?.trim());
   const hasVenue = Boolean(data.venueName?.trim() || data.venueAddress?.trim());
@@ -601,9 +601,8 @@ export function WeddingInvitationView({
 
   return (
     <div
-      className={`relative invitation-root ${
-        isPreview && !isOpenEnvelope ? 'h-full overflow-hidden' : 'min-h-screen'
-      } font-sans pb-16`}
+      className={`relative invitation-root ${isPreview && !isOpenEnvelope ? 'h-full overflow-hidden' : 'min-h-screen'
+        } font-sans pb-16`}
       style={
         {
           '--inv-accent': accentColor,
@@ -890,9 +889,8 @@ export function WeddingInvitationView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-8 text-left">
               {/* Groom Card */}
               <div
-                className={`rounded-xl p-5 space-y-4 transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  portraitsInView ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-10'
-                }`}
+                className={`rounded-xl p-5 space-y-4 transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] ${portraitsInView ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-10'
+                  }`}
                 style={{
                   backgroundColor: palette.card,
                   border: `1px solid ${palette.border}`,
@@ -940,9 +938,8 @@ export function WeddingInvitationView({
 
               {/* Bride Card */}
               <div
-                className={`rounded-xl p-5 space-y-4 sm:mt-8 transition-all duration-1000 delay-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  portraitsInView ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-10'
-                }`}
+                className={`rounded-xl p-5 space-y-4 sm:mt-8 transition-all duration-1000 delay-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${portraitsInView ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-10'
+                  }`}
                 style={{
                   backgroundColor: palette.card,
                   border: `1px solid ${palette.border}`,
@@ -1481,15 +1478,15 @@ export function WeddingInvitationView({
                           style={
                             active
                               ? {
-                                  backgroundColor: accentColor,
-                                  color: palette.isDark ? '#161412' : '#FAF7F2',
-                                  border: `1px solid ${accentColor}`,
-                                }
+                                backgroundColor: accentColor,
+                                color: palette.isDark ? '#161412' : '#FAF7F2',
+                                border: `1px solid ${accentColor}`,
+                              }
                               : {
-                                  backgroundColor: palette.surface,
-                                  color: palette.ink,
-                                  border: `1px solid ${palette.border}`,
-                                }
+                                backgroundColor: palette.surface,
+                                color: palette.ink,
+                                border: `1px solid ${palette.border}`,
+                              }
                           }
                         >
                           {opt.label}
@@ -1651,9 +1648,8 @@ export function WeddingInvitationView({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.28, ease: LUXURY_EASE }}
             onClick={() => setShowGiftModal(false)}
-            className={`${
-              isPreview ? 'absolute inset-0 z-50' : 'fixed inset-0 z-50'
-            } flex items-center justify-center p-4 bg-[#12100E]/82 backdrop-blur-md`}
+            className={`${isPreview ? 'absolute inset-0 z-50' : 'fixed inset-0 z-50'
+              } flex items-center justify-center p-4 bg-[#12100E]/82 backdrop-blur-md`}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -1709,9 +1705,9 @@ export function WeddingInvitationView({
                     style={
                       activeGiftSide === 'groom'
                         ? {
-                            backgroundColor: accentColor,
-                            color: palette.isDark ? '#161412' : '#FAF7F2',
-                          }
+                          backgroundColor: accentColor,
+                          color: palette.isDark ? '#161412' : '#FAF7F2',
+                        }
                         : { color: palette.muted }
                     }
                   >
@@ -1724,9 +1720,9 @@ export function WeddingInvitationView({
                     style={
                       activeGiftSide === 'bride'
                         ? {
-                            backgroundColor: accentColor,
-                            color: palette.isDark ? '#161412' : '#FAF7F2',
-                          }
+                          backgroundColor: accentColor,
+                          color: palette.isDark ? '#161412' : '#FAF7F2',
+                        }
                         : { color: palette.muted }
                     }
                   >
