@@ -12,19 +12,25 @@ import {
   ArrowRight,
   ExternalLink,
 } from 'lucide-react';
-import { resolveInvitationTemplate } from '@/lib/invitations/templates';
+import {
+  INVITATION_TEMPLATES,
+  resolveInvitationTemplate,
+  type FineArtThemeId,
+} from '@/lib/invitations/templates';
 import {
   CANONICAL_THEME_ORDER,
   ensureSampleInvitationsSeeded,
 } from '@/lib/sample-invitations';
-import { InvitationThemeShowcase } from './InvitationThemeShowcase';
-import { InvitationLandingHeroActions } from './InvitationLandingHeroActions';
+import {
+  InvitationAtelierHero,
+  type HeroSamplePreviewItem,
+} from './InvitationAtelierHero';
 
 export async function WeddingInvitationShowcasePage() {
   // Auto-bootstrap 4 real-album sample invitations on first production visit if none exist yet
   await ensureSampleInvitationsSeeded();
 
-  // Query curated sample invitations (mau-thiep-*) + fallback published invitations + real album photos
+  // Query curated sample invitations (mau-thiep-*) + fallback published invitations + real album covers
   const [sampleInvitationsRaw, fallbackInvitations, sampleAlbums] = await Promise.all([
     prisma.weddingInvitation
       .findMany({
@@ -69,262 +75,303 @@ export async function WeddingInvitationShowcasePage() {
       .findMany({
         where: { published: true },
         orderBy: [{ featured: 'desc' }, { orderIndex: 'asc' }],
-        take: 3,
+        take: 4,
         select: {
           coverImage: true,
-          media: {
-            select: { url: true },
-            orderBy: { orderIndex: 'asc' },
-            take: 4,
-          },
         },
       })
       .catch(() => []),
   ]);
 
   // Sort sample invitations in canonical 4-theme order (Silk & Champagne, Imperial Crimson, Noir Velvet, Botanical Sage)
-  const bespokeSamples = (
+  const sortedSamples = (
     sampleInvitationsRaw.length > 0 ? sampleInvitationsRaw : fallbackInvitations
   ).sort((a, b) => {
-    const idxA = CANONICAL_THEME_ORDER.indexOf(
-      resolveInvitationTemplate(a.templateId).id
-    );
-    const idxB = CANONICAL_THEME_ORDER.indexOf(
-      resolveInvitationTemplate(b.templateId).id
-    );
+    const idxA = CANONICAL_THEME_ORDER.indexOf(resolveInvitationTemplate(a.templateId).id);
+    const idxB = CANONICAL_THEME_ORDER.indexOf(resolveInvitationTemplate(b.templateId).id);
     return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
   });
 
-  const sampleCoverImage =
+  // Deduplicate by resolved theme (keep up to 4 curated sample cards covering the 4 fine-art papers)
+  const uniqueThemeSamples: typeof sortedSamples = [];
+  const seenThemes = new Set<FineArtThemeId>();
+  for (const inv of sortedSamples) {
+    const themeId = resolveInvitationTemplate(inv.templateId).id;
+    if (!seenThemes.has(themeId)) {
+      seenThemes.add(themeId);
+      uniqueThemeSamples.push(inv);
+    }
+  }
+  const bespokeSamples =
+    uniqueThemeSamples.length > 0 ? uniqueThemeSamples : sortedSamples.slice(0, 4);
+
+  const fallbackCoverImage =
     bespokeSamples[0]?.coverImage ||
     sampleAlbums[0]?.coverImage ||
     '/uploads/albums/pre-wedding/phim-truong-da-lat-01.webp';
 
-  const sampleGalleryImages = Array.from(
-    new Set(
-      [
-        ...(sampleAlbums[0]?.media.map((m) => m.url) || []),
-        ...(sampleAlbums[1]?.media.map((m) => m.url) || []),
-        ...(sampleAlbums[2]?.media.map((m) => m.url) || []),
-        sampleCoverImage,
-      ].filter(Boolean)
-    )
-  ).slice(0, 4);
+  // Map real samples by FineArtThemeId for the Hero Interactive Phone Preview
+  const samplesByTheme: Partial<Record<FineArtThemeId, HeroSamplePreviewItem>> = {};
+  for (const inv of bespokeSamples) {
+    const themeId = resolveInvitationTemplate(inv.templateId).id;
+    samplesByTheme[themeId] = {
+      templateId: themeId,
+      slug: inv.slug,
+      groomName: inv.groomName,
+      brideName: inv.brideName,
+      ceremonyTimeText: inv.ceremonyTimeText,
+      venueName: inv.venueName,
+      coverImage: inv.coverImage,
+    };
+  }
 
-  const chapterHighlights = [
+  // Fallback showcase entries when local DB has no seeded records yet (still strictly using available real/local covers)
+  const fallbackThemeCards =
+    bespokeSamples.length === 0
+      ? CANONICAL_THEME_ORDER.map((themeId, index) => {
+          const tpl = INVITATION_TEMPLATES[themeId];
+          return {
+            id: `fallback-${themeId}`,
+            slug: '',
+            templateId: themeId,
+            groomName:
+              index === 0
+                ? 'Hoàng Minh'
+                : index === 1
+                  ? 'Gia Huy'
+                  : index === 2
+                    ? 'Đức Anh'
+                    : 'Minh Quân',
+            brideName:
+              index === 0
+                ? 'Khánh Phương'
+                : index === 1
+                  ? 'Ngọc Trân'
+                  : index === 2
+                    ? 'Thảo Vy'
+                    : 'Lan Chi',
+            coverImage: sampleAlbums[index]?.coverImage || fallbackCoverImage,
+            tpl,
+          };
+        })
+      : [];
+
+  const sixPrivileges = [
     {
+      number: '01',
       icon: MailOpen,
-      chapter: 'Nghi Thức Mở Đầu',
-      title: 'Phong Bì Niêm Phong Sáp 3D',
-      desc: 'Mở nắp phong bì giấy mỹ thuật theo trục 3D với con dấu sáp dập chữ lồng Monogram và nhạc nền dương cầm.',
+      title: 'Nghi Thức Mở Niêm Phong Sáp 3D',
+      desc: 'Phong bì giấy mỹ thuật dập chữ lồng Monogram xoay mở 3D êm ái, mang lại cảm giác trang trọng như cầm tấm thiệp in ép kim thực thụ.',
     },
     {
+      number: '02',
       icon: UserCheck,
-      chapter: 'Cá Nhân Hóa ?to=',
-      title: 'In Tên Riêng Từng Khách Mời',
-      desc: 'Gửi mỗi vị khách một đường link riêng qua Zalo hiển thị trang trọng "Trân trọng kính mời Anh/Chị..." trên bìa phong bì.',
+      title: 'Cá Nhân Hóa Tên Từng Khách Mời (?to=)',
+      desc: 'Tạo đường link riêng gửi Zalo cho từng người thân, tự động hiện trang trọng "Trân trọng kính mời Anh/Chị..." ngay trên bìa phong bì.',
     },
     {
-      icon: CalendarPlus,
-      chapter: 'Tiện Ích 1-Chạm',
-      title: 'Google Maps & Lưu Lịch (.ics)',
-      desc: 'Tự động dẫn đường đến sảnh tiệc và lưu lịch nhắc hẹn trực tiếp vào Apple Calendar / Google Calendar.',
-    },
-    {
-      icon: Heart,
-      chapter: 'Tương Tác Trực Tuyến',
-      title: 'RSVP & Sổ Lưu Bút Lời Chúc',
-      desc: 'Thống kê số lượng khách tham dự theo Nhà Trai — Nhà Gái, ghi chú ăn chay và lưu giữ trọn vẹn lời chúc phúc.',
-    },
-    {
-      icon: QrCode,
-      chapter: 'Thanh Lịch Tuyệt Đối',
-      title: 'Hộp Mừng Cưới Dạng Modal Ẩn',
-      desc: 'Giữ trọn nét trang nhã trên mặt thiệp chính; chỉ hiển thị QR Nhà Trai / Nhà Gái khi khách chủ động bấm mở.',
-    },
-    {
+      number: '03',
       icon: Music,
-      chapter: 'Cảm Xúc Điện Ảnh',
-      title: 'Đĩa Than Nhạc Nền & Lookbook',
-      desc: 'Dàn trang ảnh cưới chống cắt đầu kết hợp Cinema Lightbox toàn màn hình và đĩa than xoay bật/tắt nhạc tinh tế.',
+      title: 'Nhạc Nền Dương Cầm & Đĩa Than Xoay',
+      desc: 'Giai điệu không lời du dương vang lên ngay khi khách chạm mở dấu sáp, kèm nút đĩa than tinh tế để bật hoặc tắt bất cứ lúc nào.',
+    },
+    {
+      number: '04',
+      icon: CalendarPlus,
+      title: 'Bản Đồ Google Maps & Lưu Lịch .ics',
+      desc: 'Chỉ đường trực tiếp đến sảnh tiệc chỉ với một chạm và tải lịch nhắc hẹn chuẩn về Apple Calendar hoặc Google Calendar.',
+    },
+    {
+      number: '05',
+      icon: Heart,
+      title: 'Sổ Lưu Bút & Thống Kê RSVP Trực Tuyến',
+      desc: 'Khách xác nhận tham dự, số lượng người đi cùng theo Nhà Trai — Nhà Gái và để lại những lời chúc phúc lưu giữ trọn đời.',
+    },
+    {
+      number: '06',
+      icon: QrCode,
+      title: 'Hộp Mừng Cưới QR Tinh Tế Ẩn Gọn',
+      desc: 'Giữ trọn vẻ thanh lịch trên mặt thiệp chính; mã VietQR tách riêng Nhà Trai / Nhà Gái chỉ hiển thị kín đáo trong hộp thoại khi khách bấm mở.',
+    },
+  ];
+
+  const creationSteps = [
+    {
+      step: '01',
+      title: 'Chọn Chất Liệu Giấy',
+      desc: 'Lựa chọn một trong 4 bộ giấy mỹ thuật Haute Couture (Silk & Champagne, Imperial Crimson, Noir Velvet, Botanical Sage) cùng giai điệu dương cầm yêu thích.',
+    },
+    {
+      step: '02',
+      title: 'Nhập Thông Tin & Chọn Ảnh Cưới',
+      desc: 'Điền tên hai bạn, gia đình hai họ, thời gian, địa điểm Google Maps, tải lên bộ ảnh cưới yêu thích và tùy chọn mã QR mừng cưới kín đáo.',
+    },
+    {
+      step: '03',
+      title: 'Xuất Link Mời Cá Nhân Hóa Gửi Zalo',
+      desc: 'Xuất bản tức thì với mã PIN quản trị riêng, tạo đường dẫn in tên từng khách mời (?to=...) gửi Zalo và theo dõi RSVP trực tiếp theo thời gian thực.',
     },
   ];
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] pt-28 md:pt-32 pb-24">
-      {/* ================================================================= */}
-      {/* 1. EDITORIAL HERO SECTION                                         */}
-      {/* ================================================================= */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6 pb-12 border-b border-[#A68256]/20">
-        <span className="inline-flex items-center gap-2.5 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-          <span>✦ Đặc Quyền Thiệp Cưới Điện Tử Bespoke • PlusMoments</span>
-          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-        </span>
+    <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917]">
+      {/* =====================================================================
+          1. SPLIT ATELIER HERO (60% EDITORIAL COPY : 40% LIVE PHONE MOCKUP)
+      ===================================================================== */}
+      <InvitationAtelierHero
+        samplesByTheme={samplesByTheme}
+        fallbackCoverImage={fallbackCoverImage}
+      />
 
-        <h1 className="font-serif font-normal text-4xl sm:text-5xl lg:text-6xl leading-[1.12] tracking-tight text-[#1C1917] max-w-4xl mx-auto">
-          Thiệp Cưới Điện Tử Cao Cấp{' '}
-          <span className="italic font-light text-[#A68256] block sm:inline">
-            Chuẩn Giấy Mỹ Thuật Haute Couture
-          </span>
-        </h1>
-
-        <p className="text-sm sm:text-base text-[#57534E] font-light leading-[1.85] max-w-2xl mx-auto">
-          Đặc quyền thiết kế riêng &amp; tặng kèm cho cặp đôi tại PlusMoments: nghi thức mở phong bì dấu sáp 3D, cá nhân hóa tên từng vị khách mời, 4 chất liệu giấy mỹ thuật tinh tuyển, bộ ảnh cưới chống cắt đầu và quản lý RSVP trực tuyến.
-        </p>
-
-        {/* Primary CTA + Quick Builder / PIN Edit */}
-        <div className="pt-2">
-          <InvitationLandingHeroActions />
-        </div>
-      </section>
-
-      {/* ================================================================= */}
-      {/* 2. BỘ SƯU TẬP THIỆP MẪU BESPOKE (4 REAL-ALBUM SAMPLE CARDS)       */}
-      {/* ================================================================= */}
-      {bespokeSamples.length > 0 && (
-        <section
-          id="bo-suu-tap-thiep-mau"
-          className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 md:pt-24 pb-10 space-y-12"
-        >
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-              <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Curated Real-Wedding Samples</span>
-              <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-            </span>
-            <h2 className="font-serif font-normal text-3xl sm:text-4xl lg:text-5xl text-[#1C1917]">
-              Bộ Sưu Tập Thiệp Mẫu Bespoke
-            </h2>
-            <p className="text-sm sm:text-[15px] text-[#57534E] font-light leading-relaxed">
-              Được chế tác trực tiếp từ kho ảnh cưới thật của PlusMoments trên 4 nền giấy mỹ thuật đặc trưng. Nhấn mở để tự tay bóc niêm phong sáp 3D và lắng nghe nhạc nền.
+      {/* =====================================================================
+          2. BỘ SƯU TẬP THIỆP MẪU BESPOKE TỪ ẢNH CƯỚI THẬT (WARM SAND #F3EDE4)
+      ===================================================================== */}
+      <section
+        id="bo-suu-tap-thiep-mau"
+        className="scroll-mt-24 bg-[#F3EDE4] border-y border-[#A68256]/22 py-16 md:py-24"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-[#A68256]/22">
+            <div className="max-w-2xl space-y-2.5">
+              <p className="text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
+                ✦ CURATED REAL-WEDDING SAMPLES
+              </p>
+              <h2 className="font-serif font-normal text-3xl sm:text-4xl lg:text-[2.75rem] leading-[1.15] text-[#1C1917]">
+                Bộ Sưu Tập Thiệp Mẫu Bespoke
+              </h2>
+            </div>
+            <p className="text-sm text-[#57534E] font-light leading-relaxed max-w-md">
+              Chế tác từ chính kho ảnh cưới thực tế của PlusMoments trên 4 nền giấy mỹ thuật đặc trưng. Mở từng mẫu để tự tay bóc niêm phong sáp 3D.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {bespokeSamples.map((inv) => {
-              const tpl = resolveInvitationTemplate(inv.templateId);
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-7">
+            {(bespokeSamples.length > 0
+              ? bespokeSamples.map((inv) => ({
+                  id: inv.id,
+                  slug: inv.slug,
+                  groomName: inv.groomName,
+                  brideName: inv.brideName,
+                  coverImage: inv.coverImage || fallbackCoverImage,
+                  tpl: resolveInvitationTemplate(inv.templateId),
+                }))
+              : fallbackThemeCards
+            ).map((item) => {
+              const { tpl } = item;
               const palette = tpl.palette;
               const groomInitial =
-                (inv.groomName || '').trim().split(/\s+/).pop()?.charAt(0).toUpperCase() || '';
+                (item.groomName || '').trim().split(/\s+/).pop()?.charAt(0).toUpperCase() || 'M';
               const brideInitial =
-                (inv.brideName || '').trim().split(/\s+/).pop()?.charAt(0).toUpperCase() || '';
-              const monogram =
-                groomInitial && brideInitial
-                  ? `${groomInitial} & ${brideInitial}`
-                  : '✦';
-              const experienceHref = `/thiep-cuoi/${inv.slug}?to=Qu%C3%BD+Kh%C3%A1ch+Danh+D%E1%BB%B1`;
+                (item.brideName || '').trim().split(/\s+/).pop()?.charAt(0).toUpperCase() || 'P';
+              const monogram = `${groomInitial} & ${brideInitial}`;
+
+              const experienceHref = item.slug
+                ? `/thiep-cuoi/${item.slug}?to=Qu%C3%BD+Kh%C3%A1ch+Danh+D%E1%BB%B1`
+                : `/thiep-cuoi/tao-moi?template=${tpl.id}`;
+              const createWithThemeHref = `/thiep-cuoi/tao-moi?template=${tpl.id}`;
 
               return (
                 <article
-                  key={inv.id}
-                  className="group rounded-2xl overflow-hidden bg-[#FDFBF7] border border-[#A68256]/22 transition-colors hover:border-[#A68256]/55 flex flex-col"
+                  key={item.id}
+                  className="group flex flex-col h-full rounded-2xl overflow-hidden bg-[#FDFBF7] border border-[#A68256]/25 hover:border-[#A68256]/60 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 >
-                  {/* Visual Split: Real Couple Photo (object-[50%_18%]) + Mini Wax-Seal Envelope Preview */}
-                  <div className="relative aspect-[16/11] overflow-hidden bg-[#F3EDE4]">
-                    {inv.coverImage ? (
-                      <img
-                        src={inv.coverImage}
-                        alt={`Mẫu thiệp ${tpl.name} — ${inv.groomName} & ${inv.brideName}`}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover object-[50%_18%] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-serif italic text-[#8C8275]">
-                        PlusMoments
-                      </div>
-                    )}
-
-                    {/* Subtle Gradient Veil */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100E]/55 via-transparent to-[#12100E]/15"
-                    />
-
-                    {/* Top-Left Fine-Art Theme Pill */}
-                    <span
-                      className="absolute top-4 left-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[10px] uppercase tracking-[0.18em] font-medium backdrop-blur-md"
-                      style={{
-                        backgroundColor: `${palette.canvas}EB`,
-                        color: palette.ink,
-                        border: `1px solid ${palette.border}`,
-                      }}
-                    >
+                  {/* Envelope-Inspired Portrait Showcase */}
+                  <div
+                    className="relative p-3.5 pb-7"
+                    style={{
+                      background: `linear-gradient(170deg, ${palette.envelopeTop} 0%, ${palette.envelopeBottom} 100%)`,
+                      borderBottom: `1px solid ${palette.border}`,
+                    }}
+                  >
+                    {/* Fine-Art Theme Pill */}
+                    <div className="flex items-center justify-between gap-2 mb-3">
                       <span
-                        className="w-2.5 h-2.5 rounded-full border border-black/15"
-                        style={{ backgroundColor: palette.accent }}
-                      />
-                      <span>{tpl.name}</span>
-                    </span>
-
-                    {/* Floating Mini Envelope & Wax Seal Preview Card (Bottom Right) */}
-                    <div
-                      className="absolute bottom-3.5 right-3.5 w-36 sm:w-40 rounded-xl p-3 text-center shadow-lg transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1"
-                      style={{
-                        background: `linear-gradient(170deg, ${palette.envelopeTop} 0%, ${palette.envelopeBottom} 100%)`,
-                        border: `1px solid ${palette.border}`,
-                      }}
-                    >
-                      <div
-                        className="w-8 h-8 rounded-full mx-auto mb-1.5 flex items-center justify-center font-serif text-[10px] font-semibold tracking-wider"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] uppercase tracking-[0.16em] font-medium"
                         style={{
-                          background: `radial-gradient(circle at 32% 32%, ${palette.waxSealFrom} 0%, ${palette.waxSealMid} 55%, ${palette.waxSealTo} 100%)`,
-                          color: palette.waxSealInk,
-                          boxShadow: '0 4px 10px rgba(0,0,0,0.28)',
+                          backgroundColor: `${palette.canvas}E6`,
+                          color: palette.ink,
+                          border: `1px solid ${palette.border}`,
                         }}
                       >
-                        {monogram}
-                      </div>
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: palette.accent }}
+                        />
+                        <span>{tpl.name}</span>
+                      </span>
+                    </div>
+
+                    {/* Portrait-Safe Couple Photo (object-[50%_18%]) */}
+                    <Link
+                      href={experienceHref}
+                      target={item.slug ? '_blank' : undefined}
+                      rel={item.slug ? 'noopener noreferrer' : undefined}
+                      aria-label={`Mở thiệp mẫu ${tpl.name} — ${item.groomName} & ${item.brideName}`}
+                      className="relative block aspect-[4/4.6] w-full rounded-xl overflow-hidden"
+                      style={{
+                        border: `1px solid ${palette.border}`,
+                        backgroundColor: palette.surface,
+                      }}
+                    >
+                      <img
+                        src={item.coverImage}
+                        alt={`Thiệp cưới mẫu ${tpl.name} — ${item.groomName} & ${item.brideName}`}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover object-[50%_18%] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
+                      />
                       <div
-                        className="text-[8px] font-mono uppercase tracking-[0.2em]"
-                        style={{ color: palette.accent }}
-                      >
-                        Kính Mời
-                      </div>
-                      <div
-                        className="font-serif italic text-[11px] truncate mt-0.5"
-                        style={{ color: palette.ink }}
-                      >
-                        Quý Khách Danh Dự
-                      </div>
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent"
+                      />
+                    </Link>
+
+                    {/* Center Wax-Seal Monogram Medallion */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-10 w-12 h-12 rounded-full flex items-center justify-center font-serif text-xs font-semibold tracking-wider transition-transform duration-500 group-hover:scale-105"
+                      style={{
+                        background: `radial-gradient(circle at 30% 28%, ${palette.waxSealFrom} 0%, ${palette.waxSealMid} 56%, ${palette.waxSealTo} 100%)`,
+                        color: palette.waxSealInk,
+                        boxShadow: '0 8px 18px rgba(28,25,23,0.22)',
+                      }}
+                    >
+                      {monogram}
                     </div>
                   </div>
 
-                  {/* Card Details & Dual Actions */}
-                  <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between space-y-5">
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-[11px] uppercase tracking-[0.18em] text-[#A68256]">
-                        <span>{tpl.vietnameseName}</span>
-                        <span className="font-mono text-[#78716C] text-[10px]">
-                          {tpl.badge}
-                        </span>
-                      </div>
-                      <h3 className="font-serif text-2xl sm:text-[26px] font-normal text-[#1C1917] leading-snug">
-                        {inv.groomName}{' '}
+                  {/* Card Typography & Equal-Height Bottom Actions */}
+                  <div className="p-5 pt-8 flex-1 flex flex-col">
+                    <div className="text-center space-y-1.5">
+                      <p className="text-[10px] uppercase tracking-[0.18em] text-[#A68256] font-medium">
+                        {tpl.vietnameseName}
+                      </p>
+                      <h3 className="font-serif text-xl sm:text-[22px] font-normal text-[#1C1917] leading-snug">
+                        {item.groomName}{' '}
                         <span className="italic font-light text-[#A68256]">&amp;</span>{' '}
-                        {inv.brideName}
+                        {item.brideName}
                       </h3>
-                      <p className="text-xs sm:text-[13px] text-[#57534E] font-light leading-relaxed">
-                        {tpl.description}
+                      <p className="text-xs text-[#57534E] font-light leading-relaxed line-clamp-2 pt-0.5">
+                        {tpl.occasion}
                       </p>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2 border-t border-[#A68256]/15">
+                    <div className="mt-auto pt-5 flex flex-col gap-2.5">
                       <Link
                         href={experienceHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] uppercase tracking-[0.16em] font-medium transition-colors"
+                        target={item.slug ? '_blank' : undefined}
+                        rel={item.slug ? 'noopener noreferrer' : undefined}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] uppercase tracking-[0.15em] font-medium transition-colors duration-300"
                       >
                         <span>Mở Thiệp Trải Nghiệm Thật</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-[#D4B996]" />
+                        <ExternalLink className="w-3.5 h-3.5 text-[#D4B996]" aria-hidden="true" />
                       </Link>
+
                       <Link
-                        href={`/lien-he?subject=thiep-cuoi-bespoke&theme=${tpl.id}`}
-                        className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-full bg-[#FAF7F2] hover:bg-[#F3EDE4] border border-[#A68256]/40 text-[#1C1917] text-[11px] uppercase tracking-[0.16em] font-medium transition-colors shrink-0"
+                        href={createWithThemeHref}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FAF7F2] hover:bg-[#F3EDE4] border border-[#A68256]/45 text-[#1C1917] text-[11px] uppercase tracking-[0.15em] font-medium transition-colors duration-300"
                       >
-                        <span>Đặt Mẫu Thiệp Này ✦</span>
+                        <span>Chọn Mẫu Này ✦</span>
                       </Link>
                     </div>
                   </div>
@@ -332,49 +379,41 @@ export async function WeddingInvitationShowcasePage() {
               );
             })}
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
-      {/* ================================================================= */}
-      {/* 3. LIVE INTERACTIVE 4-THEME PHONE PREVIEW                         */}
-      {/* ================================================================= */}
-      <InvitationThemeShowcase
-        sampleCoverImage={sampleCoverImage}
-        sampleGalleryImages={sampleGalleryImages}
-      />
-
-      {/* ================================================================= */}
-      {/* 4. 7-CHAPTER BESPOKE CRAFTSMANSHIP HIGHLIGHTS                     */}
-      {/* ================================================================= */}
-      <section className="bg-[#F3EDE4]/70 border-y border-[#A68256]/20 py-16 md:py-24">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-              <span>✦ Kiến Trúc 7 Chương Kể Chuyện</span>
-            </span>
-            <h2 className="font-serif font-normal text-3xl sm:text-4xl text-[#1C1917]">
+      {/* =====================================================================
+          3. 6 ĐẶC QUYỀN BESPOKE (MINIMAL 3x2 EDITORIAL GRID ON #FAF7F2)
+      ===================================================================== */}
+      <section className="py-20 md:py-28 bg-[#FAF7F2]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
+          <div className="max-w-2xl space-y-3">
+            <p className="text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
+              ✦ 6 ĐẶC QUYỀN THIỆP CƯỚI BESPOKE
+            </p>
+            <h2 className="font-serif font-normal text-3xl sm:text-4xl lg:text-[2.65rem] leading-[1.16] text-[#1C1917]">
               Trải Nghiệm Trang Trọng Như Tấm Thiệp Ép Kim Thực Thụ
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {chapterHighlights.map((item) => {
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-9 gap-y-10">
+            {sixPrivileges.map((item) => {
               const Icon = item.icon;
               return (
                 <div
-                  key={item.title}
-                  className="p-7 rounded-xl bg-[#FDFBF7] border border-[#A68256]/20 space-y-3"
+                  key={item.number}
+                  className="pt-6 border-t border-[#A68256]/28 space-y-3"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase tracking-[0.2em] font-medium text-[#A68256]">
-                      {item.chapter}
+                    <span className="font-serif text-lg text-[#A68256]">
+                      {item.number}
                     </span>
-                    <Icon className="w-4 h-4 text-[#A68256]" />
+                    <Icon className="w-4 h-4 text-[#A68256]" aria-hidden="true" />
                   </div>
-                  <h3 className="font-serif text-xl font-normal text-[#1C1917]">
+                  <h3 className="font-serif text-xl sm:text-[22px] font-normal text-[#1C1917] leading-snug">
                     {item.title}
                   </h3>
-                  <p className="text-xs sm:text-[13px] text-[#57534E] font-light leading-relaxed">
+                  <p className="text-sm text-[#57534E] font-light leading-[1.75]">
                     {item.desc}
                   </p>
                 </div>
@@ -384,35 +423,86 @@ export async function WeddingInvitationShowcasePage() {
         </div>
       </section>
 
-      {/* ================================================================= */}
-      {/* 5. BESPOKE INVITATION CONSULTATION BANNER                         */}
-      {/* ================================================================= */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-16">
-        <div className="rounded-xl bg-[#F3EDE4]/90 border border-[#A68256]/25 p-8 sm:p-12 text-center space-y-5">
-          <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Bespoke Concierge</span>
-          </span>
-          <h2 className="font-serif font-normal text-2xl sm:text-4xl text-[#1C1917] max-w-xl mx-auto leading-tight">
-            Để PlusMoments Chế Tác Tấm Thiệp Cưới Mang Dấu Ấn Riêng Của Hai Bạn
-          </h2>
-          <p className="text-sm text-[#57534E] font-light max-w-lg mx-auto leading-relaxed">
-            Đặc quyền thiết kế trọn gói đi kèm album cưới tại PlusMoments — đồng bộ hoàn hảo từ màu ảnh, phông chữ đến từng đường chỉ vàng đồng.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
-            <Link
-              href="/lien-he?subject=thiep-cuoi-bespoke"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-medium transition-colors"
-            >
-              <span>Đặt Thiết Kế Thiệp Riêng Với PlusMoments ✦</span>
-            </Link>
+      {/* =====================================================================
+          4. QUY TRÌNH 3 BƯỚC TỰ TẠO THIỆP TRONG 3 PHÚT
+      ===================================================================== */}
+      <section className="bg-[#F3EDE4]/85 border-y border-[#A68256]/22 py-16 md:py-24">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div className="space-y-2.5">
+              <p className="text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
+                ✦ QUY TRÌNH TINH GỌN TRONG 3 PHÚT
+              </p>
+              <h2 className="font-serif font-normal text-3xl sm:text-4xl text-[#1C1917] leading-tight">
+                Ba Bước Tự Tạo Tấm Thiệp Mang Dấu Ấn Riêng
+              </h2>
+            </div>
+
             <Link
               href="/thiep-cuoi/tao-moi"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-[#FDFBF7] hover:bg-[#FAF7F2] border border-[#A68256]/40 text-[#1C1917] text-xs uppercase tracking-[0.16em] font-medium transition-colors"
+              className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] font-medium text-[#1C1917] hover:text-[#A68256] pb-1 border-b border-[#A68256]/55 transition-colors self-start md:self-auto"
             >
-              <span>Tự Tạo Thiệp Nhanh</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#A68256]" />
+              <span>Bắt Đầu Tạo Thiệp Ngay</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#A68256]" aria-hidden="true" />
             </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
+            {creationSteps.map((step) => (
+              <div
+                key={step.step}
+                className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/22 p-7 space-y-3.5"
+              >
+                <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
+                  <span>Bước {step.step}</span>
+                  <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+                </div>
+                <h3 className="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] leading-snug">
+                  {step.title}
+                </h3>
+                <p className="text-sm text-[#57534E] font-light leading-relaxed">
+                  {step.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          5. BANNER CHUYỂN ĐỔI CUỐI TRANG (BESPOKE PHOTO + INVITATION SUITE)
+      ===================================================================== */}
+      <section className="py-20 md:py-24 bg-[#FAF7F2]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="rounded-2xl bg-[#F3EDE4] border border-[#A68256]/28 px-6 py-12 sm:px-12 sm:py-16 text-center space-y-5">
+            <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>PLUSMOMENTS BESPOKE SUITE</span>
+            </span>
+
+            <h2 className="font-serif font-normal text-2xl sm:text-4xl text-[#1C1917] max-w-2xl mx-auto leading-[1.22]">
+              Đặt Chụp Ảnh Cưới Tại PlusMoments — Nhận Trọn Gói Thiệp Cưới Đồng Bộ Màu Sắc
+            </h2>
+
+            <p className="text-sm sm:text-[15px] text-[#57534E] font-light max-w-xl mx-auto leading-[1.78]">
+              Ekip nghệ sĩ hình ảnh và thiết kế PlusMoments sẽ chế tác riêng tấm thiệp cưới điện tử hòa quyện hoàn hảo với tông màu, ánh sáng và cảm xúc của bộ ảnh cưới hai bạn.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-3">
+              <Link
+                href="/lien-he?subject=thiep-cuoi-bespoke"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-medium transition-colors duration-300"
+              >
+                <span>Đặt Lịch Tư Vấn Chụp &amp; Thiệp Riêng ✦</span>
+              </Link>
+              <Link
+                href="/thiep-cuoi/tao-moi"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#FDFBF7] hover:bg-[#FAF7F2] border border-[#A68256]/55 text-[#1C1917] text-xs uppercase tracking-[0.18em] font-medium transition-colors duration-300"
+              >
+                <span>Tự Tạo Thiệp Miễn Phí Ngay</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#A68256]" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>

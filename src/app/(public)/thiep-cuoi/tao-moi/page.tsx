@@ -49,7 +49,9 @@ import { weddingAudioSynth } from '@/lib/invitations/wedding-audio-synth';
 export default function CreateWeddingInvitationPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialTemplate = resolveInvitationThemeId(searchParams.get('template'));
+  const initialTemplate = resolveInvitationThemeId(
+    searchParams.get('template') || searchParams.get('theme')
+  );
 
   // Step 1: Templates, Styling & Font
   const [templateId, setTemplateId] = useState<string>(initialTemplate);
