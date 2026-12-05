@@ -8,6 +8,7 @@ description: Quy chuẩn thiết kế khu vực Cẩm Nang Cưới / Editorial J
 Skill này chuẩn hóa thiết kế thị giác và trải nghiệm đọc cho khu vực **Cẩm Nang Cưới (Editorial Journal)** trên **Trang Chủ (`/`)** và trang danh sách **`/blog`** của **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**, lấy cảm hứng từ bố cục tạp chí in nghệ thuật (*Vogue Weddings*, *Kinfolk*, *The Lane*).
 
 Luôn phối hợp đồng bộ với:
+- Quy chuẩn trang danh sách tạp chí đầy đủ (`/blog`): **[.agent/skills/editorial-magazine-hub/SKILL.md](../editorial-magazine-hub/SKILL.md)**
 - Kiến trúc thị giác Quiet Luxury: **[.agent/skills/editorial-luxury-ui/SKILL.md](../editorial-luxury-ui/SKILL.md)**
 - Chuyển động điện ảnh 60fps: **[.agent/skills/luxury-motion-design/SKILL.md](../luxury-motion-design/SKILL.md)**
 

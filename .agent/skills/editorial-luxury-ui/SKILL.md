@@ -5,7 +5,7 @@ description: Quy chuẩn kiến trúc thị giác Quiet Luxury & Haute Couture W
 
 # Editorial Luxury UI — Quiet Luxury & Haute Couture Wedding Architecture (`plusmoments.vn`)
 
-Skill này chuẩn hóa toàn bộ ngôn ngữ thiết kế giao diện cho **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**. Mọi trang công khai, section mới hoặc chỉnh sửa UI đều phải tuân thủ 4 trụ cột thị giác dưới đây và phối hợp đồng bộ với `.agent/skills/luxury-motion-design/SKILL.md`, `.agent/skills/luxury-album-exhibition/SKILL.md`, `.agent/skills/bespoke-wedding-invitation/SKILL.md`, `.agent/skills/bespoke-service-tiers-ui/SKILL.md` và `.agent/skills/editorial-journal-showcase/SKILL.md`.
+Skill này chuẩn hóa toàn bộ ngôn ngữ thiết kế giao diện cho **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**. Mọi trang công khai, section mới hoặc chỉnh sửa UI đều phải tuân thủ 4 trụ cột thị giác dưới đây và phối hợp đồng bộ với `.agent/skills/luxury-motion-design/SKILL.md`, `.agent/skills/luxury-album-exhibition/SKILL.md`, `.agent/skills/bespoke-wedding-invitation/SKILL.md`, `.agent/skills/bespoke-service-tiers-ui/SKILL.md`, `.agent/skills/editorial-journal-showcase/SKILL.md` và `.agent/skills/editorial-magazine-hub/SKILL.md`.
 
 ---
 
