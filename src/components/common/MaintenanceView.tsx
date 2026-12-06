@@ -1,138 +1,269 @@
 'use client';
 
-import React from 'react';
-import Link from 'next/link';
-import {
-  Wrench,
-  Clock,
-  Phone,
-  MessageCircle,
-  Sparkles,
-  ShieldCheck,
-  Lock,
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 
 interface MaintenanceViewProps {
   notice?: string | null;
-  hotline?: string;
-  hotlineDisplay?: string;
-  zaloUrl?: string;
-  brandNamePart1?: string;
-  brandNamePart2?: string;
-  brandSubtitle?: string;
+  hotline?: string | null;
+  hotlineDisplay?: string | null;
+  zaloUrl?: string | null;
+  brandNamePart1?: string | null;
+  brandNamePart2?: string | null;
+  brandSubtitle?: string | null;
 }
 
+/**
+ * Self-contained 100% Inline-Styled Maintenance Screen.
+ * Renders cleanly even when external CSS is unavailable, and polls /api/health every 3s
+ * to automatically return visitors to '/' once MAINTENANCE_MODE is turned off.
+ */
 export function MaintenanceView({
   notice,
-  hotline = '0903768871',
-  hotlineDisplay = '0903.768.871',
-  zaloUrl = 'https://zalo.me/0903768871',
+  hotline = '0901577993',
+  hotlineDisplay = '0901 577 993',
+  zaloUrl = 'https://zalo.me/0901577993',
   brandNamePart1 = 'PLUS',
   brandNamePart2 = 'MOMENTS',
-  brandSubtitle = 'LUXURY WEDDING STUDIO',
+  brandSubtitle = 'WEDDING PICTURES & FILMS',
 }: MaintenanceViewProps) {
+  const [statusLabel, setStatusLabel] = useState(
+    'Đang hoàn thiện nâng cấp • Tự động kiểm tra kết nối mỗi 3 giây'
+  );
+
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/health?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.status === 'ok' && data?.maintenance === false) {
+            setStatusLabel('Hệ thống đã mở lại — đang đưa bạn về trang chủ...');
+            setTimeout(() => {
+              window.location.replace('/');
+            }, 600);
+          }
+        }
+      } catch {
+        // Server still restarting
+      }
+    }, 3000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  const displayPhone = hotlineDisplay || hotline || '0901 577 993';
+  const resolvedZalo = zaloUrl || 'https://zalo.me/0901577993';
+
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-charcoal-900 flex flex-col justify-between p-6 sm:p-12 relative overflow-hidden font-sans">
-      {/* Background Decorative Blobs */}
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-champagne-gold/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-luxury-500/10 rounded-full blur-3xl pointer-events-none" />
+    <div
+      style={{
+        minHeight: '100dvh',
+        backgroundColor: '#FAF7F2',
+        color: '#1C1917',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '24px',
+        fontFamily:
+          "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      }}
+    >
+      <style>{`
+        @keyframes pmMaintSpin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes pmMaintBreathe {
+          0%, 100% { opacity: 0.55; transform: scale(0.96); }
+          50% { opacity: 1; transform: scale(1.04); }
+        }
+      `}</style>
 
-      {/* Top Header Logo */}
-      <div className="relative z-10 flex items-center justify-between max-w-5xl mx-auto w-full">
-        <div className="flex flex-col">
-          <span className="font-serif text-2xl font-light tracking-[0.2em] text-charcoal-900">
-            {brandNamePart1}
-            <span className="text-luxury-600 font-normal"> {brandNamePart2}</span>
-          </span>
-          <span className="text-[9px] uppercase tracking-[0.3em] text-stone-600 font-medium">
-            {brandSubtitle}
-          </span>
-        </div>
-
-        <Link
-          href="/admin/login"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-stone-200 bg-white/60 hover:bg-white text-stone-500 hover:text-stone-800 text-[11px] font-medium transition-all shadow-xs"
+      <div
+        style={{
+          width: '100%',
+          maxWidth: '540px',
+          backgroundColor: '#FDFBF7',
+          border: '1px solid rgba(166, 130, 86, 0.30)',
+          borderRadius: '16px',
+          padding: '48px 32px',
+          textAlign: 'center',
+          boxShadow: '0 24px 70px rgba(28, 25, 23, 0.08)',
+        }}
+      >
+        <div
+          style={{
+            fontFamily: "'Cormorant Garamond', Georgia, 'Times New Roman', serif",
+            fontSize: '22px',
+            letterSpacing: '0.28em',
+            color: '#1C1917',
+          }}
         >
-          <Lock className="w-3 h-3 text-stone-400" />
-          <span>Cổng Quản Trị</span>
-        </Link>
-      </div>
+          {brandNamePart1 || 'PLUS'}{' '}
+          <span style={{ color: '#A68256' }}>{brandNamePart2 || 'MOMENTS'}</span>
+        </div>
+        <div
+          style={{
+            fontSize: '10px',
+            letterSpacing: '0.28em',
+            textTransform: 'uppercase',
+            color: '#8C8275',
+            marginTop: '6px',
+            marginBottom: '26px',
+          }}
+        >
+          {brandSubtitle || 'WEDDING PICTURES & FILMS'}
+        </div>
 
-      {/* Main Center Announcement Card */}
-      <main id="main-content" className="relative z-10 max-w-2xl mx-auto w-full text-center space-y-8 my-auto py-12">
-        {/* Animated Badge Icon */}
-        <div className="relative inline-flex items-center justify-center">
-          <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-amber-100 via-champagne-gold/40 to-stone-100 flex items-center justify-center text-luxury-700 shadow-xl border border-champagne-gold/40">
-            <Wrench className="w-10 h-10 text-luxury-700 drop-shadow-sm animate-pulse" />
-          </div>
-          <span className="absolute -top-1 -right-1 flex h-4 w-4">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-4 w-4 bg-amber-500" />
+        {/* Breathing Gold Ring */}
+        <div
+          style={{
+            width: '54px',
+            height: '54px',
+            margin: '0 auto 24px',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              borderRadius: '50%',
+              border: '2px solid rgba(166, 130, 86, 0.22)',
+              borderTopColor: '#A68256',
+              animation: 'pmMaintSpin 1.4s linear infinite',
+            }}
+          />
+          <span
+            style={{
+              color: '#A68256',
+              fontSize: '15px',
+              animation: 'pmMaintBreathe 2.6s ease-in-out infinite',
+            }}
+          >
+            ✦
           </span>
         </div>
 
-        {/* Headings */}
-        <div className="space-y-4">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-champagne/60 border border-champagne-gold/40 text-luxury-800 text-xs uppercase tracking-widest font-semibold shadow-xs">
-            <Sparkles className="w-3.5 h-3.5 text-luxury-600" />
-            <span>Hệ Thống Đang Nâng Cấp Định Kỳ</span>
-          </div>
+        <h1
+          style={{
+            fontFamily: "'Cormorant Garamond', Georgia, 'Times New Roman', serif",
+            fontSize: '30px',
+            lineHeight: 1.24,
+            fontWeight: 400,
+            color: '#1C1917',
+            margin: '0 0 14px',
+          }}
+        >
+          PlusMoments Đang Nâng Cấp Hệ Thống
+        </h1>
 
-          <h1 className="font-serif text-3xl sm:text-5xl font-light text-charcoal-900 tracking-tight leading-tight">
-            Chúng Tôi Sẽ Sớm Trở Lại
-          </h1>
+        <p
+          style={{
+            fontSize: '14px',
+            lineHeight: 1.75,
+            color: '#57534E',
+            fontWeight: 300,
+            margin: '0 0 22px',
+          }}
+        >
+          {notice?.trim() ||
+            'Chúng tôi đang tiến hành bảo trì và nâng cấp trải nghiệm hiển thị bộ sưu tập cưới. Website sẽ trở lại hoạt động bình thường sau ít phút.'}
+        </p>
 
-          <p className="text-sm sm:text-base text-charcoal-600 font-light leading-relaxed max-w-lg mx-auto">
-            {notice ||
-              'PlusMoments đang tiến hành nâng cấp hệ thống máy chủ và tối ưu trải nghiệm bộ sưu tập ảnh cưới. Website sẽ hoạt động bình thường trở lại trong ít phút.'}
-          </p>
+        <div
+          style={{
+            display: 'inline-block',
+            padding: '8px 16px',
+            borderRadius: '9999px',
+            backgroundColor: '#F3EDE4',
+            border: '1px solid rgba(166, 130, 86, 0.25)',
+            fontSize: '12px',
+            color: '#8E6D45',
+            marginBottom: '26px',
+          }}
+        >
+          {statusLabel}
         </div>
 
-        {/* Direct Contact CTAs for Urgent Inquiries */}
-        <div className="p-6 bg-white/80 border border-stone-200/80 rounded-3xl shadow-sm space-y-4 max-w-lg mx-auto backdrop-blur-xs">
-          <p className="text-xs text-charcoal-500 uppercase tracking-wider font-semibold">
-            Cần Tư Vấn Gói Chụp Cưới Khẩn Cấp?
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <a
-              href={`tel:${hotline}`}
-              className="w-full sm:w-auto flex-1 py-3 px-5 rounded-full bg-charcoal-900 hover:bg-charcoal-800 text-white text-xs uppercase tracking-wider font-semibold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
-            >
-              <Phone className="w-3.5 h-3.5 text-champagne-light" />
-              <span>Gọi: {hotlineDisplay}</span>
-            </a>
-
-            <a
-              href={zaloUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto flex-1 py-3 px-5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs uppercase tracking-wider font-semibold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>Nhắn Tin Zalo</span>
-            </a>
-          </div>
-
-          <div className="flex items-center justify-center gap-4 text-[11px] text-charcoal-400 font-light pt-2">
-            <span className="flex items-center gap-1">
-              <Clock className="w-3 h-3 text-luxury-600" />
-              Thời gian dự kiến: &lt; 30 phút
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1">
-              <ShieldCheck className="w-3 h-3 text-emerald-600" />
-              Dữ liệu an toàn 100%
-            </span>
-          </div>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '12px',
+            justifyContent: 'center',
+          }}
+        >
+          <a
+            href={resolvedZalo}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              minHeight: '46px',
+              padding: '0 26px',
+              borderRadius: '9999px',
+              backgroundColor: '#1C1917',
+              color: '#FAF7F2',
+              fontSize: '11px',
+              letterSpacing: '0.18em',
+              textTransform: 'uppercase',
+              fontWeight: 500,
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            Nhắn Zalo Tư Vấn Ngay
+          </a>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              minHeight: '46px',
+              padding: '0 22px',
+              borderRadius: '9999px',
+              backgroundColor: 'transparent',
+              color: '#1C1917',
+              border: '1px solid rgba(166, 130, 86, 0.45)',
+              fontSize: '11px',
+              letterSpacing: '0.18em',
+              textTransform: 'uppercase',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            Tải Lại Trang
+          </button>
         </div>
-      </main>
 
-      {/* Footer */}
-      <div className="relative z-10 text-center text-xs text-charcoal-400 font-light max-w-5xl mx-auto w-full border-t border-stone-200/60 pt-4">
-        © 2026 PlusMoments Wedding Studio. All rights reserved.
+        <div
+          style={{
+            marginTop: '28px',
+            paddingTop: '18px',
+            borderTop: '1px solid rgba(166, 130, 86, 0.20)',
+            fontSize: '12.5px',
+            color: '#78716C',
+          }}
+        >
+          Hotline trực tiếp:{' '}
+          <a
+            href={`tel:${(hotline || '0901577993').replace(/\s+/g, '')}`}
+            style={{
+              color: '#8E6D45',
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
+          >
+            {displayPhone}
+          </a>
+        </div>
       </div>
     </div>
   );
 }
 
+export default MaintenanceView;

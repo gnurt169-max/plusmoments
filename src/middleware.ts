@@ -98,6 +98,16 @@ export async function middleware(request: NextRequest) {
     return response;
   };
 
+  // 0. PROACTIVE MAINTENANCE MODE (controlled via MAINTENANCE_MODE=true in .env)
+  if (
+    process.env.MAINTENANCE_MODE === 'true' &&
+    !pathname.startsWith('/maintenance') &&
+    !pathname.startsWith('/admin') &&
+    !pathname.startsWith('/api')
+  ) {
+    return NextResponse.redirect(new URL('/maintenance', request.url));
+  }
+
   // 1. ADMIN CMS ROUTE PROTECTION
   if (pathname.startsWith('/admin')) {
     // Login page handling

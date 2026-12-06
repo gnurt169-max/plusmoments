@@ -1,79 +1,203 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import Link from 'next/link';
-import { RotateCcw, Home, Sparkles, Mail } from 'lucide-react';
 
-export default function GlobalError({
+export default function RootError({
   error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const supportEmail = 'trunglnm@plusmoments.vn';
-
   useEffect(() => {
-    // Log exception for debugging without exposing raw details to visitors
-    console.error('[PlusMoments Error Boundary]:', error);
+    console.error('[APP_ERROR_BOUNDARY]', error);
+    // Auto-recover smoothly if this is a ChunkLoadError caused by a fresh deployment
+    const msg = error?.message || error?.name || '';
+    if (/ChunkLoadError|CSS_CHUNK_LOAD_FAILED|Loading chunk/i.test(msg)) {
+      const timer = setTimeout(() => {
+        window.location.reload();
+      }, 2500);
+      return () => clearTimeout(timer);
+    }
   }, [error]);
 
   return (
-    <main
-      id="main-content"
-      className="min-h-[70vh] flex items-center justify-center bg-[#FAF8F5] text-charcoal-900 font-sans px-4 py-20"
+    <div
+      style={{
+        minHeight: '100dvh',
+        backgroundColor: '#FAF7F2',
+        color: '#1C1917',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '24px',
+        fontFamily:
+          "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      }}
     >
-      <div className="max-w-lg w-full text-center space-y-6">
-        {/* Subtle Luxury Status Pill */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-stone-100 text-[#7A6243] text-xs uppercase tracking-widest font-medium">
-          <Sparkles className="w-3.5 h-3.5 text-[#9A6436]" />
-          <span>Thông Báo Trải Nghiệm</span>
+      <style>{`
+        @keyframes pmErrBreathe {
+          0%, 100% { opacity: 0.6; transform: scale(0.97); }
+          50% { opacity: 1; transform: scale(1.03); }
+        }
+      `}</style>
+
+      <div
+        style={{
+          width: '100%',
+          maxWidth: '540px',
+          backgroundColor: '#FDFBF7',
+          border: '1px solid rgba(166, 130, 86, 0.30)',
+          borderRadius: '16px',
+          padding: '44px 32px',
+          textAlign: 'center',
+          boxShadow: '0 24px 70px rgba(28, 25, 23, 0.08)',
+        }}
+      >
+        <div
+          style={{
+            fontFamily: "'Cormorant Garamond', Georgia, 'Times New Roman', serif",
+            fontSize: '20px',
+            letterSpacing: '0.28em',
+            color: '#1C1917',
+            marginBottom: '20px',
+          }}
+        >
+          PLUS <span style={{ color: '#A68256' }}>MOMENTS</span>
         </div>
 
-        {/* Heading */}
-        <h1 className="font-serif text-2xl sm:text-3xl md:text-4xl text-charcoal-900 font-light leading-snug">
-          Đã có gián đoạn nhỏ trong quá trình tải trang
-        </h1>
+        <div
+          style={{
+            width: '48px',
+            height: '48px',
+            margin: '0 auto 20px',
+            borderRadius: '50%',
+            backgroundColor: '#F3EDE4',
+            border: '1px solid rgba(166, 130, 86, 0.32)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#A68256',
+            fontSize: '18px',
+            animation: 'pmErrBreathe 2.8s ease-in-out infinite',
+          }}
+        >
+          ✦
+        </div>
 
-        {/* Reassuring Description */}
-        <p className="text-xs sm:text-sm text-stone-600 leading-relaxed font-light max-w-md mx-auto">
-          Hệ thống gặp gián đoạn tạm thời khi kết nối. Bạn có thể thử tải lại trang hoặc quay về trang chủ để tiếp tục khám phá các khoảnh khắc cưới.
+        <p
+          style={{
+            fontSize: '11px',
+            letterSpacing: '0.24em',
+            textTransform: 'uppercase',
+            color: '#A68256',
+            fontWeight: 600,
+            margin: '0 0 10px',
+          }}
+        >
+          THÔNG BÁO HỆ THỐNG
         </p>
 
-        {/* Action Buttons (min-h-[44px] for Touch Targets & A11y) */}
-        <div className="pt-2 flex flex-wrap items-center justify-center gap-4">
+        <h1
+          style={{
+            fontFamily: "'Cormorant Garamond', Georgia, 'Times New Roman', serif",
+            fontSize: '30px',
+            lineHeight: 1.24,
+            fontWeight: 400,
+            color: '#1C1917',
+            margin: '0 0 14px',
+          }}
+        >
+          Hệ Thống Đang Bảo Trì Hoặc Gián Đoạn Tạm Thời
+        </h1>
+
+        <p
+          style={{
+            fontSize: '14px',
+            lineHeight: 1.75,
+            color: '#57534E',
+            fontWeight: 300,
+            margin: '0 0 28px',
+          }}
+        >
+          Rất xin lỗi vì sự bất tiện này. PlusMoments có thể đang cập nhật phiên bản mới — quý khách vui lòng bấm tải lại trang hoặc liên hệ trực tiếp chuyên viên của chúng tôi.
+        </p>
+
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '12px',
+            justifyContent: 'center',
+          }}
+        >
           <button
             type="button"
             onClick={() => reset()}
-            aria-label="Thử tải lại nội dung trang này"
-            className="min-h-[44px] px-8 py-3 rounded-full bg-[#9A6436] hover:bg-[#855328] active:scale-95 text-white text-xs uppercase tracking-widest font-medium transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2"
+            style={{
+              minHeight: '46px',
+              padding: '0 26px',
+              borderRadius: '9999px',
+              backgroundColor: '#1C1917',
+              color: '#FAF7F2',
+              border: 'none',
+              fontSize: '11px',
+              letterSpacing: '0.18em',
+              textTransform: 'uppercase',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
           >
-            <RotateCcw className="w-4 h-4" />
-            <span>Thử Tải Lại Trang</span>
+            Thử Tải Lại Trang ✦
           </button>
 
-          <Link
+          <a
             href="/"
-            aria-label="Quay về trang chủ PlusMoments"
-            className="min-h-[44px] px-8 py-3 rounded-full border border-stone-300 hover:border-stone-900 text-charcoal-800 text-xs uppercase tracking-widest font-medium transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2"
+            style={{
+              minHeight: '46px',
+              padding: '0 24px',
+              borderRadius: '9999px',
+              backgroundColor: 'transparent',
+              color: '#1C1917',
+              border: '1px solid rgba(166, 130, 86, 0.45)',
+              fontSize: '11px',
+              letterSpacing: '0.18em',
+              textTransform: 'uppercase',
+              fontWeight: 500,
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
-            <Home className="w-4 h-4 text-stone-600" />
-            <span>Về Trang Chủ &rarr;</span>
-          </Link>
+            Quay Về Trang Chủ
+          </a>
         </div>
 
-        {/* Support Email Hint */}
-        <div className="pt-6 border-t border-stone-200/60 flex items-center justify-center gap-2 text-xs text-stone-500 font-light">
-          <Mail className="w-3.5 h-3.5 text-stone-400" />
-          <span>Cần hỗ trợ nhanh? Email studio: </span>
+        <div
+          style={{
+            marginTop: '30px',
+            paddingTop: '18px',
+            borderTop: '1px solid rgba(166, 130, 86, 0.20)',
+            fontSize: '12.5px',
+            color: '#78716C',
+          }}
+        >
+          Hỗ trợ trực tiếp Hotline / Zalo:{' '}
           <a
-            href={`mailto:${supportEmail}`}
-            className="text-[#8C6D46] font-medium underline underline-offset-4 hover:opacity-80"
+            href="https://zalo.me/0901577993"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: '#8E6D45',
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
           >
-            {supportEmail}
+            0901 577 993
           </a>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

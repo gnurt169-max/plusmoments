@@ -4,12 +4,19 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import('next').NextConfig} */
+const buildIdValue =
+  process.env.NEXT_PUBLIC_BUILD_ID || `pm-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+
 const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
   poweredByHeader: false,
   compress: true,
   trailingSlash: false,
+  env: {
+    NEXT_PUBLIC_BUILD_ID: buildIdValue,
+  },
+  generateBuildId: async () => buildIdValue,
   experimental: {
     // Only optimize CSS during production builds; in development critters parses unminified CSS on every request and hangs the compiler
     optimizeCss: process.env.NODE_ENV === 'production',

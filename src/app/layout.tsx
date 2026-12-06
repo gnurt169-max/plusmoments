@@ -5,6 +5,7 @@ import './globals.css';
 import { getSystemSettings } from '@/lib/settings';
 import { getCachedTestimonials } from '@/lib/cached-queries';
 import { RootWebsiteJsonLd, computeReviewStats } from '@/components/seo/JsonLdSchema';
+import { SystemStatusGuard } from '@/components/system/SystemStatusGuard';
 import { toAbsoluteUrl } from '@/lib/utils';
 
 const playfair = Playfair_Display({
@@ -173,6 +174,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-[#FAF8F5] text-charcoal-900 selection:bg-champagne selection:text-charcoal-950 font-sans antialiased">
+        <SystemStatusGuard />
         {children}
       </body>
     </html>
