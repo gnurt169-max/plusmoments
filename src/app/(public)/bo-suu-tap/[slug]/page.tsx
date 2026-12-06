@@ -434,6 +434,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
               slug={album.slug}
               albumTitle={album.title}
               conceptName={album.concept}
+              coverImage={album.coverImage}
               targetContentId="album-gallery-content"
             />
           </section>

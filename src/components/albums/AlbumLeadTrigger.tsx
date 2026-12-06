@@ -12,6 +12,7 @@ interface AlbumLeadTriggerProps {
   slug: string;
   albumTitle: string;
   conceptName?: string | null;
+  coverImage?: string | null;
   targetContentId?: string;
 }
 
@@ -26,6 +27,7 @@ export function AlbumLeadTrigger({
   slug,
   albumTitle,
   conceptName,
+  coverImage,
   targetContentId = 'album-gallery-content',
 }: AlbumLeadTriggerProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -145,6 +147,7 @@ export function AlbumLeadTrigger({
         onClose={() => setIsOpen(false)}
         albumTitle={albumTitle}
         conceptName={conceptName}
+        coverImage={coverImage}
         slug={slug}
       />
     </>
