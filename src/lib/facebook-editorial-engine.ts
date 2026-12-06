@@ -3,13 +3,7 @@ import path from 'path';
 import sharp from 'sharp';
 
 export interface EditorialStyleSpec {
-  id:
-    | 'PHOTOGRAPHER_POV'
-    | 'POETIC_HOOK'
-    | 'MICRO_MOMENT'
-    | 'CINEMATIC_FRAME'
-    | 'INTIMATE_NOTE'
-    | 'CANDID_JOY';
+  id: 'MICRO_MOMENT' | 'RELATABLE_TRUTH' | 'TAG_A_FRIEND' | 'BEHIND_THE_LENS';
   label: string;
   shortName: string;
   promptGuide: string;
@@ -17,46 +11,32 @@ export interface EditorialStyleSpec {
 
 export const EDITORIAL_STYLES: EditorialStyleSpec[] = [
   {
-    id: 'PHOTOGRAPHER_POV',
-    label: 'Góc nhìn nhiếp ảnh gia',
-    shortName: "Photographer's POV",
-    promptGuide:
-      'Góc nhìn người kể chuyện phía sau ống kính (Photographer\'s POV): mở bài bằng một khoảnh khắc bấm máy đắt giá nhất trong cụm ảnh — điều khiến người cầm máy phải khựng lại một nhịp để giữ trọn cảm xúc thật của hai nhân vật.',
-  },
-  {
-    id: 'POETIC_HOOK',
-    label: 'Chiêm nghiệm sâu lắng',
-    shortName: 'Poetic Hook',
-    promptGuide:
-      'Mở đầu bằng một câu chiêm nghiệm ngắn gọn, sâu lắng và đời thật về tình yêu hoặc sự đồng hành (1–2 dòng sắc sảo, giàu dư âm như lời đề từ trên tạp chí cưới, tuyệt đối tránh văn mẫu sáo rỗng).',
-  },
-  {
     id: 'MICRO_MOMENT',
-    label: 'Chi tiết vi mô',
-    shortName: 'Micro-moment',
+    label: 'Khoảnh khắc đắt giá',
+    shortName: 'Micro-Moment',
     promptGuide:
-      'Tập trung vào chi tiết vi mô (Micro-moment): phóng đại một cử chỉ rất nhỏ nhìn thấy trong ảnh — cái siết tay nhẹ, ánh mắt ngập ngừng, khóe môi mỉm cười, hay một chi tiết rất khẽ giữa người thân và cặp đôi.',
+      'Mở đầu bằng 1–2 câu chạm tim về một chi tiết đời thường hoặc câu thoại rất nhỏ trong bộ ảnh (VD: "Có những khoảnh khắc trong lễ Gia Tiên mà cả ekip bấm máy cũng phải lặng đi vài giây..."). Tuyệt đối không mở đầu bằng chữ IN HOA hay "Gửi [Tên]...".',
   },
   {
-    id: 'CINEMATIC_FRAME',
-    label: 'Nhịp điệu điện ảnh',
-    shortName: 'Cinematic Frame',
+    id: 'RELATABLE_TRUTH',
+    label: 'Tâm lý dâu rể',
+    shortName: 'Relatable Truth',
     promptGuide:
-      'Nhịp điệu điện ảnh (Cinematic Frame): viết như đang mô tả một thước phim chậm có sự giao thoa giữa nguồn sáng thực tế, chuyển động tự nhiên, bố cục khung hình và cảm xúc đang diễn ra trong ảnh.',
+      'Mở đầu bằng một nỗi lo hoặc niềm hạnh phúc rất thật của các cặp đôi sắp cưới (VD: "Nhiều cặp đôi hay hỏi PlusMoments: Làm sao để chụp ảnh cưới mà không bị gượng?"). Giọng văn gần gũi, thấu hiểu, không lên lớp.',
   },
   {
-    id: 'INTIMATE_NOTE',
-    label: 'Lời tự sự gửi cặp đôi',
-    shortName: 'Intimate Note',
+    id: 'TAG_A_FRIEND',
+    label: 'Gửi hội bạn thân',
+    shortName: 'Tag-a-Friend Hook',
     promptGuide:
-      'Lời tự sự nhẹ nhàng dành cho cặp đôi (Intimate Note): giọng văn ấm áp, chân thành, thủ thỉ như một bức thư ngắn gửi riêng hai bạn để sau nhiều năm mở lại vẫn thấy nguyên vẹn cảm giác của ngày hôm ấy.',
+      'Mở đầu gợi nhắc kỷ niệm thanh xuân cùng hội bạn thân, dàn bê tráp hoặc người thương đồng hành trong ngày trọng đại (VD: "Thanh xuân rực rỡ nhất chính là lúc cả hội bạn thân cùng diện áo dài, đứng cạnh nhau trong ngày vui của đứa bạn thân nhất.").',
   },
   {
-    id: 'CANDID_JOY',
-    label: 'Khoảnh khắc vỡ òa',
-    shortName: 'Candid Joy',
+    id: 'BEHIND_THE_LENS',
+    label: 'Nghệ thuật ánh sáng',
+    shortName: 'Behind-the-Lens',
     promptGuide:
-      'Điểm nhấn khoảnh khắc bùng nổ niềm vui (Candid Joy): nhịp văn tươi mới, sống động, giàu năng lượng hạnh phúc, bắt trọn tiếng cười giòn tan và sự tự nhiên thoải mái không hề có kịch bản.',
+      'Mở đầu từ góc nhìn nhiếp ảnh gia chia sẻ bí quyết ánh sáng tự nhiên, nhịp chuyển động hoặc bố cục tạo nên khung hình điện ảnh (VD: "16h30 nắng xiên Sài Gòn, không cần tạo dáng cầu kỳ — chỉ cần hai bạn bước chậm lại một nhịp.").',
   },
 ];
 
@@ -71,7 +51,50 @@ export const AI_CLICHE_BLACKLIST: string[] = [
   'Vẻ đẹp vượt thời gian',
   'Khoảnh khắc chỉ diễn ra trong một cái chớp mắt',
   'Chạm đến trái tim người xem',
+  'Gửi cô dâu và chú rể',
+  'ngày hôm ấy',
 ];
+
+/**
+ * Zero-Link In Caption sanitizer:
+ * Strips any http(s):// URLs, Website: lines, and legacy `---` divider lines from Facebook captions
+ * to prevent Facebook organic reach penalty.
+ */
+export function stripLinksFromFacebookCaption(rawCaption: string): string {
+  if (!rawCaption) return '';
+  return rawCaption
+    .split('\n')
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (/^-{3,}$/.test(trimmed)) return false;
+      if (/^(website|link|xem thêm)\s*[:\-]\s*https?:\/\//i.test(trimmed)) return false;
+      return true;
+    })
+    .map((line) =>
+      line
+        .replace(/https?:\/\/[^\s)]+/gi, '')
+        .replace(/\bplusmoments\.vn\/[^\s)]*/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .trimEnd()
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Builds the natural First Comment text carrying the website link (Auto First-Comment strategy)
+ */
+export function buildFacebookFirstComment(params: {
+  type?: 'album' | 'blog';
+  url: string;
+}): string {
+  const cleanUrl = (params.url || '').trim();
+  if (params.type === 'blog') {
+    return `📖 Đọc trọn bài chia sẻ chi tiết & kinh nghiệm chuẩn bị ngày cưới tại đây nha dâu rể ơi: ${cleanUrl}`;
+  }
+  return `✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé: ${cleanUrl}`;
+}
 
 /**
  * Pick 1 of 6 editorial storytelling styles.

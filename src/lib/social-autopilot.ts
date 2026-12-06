@@ -1,9 +1,11 @@
 import { prisma } from '@/lib/prisma';
 import {
   AI_CLICHE_BLACKLIST,
+  buildFacebookFirstComment,
   EDITORIAL_STYLES,
   loadClusterVisionParts,
   pickEditorialStyle,
+  stripLinksFromFacebookCaption,
   weightedSampleChunks,
   WeightedChunkItem,
 } from '@/lib/facebook-editorial-engine';
@@ -575,62 +577,56 @@ export async function generateSingleAutoPost(
   const visionParts = await loadClusterVisionParts(chosenImageUrls, 5);
 
   const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
-  const albumUrl = `${baseUrl}/bo-suu-tap/${selectedAlbum.slug}`;
-  const effectiveHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901577993';
+  const effectiveHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901 577 993';
   const effectiveAddress =
-    setting?.studioAddress?.trim() || setting?.address?.trim() || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
-  const effectiveBrandName = 'PLUS MOMENTS - WEDDING PICTURES & FILMS';
+    setting?.studioAddress?.trim() || setting?.address?.trim() || '32/35 Cao Thắng, Q.3, TP.HCM';
 
-  const systemInstruction = `Bạn là Creative Copywriter chuyên nghiệp viết bài hằng ngày cho Fanpage Facebook của PlusMoments Wedding Studio (${effectiveAddress} — Hotline/Zalo: ${effectiveHotline}).
-Văn phong tự nhiên, tinh tế, đời thật như biên tập viên tạp chí cưới cao cấp — tuyệt đối không viết kiểu AI rập khuôn.
+  const systemInstruction = `Bạn là Creative Copywriter chuyên nghiệp viết bài hằng ngày cho Fanpage Facebook của PlusMoments — Wedding Pictures & Films (${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}).
+Văn phong tự nhiên, tinh tế như một người kể chuyện tại Sài Gòn, chuẩn thuật toán tăng tương tác tự nhiên (3-Second Hook Architecture) — tuyệt đối không viết kiểu AI rập khuôn hay quảng cáo khô cứng.
 
 QUY TẮC BẮT BUỘC:
-1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Mô tả chân thật đúng ánh mắt, cử chỉ, ánh sáng, không gian và trang phục thực tế nhìn thấy trong ảnh. Tuyệt đối không bịa sai trang phục hoặc bối cảnh không tồn tại trong ảnh.
-2. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI (KHÔNG ĐƯỢC DÙNG):
-${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}
-3. TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (không nhắc VNĐ, triệu đồng, % giảm giá). Chỉ mời cặp đôi inbox nhận tư vấn concept cưới riêng.`;
+1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Mô tả chân thật đúng ánh mắt, cử chỉ, ánh sáng, không gian và trang phục thực tế nhìn thấy trong ảnh. Tuyệt đối không bịa sai chi tiết không có trong ảnh.
+2. CẤM TUYỆT ĐỐI MẪU CŨ:
+   - KHÔNG mở đầu bằng tiêu đề viết hoa toàn bộ (cấm "💌 TIÊU ĐỀ...", cấm "✨ TÊN ALBUM...").
+   - KHÔNG dùng mở đầu khuôn mẫu "Gửi [Tên cô dâu] & [Tên chú rể], ngày hôm ấy...".
+   - KHÔNG liệt kê gạch đầu dòng khô cứng ("• Cặp đôi: ... • Concept: ... • Địa điểm: ...").
+   - KHÔNG dùng dấu ngăn cách "---".
+   - KHÔNG chèn bất kỳ đường link URL nào (https://..., plusmoments.vn/...) vào caption chính để tránh bị Facebook bóp reach (link sẽ tự động thả ở bình luận đầu tiên).
+   - KHÔNG nêu giá tiền số (VNĐ, triệu đồng, % giảm giá).
+3. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI:
+${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}`;
 
   const userPrompt = `${
     visionParts.length > 0
-      ? `Quan sát kỹ ${visionParts.length} tấm ảnh thật đính kèm rồi mới viết bài để từng câu chữ khớp 100% với bối cảnh thực tế.`
-      : 'Dựa vào thông tin album và các chất liệu bên dưới để viết bài giàu cảm xúc tự nhiên.'
+      ? `Quan sát kỹ ${visionParts.length} tấm ảnh thật đính kèm rồi mới viết bài để từng câu chữ khớp 100% với cảm xúc & bối cảnh thực tế.`
+      : 'Dựa vào thông tin bộ ảnh và các chất liệu bên dưới để viết bài giàu cảm xúc tự nhiên.'
   }
 
-=== KHUNG GIỜ & LỐI VIẾT CHO BÀI NÀY ===
+=== KHUNG GIỜ & CÔNG THỨC HOOK BẮT BUỘC ===
 - Khung giờ: Bài #${slotIndex} — ${slotMood.label}
 - Sắc thái khung giờ: ${slotMood.angle}
-- Lối mở bài & nhịp văn bắt buộc: ${editorialStyle.label} (${editorialStyle.shortName}) — ${editorialStyle.promptGuide}
+- Công thức Hook bắt buộc: ${editorialStyle.label} (${editorialStyle.shortName}) — ${editorialStyle.promptGuide}
 
-=== THÔNG TIN BỘ ẢNH ===
-- Tên Album: "${selectedAlbum.title}"
+=== NGỮ CẢNH BỘ ẢNH (LỒNG GHÉP TỰ NHIÊN, KHÔNG LIỆT KÊ KHÔ CỨNG) ===
+- Tên bộ sưu tập: "${selectedAlbum.title}"
 - Cặp đôi: "${selectedAlbum.coupleNames}"
-- Concept: "${selectedAlbum.concept}"
-- Địa điểm: "${selectedAlbum.location}"
-${selectedAlbum.description ? `- Ghi chú: "${selectedAlbum.description.slice(0, 220)}"` : ''}
+- Phong cách: "${selectedAlbum.concept}"
+- Bối cảnh: "${selectedAlbum.location}"
+${selectedAlbum.description ? `- Câu chuyện: "${selectedAlbum.description.slice(0, 220)}"` : ''}
 
 === KNOWLEDGE CHUNKS NGẪU NHIÊN (${sampledChunks.length} CHUNKS — LÀM CẢM HỨNG CÂU CHỮ) ===
 ${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') : '• Viết trực tiếp theo cảm nhận thị giác từ ảnh thực tế.'}
 
-=== BỐ CỤC BÀI ĐĂNG FACEBOOK ===
-1. 1 icon tinh tế + Tiêu đề ngắn gọn IN HOA (dưới 14 từ, tự nhiên, đúng ảnh thật).
-2. 2–3 đoạn văn mạch lạc, giàu quan sát, nhịp câu ngắn-dài tự nhiên theo đúng lối "${editorialStyle.shortName}".
-3. Thông tin gọn & CTA:
-📸 ${selectedAlbum.title}
-• Cặp đôi: ${selectedAlbum.coupleNames}
-• Concept: ${selectedAlbum.concept}
-• Địa điểm: ${selectedAlbum.location}
+=== BỐ CỤC CAPTION FACEBOOK CHUẨN VIRAL STORYTELLING (120 – 170 TỪ) ===
+1. Dòng Hook mở đầu (1–2 câu tự nhiên, viết chữ thường tinh tế theo đúng công thức "${editorialStyle.shortName}" để người xem bấm "Xem thêm").
+2. 2–3 đoạn ngắn thoáng mắt (mỗi đoạn 2–3 câu) kể lại cảm xúc thật của ${selectedAlbum.coupleNames} hoặc không khí buổi chụp, tuyệt đối không viết gạch đầu dòng thông số.
+3. Kết thân bài bằng đúng 1 câu hỏi mở nhẹ nhàng khơi gợi bình luận hoặc tag người thương / hội bạn thân.
+4. Chân bài tối giản đúng 2 dòng + 3–4 hashtag gọn gàng (KHÔNG có "---", KHÔNG có URL):
+PlusMoments — Wedding Pictures & Films
+32/35 Cao Thắng, Q.3, TP.HCM • Zalo tư vấn: ${effectiveHotline}
+#PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM
 
-👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
-4. Chữ ký & 5–6 Hashtags phù hợp:
----
-💍 ${effectiveBrandName}
-Hotline / Zalo: ${effectiveHotline}
-Địa chỉ: ${effectiveAddress}
-Website: ${albumUrl}
-
-#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM #ChupAnhCuoiCaoCap #WeddingStorytelling
-
-Chỉ trả về trực tiếp nội dung bài đăng Facebook hoàn chỉnh (plain text), không bọc markdown codeblock, không giải thích thừa.`;
+Chỉ trả về trực tiếp nội dung caption hoàn chỉnh (plain text), không bọc markdown codeblock, không giải thích thừa.`;
 
   // 6. Call Gemini Multimodal API (temperature = 0.85)
   const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
@@ -682,25 +678,19 @@ Chỉ trả về trực tiếp nội dung bài đăng Facebook hoàn chỉnh (pl
   }
 
   if (!generatedCaption) {
-    generatedCaption = `✨ ${selectedAlbum.title.toUpperCase()}
+    generatedCaption = `Có những khoảnh khắc trong buổi chụp cùng ${selectedAlbum.coupleNames} mà cả ekip bấm máy cũng phải lặng đi vài giây để giữ trọn cảm xúc thật nhất.
 
-Có những khoảnh khắc sau ống kính mà người chụp chỉ kịp bấm máy thật khẽ để giữ nguyên vẹn nụ cười và ánh mắt tự nhiên của ${selectedAlbum.coupleNames}. ${slotMood.angle}
+Không cần những tư thế tạo dáng cầu kỳ hay kịch bản gò bó, chính nụ cười tự nhiên và ánh mắt hai bạn dành cho nhau giữa bối cảnh ${selectedAlbum.location} đã tạo nên tinh thần rất riêng cho bộ ảnh "${selectedAlbum.title}".
 
-📸 ${selectedAlbum.title}
-• Cặp đôi: ${selectedAlbum.coupleNames}
-• Concept: ${selectedAlbum.concept}
-• Địa điểm: ${selectedAlbum.location}
+Còn bạn, bạn thích bộ ảnh cưới của mình mang không khí rộn ràng bên hội bạn thân hay nhẹ nhàng, riêng tư chỉ có hai người?
 
-👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
-
----
-💍 ${effectiveBrandName}
-Hotline / Zalo: ${effectiveHotline}
-Địa chỉ: ${effectiveAddress}
-Website: ${albumUrl}
-
-#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM #ChupAnhCuoiCaoCap #WeddingStorytelling`;
+PlusMoments — Wedding Pictures & Films
+32/35 Cao Thắng, Q.3, TP.HCM • Zalo tư vấn: ${effectiveHotline}
+#PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM`;
   }
+
+  // Strictly enforce Zero-Link In Caption (link is posted automatically as First Comment)
+  generatedCaption = stripLinksFromFacebookCaption(generatedCaption);
 
   // 7. Save or Update ScheduledSocialPost in PostgreSQL
   if (options?.existingPostId) {
@@ -737,19 +727,30 @@ Website: ${albumUrl}
 }
 
 /**
- * Publish a ScheduledSocialPost directly to Facebook Page via Graph API v24.0
+ * Publish a ScheduledSocialPost directly to Facebook Page via Graph API
  * Step 1: Upload each photo unpublished (/{page-id}/photos with published=false)
- * Step 2: Publish multi-photo post (/{page-id}/feed with attached_media)
+ * Step 2: Publish multi-photo post (/{page-id}/feed with attached_media) with ZERO-LINK caption
+ * Step 3: Auto First-Comment via POST /v21.0/{postId}/comments carrying the website link
  */
 export async function publishPostToFacebookGraphAPI(
   post: {
     id: string;
     caption: string;
     imageUrls: string[];
+    albumSlug?: string | null;
+    firstCommentUrl?: string | null;
+    contentType?: 'album' | 'blog';
   },
   configOverride?: { fbPageId?: string | null; fbAccessToken?: string | null } | null,
   triggerSource: 'CRON' | 'MANUAL' = 'CRON'
-): Promise<{ ok: boolean; fbPostId?: string; error?: string; updatedPost: any }> {
+): Promise<{
+  ok: boolean;
+  fbPostId?: string;
+  firstCommentId?: string | null;
+  firstCommentText?: string | null;
+  error?: string;
+  updatedPost: any;
+}> {
   const [dbConfig, setting] = await Promise.all([
     getOrCreateSocialAutoConfig(),
     prisma.systemSetting.findUnique({ where: { id: 'default' } }),
@@ -815,9 +816,10 @@ export async function publishPostToFacebookGraphAPI(
       mediaFbIds.push(String(photoData.id));
     }
 
-    // Step 2: Publish multi-photo feed post with attached_media
+    // Step 2: Publish multi-photo feed post with attached_media (strictly Zero-Link in Caption)
+    const sanitizedCaption = stripLinksFromFacebookCaption(post.caption);
     const feedPayload: Record<string, any> = {
-      message: post.caption,
+      message: sanitizedCaption,
       access_token: effectiveToken,
     };
     if (mediaFbIds.length > 0) {
@@ -835,17 +837,63 @@ export async function publishPostToFacebookGraphAPI(
     );
 
     const feedData = await feedRes.json().catch(() => ({}));
-    if (!feedRes.ok || !feedData.id) {
+    if (!feedRes.ok || (!feedData.id && !feedData.post_id)) {
       const fbCode = feedData?.error?.code ? `(#${feedData.error.code}${feedData?.error?.error_subcode ? `/${feedData.error.error_subcode}` : ''}) ` : '';
       const apiErr = feedData?.error?.message || `Đăng bài thất bại (HTTP ${feedRes.status})`;
       throw new Error(`Lỗi đăng bài lên Fanpage: ${fbCode}${apiErr}`);
     }
 
-    const fbPostId = String(feedData.id);
+    const fbPostId = String(feedData.post_id || feedData.id);
+
+    // Step 3: Auto First-Comment with Website URL (safe try/catch so main post stays PUBLISHED even if comment fails)
+    let firstCommentId: string | null = null;
+    let firstCommentText: string | null = null;
+    const targetUrl =
+      post.firstCommentUrl?.trim() ||
+      (post.albumSlug ? `${baseUrl}/bo-suu-tap/${post.albumSlug}` : `${baseUrl}/bo-suu-tap`);
+
+    if (targetUrl) {
+      firstCommentText = buildFacebookFirstComment({
+        type: post.contentType || 'album',
+        url: targetUrl,
+      });
+
+      try {
+        const commentRes = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(fbPostId)}/comments`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: firstCommentText,
+              access_token: effectiveToken,
+            }),
+            signal: AbortSignal.timeout(15000),
+          }
+        );
+        const commentData = await commentRes.json().catch(() => ({}));
+        if (commentRes.ok && commentData?.id) {
+          firstCommentId = String(commentData.id);
+          console.log(`[FB_FIRST_COMMENT_OK] Post ${fbPostId} -> Comment ${firstCommentId}`);
+        } else {
+          console.warn(
+            `[FB_FIRST_COMMENT_WARN] Post ${fbPostId} published, but first comment returned:`,
+            commentData?.error?.message || `HTTP ${commentRes.status}`
+          );
+        }
+      } catch (commentErr: any) {
+        console.warn(
+          `[FB_FIRST_COMMENT_WARN] Post ${fbPostId} published, but first comment failed:`,
+          commentErr?.message || commentErr
+        );
+      }
+    }
+
     const updatedPost = await prisma.scheduledSocialPost.update({
       where: { id: post.id },
       data: {
         status: 'PUBLISHED',
+        caption: sanitizedCaption,
         fbPostId,
         publishedAt: new Date(),
         triggerSource,
@@ -853,7 +901,7 @@ export async function publishPostToFacebookGraphAPI(
       },
     });
 
-    return { ok: true, fbPostId, updatedPost };
+    return { ok: true, fbPostId, firstCommentId, firstCommentText, updatedPost };
   } catch (err: any) {
     const errorMessage = err?.message || 'Lỗi không xác định khi gọi Facebook Graph API.';
     const updatedPost = await prisma.scheduledSocialPost.update({

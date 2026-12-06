@@ -1323,10 +1323,15 @@ export default function AdminSocialAutopilotPage() {
                     {/* CAPTION EDITOR & ACTIONS (7 COLS) */}
                     <div className="lg:col-span-7 flex flex-col justify-between space-y-3">
                       <div className="space-y-2 flex-1 flex flex-col">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-semibold text-stone-800">
-                            Nội dung Caption Facebook (Có thể chỉnh sửa trực tiếp)
-                          </label>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <label className="text-xs font-semibold text-stone-800">
+                              Caption Facebook (Zero-Link • Tối ưu Reach)
+                            </label>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                              3s Hook
+                            </span>
+                          </div>
                           <div className="flex items-center gap-2">
                             <span className="text-[11px] text-stone-400 font-mono">
                               {draftCaption.length} ký tự
@@ -1357,6 +1362,52 @@ export default function AdminSocialAutopilotPage() {
                           }
                           className="w-full flex-1 p-3.5 text-xs sm:text-[13px] leading-relaxed text-stone-800 bg-stone-50/50 rounded-xl border border-stone-200 focus:bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-y"
                         />
+
+                        {/* AUTO FIRST-COMMENT FACEBOOK PREVIEW */}
+                        {(() => {
+                          const targetUrl = post.albumSlug
+                            ? `https://plusmoments.vn/bo-suu-tap/${post.albumSlug}`
+                            : 'https://plusmoments.vn/bo-suu-tap';
+                          const firstCommentPreview = `✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé: ${targetUrl}`;
+                          return (
+                            <div className="mt-2 p-3 rounded-xl bg-[#F0F2F5] border border-stone-200/90 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] uppercase tracking-wider font-bold text-blue-700 flex items-center gap-1.5">
+                                  <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
+                                  Bình luận đầu tiên tự động (Auto First Comment)
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyText(`fc-${post.id}`, firstCommentPreview)}
+                                  className="text-[10px] font-semibold text-stone-600 hover:text-stone-900 underline underline-offset-2 cursor-pointer"
+                                >
+                                  {copiedId === `fc-${post.id}` ? 'Đã copy' : 'Copy bình luận'}
+                                </button>
+                              </div>
+                              <div className="flex items-start gap-2.5">
+                                <div className="w-7 h-7 rounded-full bg-[#1C1917] text-[#D4B996] text-[10px] font-serif font-bold flex items-center justify-center shrink-0 mt-0.5">
+                                  PM
+                                </div>
+                                <div className="flex-1 bg-white rounded-2xl px-3 py-2 border border-stone-200/80 text-xs text-stone-800 leading-relaxed shadow-2xs">
+                                  <p className="font-semibold text-[11px] text-stone-900 mb-0.5">
+                                    PlusMoments — Wedding Pictures &amp; Films
+                                  </p>
+                                  <p className="break-words">
+                                    ✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé:{' '}
+                                    <a
+                                      href={targetUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-blue-600 hover:underline font-medium"
+                                    >
+                                      {targetUrl}
+                                    </a>
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       {/* ACTION BUTTONS */}

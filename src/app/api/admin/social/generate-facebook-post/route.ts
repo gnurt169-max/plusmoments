@@ -3,8 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import {
   AI_CLICHE_BLACKLIST,
+  buildFacebookFirstComment,
   loadClusterVisionParts,
   pickEditorialStyle,
+  stripLinksFromFacebookCaption,
   weightedSampleChunks,
   WeightedChunkItem,
 } from '@/lib/facebook-editorial-engine';
@@ -457,30 +459,20 @@ ${seriesContextBlock}
 === CHẤT LIỆU KNOWLEDGE CHUNKS LẤY MẪU NGẪU NHIÊN (${sampledChunks.length} CHUNKS — CHỈ DÙNG LÀM CẢM HỨNG CÂU CHỮ, KHÔNG SAO CHÉP NẾU KHÁC ẢNH THẬT) ===
 ${chunksText}
 
-=== BỐ CỤC BÀI ĐĂNG FACEBOOK HOÀN CHỈNH (TRONG TRƯỜNG "postContent") ===
-1. Tiêu đề: 1 icon tinh tế + Tiêu đề ngắn gọn IN HOA (dưới 14 từ, tự nhiên, gợi cảm xúc đúng ảnh thật).
-2. Thân bài (2–3 đoạn văn mạch lạc, nhịp câu ngắn-dài linh hoạt như người thật viết tay, mở bài đúng theo lối "${editorialStyle.shortName}", tuyệt đối không dính bất kỳ cụm từ nào trong Blacklist).
-3. Khung thông tin gọn gàng & CTA nhẹ nhàng:
-📸 ${effectiveTitle}
-• Cặp đôi: ${effectiveCouple}
-• Concept: ${effectiveConcept}
-• Địa điểm: ${effectiveLocation}
-
-👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
-4. Chữ ký Studio & 5–6 Hashtags phù hợp đúng ảnh thật:
----
-💍 ${effectiveBrandName}
-Hotline / Zalo: ${effectiveHotline}
-Địa chỉ: ${effectiveAddress}
-Website: ${postUrl}
-
-#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM ...
+=== BỐ CỤC CAPTION FACEBOOK CHUẨN VIRAL STORYTELLING (120 – 170 TỪ, TRONG TRƯỜNG "postContent") ===
+1. Dòng Hook mở đầu (1–2 câu tự nhiên, viết chữ thường tinh tế theo đúng công thức "${editorialStyle.shortName}"). TUYỆT ĐỐI KHÔNG viết tiêu đề IN HOA toàn bộ, KHÔNG mở đầu kiểu "Gửi [Tên]...".
+2. 2–3 đoạn ngắn thoáng mắt (mỗi đoạn 2–3 câu) kể cảm xúc thật của ${effectiveCouple} và không khí buổi chụp tại ${effectiveLocation}. KHÔNG liệt kê gạch đầu dòng khô cứng ("• Cặp đôi: ...").
+3. Kết thân bài bằng 1 câu hỏi mở nhẹ nhàng khơi gợi bình luận hoặc tag người thương / hội bạn thân.
+4. Chân bài tối giản đúng 2 dòng + 3–4 hashtag (KHÔNG có "---", KHÔNG chèn bất kỳ URL website nào trong caption chính):
+PlusMoments — Wedding Pictures & Films
+32/35 Cao Thắng, Q.3, TP.HCM • Zalo tư vấn: ${effectiveHotline}
+#PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM
 
 === ĐỊNH DẠNG ĐẦU RA DUY NHẤT (JSON HỢP LỆ) ===
 {
   "updatedThemeTitle": "Tên chủ đề ngắn gọn 5-10 từ phản ánh đúng nhất ảnh thực tế của cụm này",
   "updatedSemanticAngle": "1 câu mô tả góc khai thác cảm xúc & bối cảnh thực tế của cụm này",
-  "postContent": "Toàn bộ nội dung bài đăng Facebook hoàn chỉnh sẵn sàng đăng"
+  "postContent": "Toàn bộ nội dung caption Facebook hoàn chỉnh (KHÔNG chứa URL)"
 }
 Chỉ trả về JSON thuần túy, không kèm văn bản nào bên ngoài JSON.`;
 
@@ -554,44 +546,37 @@ Chỉ trả về JSON thuần túy, không kèm văn bản nào bên ngoài JSON
       }
     }
 
-    // 10. HUMAN-LIKE FALLBACK BY EDITORIAL STYLE (ZERO CLICHÉS)
+    // 10. HUMAN-LIKE FALLBACK BY 3-SECOND HOOK STYLE (ZERO CLICHÉS, ZERO LINKS IN CAPTION)
     if (!generatedPostContent) {
-      const headline = (updatedThemeTitle || clusterTheme || effectiveTitle).toUpperCase();
       const styleOpeners: Record<string, string> = {
-        PHOTOGRAPHER_POV: `Có những giây phút sau ống kính mà người chụp chỉ kịp bấm máy thật khẽ để không làm vỡ đi sự tự nhiên của ${effectiveCouple}. Chỉ một cái quay đầu nhìn nhau rất nhanh, nhưng đủ nói hết cảm giác hạnh phúc của ngày hôm ấy.`,
-        POETIC_HOOK: `Điều đẹp nhất ở một bộ ảnh cưới không nằm ở việc hai người đứng đúng góc máy nào, mà ở cách ${effectiveCouple} tự nhiên nghiêng về phía nhau mỗi khi ống kính vừa hạ xuống.`,
-        MICRO_MOMENT: `Một cái siết tay rất khẽ, ánh mắt cong lên khi cười và khoảng lặng dịu êm giữa hai người — những chi tiết tưởng nhỏ bé ấy lại là thứ khiến bộ ảnh của ${effectiveCouple} càng xem lâu càng thấy thương.`,
-        CINEMATIC_FRAME: `Mỗi khung hình của ${effectiveCouple} tại ${effectiveLocation} giống như một lát cắt chậm của bộ phim điện ảnh: ánh sáng vừa vặn, chuyển động tự nhiên và cảm xúc đi trước mọi sự sắp đặt.`,
-        INTIMATE_NOTE: `Gửi ${effectiveCouple}: mong rằng mười năm hay hai mươi năm nữa, khi mở lại những tấm ảnh này, hai bạn vẫn nhớ rõ tiếng cười và cảm giác nhẹ nhõm của ngày hôm nay.`,
-        CANDID_JOY: `Không kịch bản cầu kỳ, chẳng cần gồng mình tạo dáng — năng lượng rạng rỡ và những tràng cười giòn tan của ${effectiveCouple} đã tự làm nên sức sống cho cả cụm ảnh này.`,
+        MICRO_MOMENT: `Có những khoảnh khắc trong buổi chụp cùng ${effectiveCouple} mà cả ekip bấm máy cũng phải lặng đi vài giây. Chỉ một cái siết tay khẽ và ánh mắt cong lên khi cười, nhưng đủ giữ trọn vẹn cảm xúc thật nhất.`,
+        RELATABLE_TRUTH: `Nhiều cặp đôi hay hỏi PlusMoments: Làm sao để chụp ảnh cưới mà không bị gượng? Câu trả lời nằm ngay ở cách ${effectiveCouple} thoải mái trò chuyện và quên hẳn sự hiện diện của ống kính giữa ${effectiveLocation}.`,
+        TAG_A_FRIEND: `Thanh xuân rực rỡ nhất chính là lúc được đứng cạnh người thương và những người bạn thân nhất trong ngày trọng đại. Nhìn lại bộ ảnh "${effectiveTitle}" của ${effectiveCouple}, từng khung hình đều đầy ắp tiếng cười tự nhiên.`,
+        BEHIND_THE_LENS: `Không cần tạo dáng cầu kỳ hay kịch bản gò bó — chỉ cần chọn đúng nhịp ánh sáng tự nhiên tại ${effectiveLocation} để ${effectiveCouple} bước chậm lại bên nhau, cảm xúc sẽ tự dẫn lối cho cả bộ ảnh.`,
       };
 
-      const bodyLead = styleOpeners[editorialStyle.id] || styleOpeners.PHOTOGRAPHER_POV;
+      const bodyLead = styleOpeners[editorialStyle.id] || styleOpeners.MICRO_MOMENT;
       const angleLine = updatedSemanticAngle || clusterAngle || '';
 
-      generatedPostContent = `✨ ${headline}
+      generatedPostContent = `${bodyLead}${angleLine ? `\n\n${angleLine}` : ''}
 
-${bodyLead}${angleLine ? `\n\n${angleLine}` : ''}
+Còn bạn, bạn thích bộ ảnh cưới của mình mang không khí rộn ràng bên hội bạn thân hay ấm cúng, riêng tư chỉ có hai người?
 
-📸 ${effectiveTitle}
-• Cặp đôi: ${effectiveCouple}
-• Concept: ${effectiveConcept}
-• Địa điểm: ${effectiveLocation}
-
-👉 Nhắn tin cho PlusMoments để cùng ekip lên ý tưởng cho bộ ảnh mang dấu ấn riêng của hai bạn nhé.
-
----
-💍 ${effectiveBrandName}
-Hotline / Zalo: ${effectiveHotline}
-Địa chỉ: ${effectiveAddress}
-Website: ${postUrl}
-
-#PlusMoments #StudioAnhCuoi #ChupAnhCuoiTPHCM #ChupAnhCuoiCaoCap #WeddingStorytelling`;
+PlusMoments — Wedding Pictures & Films
+32/35 Cao Thắng, Q.3, TP.HCM • Zalo tư vấn: ${effectiveHotline}
+#PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM`;
     }
+
+    generatedPostContent = stripLinksFromFacebookCaption(generatedPostContent);
+    const firstCommentText = buildFacebookFirstComment({
+      type: postUrl.includes('/blog/') ? 'blog' : 'album',
+      url: postUrl,
+    });
 
     return NextResponse.json({
       success: true,
       postContent: generatedPostContent,
+      firstCommentText,
       curatedPhotos,
       chunksUsed: sampledChunks,
       editorialStyleId: editorialStyle.id,
