@@ -29,42 +29,185 @@ export const DEFAULT_BLOG_TARGET_KEYWORDS = [
   'studio chụp ảnh cưới đẹp',
 ];
 
+const EDITORIAL_CLICHE_BLACKLIST = Array.from(
+  new Set([
+    ...AI_CLICHE_BLACKLIST,
+    'Trong cuộc sống hiện đại ngày nay',
+    'Hãy cùng chúng tôi tìm hiểu qua bài viết dưới đây',
+    'Trong bài viết này, chúng ta sẽ cùng khám phá',
+    'Tóm lại',
+    'Kết luận lại',
+    'Nhìn chung',
+    'Không thể phủ nhận rằng',
+    'Một trong những yếu tố quan trọng nhất không thể không nhắc đến',
+  ])
+);
+
 const EDITORIAL_ANGLE_TEMPLATES = [
+  // 1. Nghệ Thuật Phóng Sự Cưới (6 góc nhìn)
   {
-    id: 'light-and-timing',
-    category: 'Kinh nghiệm chụp ảnh cưới',
+    id: 'documentary-emotional-arc',
+    category: 'Nghệ Thuật Phóng Sự Cưới',
     angle:
-      'Góc nhìn chuyên sâu về nghệ thuật đón ánh sáng tự nhiên (giờ vàng, ánh sáng kiến trúc) và cách lên lịch trình buổi chụp mượt mà không mệt mỏi cho cô dâu chú rể.',
+      'Nghệ thuật kể chuyện phóng sự cưới theo mạch cảm xúc từ sáng sớm lễ gia tiên đến khoảnh khắc first dance tiệc tối — cách giữ nhịp tự nhiên không cắt ngang cảm xúc thật.',
   },
   {
-    id: 'authentic-emotion',
-    category: 'Cẩm nang cưới',
+    id: 'documentary-vs-traditional',
+    category: 'Nghệ Thuật Phóng Sự Cưới',
     angle:
-      'Bí quyết giữ cảm xúc chân thật, tự nhiên trước ống kính cho những cặp đôi ngại tạo dáng — chuyển từ chụp diễn sang kể chuyện phóng sự tinh tế.',
+      'Phân biệt chuyên sâu Phóng sự cưới và Chụp ảnh cưới truyền thống: cách kết hợp 2 ekip để vừa làm hài lòng ông bà hai họ vừa có bộ ảnh điện ảnh giàu chiều sâu.',
   },
   {
-    id: 'concept-and-styling',
-    category: 'Ý tưởng & Concept cưới',
+    id: 'candid-shy-couples',
+    category: 'Nghệ Thuật Phóng Sự Cưới',
     angle:
-      'Cách định hình phong cách cá nhân, phối hợp trang phục (váy cưới tối giản, áo dài truyền thống, suit cổ điển) hài hòa với không gian bối cảnh.',
+      'Giải mã tâm lý cặp đôi ngại ống kính: 7 kỹ thuật dẫn dắt chuyển động tự nhiên giúp cô dâu chú rể quên đi máy ảnh và tỏa sáng theo đúng cá tính thật.',
   },
   {
-    id: 'documentary-wedding-day',
-    category: 'Phóng sự cưới',
+    id: 'unseen-family-moments',
+    category: 'Nghệ Thuật Phóng Sự Cưới',
     angle:
-      'Nghệ thuật ghi lại trọn vẹn mạch cảm xúc ngày trọng đại từ lễ gia tiên ấm cúng đến tiệc tối sang trọng — những khoảnh khắc đắt giá thường bị bỏ lỡ.',
+      'Những khoảnh khắc đắt giá dễ bị bỏ lỡ trong ngày cưới: ánh mắt cha mẹ lúc trao của hồi môn, cái ôm của bạn thân và nghệ thuật quan sát đa góc máy.',
   },
   {
-    id: 'saigon-locations-and-mood',
-    category: 'Địa điểm chụp ảnh cưới',
+    id: 'evening-reception-lighting',
+    category: 'Nghệ Thuật Phóng Sự Cưới',
     angle:
-      'Cảm hứng chọn bối cảnh chụp ảnh cưới tinh tế tại TP.HCM và ngoại cảnh: từ kiến trúc Đông Dương, studio ánh sáng tối giản đến thiên nhiên giàu chất thơ.',
+      'Kỹ thuật kiểm soát ánh sáng tiệc cưới tối tại nhà hàng & khách sạn 5 sao TP.HCM: giữ màu da tự nhiên dưới đèn sân khấu LED phức tạp và ánh nến ấm.',
   },
   {
-    id: 'heirloom-album-preservation',
-    category: 'Cẩm nang cưới',
+    id: 'timeless-color-grading',
+    category: 'Nghệ Thuật Phóng Sự Cưới',
     angle:
-      'Giá trị của một bộ ảnh cưới vượt thời gian: vì sao bố cục tối giản, màu sắc bền vững và câu chuyện thật luôn đẹp nguyên vẹn sau 10–20 năm.',
+      'Tư duy phối màu bền vững theo năm tháng (Timeless Editorial Grading): vì sao tông màu trung thực, giàu sắc độ da luôn đẹp nguyên vẹn sau 10–20 năm.',
+  },
+
+  // 2. Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM (6 góc nhìn)
+  {
+    id: 'saigon-golden-hour-map',
+    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    angle:
+      'Bản đồ ánh sáng giờ vàng (06h00–08h00 & 16h00–17h30) tại TP.HCM: cách chọn góc nắng xiên cho kiến trúc Đông Dương, Thảo Điền, Thủ Thiêm và khu trung tâm Quận 1.',
+  },
+  {
+    id: 'saigon-rainy-season-backup',
+    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    angle:
+      'Kinh nghiệm chụp ảnh cưới mùa mưa TP.HCM (tháng 5–11): nghệ thuật tận dụng ánh sáng mây khuếch tán mềm mịn, mặt đường phản chiếu và phương án dự phòng studio mượt mà.',
+  },
+  {
+    id: 'minimalist-studio-light',
+    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    angle:
+      'Nghệ thuật ánh sáng trong Studio tối giản chuẩn Hàn Quốc & Editorial: cách đánh đèn mềm tạo khối gương mặt, tôn chất liệu váy cưới satin/ren và giữ nét thanh thoát.',
+  },
+  {
+    id: 'indochine-heritage-saigon',
+    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    angle:
+      'Chụp ảnh cưới phong cách kiến trúc Đông Dương & Sài Gòn cổ điển: cách chọn khung giờ vắng người, phối màu trang phục hài hòa tường vàng – cửa chớp gỗ xanh.',
+  },
+  {
+    id: 'saigon-to-dalat-prewedding',
+    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    angle:
+      'So sánh chụp Pre-wedding tại TP.HCM và ngoại cảnh Đà Lạt / Hồ Tràm: phân tích ánh sáng, thể lực di chuyển, số lượng concept và cách tối ưu 1 ngày bấm máy.',
+  },
+  {
+    id: 'film-studio-indoor-guide',
+    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    angle:
+      'Kinh nghiệm chọn phim trường chụp ảnh cưới tại TP.HCM không bị sến: cách lọc góc kiến trúc tối giản, tránh bối cảnh rườm rà và tận dụng cửa sổ nắng tự nhiên.',
+  },
+
+  // 3. Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống (5 góc nhìn)
+  {
+    id: 'gia-tien-ceremony-timeline',
+    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    angle:
+      'Kịch bản & lịch trình Lễ Gia Tiên chuẩn mực 3 miền tại TP.HCM: phân bổ thời gian từng nghi thức (rước dâu, dâng hương, trao nữ trang) để ekip phóng sự bắt trọn mọi cảm xúc.',
+  },
+  {
+    id: 'ao-dai-fabrics-for-camera',
+    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    angle:
+      'Bí quyết chọn chất liệu Áo Dài cưới ăn ảnh nhất (lụa tơ tằm, gấm hoa nổi, organza thêu tay) và cách phối màu đồng điệu giữa cô dâu, chú rể và hai bên gia đình.',
+  },
+  {
+    id: 'gia-tien-home-lighting',
+    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    angle:
+      'Cách sắp xếp bàn thờ gia tiên, phông nền và ánh sáng nhà phố nhỏ tại TP.HCM sao cho khung hình Lễ Vu Quy vẫn thoáng đãng, trang trọng và sang trọng như tạp chí.',
+  },
+  {
+    id: 'family-dresscode-harmony',
+    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    angle:
+      'Nghệ thuật phối bảng màu trang phục cho cha mẹ hai họ và đội bưng quả: tránh lệch tông, tránh chói màu khi lên ảnh phóng sự gia tiên.',
+  },
+  {
+    id: 'traditional-modern-ao-dai-shoot',
+    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    angle:
+      'Chụp bộ ảnh Áo Dài cưới Pre-wedding mang hơi thở di sản đương đại: từ dáng tay cầm hoa sen/lan hồ điệp đến cách tạo dáng thanh lịch không cứng nhắc.',
+  },
+
+  // 4. Định Hình Concept & Trang Phục Cô Dâu Chú Rể (5 góc nhìn)
+  {
+    id: 'haute-couture-dress-silhouette',
+    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    angle:
+      'Cách chọn phom dáng váy cưới Haute Couture (A-line, đuôi cá, satin tối giản, mikado) theo vóc dáng cô dâu và độ tương thích với từng bối cảnh chụp.',
+  },
+  {
+    id: 'groom-bespoke-suit-guide',
+    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    angle:
+      'Cẩm nang chọn Vest / Tuxedo cho chú rể chuẩn quý ông: độ dài tay áo, ve áo satin, chất liệu wool thoáng mát và sự đồng điệu thị giác bên cạnh váy cưới cô dâu.',
+  },
+  {
+    id: 'bridal-makeup-photogenic',
+    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    angle:
+      'Trang điểm cô dâu ăn ảnh dưới ánh sáng tự nhiên & đèn flash: vì sao lớp nền trong suốt, bảng màu đất – đào tinh tế luôn vượt trội hơn lối makeup dày phấn.',
+  },
+  {
+    id: 'bridal-bouquet-styling',
+    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    angle:
+      'Nghệ thuật chọn hoa cưới cầm tay theo tỷ lệ vóc dáng và phong cách váy: từ bó calla lily tối giản, lan hồ điệp rủ đến hoa vườn tự nhiên giàu chất thơ.',
+  },
+  {
+    id: 'editorial-concept-moodboard',
+    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    angle:
+      'Cách xây dựng Moodboard cá nhân hóa trước buổi chụp Pre-wedding: biến câu chuyện tình yêu thật của hai bạn thành ngôn ngữ hình ảnh không đụng hàng.',
+  },
+
+  // 5. Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn (4 góc nhìn)
+  {
+    id: 'wedding-date-demand-planning',
+    category: 'Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn',
+    angle:
+      'Kinh nghiệm chọn ngày chụp & đặt ekip theo Lịch Đỏ – Lịch Xanh mùa cưới: cách tránh quá tải mùa cao điểm cuối năm và giữ lịch nhiếp ảnh gia ưng ý nhất.',
+  },
+  {
+    id: 'prewedding-7day-checklist',
+    category: 'Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn',
+    angle:
+      'Checklist 7 ngày vàng trước buổi chụp ảnh cưới: chăm sóc da, thử váy lần cuối, chuẩn bị phụ kiện nhỏ và giấc ngủ để giữ thần thái rạng rỡ nhất.',
+  },
+  {
+    id: 'wedding-day-stress-free-run',
+    category: 'Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn',
+    angle:
+      'Bí quyết điều phối lịch trình ngày cưới mượt mà không kiệt sức: phân bổ khoảng đệm 15–20 phút giữa lễ sáng, nghỉ trưa và đón khách tiệc tối.',
+  },
+  {
+    id: 'heirloom-album-and-digital-invite',
+    category: 'Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn',
+    angle:
+      'Từ bộ ảnh Pre-wedding đến thiệp cưới điện tử và album in nghệ thuật: cách đồng bộ thẩm mỹ hình ảnh xuyên suốt hành trình mời khách và lưu giữ kỷ niệm.',
   },
 ];
 
@@ -147,7 +290,7 @@ function ensureInlineImagesAndInternalLinks(
     }
   }
 
-  // 2. Ensure required natural internal links exist
+  // 2. Ensure required natural internal links exist (contextual links to key conversion routes)
   const missingLinks: string[] = [];
   if (!out.includes('](/bo-suu-tap')) {
     missingLinks.push(
@@ -157,14 +300,17 @@ function ensureInlineImagesAndInternalLinks(
     );
   }
   if (!out.includes('](/bang-gia')) {
-    missingLinks.push(`[Các gói dịch vụ chụp ảnh cưới](/bang-gia)`);
+    missingLinks.push(`[Các gói dịch vụ chụp ảnh cưới Bespoke](/bang-gia)`);
   }
-  if (!out.includes('](/lien-he')) {
-    missingLinks.push(`[Đặt lịch tư vấn concept riêng](/lien-he)`);
+  if (!out.includes('](/lich-cuoi')) {
+    missingLinks.push(`[Tra cứu Lịch Đỏ – Lịch Xanh ngày cưới đẹp](/lich-cuoi)`);
+  }
+  if (!out.includes('](/thiep-cuoi')) {
+    missingLinks.push(`[Thiệp cưới Online cao cấp](/thiep-cuoi)`);
   }
 
   if (missingLinks.length > 0) {
-    out += `\n\n---\n\n> Khám phá thêm cảm hứng cưới thực tế tại ${missingLinks.join(', ')} cùng đội ngũ biên tập & nhiếp ảnh **PlusMoments** để chuẩn bị trọn vẹn cho ngày trọng đại của hai bạn.`;
+    out += `\n\n---\n\n> **Gợi ý từ đội ngũ biên tập PlusMoments:** Để chuẩn bị trọn vẹn cho ngày trọng đại, hai bạn có thể tham khảo thêm ${missingLinks.join(', ')} hoặc [đặt lịch tư vấn concept riêng](/lien-he) cùng nhiếp ảnh gia của chúng tôi.`;
   }
 
   return out;
@@ -366,44 +512,57 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
 
   const forbiddenTitles = recentBlogs.map((b) => b.title).filter(Boolean);
 
-  // 4. Call Gemini 3.x for 800–1,200 word Editorial Wedding Blog Post
-  const systemInstruction = `Bạn là Tổng Biên Tập tạp chí cưới cao cấp & Chuyên gia SEO của PlusMoments Wedding Studio (${effectiveAddress} — Hotline/Zalo: ${effectiveHotline}).
-Nhiệm vụ của bạn là biên tập một bài Blog Cẩm Nang Cưới chuyên sâu (800 – 1.200 từ), giọng văn ấm áp, sang trọng, giàu kinh nghiệm thực chiến từ phim trường & lễ cưới thật — tuyệt đối không sáo rỗng hay viết kiểu AI công nghiệp.
+  // 4. Call Gemini 3.x for 1,600–2,200 word Long-Form Expert E-E-A-T Wedding SEO Article
+  const systemInstruction = `Bạn là Tổng Biên Tập tạp chí cưới cao cấp (Vogue Weddings / Kinfolk Việt Nam) đồng thời là Giám đốc Sáng tạo & Nhiếp ảnh gia trưởng của PlusMoments Wedding Studio (${effectiveAddress} — Hotline/Zalo: ${effectiveHotline}).
+Nhiệm vụ của bạn là biên tập một bài Cẩm Nang Cưới chuyên sâu chuẩn chuyên gia E-E-A-T & Long-Form SEO đạt **1.600 – 2.200 từ** bằng tiếng Việt tinh tế, trầm ấm, giàu kinh nghiệm thực chiến từ phim trường & lễ cưới thật tại TP.HCM và Việt Nam.
 
-NGUYÊN TẮC BẮT BUỘC:
+TIÊU CHUẨN BẮT BUỘC (EXPERT WEDDING SEO EDITORIAL — CẤU TRÚC 7 TẦNG):
 1. KHÔNG TRÙNG LẶP CHỦ ĐỀ với danh sách 30 bài Blog đã đăng gần đây.
-2. ĐỘ DÀI & CẤU TRÚC CHUẨN EDITORIAL BLOG (800 – 1.200 từ):
-   - Tiêu đề (title & metaTitle): Dưới 65 ký tự, tự nhiên, cuốn hút, chứa từ khóa SEO chính "${primaryKeyword}".
-   - Sapo (summary) & metaDescription: 2–3 câu chạm cảm xúc cặp đôi chuẩn bị cưới (metaDescription dưới 155 ký tự).
-   - Thân bài (content, định dạng Markdown thuần): Chia rõ 3–4 mục lớn \`##\` (H2) và các tiểu mục \`###\` (H3) với lời khuyên thực tế, sâu sắc, hữu ích cho cô dâu chú rể.
-   - BẮT BUỘC CHÈN TẤT CẢ ẢNH MINH HỌA ĐƯỢC CUNG CẤP vào giữa các phần \`##\` theo đúng cú pháp Markdown:
-     \`![Mô tả ảnh chuẩn SEO giàu cảm xúc](URL_CHINH_XAC)\`
-     Ngay dòng dưới mỗi ảnh viết 1 dòng chú thích tạp chí in nghiêng CÓ TRÍCH NGUỒN TÊN BỘ SƯU TẬP THỰC TẾ (VD: Khoảnh khắc trong bộ sưu tập "Tên Album" — Thực hiện bởi PlusMoments): \`*Chú thích tinh tế gắn với bối cảnh thật...*\`
-   - BẮT BUỘC LỒNG GHÉP TỰ NHIÊN 3 LIÊN KẾT NỘI BỘ (Internal Links) trong văn mạch:
+2. ĐỘ DÀI CHUYÊN SÂU (1.600 – 2.200 TỪ):
+   - Không viết hời hợt hay kéo dài bằng lời sáo rỗng; mỗi phần phải có thông số thực chiến (khung giờ nắng vàng 06h00–08h00 & 16h00–17h30 tại TP.HCM, chất liệu vải ăn ảnh như lụa tơ tằm/satin/mikado/organza, cách xử lý mùa mưa/nắng gắt, phối màu trang phục hai họ, checklist chuẩn bị cụ thể).
+3. CẤU TRÚC NGỮ NGHĨA 7 TẦNG TRONG TRƯỜNG "content" (Định dạng Markdown chuẩn):
+   - **Mở bài (120–150 từ):** Mở trực tiếp bằng một bối cảnh/trăn trở chân thật của cặp đôi, định vị góc nhìn nghệ thuật của PlusMoments và lồng ghép tự nhiên từ khóa chính "${primaryKeyword}" trong 100 chữ đầu tiên.
+   - **Tối thiểu 5–6 thẻ \`##\` (H2) lớn và 8–10 thẻ \`###\` (H3) chi tiết**, đi theo mạch:
+     1) Tư duy thẩm mỹ & bối cảnh thực tế
+     2) Phân tích chuyên môn sâu từng khía cạnh (ánh sáng, bối cảnh, trang phục, tâm lý)
+     3) Kinh nghiệm thực chiến từ ekip PlusMoments tại TP.HCM
+     4) Những sai lầm phổ biến dâu rể hay gặp & cách khắc phục
+     5) Bảng đối chiếu / lịch trình gợi ý chi tiết
+     6) Khối Câu Hỏi Thường Gặp (\`## Câu Hỏi Thường Gặp Về ...\`) gồm **3–4 câu hỏi thực tế dạng \`###\`** với câu trả lời súc tích 2–4 câu đi thẳng vào trọng tâm (tối ưu Featured Snippets & FAQPage JSON-LD).
+   - **BẮT BUỘC CÓ ÍT NHẤT 1 BẢNG ĐỐI CHIẾU / LỊCH TRÌNH (Markdown Table \`| Cột 1 | Cột 2 | Cột 3 |\`)** rõ ràng, 4–6 dòng dữ liệu thực tế.
+   - **BẮT BUỘC CÓ ÍT NHẤT 2 HỘP LỜI KHUYÊN CHUYÊN GIA (Markdown Blockquote \`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`)**.
+   - **BẮT BUỘC CHÈN ĐẦY ĐỦ 2–3 ẢNH MINH HỌA THỰC TẾ ĐƯỢC CUNG CẤP** xen kẽ giữa các phần \`##\` theo đúng cú pháp:
+     \`![Mô tả ảnh chuẩn SEO giàu ngữ cảnh ánh sáng và cảm xúc](URL_CHINH_XAC)\`
+     Ngay dòng dưới mỗi ảnh viết 1 dòng chú thích tạp chí in nghiêng mô tả kỹ thuật ánh sáng & trích nguồn Bộ Sưu Tập thật: \`*Chú thích ánh sáng & cảm xúc — Trích từ bộ sưu tập "Tên Album" (PlusMoments).*\`
+   - **BẮT BUỘC LỒNG GHÉP TỰ NHIÊN 3–4 LIÊN KẾT NỘI BỘ** ngay trong mạch văn (không dồn thành danh sách spam):
      * [Bộ sưu tập ảnh cưới PlusMoments](/bo-suu-tap)${featuredAlbum ? ` (và nhắc tới [${featuredAlbum.title}](/bo-suu-tap/${featuredAlbum.slug}))` : ''}
-     * [Các gói dịch vụ chụp ảnh cưới](/bang-gia)
-     * [Đặt lịch tư vấn concept riêng](/lien-he)
-3. RÀNG BUỘC THƯƠNG HIỆU & CẤM SÁO NGỮ:
+     * [Các gói dịch vụ chụp ảnh cưới Bespoke](/bang-gia)
+     * [Tra cứu Lịch Đỏ – Lịch Xanh ngày cưới đẹp](/lich-cuoi)
+     * [Thiệp cưới Online cao cấp](/thiep-cuoi)
+4. KỶ LUẬT BIÊN TẬP & TỪ CẤM:
    - TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (không nhắc VNĐ, triệu đồng, % giảm giá).
-   - TUYỆT ĐỐI KHÔNG DÙNG các cụm sáo ngữ AI: ${AI_CLICHE_BLACKLIST.map((x) => `"${x}"`).join(', ')}.
-4. CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng schema được yêu cầu.`;
+   - TUYỆT ĐỐI KHÔNG DÙNG các cụm sáo ngữ AI: ${EDITORIAL_CLICHE_BLACKLIST.map((x) => `"${x}"`).join(', ')}.
+   - \`metaTitle\`: 55–60 ký tự giàu sức hút, chứa từ khóa chính.
+   - \`metaDescription\`: 145–155 ký tự chuẩn SEO, chạm cảm xúc cặp đôi.
+5. CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng schema được yêu cầu.`;
 
-  const userPrompt = `Hãy biên tập 1 bài Blog Cẩm Nang Cưới hoàn chỉnh (800 – 1.200 từ) dựa trên dữ liệu thực tế sau:
+  const userPrompt = `Hãy biên tập 1 bài Blog Cẩm Nang Cưới chuyên sâu chuẩn chuyên gia E-E-A-T đạt **1.600 – 2.200 từ** dựa trên dữ liệu thực tế sau:
 
 === TỪ KHÓA SEO MỤC TIÊU ===
 - Từ khóa chính: "${primaryKeyword}"
 - Từ khóa bổ trợ: ${selectedKeywords.map((k) => `"${k}"`).join(', ')}
-- Góc tiếp cận biên tập: ${chosenAngle.angle}
-- Chuyên mục gợi ý: "${chosenAngle.category}"
+- Góc tiếp cận chuyên gia: ${chosenAngle.angle}
+- Chuyên mục: "${chosenAngle.category}"
 
 === 30 TIÊU ĐỀ ĐÃ CÓ (TUYỆT ĐỐI KHÔNG LẶP Ý TƯỞNG) ===
 ${forbiddenTitles.length > 0 ? forbiddenTitles.map((t, i) => `${i + 1}. ${t}`).join('\n') : '(Chưa có bài viết trước đó)'}
 
 === CHẤT LIỆU CHUYÊN MÔN TỪ KNOWLEDGE CHUNKS (${sampledChunks.length} CHUNKS) ===
-${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') : '• Chia sẻ từ kinh nghiệm thực chiến chụp ảnh cưới cao cấp & phóng sự cưới của đội ngũ PlusMoments.'}
+${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') : '• Chia sẻ từ kinh nghiệm thực chiến chụp ảnh cưới cao cấp & phóng sự cưới của đội ngũ PlusMoments tại TP.HCM.'}
 
-=== HÌNH ẢNH THẬT TỪ ALBUM PLUSMOMENTS CẦN CHÈN XEN KẼ TRONG BÀI ===
+=== HÌNH ẢNH THẬT KHÔNG TRÙNG LẶP TỪ ALBUM PLUSMOMENTS CẦN CHÈN TRONG BÀI ===
 ${inlinePhotos
+  .slice(0, 3)
   .map(
     (p, idx) =>
       `${idx + 1}. URL: ${p.url}
@@ -415,15 +574,15 @@ ${inlinePhotos
 
 === ĐỊNH DẠNG JSON TRẢ VỀ BẮT BUỘC ===
 {
-  "title": "Tiêu đề SEO hấp dẫn dưới 65 ký tự, chứa từ khóa chính",
+  "title": "Tiêu đề tạp chí chuẩn SEO (55–62 ký tự), chứa từ khóa chính",
   "slug": "slug-tieng-viet-khong-dau-gan-tu-khoa",
-  "summary": "Đoạn Sapo dẫn dắt 2–3 câu giàu cảm xúc",
-  "metaTitle": "Meta Title chuẩn SEO dưới 65 ký tự",
-  "metaDescription": "Meta Description chuẩn SEO 130–155 ký tự",
+  "summary": "Đoạn Sapo biên tập tinh tế 2–3 câu giàu cảm xúc (120–150 từ hoặc ngắn gọn làm excerpt đầu bài)",
+  "metaTitle": "Meta Title chuẩn SEO 55–60 ký tự",
+  "metaDescription": "Meta Description chuẩn SEO 145–155 ký tự",
   "category": "${chosenAngle.category}",
   "keywords": ["${primaryKeyword}", "từ khóa liên quan 2", "từ khóa liên quan 3", "từ khóa liên quan 4"],
-  "readingMinutes": 6,
-  "content": "Nội dung bài Blog Markdown đầy đủ 800–1200 từ gồm các thẻ ## H2, ### H3, hình ảnh ![alt](url) kèm *chú thích nghiêng*, và các liên kết nội bộ /bo-suu-tap, /bang-gia, /lien-he."
+  "readingMinutes": 9,
+  "content": "Nội dung bài Blog Markdown đầy đủ 1.600 – 2.200 từ gồm: đoạn mở đầu 120–150 từ, 5–6 thẻ ## H2, 8–10 thẻ ### H3, ít nhất 1 Bảng Markdown (|...|...|), ít nhất 2 Blockquote lời khuyên chuyên gia (> ...), 2–3 hình ảnh ![alt](url) kèm *chú thích ánh sáng*, mục ## Câu Hỏi Thường Gặp gồm 3–4 câu hỏi ### và liên kết nội bộ tự nhiên tới /bo-suu-tap, /bang-gia, /lich-cuoi, /thiep-cuoi."
 }`;
 
   const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
@@ -457,18 +616,19 @@ ${inlinePhotos
             system_instruction: { parts: [{ text: systemInstruction }] },
             contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
             generationConfig: {
-              temperature: 0.78,
+              temperature: 0.75,
+              maxOutputTokens: 8192,
               responseMimeType: 'application/json',
             },
           }),
-          signal: AbortSignal.timeout(45000),
+          signal: AbortSignal.timeout(90000),
         });
 
         const raw = await res.json().catch(() => null);
         const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
         if (res.ok && textOut) {
           const obj = extractJsonObject(textOut);
-          if (obj && typeof obj.title === 'string' && typeof obj.content === 'string' && obj.content.length > 400) {
+          if (obj && typeof obj.title === 'string' && typeof obj.content === 'string' && obj.content.length > 800) {
             parsed = obj;
             break;
           }
@@ -712,5 +872,262 @@ export async function runDailyBlogAutopilotTick(options?: {
     vietnamDate: dateStr,
     generated: true,
     ...generated,
+  };
+}
+
+/**
+ * Rewrites an existing short BlogPost into a 1,600–2,200 word E-E-A-T expert article
+ * while STRICTLY preserving post.slug (zero broken SEO links) and ensuring unique real images.
+ */
+export async function upgradeExistingBlogPostToExpertSeo(postId: string) {
+  const [post, setting] = await Promise.all([
+    prisma.blogPost.findUnique({
+      where: { id: postId },
+      include: { images: { orderBy: { orderIndex: 'asc' } } },
+    }),
+    prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+  ]);
+
+  if (!post) {
+    throw new Error('Không tìm thấy bài viết cần nâng cấp.');
+  }
+
+  const oldWordCount = (post.content || '').split(/\s+/).filter(Boolean).length;
+  const primaryKeyword =
+    (Array.isArray(post.keywords) && post.keywords[0]) || post.category || 'chụp ảnh cưới cao cấp';
+
+  // Check if current coverImage is duplicated by an older post
+  const duplicateCoverCount = post.coverImage
+    ? await prisma.blogPost.count({
+        where: {
+          coverImage: post.coverImage,
+          id: { not: post.id },
+        },
+      })
+    : 1;
+
+  const uniqueMedia = await selectUniqueBlogMedia({
+    title: post.title,
+    category: post.category,
+    keywords: Array.isArray(post.keywords) ? post.keywords : [primaryKeyword],
+    inlineCount: 3,
+  });
+
+  const finalCoverUrl =
+    !post.coverImage || duplicateCoverCount > 0 ? uniqueMedia.coverPhoto.url : post.coverImage;
+  const inlinePhotos = uniqueMedia.inlinePhotos.filter((p) => p.url !== finalCoverUrl).slice(0, 3);
+  const featuredAlbum = uniqueMedia.featuredAlbum;
+
+  const effectiveAddress =
+    setting?.studioAddress?.trim() || setting?.address?.trim() || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
+  const effectiveHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901577993';
+
+  const systemInstruction = `Bạn là Tổng Biên Tập tạp chí cưới cao cấp & Giám đốc Sáng tạo của PlusMoments Wedding Studio (${effectiveAddress} — Hotline/Zalo: ${effectiveHotline}).
+Nhiệm vụ của bạn là NÂNG CẤP & VIẾT LẠI CHUYÊN SÂU một bài Blog Cẩm Nang Cưới hiện có thành phiên bản chuẩn chuyên gia E-E-A-T & Long-Form SEO đạt **1.600 – 2.200 từ**, giữ đúng tinh thần chủ đề gốc nhưng đào sâu chuyên môn thực chiến gấp nhiều lần.
+
+TIÊU CHUẨN BẮT BUỘC:
+1. ĐỘ DÀI: **1.600 – 2.200 từ** bằng tiếng Việt trầm ấm, tinh tế, thực chiến (ánh sáng giờ vàng TP.HCM 06h00–08h00 & 16h00–17h30, chất liệu vải áo dài/váy cưới, xử lý thời tiết, tâm lý dâu rể).
+2. CẤU TRÚC 7 TẦNG TRONG "content" (Markdown chuẩn):
+   - Đoạn mở bài 120–150 từ chạm đúng trăn trở của cặp đôi, lồng ghép tự nhiên từ khóa "${primaryKeyword}" trong 100 chữ đầu.
+   - Tối thiểu **5–6 thẻ \`##\` (H2)** và **8–10 thẻ \`###\` (H3)** chi tiết.
+   - Ít nhất **1 Bảng đối chiếu / Lịch trình gợi ý (Markdown Table \`| ... | ... |\`)** gồm 3–4 cột, 4–6 hàng.
+   - Ít nhất **2 Hộp Lời Khuyên Chuyên Gia (Blockquote \`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`)**.
+   - Chèn đầy đủ **2–3 ảnh minh họa thực tế** được cung cấp theo cú pháp \`![Alt SEO chi tiết](URL)\` + dòng chú thích ánh sáng in nghiêng \`*...*\` ngay dưới ảnh.
+   - Mục \`## Câu Hỏi Thường Gặp\` gồm **3–4 câu hỏi \`###\`** trả lời súc tích 2–4 câu (tối ưu Featured Snippets & FAQPage JSON-LD).
+   - Lồng ghép tự nhiên 3 liên kết nội bộ tới: \`/bo-suu-tap\`, \`/bang-gia\`, \`/lich-cuoi\`, \`/thiep-cuoi\`.
+3. TUYỆT ĐỐI KHÔNG NÊU GIÁ SỐ (VNĐ, triệu đồng, % giảm giá) và CẤM sáo ngữ AI: ${EDITORIAL_CLICHE_BLACKLIST.map((x) => `"${x}"`).join(', ')}.
+4. CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng schema.`;
+
+  const userPrompt = `Hãy nâng cấp bài viết sau lên chuẩn chuyên gia E-E-A-T (1.600 – 2.200 từ):
+
+=== THÔNG TIN BÀI GỐC (GIỮ ĐÚNG CHỦ ĐỀ, KHÔNG ĐỔI SLUG) ===
+- Tiêu đề hiện tại: "${post.title}"
+- Chuyên mục: "${post.category}"
+- Từ khóa chính: "${primaryKeyword}"
+- Sapo hiện tại: "${post.summary}"
+- Nội dung hiện tại (${oldWordCount} từ):
+${(post.content || '').slice(0, 2500)}
+
+=== ẢNH THẬT KHÔNG TRÙNG LẶP CẦN CHÈN TRONG BÀI ===
+${inlinePhotos
+  .map(
+    (p, idx) =>
+      `${idx + 1}. URL: ${p.url}
+   - Album: "${p.albumTitle}" (${p.coupleNames} | ${p.concept} | ${p.location})
+   - Gợi ý Alt SEO: "${p.alt}"
+   - Ngữ cảnh ảnh: "${p.caption}"`
+  )
+  .join('\n')}
+
+=== ĐỊNH DẠNG JSON TRẢ VỀ ===
+{
+  "title": "Tiêu đề chuẩn tạp chí 55–65 ký tự (giữ sát chủ đề gốc)",
+  "summary": "Sapo biên tập tinh tế 2–3 câu giàu cảm xúc",
+  "metaTitle": "Meta Title 55–60 ký tự chuẩn SEO",
+  "metaDescription": "Meta Description 145–155 ký tự chuẩn SEO",
+  "keywords": ["${primaryKeyword}", "từ khóa 2", "từ khóa 3", "từ khóa 4"],
+  "readingMinutes": 9,
+  "content": "Nội dung Markdown chuyên sâu 1.600 – 2.200 từ đủ 5–6 H2, 8–10 H3, 1 bảng Markdown, 2 blockquote chuyên gia, 2–3 ảnh kèm chú thích ánh sáng, mục ## Câu Hỏi Thường Gặp (3–4 H3) và liên kết nội bộ."
+}`;
+
+  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+  if (!apiKey) {
+    throw new Error('Chưa cấu hình GEMINI_API_KEY để nâng cấp bài viết bằng AI.');
+  }
+
+  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
+    .replace(/^models\//, '')
+    .trim();
+  const candidateModels = [
+    preferredModel,
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.8-flash',
+  ].filter(
+    (m, idx, arr) =>
+      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
+  );
+
+  let parsed: Record<string, any> | null = null;
+  for (const modelName of candidateModels) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.72,
+            maxOutputTokens: 8192,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(90000),
+      });
+
+      const raw = await res.json().catch(() => null);
+      const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      if (res.ok && textOut) {
+        const obj = extractJsonObject(textOut);
+        if (obj && typeof obj.content === 'string' && obj.content.length > 900) {
+          parsed = obj;
+          break;
+        }
+      }
+    } catch (err: any) {
+      console.warn(`[BLOG_SEO_UPGRADE] Model ${modelName} failed:`, err?.message);
+    }
+  }
+
+  if (!parsed) {
+    throw new Error('Không thể gọi Gemini AI để nâng cấp bài viết lúc này. Vui lòng thử lại.');
+  }
+
+  const finalContent = ensureInlineImagesAndInternalLinks(
+    String(parsed.content || ''),
+    inlinePhotos,
+    featuredAlbum
+  );
+  const newWordCount = finalContent.split(/\s+/).filter(Boolean).length;
+  const computedReadingMinutes = Math.max(
+    7,
+    Math.min(15, Number(parsed.readingMinutes) || Math.round(newWordCount / 180))
+  );
+
+  const finalKeywords: string[] = Array.isArray(parsed.keywords)
+    ? Array.from(new Set(parsed.keywords.map((k: any) => String(k || '').trim()).filter(Boolean))).slice(0, 8)
+    : post.keywords;
+
+  const updated = await prisma.blogPost.update({
+    where: { id: post.id },
+    data: {
+      // Strictly keep post.slug unchanged to preserve SEO URL!
+      title: String(parsed.title || post.title).trim().slice(0, 120),
+      summary: String(parsed.summary || post.summary).trim(),
+      content: finalContent,
+      coverImage: finalCoverUrl,
+      metaTitle: String(parsed.metaTitle || post.metaTitle || post.title).trim().slice(0, 70),
+      metaDescription: String(parsed.metaDescription || post.metaDescription || post.summary).trim().slice(0, 165),
+      keywords: finalKeywords,
+      readingMinutes: computedReadingMinutes,
+      ...(inlinePhotos.length > 0
+        ? {
+            images: {
+              deleteMany: {},
+              create: inlinePhotos.map((p, idx) => ({
+                url: p.url,
+                alt: p.alt,
+                caption: p.caption,
+                orderIndex: idx,
+              })),
+            },
+          }
+        : {}),
+    },
+  });
+
+  try {
+    revalidateTag('blogs');
+    revalidatePath('/blog');
+    revalidatePath(`/blog/${post.slug}`);
+    revalidatePath('/');
+    revalidatePath('/admin/blog');
+  } catch {}
+
+  return {
+    post: updated,
+    slug: post.slug,
+    oldWordCount,
+    newWordCount,
+    coverReplaced: finalCoverUrl !== post.coverImage,
+  };
+}
+
+/**
+ * Batch-upgrades short published/draft BlogPosts (< minWords) up to maxCount per run,
+ * preserving every post's slug and preventing image duplication.
+ */
+export async function upgradeShortBlogPostsBatch(minWords = 900, maxCount = 3) {
+  const allPosts = await prisma.blogPost.findMany({
+    orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+    select: { id: true, slug: true, title: true, content: true },
+  });
+
+  const shortPosts = allPosts.filter((p) => {
+    const words = (p.content || '').split(/\s+/).filter(Boolean).length;
+    return words < minWords;
+  });
+
+  const batch = shortPosts.slice(0, Math.max(1, Math.min(10, maxCount)));
+  const upgraded: Array<{ id: string; slug: string; title: string; oldWordCount: number; newWordCount: number }> = [];
+  const failed: Array<{ id: string; slug: string; error: string }> = [];
+
+  for (const p of batch) {
+    try {
+      const res = await upgradeExistingBlogPostToExpertSeo(p.id);
+      upgraded.push({
+        id: p.id,
+        slug: p.slug,
+        title: res.post.title,
+        oldWordCount: res.oldWordCount,
+        newWordCount: res.newWordCount,
+      });
+    } catch (err: any) {
+      failed.push({ id: p.id, slug: p.slug, error: err?.message || 'Lỗi nâng cấp' });
+    }
+  }
+
+  return {
+    totalShortFound: shortPosts.length,
+    processedCount: batch.length,
+    remainingShortCount: Math.max(0, shortPosts.length - upgraded.length),
+    upgraded,
+    failed,
   };
 }

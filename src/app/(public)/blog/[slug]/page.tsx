@@ -64,20 +64,149 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-function extractTocHeadings(markdown: string): Array<{ id: string; text: string }> {
-  if (!markdown) return [];
+function extractTocHeadings(content: string): Array<{ id: string; text: string }> {
+  if (!content) return [];
   const headings: Array<{ id: string; text: string }> = [];
-  const regex = /^##\s+(.+)$/gim;
-  let match: RegExpExecArray | null;
+  const hasHtmlH2 = /<h2[\s>]/i.test(content);
   let idx = 1;
-  while ((match = regex.exec(markdown)) !== null) {
-    const clean = match[1].replace(/\*\*|\*/g, '').trim();
-    if (clean) {
-      headings.push({ id: `muc-${idx}`, text: clean });
-      idx += 1;
+
+  if (hasHtmlH2) {
+    const htmlRegex = /<h2[^>]*>([\s\S]*?)<\/h2>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = htmlRegex.exec(content)) !== null) {
+      const clean = match[1].replace(/<[^>]+>/g, '').trim();
+      if (clean) {
+        headings.push({ id: `muc-${idx}`, text: clean });
+        idx += 1;
+      }
+    }
+  } else {
+    const mdRegex = /^##\s+(.+)$/gim;
+    let match: RegExpExecArray | null;
+    while ((match = mdRegex.exec(content)) !== null) {
+      const clean = match[1].replace(/\*\*|\*/g, '').trim();
+      if (clean) {
+        headings.push({ id: `muc-${idx}`, text: clean });
+        idx += 1;
+      }
     }
   }
+
   return headings;
+}
+
+function extractFaqItems(content: string): Array<{ question: string; answer: string }> {
+  if (!content) return [];
+  const faqs: Array<{ question: string; answer: string }> = [];
+
+  // Locate FAQ section starting from "## Câu Hỏi Thường Gặp" / "## FAQ" / "<h2>...Câu Hỏi...</h2>"
+  const faqStartMatch = content.match(
+    /(?:^##\s+[^\n]*(?:câu hỏi thường gặp|faq|giải đáp)[^\n]*$|<h2[^>]*>[^<]*(?:câu hỏi thường gặp|faq|giải đáp)[^<]*<\/h2>)/im
+  );
+  if (!faqStartMatch || faqStartMatch.index === undefined) return [];
+
+  const afterFaqHeader = content.slice(faqStartMatch.index + faqStartMatch[0].length);
+  // Stop at the next H2 or horizontal rule if another section follows
+  const nextSectionMatch = afterFaqHeader.match(/(?:\n##\s+|<h2[\s>])/i);
+  const faqBody =
+    nextSectionMatch && nextSectionMatch.index !== undefined
+      ? afterFaqHeader.slice(0, nextSectionMatch.index)
+      : afterFaqHeader;
+
+  // Support Markdown ### Question + answer paragraphs
+  const mdQaRegex = /^###\s+(.+)\n+([\s\S]*?)(?=\n###\s+|\n---|$)/gm;
+  let match: RegExpExecArray | null;
+  while ((match = mdQaRegex.exec(faqBody)) !== null) {
+    const question = match[1].replace(/\*\*|\*/g, '').replace(/^\d+\.\s*/, '').trim();
+    const answer = match[2]
+      .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/\*\*|\*/g, '')
+      .replace(/^>\s?/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (question && answer.length >= 20) {
+      faqs.push({ question, answer: answer.slice(0, 500) });
+    }
+  }
+
+  // Fallback for HTML <h3>Question</h3><p>Answer</p>
+  if (faqs.length === 0) {
+    const htmlQaRegex = /<h3[^>]*>([\s\S]*?)<\/h3>\s*<p[^>]*>([\s\S]*?)<\/p>/gi;
+    while ((match = htmlQaRegex.exec(faqBody)) !== null) {
+      const question = match[1].replace(/<[^>]+>/g, '').trim();
+      const answer = match[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      if (question && answer.length >= 20) {
+        faqs.push({ question, answer: answer.slice(0, 500) });
+      }
+    }
+  }
+
+  return faqs.slice(0, 6);
+}
+
+function convertMarkdownTablesToHtml(input: string): string {
+  const lines = input.split('\n');
+  const out: string[] = [];
+  let i = 0;
+
+  const isSeparatorLine = (line: string) =>
+    /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(line);
+
+  const splitRow = (line: string) =>
+    line
+      .trim()
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
+      .split('|')
+      .map((cell) => cell.trim());
+
+  while (i < lines.length) {
+    if (
+      i + 1 < lines.length &&
+      lines[i].includes('|') &&
+      isSeparatorLine(lines[i + 1])
+    ) {
+      const headerCells = splitRow(lines[i]);
+      i += 2; // Skip header + separator
+      const bodyRows: string[][] = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') {
+        bodyRows.push(splitRow(lines[i]));
+        i++;
+      }
+
+      const theadHtml = `<thead class="bg-[#F3EDE4] border-b border-[#A68256]/30"><tr>${headerCells
+        .map(
+          (cell) =>
+            `<th class="px-4 py-3 font-serif text-xs sm:text-sm font-medium text-[#1C1917] tracking-wide whitespace-nowrap">${cell}</th>`
+        )
+        .join('')}</tr></thead>`;
+
+      const tbodyHtml = `<tbody class="divide-y divide-[#A68256]/15">${bodyRows
+        .map(
+          (row, rIdx) =>
+            `<tr class="${rIdx % 2 === 1 ? 'bg-[#FAF7F2]/70' : 'bg-[#FDFBF7]'}">${row
+              .map(
+                (cell, cIdx) =>
+                  `<td class="px-4 py-3 text-xs sm:text-sm leading-relaxed ${
+                    cIdx === 0 ? 'font-medium text-[#1C1917]' : 'text-[#57534E] font-light'
+                  }">${cell}</td>`
+              )
+              .join('')}</tr>`
+        )
+        .join('')}</tbody>`;
+
+      out.push(
+        `\n<div class="not-prose my-8 overflow-x-auto rounded-sm border border-[#A68256]/25 bg-[#FDFBF7] shadow-[0_8px_28px_rgba(28,25,23,0.04)]"><table class="w-full text-left border-collapse min-w-[520px]">${theadHtml}${tbodyHtml}</table></div>\n`
+      );
+      continue;
+    }
+
+    out.push(lines[i]);
+    i++;
+  }
+
+  return out.join('\n');
 }
 
 function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number }): string {
@@ -87,48 +216,51 @@ function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number })
   // If text does not contain HTML tags, convert markdown formatting into luxurious HTML
   const hasHtml = /<[a-z][\s\S]*>/i.test(str);
   if (!hasHtml) {
-    // Horizontal rules
-    str = str.replace(/^\s*---+\s*$/gim, '<hr class="my-8 border-stone-200/80" />');
+    // 1. Markdown tables (before paragraph splitting)
+    str = convertMarkdownTablesToHtml(str);
 
-    // Blockquotes
+    // 2. Horizontal rules
+    str = str.replace(/^\s*---+\s*$/gim, '<hr class="my-8 border-[#A68256]/25" />');
+
+    // 3. Blockquotes (Luxury editorial callout on warm sand with champagne border)
     str = str.replace(
       /^>\s?(.*)$/gim,
-      '<blockquote class="my-5 pl-4 py-2 border-l-2 border-luxury-500 bg-champagne/30 rounded-r-xl text-charcoal-800 italic font-serif text-base leading-relaxed">$1</blockquote>'
+      '<blockquote class="not-prose my-6 pl-5 pr-5 py-4 border-l-2 border-[#A68256] bg-[#F3EDE4]/75 rounded-r-sm text-[#1C1917] italic font-serif text-base sm:text-[17px] leading-[1.8]">$1</blockquote>'
     );
 
-    // Markdown headers (with anchor IDs for Table of Contents)
+    // 4. Markdown headers (with anchor IDs for Table of Contents)
     str = str.replace(
       /^###\s+(.*$)/gim,
-      '<h3 class="font-serif text-xl sm:text-2xl font-light text-charcoal-900 mt-7 mb-3">$1</h3>'
+      '<h3 class="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] mt-8 mb-3 tracking-tight">$1</h3>'
     );
     str = str.replace(/^##\s+(.*$)/gim, (_full, titleText: string) => {
       const idx = headingCounter ? ++headingCounter.current : 1;
-      return `<h2 id="muc-${idx}" class="scroll-mt-28 font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-10 mb-4 border-b border-stone-200/70 pb-2.5">${titleText}</h2>`;
+      return `<h2 id="muc-${idx}" class="scroll-mt-28 font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] mt-12 mb-4 border-b border-[#A68256]/25 pb-3 tracking-tight">${titleText}</h2>`;
     });
     str = str.replace(
       /^#\s+(.*$)/gim,
-      '<h2 class="font-serif text-3xl sm:text-4xl font-light text-charcoal-900 mt-10 mb-4">$1</h2>'
+      '<h2 class="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917] mt-10 mb-4">$1</h2>'
     );
 
-    // Markdown links [text](url) -> internal/external styled anchors
+    // 5. Markdown links [text](url) -> internal/external styled anchors
     str = str.replace(
       /\[([^\]]+)\]\(([^)\s]+)\)/g,
       (_m, label: string, href: string) => {
         const isExternal = /^https?:\/\//i.test(href) && !href.includes('plusmoments.vn');
         const targetAttrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
-        return `<a href="${href}"${targetAttrs} class="text-luxury-700 font-medium underline underline-offset-4 decoration-luxury-400/70 hover:text-luxury-900 hover:decoration-luxury-700 transition-colors">${label}</a>`;
+        return `<a href="${href}"${targetAttrs} class="text-[#8E6D45] font-medium underline underline-offset-4 decoration-[#A68256]/50 hover:text-[#1C1917] hover:decoration-[#A68256] transition-colors">${label}</a>`;
       }
     );
 
-    // Bold & italic
-    str = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-charcoal-900">$1</strong>');
-    str = str.replace(/\*(.*?)\*/g, '<em class="italic text-charcoal-800">$1</em>');
+    // 6. Bold & italic
+    str = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-[#1C1917]">$1</strong>');
+    str = str.replace(/\*(.*?)\*/g, '<em class="italic text-[#44403C]">$1</em>');
 
-    // Bullet lists
-    str = str.replace(/^\s*[-*]\s+(.*$)/gim, '<li class="my-1 text-stone-700 leading-relaxed">$1</li>');
-    str = str.replace(/((?:<li.*<\/li>\s*)+)/gim, '<ul class="list-disc pl-5 my-4 space-y-1.5 text-stone-700">$1</ul>');
+    // 7. Bullet lists
+    str = str.replace(/^\s*[-*]\s+(.*$)/gim, '<li class="my-1.5 text-[#57534E] leading-[1.8]">$1</li>');
+    str = str.replace(/((?:<li.*<\/li>\s*)+)/gim, '<ul class="list-disc pl-5 my-5 space-y-1.5 text-[#57534E]">$1</ul>');
 
-    // Paragraphs
+    // 8. Paragraphs
     const paras = str.split(/\n\s*\n/);
     str = paras
       .map((p) => {
@@ -139,22 +271,39 @@ function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number })
           trimmed.startsWith('<ul') ||
           trimmed.startsWith('<ol') ||
           trimmed.startsWith('<blockquote') ||
+          trimmed.startsWith('<div') ||
+          trimmed.startsWith('<table') ||
           trimmed.startsWith('<hr')
         ) {
           return trimmed;
         }
-        return `<p class="text-stone-700 leading-relaxed mb-5 font-light text-base sm:text-[17px]">${trimmed.replace(/\n/g, '<br/>')}</p>`;
+        return `<p class="text-[#57534E] leading-[1.85] mb-5 font-light text-base sm:text-[17px]">${trimmed.replace(/\n/g, '<br/>')}</p>`;
       })
       .join('\n');
   } else {
-    // Enhance existing HTML tags with luxurious styling classes
+    // Enhance existing HTML tags with luxurious styling classes + anchor IDs for TOC
     str = str
-      .replace(/<h2>/gi, '<h2 class="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-10 mb-4 border-b border-stone-200/70 pb-2.5">')
-      .replace(/<h3>/gi, '<h3 class="font-serif text-xl sm:text-2xl font-light text-charcoal-900 mt-7 mb-3">')
-      .replace(/<p>/gi, '<p class="text-stone-700 leading-relaxed mb-5 font-light text-base sm:text-[17px]">')
-      .replace(/<ul>/gi, '<ul class="list-disc pl-5 my-4 space-y-1.5 text-stone-700">')
-      .replace(/<ol>/gi, '<ol class="list-decimal pl-5 my-4 space-y-1.5 text-stone-700">')
-      .replace(/<li>/gi, '<li class="my-1 leading-relaxed">');
+      .replace(/<h2([^>]*)>/gi, (_m, attrs: string) => {
+        const idx = headingCounter ? ++headingCounter.current : 1;
+        const hasId = /\bid\s*=/i.test(attrs);
+        return `<h2${hasId ? '' : ` id="muc-${idx}"`}${attrs} class="scroll-mt-28 font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] mt-12 mb-4 border-b border-[#A68256]/25 pb-3 tracking-tight">`;
+      })
+      .replace(/<h3>/gi, '<h3 class="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] mt-8 mb-3 tracking-tight">')
+      .replace(/<p>/gi, '<p class="text-[#57534E] leading-[1.85] mb-5 font-light text-base sm:text-[17px]">')
+      .replace(/<ul>/gi, '<ul class="list-disc pl-5 my-5 space-y-1.5 text-[#57534E]">')
+      .replace(/<ol>/gi, '<ol class="list-decimal pl-5 my-5 space-y-1.5 text-[#57534E]">')
+      .replace(/<li>/gi, '<li class="my-1.5 leading-[1.8]">')
+      .replace(
+        /<blockquote>/gi,
+        '<blockquote class="not-prose my-6 pl-5 pr-5 py-4 border-l-2 border-[#A68256] bg-[#F3EDE4]/75 rounded-r-sm text-[#1C1917] italic font-serif text-base sm:text-[17px] leading-[1.8]">'
+      )
+      .replace(
+        /<table>/gi,
+        '<div class="not-prose my-8 overflow-x-auto rounded-sm border border-[#A68256]/25 bg-[#FDFBF7]"><table class="w-full text-left border-collapse min-w-[520px]">'
+      )
+      .replace(/<\/table>/gi, '</table></div>')
+      .replace(/<th>/gi, '<th class="px-4 py-3 bg-[#F3EDE4] font-serif text-xs sm:text-sm font-medium text-[#1C1917] border-b border-[#A68256]/30">')
+      .replace(/<td>/gi, '<td class="px-4 py-3 text-xs sm:text-sm text-[#57534E] font-light border-b border-[#A68256]/15 leading-relaxed">');
   }
 
   return str;
@@ -544,8 +693,25 @@ export default async function BlogPostPage({ params }: Props) {
     : undefined;
 
   const tocHeadings = extractTocHeadings(post.content);
+  const faqItems = extractFaqItems(post.content);
   const wordCount = (post.content || '').split(/\s+/).filter(Boolean).length;
   const postKeywords: string[] = Array.isArray((post as any).keywords) ? (post as any).keywords : [];
+
+  const faqSchema =
+    faqItems.length > 0
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: faqItems.map((item) => ({
+            '@type': 'Question',
+            name: item.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: item.answer,
+            },
+          })),
+        }
+      : null;
 
   const articleSchema = {
     '@context': 'https://schema.org',
@@ -597,6 +763,12 @@ export default async function BlogPostPage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema) }}
       />
+      {faqSchema && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        />
+      )}
       <BreadcrumbJsonLd
         items={[
           { name: 'Trang chủ', item: baseUrl },
@@ -661,27 +833,40 @@ export default async function BlogPostPage({ params }: Props) {
               {post.summary}
             </p>
 
-            {/* MỤC LỤC BÀI VIẾT (TABLE OF CONTENTS) */}
+            {/* MỤC LỤC BÀI VIẾT TỰ ĐỘNG (COLLAPSIBLE EDITORIAL TABLE OF CONTENTS) */}
             {tocHeadings.length >= 2 && (
               <nav
                 aria-label="Mục lục bài viết"
-                className="not-prose my-6 p-5 rounded-2xl bg-[#FAF8F5] border border-[#E8E2D9] space-y-2.5"
+                className="not-prose my-8 rounded-sm bg-[#F3EDE4]/70 border border-[#A68256]/25 overflow-hidden"
               >
-                <p className="text-[11px] uppercase tracking-[0.18em] font-semibold text-luxury-700">
-                  Mục Lục Bài Viết
-                </p>
-                <ol className="space-y-1.5 list-decimal pl-5 text-sm text-charcoal-700">
-                  {tocHeadings.map((h) => (
-                    <li key={h.id}>
-                      <a
-                        href={`#${h.id}`}
-                        className="hover:text-luxury-700 hover:underline underline-offset-4 transition-colors"
-                      >
-                        {h.text}
-                      </a>
-                    </li>
-                  ))}
-                </ol>
+                <details open className="group">
+                  <summary className="list-none cursor-pointer px-5 sm:px-6 py-4 flex items-center justify-between border-b border-[#A68256]/15 select-none">
+                    <span className="text-[11px] uppercase tracking-[0.22em] font-semibold text-[#8E6D45] flex items-center gap-2">
+                      <span>✦ Mục Lục Bài Viết</span>
+                      <span className="text-[10px] font-mono text-[#78716C] font-normal">
+                        ({tocHeadings.length} phần)
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-mono text-[#8E6D45] group-open:rotate-180 transition-transform duration-200">
+                      ▾
+                    </span>
+                  </summary>
+                  <ol className="px-5 sm:px-6 py-4 space-y-2.5 text-sm text-[#44403C]">
+                    {tocHeadings.map((h, idx) => (
+                      <li key={h.id} className="flex items-baseline gap-3">
+                        <span className="font-mono text-[11px] text-[#A68256] shrink-0">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <a
+                          href={`#${h.id}`}
+                          className="hover:text-[#A68256] hover:underline underline-offset-4 decoration-[#A68256]/50 transition-colors leading-snug"
+                        >
+                          {h.text}
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
               </nav>
             )}
 

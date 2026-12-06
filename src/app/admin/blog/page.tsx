@@ -134,6 +134,8 @@ export default function AdminBlogPage() {
   const [isAutoBlogConfigOpen, setIsAutoBlogConfigOpen] = useState(false);
   const [savingAutoBlogConfig, setSavingAutoBlogConfig] = useState(false);
   const [generatingAutoBlog, setGeneratingAutoBlog] = useState(false);
+  const [upgradingPostId, setUpgradingPostId] = useState<string | null>(null);
+  const [batchUpgradingShort, setBatchUpgradingShort] = useState(false);
   const [newKeywordInput, setNewKeywordInput] = useState('');
   const [todayAutoPost, setTodayAutoPost] = useState<{ id: string; title: string; slug: string } | null>(null);
   const [totalAutoPosts, setTotalAutoPosts] = useState(0);
@@ -317,6 +319,64 @@ export default function AdminBlogPage() {
       alert(err?.message || 'Lỗi khi tạo bài Blog SEO tự động.');
     } finally {
       setGeneratingAutoBlog(false);
+    }
+  };
+
+  const handleUpgradePostSeo = async (post: BlogPostItem) => {
+    if (upgradingPostId) return;
+    if (
+      !confirm(
+        `Nâng cấp bài viết "${post.title}" lên chuẩn chuyên gia SEO (1.600–2.200 từ, bảng đối chiếu, FAQ, giữ nguyên link /blog/${post.slug})?`
+      )
+    ) {
+      return;
+    }
+    setUpgradingPostId(post.id);
+    try {
+      const res = await fetch('/api/admin/blog/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'upgrade_seo', postId: post.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể nâng cấp bài viết lúc này.');
+      }
+      showToast(data.message || 'Đã nâng cấp bài viết lên chuẩn chuyên gia SEO!');
+      await fetchPosts();
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi nâng cấp bài viết.');
+    } finally {
+      setUpgradingPostId(null);
+    }
+  };
+
+  const handleBatchUpgradeShortPosts = async () => {
+    if (batchUpgradingShort) return;
+    if (
+      !confirm(
+        'Tự động nâng cấp hàng loạt (tối đa 3 bài/lần) các bài Blog hiện có đang ngắn (< 900 từ) lên chuẩn chuyên gia E-E-A-T 1.600–2.200 từ (giữ nguyên toàn bộ slug cũ)?'
+      )
+    ) {
+      return;
+    }
+    setBatchUpgradingShort(true);
+    try {
+      const res = await fetch('/api/admin/blog/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'upgrade_short_batch', minWords: 900, maxCount: 3 }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể nâng cấp hàng loạt bài viết ngắn.');
+      }
+      showToast(data.message || 'Đã hoàn tất nâng cấp bài viết ngắn!');
+      await fetchPosts();
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi nâng cấp hàng loạt bài viết ngắn.');
+    } finally {
+      setBatchUpgradingShort(false);
     }
   };
 
@@ -951,14 +1011,34 @@ export default function AdminBlogPage() {
 
             <button
               type="button"
+              onClick={handleBatchUpgradeShortPosts}
+              disabled={batchUpgradingShort || generatingAutoBlog}
+              className="px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-semibold flex items-center gap-1.5 border border-amber-500/40 transition-colors cursor-pointer disabled:opacity-60"
+              title="Viết lại các bài ngắn dưới 900 từ lên chuẩn chuyên gia 1.600–2.200 từ (giữ nguyên slug)"
+            >
+              {batchUpgradingShort ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Đang nâng cấp bài ngắn...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Nâng Cấp Bài Ngắn (&lt; 900 từ)</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={handleGenerateAutoBlogNow}
-              disabled={generatingAutoBlog}
+              disabled={generatingAutoBlog || batchUpgradingShort}
               className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
             >
               {generatingAutoBlog ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>AI đang biên tập 800–1200 từ...</span>
+                  <span>AI đang biên tập 1.600–2.200 từ...</span>
                 </>
               ) : (
                 <>
@@ -1182,7 +1262,24 @@ export default function AdminBlogPage() {
                     </td>
 
                     <td className="py-4 px-6 font-mono text-charcoal-500">
-                      {post.readingMinutes} phút
+                      {(() => {
+                        const wc = (post.content || '').split(/\s+/).filter(Boolean).length;
+                        const isShort = wc < 900;
+                        return (
+                          <div className="space-y-0.5">
+                            <div>{post.readingMinutes} phút</div>
+                            <span
+                              className={`inline-block text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                                isShort
+                                  ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                  : 'bg-stone-100 text-stone-600'
+                              }`}
+                            >
+                              {wc.toLocaleString('vi-VN')} từ
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     <td className="py-4 px-6">
@@ -1244,6 +1341,20 @@ export default function AdminBlogPage() {
                             </button>
                             {canEditOrDelete && (
                               <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpgradePostSeo(post)}
+                                  disabled={upgradingPostId === post.id || batchUpgradingShort}
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                  title="Nâng cấp bài viết lên chuẩn chuyên gia SEO (1.600–2.200 từ), giữ nguyên slug"
+                                >
+                                  {upgradingPostId === post.id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Sparkles className="w-3 h-3" />
+                                  )}
+                                  <span>Nâng Cấp SEO</span>
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => openEditModal(post)}

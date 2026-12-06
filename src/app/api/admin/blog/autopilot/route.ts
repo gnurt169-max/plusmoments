@@ -5,6 +5,8 @@ import {
   DEFAULT_BLOG_TARGET_KEYWORDS,
   generateDailyBlogPost,
   getOrCreateBlogAutoConfig,
+  upgradeExistingBlogPostToExpertSeo,
+  upgradeShortBlogPostsBatch,
 } from '@/lib/blog-autopilot';
 import { getVietnamDayBounds } from '@/lib/social-autopilot';
 import {
@@ -169,6 +171,33 @@ export async function POST(request: Request) {
         gscInspectUrl: buildGscInspectUrl(url, baseUrl),
         indexResult: idxRes,
         message: idxRes.message,
+      });
+    }
+
+    if (action === 'upgrade_seo') {
+      const postId = String(body.postId || '').trim();
+      if (!postId) {
+        return NextResponse.json({ success: false, error: 'Thiếu ID bài viết cần nâng cấp.' }, { status: 400 });
+      }
+      const result = await upgradeExistingBlogPostToExpertSeo(postId);
+      return NextResponse.json({
+        success: true,
+        ...result,
+        message: `✨ Đã nâng cấp "${result.post.title}" từ ${result.oldWordCount} từ lên ${result.newWordCount} từ chuẩn chuyên gia E-E-A-T (giữ nguyên slug /blog/${result.slug})!`,
+      });
+    }
+
+    if (action === 'upgrade_short_batch') {
+      const minWords = Number(body.minWords) > 0 ? Number(body.minWords) : 900;
+      const maxCount = Number(body.maxCount) > 0 ? Number(body.maxCount) : 3;
+      const result = await upgradeShortBlogPostsBatch(minWords, maxCount);
+      return NextResponse.json({
+        success: true,
+        ...result,
+        message:
+          result.upgraded.length > 0
+            ? `✨ Đã nâng cấp ${result.upgraded.length} bài viết ngắn (< ${minWords} từ) lên chuẩn chuyên gia SEO! Còn lại ${result.remainingShortCount} bài ngắn.`
+            : `Tất cả bài viết hiện tại đều đã đạt từ ${minWords} từ trở lên.`,
       });
     }
 
