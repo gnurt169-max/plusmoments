@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { getCachedBlogs, getCachedSystemSettings } from '@/lib/cached-queries';
+import { ensureBlogCoversDeduplicatedOnce } from '@/lib/blog-media-selector';
 import { BreadcrumbJsonLd } from '@/components/seo/JsonLdSchema';
 import { BlogMagazineHub } from '@/components/blog/BlogMagazineHub';
 import type { BlogCardData } from '@/components/blog/BlogCard';
@@ -63,6 +64,8 @@ export default async function BlogPage({
 }: {
   searchParams?: { category?: string };
 }) {
+  await ensureBlogCoversDeduplicatedOnce();
+
   const [posts, settings] = await Promise.all([
     getCachedBlogs(),
     getCachedSystemSettings(),

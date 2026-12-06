@@ -15,6 +15,10 @@ import {
   requestGoogleUrlIndex,
 } from '@/lib/google-indexing';
 import { regenerateLlmsTxt } from '@/lib/llms-generator';
+import {
+  ensureBlogCoversDeduplicatedOnce,
+  selectUniqueBlogMedia,
+} from '@/lib/blog-media-selector';
 
 export const DEFAULT_BLOG_TARGET_KEYWORDS = [
   'chụp ảnh cưới',
@@ -275,28 +279,32 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
   }
   const primaryKeyword = selectedKeywords[0] || 'chụp ảnh cưới cao cấp';
 
-  // 2. Choose 1–2 Published Albums & select 1 landscape Cover + 3–4 Inline Photos
-  const recentCovers = new Set(recentBlogs.slice(0, 5).map((b) => b.coverImage));
-  const albumsWithPhotos = publishedAlbums.filter(
-    (a) => (a.media && a.media.length > 0) || Boolean(a.coverImage)
-  );
-  const freshAlbums = albumsWithPhotos.filter((a) => !recentCovers.has(a.coverImage));
-  const albumPool = freshAlbums.length > 0 ? freshAlbums : albumsWithPhotos;
-  const chosenAlbums = pickRandomDistinct(albumPool, Math.min(2, albumPool.length));
+  // Pick editorial angle early so media selection matches topic & category
+  const chosenAngle =
+    EDITORIAL_ANGLE_TEMPLATES[Math.floor(Math.random() * EDITORIAL_ANGLE_TEMPLATES.length)];
 
-  // Lookup MediaFile dimensions & AI context for selected album photos
-  const candidateUrls = Array.from(
-    new Set(
-      chosenAlbums.flatMap((a) => [
-        ...(a.coverImage ? [a.coverImage] : []),
-        ...(a.media || []).map((m) => m.url),
-      ])
-    )
+  // 2. Zero-Duplicate Image Selection across ALL published Album images + Studio Media Library
+  const uniqueMedia = await selectUniqueBlogMedia({
+    category: chosenAngle.category,
+    keywords: selectedKeywords,
+    inlineCount: 4,
+  });
+
+  const coverPhoto: InlinePhotoCandidate = uniqueMedia.coverPhoto;
+  const inlinePhotos: InlinePhotoCandidate[] = uniqueMedia.inlinePhotos;
+
+  const chosenAlbums =
+    uniqueMedia.relatedAlbumIds.length > 0
+      ? publishedAlbums.filter((a) => uniqueMedia.relatedAlbumIds.includes(a.id))
+      : pickRandomDistinct(publishedAlbums, Math.min(2, publishedAlbums.length));
+
+  const selectedPhotoUrls = Array.from(
+    new Set([coverPhoto.url, ...inlinePhotos.map((p) => p.url)])
   );
   const mediaMetaList =
-    candidateUrls.length > 0
+    selectedPhotoUrls.length > 0
       ? await prisma.mediaFile.findMany({
-          where: { url: { in: candidateUrls } },
+          where: { url: { in: selectedPhotoUrls } },
           select: {
             url: true,
             width: true,
@@ -306,97 +314,6 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
           },
         })
       : [];
-  const mediaMetaMap = new Map(mediaMetaList.map((m) => [m.url, m]));
-
-  const allPhotoCandidates: InlinePhotoCandidate[] = [];
-  const seenUrl = new Set<string>();
-
-  for (const album of chosenAlbums) {
-    const albumUrls = [
-      ...(album.coverImage ? [{ url: album.coverImage, alt: album.title, width: null as number | null, height: null as number | null, caption: null as string | null }] : []),
-      ...(album.media || []).map((m) => ({
-        url: m.url,
-        alt: m.altText || album.title,
-        width: m.width ?? null,
-        height: m.height ?? null,
-        caption: m.caption ?? null,
-      })),
-    ];
-
-    for (const item of albumUrls) {
-      if (!item.url || seenUrl.has(item.url)) continue;
-      seenUrl.add(item.url);
-      const meta = mediaMetaMap.get(item.url);
-      const seoAlt =
-        meta?.chunkTitle ||
-        item.alt ||
-        `${primaryKeyword} - ${album.coupleNames} (${album.concept} tại ${album.location})`;
-      const baseContext = (meta?.aiContext?.slice(0, 110) || item.caption || '').trim();
-      const magazineCaption = baseContext
-        ? `${baseContext} — Trích từ bộ sưu tập "${album.title}" (PlusMoments).`
-        : `Khoảnh khắc trong bộ sưu tập "${album.title}" — Thực hiện bởi PlusMoments.`;
-
-      allPhotoCandidates.push({
-        url: item.url,
-        alt: seoAlt,
-        caption: magazineCaption,
-        albumTitle: album.title,
-        albumSlug: album.slug,
-        coupleNames: album.coupleNames,
-        concept: album.concept,
-        location: album.location,
-        width: meta?.width ?? item.width ?? null,
-        height: meta?.height ?? item.height ?? null,
-      });
-    }
-  }
-
-  // Fallback if database has no albums yet: grab from MediaFile table
-  if (allPhotoCandidates.length === 0) {
-    const fallbackMedia = await prisma.mediaFile.findMany({
-      take: 6,
-      orderBy: { createdAt: 'desc' },
-      select: { url: true, name: true, aiContext: true, width: true, height: true },
-    });
-    fallbackMedia.forEach((m, idx) => {
-      allPhotoCandidates.push({
-        url: m.url,
-        alt: `${primaryKeyword} - PlusMoments Studio #${idx + 1}`,
-        caption: m.aiContext?.slice(0, 140) || 'Khung hình cưới tinh tế thực hiện bởi PlusMoments Wedding Studio.',
-        albumTitle: 'Bộ Sưu Tập PlusMoments',
-        albumSlug: '',
-        coupleNames: 'Cặp đôi PlusMoments',
-        concept: 'Editorial & Phóng sự cưới',
-        location: 'TP. Hồ Chí Minh',
-        width: m.width,
-        height: m.height,
-      });
-    });
-  }
-
-  // Pick best landscape photo for coverImage
-  const landscapeCandidates = allPhotoCandidates.filter(
-    (p) => p.width && p.height && p.width >= p.height
-  );
-  const coverPhoto =
-    landscapeCandidates[0] ||
-    allPhotoCandidates[0] || {
-      url: '/images/hero-wedding.jpg',
-      alt: `${primaryKeyword} - PlusMoments`,
-      caption: 'Nghệ thuật kể chuyện bằng ánh sáng tại PlusMoments Wedding Studio.',
-      albumTitle: 'PlusMoments Editorial',
-      albumSlug: '',
-      coupleNames: 'PlusMoments',
-      concept: 'Fine-Art Wedding',
-      location: 'TP. Hồ Chí Minh',
-    };
-
-  // Pick 3–4 distinct inline photos (different from coverImage when available)
-  const remainingCandidates = allPhotoCandidates.filter((p) => p.url !== coverPhoto.url);
-  const inlinePhotos = pickRandomDistinct(
-    remainingCandidates.length >= 3 ? remainingCandidates : allPhotoCandidates,
-    Math.min(4, Math.max(3, remainingCandidates.length))
-  ).slice(0, 4);
 
   // 3. Synthesize 4–6 Knowledge Chunks (weighted random sampling)
   const chunkPool: WeightedChunkItem[] = [];
@@ -437,11 +354,9 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
   });
 
   const sampledChunks = weightedSampleChunks(chunkPool, 4, 6);
-  const chosenAngle =
-    EDITORIAL_ANGLE_TEMPLATES[Math.floor(Math.random() * EDITORIAL_ANGLE_TEMPLATES.length)];
-  const featuredAlbum = chosenAlbums[0]
-    ? { title: chosenAlbums[0].title, slug: chosenAlbums[0].slug }
-    : null;
+  const featuredAlbum =
+    uniqueMedia.featuredAlbum ||
+    (chosenAlbums[0] ? { title: chosenAlbums[0].title, slug: chosenAlbums[0].slug } : null);
   const linkedPackage = packages.length > 0 ? packages[Math.floor(Math.random() * packages.length)] : null;
 
   const effectiveAddress =
@@ -653,7 +568,9 @@ ${photoBlocks[3] || ''}`,
     orderIndex: idx,
   }));
 
-  const relatedAlbumIds = Array.from(new Set(chosenAlbums.map((a) => a.id).filter(Boolean)));
+  const relatedAlbumIds = Array.from(
+    new Set([...uniqueMedia.relatedAlbumIds, ...chosenAlbums.map((a) => a.id)].filter(Boolean))
+  );
 
   const created = await prisma.blogPost.create({
     data: {
@@ -736,6 +653,8 @@ export async function runDailyBlogAutopilotTick(options?: {
   autoPublishOverride?: boolean;
   customKeyword?: string;
 }) {
+  await ensureBlogCoversDeduplicatedOnce();
+
   const config = await getOrCreateBlogAutoConfig();
   const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
 
