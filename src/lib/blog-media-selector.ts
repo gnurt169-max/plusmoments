@@ -2,11 +2,14 @@ import fs from 'fs';
 import path from 'path';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
+import { loadClusterVisionParts } from '@/lib/facebook-editorial-engine';
 
 export interface StudioImageCandidate {
   url: string;
   alt: string;
   caption: string;
+  visualSummary?: string;
+  recommendedTopic?: string;
   albumId: string | null;
   albumTitle: string;
   albumSlug: string;
@@ -16,6 +19,55 @@ export interface StudioImageCandidate {
   width: number | null;
   height: number | null;
   source: 'album' | 'media';
+}
+
+/**
+ * Strips robotic/boilerplate caption prefixes ("Chú thích ánh sáng & cảm xúc —",
+ * "Hình ảnh minh họa cho...", "Ảnh trích từ...", etc.) to guarantee bespoke magazine captions.
+ */
+export function sanitizeEditorialCaption(
+  rawCaption: string | null | undefined,
+  albumTitle?: string | null
+): string {
+  if (!rawCaption || typeof rawCaption !== 'string') return '';
+  let out = rawCaption
+    .trim()
+    .replace(/^\*+|\*+$/g, '')
+    .replace(
+      /^(?:chú thích ánh sáng\s*(?:&|và)\s*cảm xúc|chú thích ảnh|chú thích|hình ảnh minh họa cho|ảnh minh họa|hình minh họa|ảnh trích từ|caption)\s*[:\-—–]?\s*/i,
+      ''
+    )
+    .replace(/\s*[—–-]\s*trích từ bộ sưu tập\s*["“]?([^"”().]+)["”]?\s*\(plusmoments\)\.?$/i, ' ($1).')
+    .replace(/\s*[—–-]\s*trích từ bộ sưu tập\s*["“]?([^"”().]+)["”]?\.?$/i, ' ($1).')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!out) return '';
+  out = out.charAt(0).toUpperCase() + out.slice(1);
+
+  if (
+    albumTitle &&
+    albumTitle.trim() &&
+    !out.toLowerCase().includes(albumTitle.trim().toLowerCase())
+  ) {
+    out = out.replace(/\.$/, '') + ` (${albumTitle.trim()}).`;
+  }
+
+  return out;
+}
+
+/**
+ * Strips robotic caption prefixes inside an entire Markdown/HTML article body
+ */
+export function sanitizeRoboticCaptionsInMarkdown(markdown: string): string {
+  if (!markdown) return '';
+  return markdown.replace(
+    /(!\[[^\]]*\]\([^)]+\)\s*\n\s*)\*([^*\n]+)\*/g,
+    (_full, imgPart: string, captionText: string) => {
+      const cleaned = sanitizeEditorialCaption(captionText);
+      return cleaned ? `${imgPart}*${cleaned}*` : imgPart.trimEnd();
+    }
+  );
 }
 
 export interface SelectUniqueBlogMediaOptions {
@@ -298,8 +350,8 @@ export async function buildRealStudioImagePool(
         `${primaryKeyword} - ${album.coupleNames} (${album.concept} tại ${album.location})`;
       const baseContext = (meta?.aiContext?.slice(0, 110) || item.caption || '').trim();
       const magazineCaption = baseContext
-        ? `${baseContext} — Trích từ bộ sưu tập "${album.title}" (PlusMoments).`
-        : `Khoảnh khắc trong bộ sưu tập "${album.title}" — Thực hiện bởi PlusMoments.`;
+        ? sanitizeEditorialCaption(baseContext, album.title)
+        : `Ánh sáng tự nhiên tôn lên khoảnh khắc tinh tế của ${album.coupleNames} tại ${album.location} (${album.title}).`;
 
       candidates.push({
         url: normalized,
@@ -522,6 +574,7 @@ export async function selectUniqueBlogMedia(
       candidate,
       score:
         computeTopicScore(candidate, queryText) +
+        Math.round(computeCoverAspectScore(candidate) * 0.45) +
         (candidate.albumId && candidate.albumId === pickedCover.albumId ? 8 : 0) -
         (totalUsageMap.get(candidate.url) || 0) * 20,
     }));
@@ -680,4 +733,112 @@ export async function ensureBlogCoversDeduplicatedOnce(): Promise<void> {
   } catch (err) {
     console.warn('[BLOG_MEDIA_DEDUP_WARN]:', err);
   }
+}
+
+/**
+ * Analyzes each selected inline photo with Gemini Multimodal Vision so the article writer
+ * knows the EXACT real subjects, attire, lighting, framing, and emotion in every frame,
+ * and generates a bespoke 15–28 word magazine caption for each photo.
+ */
+export async function analyzeInlinePhotosWithGeminiVision(
+  photos: StudioImageCandidate[],
+  options: { apiKey?: string | null; preferredModel?: string | null } = {}
+): Promise<StudioImageCandidate[]> {
+  if (!photos || photos.length === 0) return [];
+  const apiKey = options.apiKey?.trim() || process.env.GEMINI_API_KEY || '';
+  if (!apiKey) {
+    return photos.map((p) => ({
+      ...p,
+      caption: sanitizeEditorialCaption(p.caption, p.albumTitle),
+    }));
+  }
+
+  const preferredModel = (options.preferredModel || 'gemini-3.1-flash-lite')
+    .replace(/^models\//, '')
+    .trim();
+  const candidateModels = [
+    preferredModel,
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.8-flash',
+  ].filter(
+    (m, idx, arr) =>
+      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
+  );
+
+  const analyzed = await Promise.all(
+    photos.map(async (photo): Promise<StudioImageCandidate> => {
+      try {
+        const visionParts = await loadClusterVisionParts([photo.url], 1);
+        if (visionParts.length === 0) {
+          return {
+            ...photo,
+            caption: sanitizeEditorialCaption(photo.caption, photo.albumTitle),
+          };
+        }
+
+        const prompt = `Bạn là Nhiếp ảnh gia trưởng của PlusMoments Wedding Studio. Hãy quan sát thật kỹ bức ảnh cưới đính kèm (thuộc bộ sưu tập "${photo.albumTitle}" — cặp đôi: ${photo.coupleNames}, bối cảnh: ${photo.location}) và trả về JSON thuần:
+{
+  "visualSummary": "Mô tả chính xác 1–2 câu những gì ĐANG THỰC SỰ CÓ TRONG ẢNH: ai xuất hiện (chỉ cô dâu / chỉ chú rể / cặp đôi / gia đình hai họ / hội bạn), trang phục gì (áo dài / váy cưới / suit / khăn voan), góc chụp (cận / trung / toàn), ánh sáng và cảm xúc thật.",
+  "recommendedTopic": "Gợi ý chủ đề mục H2 / đoạn văn phù hợp nhất để chèn ảnh này (VD: nghệ thuật ánh sáng tôn làn da cô dâu, khoảnh khắc nắm tay tự nhiên trong lễ cưới, nghi thức lễ gia tiên...).",
+  "editorialCaption": "Đúng 1 câu chú thích ảnh tạp chí tinh tế (15–28 từ) miêu tả đúng khoảnh khắc + chất liệu ánh sáng trong ảnh, kết thúc bằng (${photo.albumTitle}). CẤM tuyệt đối tiền tố máy móc như 'Chú thích ánh sáng & cảm xúc —', 'Hình ảnh minh họa cho...', 'Ảnh trích từ...'.",
+  "seoAlt": "Thẻ alt tiếng Việt mô tả chính xác ảnh (8–15 từ)."
+}
+Chỉ trả về JSON hợp lệ.`;
+
+        for (const modelName of candidateModels) {
+          try {
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+              modelName
+            )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [...visionParts, { text: prompt }] }],
+                generationConfig: {
+                  temperature: 0.45,
+                  maxOutputTokens: 512,
+                  responseMimeType: 'application/json',
+                },
+              }),
+              signal: AbortSignal.timeout(25000),
+            });
+
+            const raw = await res.json().catch(() => null);
+            const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+            if (res.ok && textOut) {
+              const cleanedJson = textOut
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/\s*```$/i, '')
+                .trim();
+              const parsed = JSON.parse(cleanedJson);
+              if (parsed && typeof parsed.editorialCaption === 'string') {
+                return {
+                  ...photo,
+                  visualSummary: String(parsed.visualSummary || '').trim() || undefined,
+                  recommendedTopic: String(parsed.recommendedTopic || '').trim() || undefined,
+                  caption: sanitizeEditorialCaption(parsed.editorialCaption, photo.albumTitle),
+                  alt: String(parsed.seoAlt || photo.alt).trim(),
+                };
+              }
+            }
+          } catch {
+            // Try next model
+          }
+        }
+      } catch (err) {
+        console.warn('[BLOG_VISION_ANALYZE_WARN]:', photo.url, err);
+      }
+
+      return {
+        ...photo,
+        caption: sanitizeEditorialCaption(photo.caption, photo.albumTitle),
+      };
+    })
+  );
+
+  return analyzed;
 }

@@ -19,6 +19,7 @@ import { FloatingStoryPill } from '@/components/ui/FloatingStoryPill';
 import { NextStoryTeaser } from '@/components/common/NextStoryTeaser';
 import { GoogleDriveVideoList, type GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import { resolveMediaListDimensions } from '@/lib/server-image-dimensions';
+import { sanitizeEditorialCaption } from '@/lib/blog-media-selector';
 
 interface Props {
   params: { slug: string };
@@ -355,29 +356,30 @@ function renderContentWithImages(
       if (targetImg) {
         usedIndices.add(imgIdx);
         const isPortrait = targetImg.orientation === 'portrait';
+        const cleanCaption = sanitizeEditorialCaption(targetImg.caption);
         parts.push(
           <figure
             key={`sc-img-${match.index}`}
-            className="my-8 flex flex-col items-center w-full break-inside-avoid"
+            className="not-prose my-9 flex flex-col items-center w-full break-inside-avoid"
           >
-            <div className={`w-full ${isPortrait ? 'max-w-md sm:max-w-lg' : 'max-w-3xl'}`}>
+            <div className={`w-full overflow-hidden rounded-xl border border-[#A68256]/22 bg-[#F3EDE4]/60 ${isPortrait ? 'max-w-lg max-h-[560px]' : 'max-w-3xl max-h-[560px]'}`}>
               <ProgressiveImage
                 src={targetImg.url}
                 alt={targetImg.alt || postTitle}
                 orientation={targetImg.orientation}
                 objectPosition="object-[50%_18%]"
                 aspectRatio={isPortrait ? '3/4' : '3/2'}
-                aspectClassName={isPortrait ? 'aspect-[3/4]' : 'aspect-[3/2]'}
+                aspectClassName={isPortrait ? 'aspect-[3/4] max-h-[560px]' : 'aspect-[3/2] max-h-[560px]'}
                 priority={false}
                 watermark
                 watermarkText="PlusMoments Photography"
-                className="rounded-sm border border-[#A68256]/22"
-                imageClassName="w-full h-full object-cover object-[50%_18%] block"
+                className="w-full h-full max-h-[560px] rounded-xl"
+                imageClassName="w-full h-full max-h-[560px] mx-auto object-cover object-[50%_18%] rounded-xl block"
               />
             </div>
-            {targetImg.caption && (
-              <figcaption className="mt-3 text-center text-xs sm:text-sm text-[#78716C] italic font-serif max-w-xl px-4">
-                {targetImg.caption}
+            {cleanCaption && (
+              <figcaption className="mt-3 text-center text-sm text-[#78716C] italic font-serif max-w-2xl px-4 leading-relaxed">
+                {cleanCaption}
               </figcaption>
             )}
           </figure>
@@ -392,30 +394,34 @@ function renderContentWithImages(
       const matchedImg = matchedIdx >= 0 ? images[matchedIdx] : null;
       const isPortrait = matchedImg?.orientation === 'portrait';
       const sourceAlbum = photoAlbumCreditMap?.get(mdUrl);
+      const displayCaption = sanitizeEditorialCaption(
+        italicCaption || matchedImg?.caption || mdAlt,
+        sourceAlbum?.title
+      );
 
       parts.push(
         <figure
           key={`md-img-${match.index}`}
-          className="my-8 flex flex-col items-center w-full break-inside-avoid"
+          className="not-prose my-9 flex flex-col items-center w-full break-inside-avoid"
         >
-          <div className={`w-full ${isPortrait ? 'max-w-md sm:max-w-lg' : 'max-w-3xl'}`}>
+          <div className={`w-full overflow-hidden rounded-xl border border-[#A68256]/22 bg-[#F3EDE4]/60 ${isPortrait ? 'max-w-lg max-h-[560px]' : 'max-w-3xl max-h-[560px]'}`}>
             <ProgressiveImage
               src={mdUrl}
               alt={mdAlt || matchedImg?.alt || postTitle}
               orientation={matchedImg?.orientation || 'landscape'}
               objectPosition="object-[50%_18%]"
               aspectRatio={isPortrait ? '3/4' : '3/2'}
-              aspectClassName={isPortrait ? 'aspect-[3/4]' : 'aspect-[3/2]'}
+              aspectClassName={isPortrait ? 'aspect-[3/4] max-h-[560px]' : 'aspect-[3/2] max-h-[560px]'}
               priority={false}
               watermark
               watermarkText="PlusMoments Photography"
-              className="rounded-sm border border-[#A68256]/22"
-              imageClassName="w-full h-full object-cover object-[50%_18%] block"
+              className="w-full h-full max-h-[560px] rounded-xl"
+              imageClassName="w-full h-full max-h-[560px] mx-auto object-cover object-[50%_18%] rounded-xl block"
             />
           </div>
-          {(italicCaption || mdAlt) && (
-            <figcaption className="mt-3 text-center text-xs sm:text-sm text-[#78716C] italic font-serif max-w-xl px-4 leading-relaxed">
-              {italicCaption || mdAlt}
+          {displayCaption && (
+            <figcaption className="mt-3 text-center text-sm text-[#78716C] italic font-serif max-w-2xl px-4 leading-relaxed">
+              {displayCaption}
             </figcaption>
           )}
           {sourceAlbum && (

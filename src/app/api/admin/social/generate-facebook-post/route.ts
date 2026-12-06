@@ -24,19 +24,19 @@ function extractJsonObject(text: string): any {
   if (!text) return null;
   try {
     return JSON.parse(text.trim());
-  } catch {}
+  } catch { }
   const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   if (match && match[1]) {
     try {
       return JSON.parse(match[1].trim());
-    } catch {}
+    } catch { }
   }
   const firstBrace = text.indexOf('{');
   const lastBrace = text.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
     try {
       return JSON.parse(text.substring(firstBrace, lastBrace + 1));
-    } catch {}
+    } catch { }
   }
   return null;
 }
@@ -65,18 +65,18 @@ function curateFacebookPhotos(
         idx === 0
           ? 'Bìa #1 • Bìa chính ấn tượng'
           : idx === 1
-          ? 'Lưới #2 • Khoảnh khắc tự nhiên'
-          : idx === 2
-          ? 'Lưới #3 • Cận cảnh cảm xúc'
-          : 'Lưới #4 • Góc rộng kết thúc',
+            ? 'Lưới #2 • Khoảnh khắc tự nhiên'
+            : idx === 2
+              ? 'Lưới #3 • Cận cảnh cảm xúc'
+              : 'Lưới #4 • Góc rộng kết thúc',
       reason:
         idx === 0
           ? 'Ảnh bìa đại diện của bộ sưu tập'
           : idx === 1
-          ? 'Khoảnh khắc tương tác tự nhiên'
-          : idx === 2
-          ? 'Cận cảnh nụ cười và ánh mắt hạnh phúc'
-          : 'Toàn cảnh khép lại câu chuyện',
+            ? 'Khoảnh khắc tương tác tự nhiên'
+            : idx === 2
+              ? 'Cận cảnh nụ cười và ánh mắt hạnh phúc'
+              : 'Toàn cảnh khép lại câu chuyện',
     }));
   }
 
@@ -302,8 +302,8 @@ export async function POST(request: Request) {
       }),
       conceptName
         ? prisma.albumConcept.findFirst({
-            where: { name: { contains: conceptName, mode: 'insensitive' } },
-          })
+          where: { name: { contains: conceptName, mode: 'insensitive' } },
+        })
         : Promise.resolve(null),
     ]);
 
@@ -395,9 +395,8 @@ export async function POST(request: Request) {
     const effectiveConcept = conceptName || albumInDb?.concept || 'Chụp Ảnh Cưới Cao Cấp';
     const effectiveLocation = location || albumInDb?.location || 'PlusMoments Studio';
     const effectiveStory = (summary || description || albumInDb?.subtitle || albumInDb?.description || '').trim();
-    const postUrl = `https://plusmoments.vn/${
-      type === 'PACKAGE' ? 'bang-gia' : type === 'BLOG' ? 'blog' : 'bo-suu-tap'
-    }/${slug || albumInDb?.slug || ''}`;
+    const postUrl = `https://plusmoments.vn/${type === 'PACKAGE' ? 'bang-gia' : type === 'BLOG' ? 'blog' : 'bo-suu-tap'
+      }/${slug || albumInDb?.slug || ''}`;
 
     let toneInstruction = '';
     if (tone === 'ROMANTIC') {
@@ -420,11 +419,10 @@ export async function POST(request: Request) {
 - Chủ đề gợi ý: "${clusterTheme}"
 ${clusterAngle ? `- Góc khai thác: "${clusterAngle}"` : ''}
 - Số lượng ảnh thực tế của bài này: ${targetClusterUrls.length} ảnh.
-${
-  Array.isArray(previousThemes) && previousThemes.length > 0
-    ? `- Chủ đề các bài khác trong chuỗi (TUYỆT ĐỐI không lặp ý hay cách mở bài): ${previousThemes.slice(0, 8).join(' | ')}`
-    : ''
-}
+${Array.isArray(previousThemes) && previousThemes.length > 0
+        ? `- Chủ đề các bài khác trong chuỗi (TUYỆT ĐỐI không lặp ý hay cách mở bài): ${previousThemes.slice(0, 8).join(' | ')}`
+        : ''
+      }
 Nếu nhìn ảnh thật thấy bối cảnh khác chủ đề gợi ý, hãy cập nhật lại "updatedThemeTitle" và "updatedSemanticAngle" cho sát 100% với ảnh thật.`
       : '';
 
@@ -437,11 +435,10 @@ QUY TẮC TỐI THƯỢNG:
 ${AI_CLICHE_BLACKLIST.map((phrase) => `   - "${phrase}"`).join('\n')}
 3. TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (không nhắc VNĐ, triệu đồng, % giảm giá). Chỉ mời cặp đôi inbox nhận tư vấn riêng.`;
 
-    const userPrompt = `${
-      visionParts.length > 0
-        ? `Hãy quan sát thật kỹ ${visionParts.length} tấm ảnh thực tế đính kèm của cụm bài này — chú ý ánh mắt, nụ cười, cử chỉ tay, nguồn sáng, màu sắc và không gian thật trong ảnh rồi mới đặt bút viết.`
-        : 'Hãy bám sát thông tin bộ ảnh và các chất liệu tham khảo bên dưới để viết tự nhiên, giàu quan sát.'
-    }
+    const userPrompt = `${visionParts.length > 0
+      ? `Hãy quan sát thật kỹ ${visionParts.length} tấm ảnh thực tế đính kèm của cụm bài này — chú ý ánh mắt, nụ cười, cử chỉ tay, nguồn sáng, màu sắc và không gian thật trong ảnh rồi mới đặt bút viết.`
+      : 'Hãy bám sát thông tin bộ ảnh và các chất liệu tham khảo bên dưới để viết tự nhiên, giàu quan sát.'
+      }
 
 === LỐI VIẾT & CẤU TRÚC MỞ BÀI BẮT BUỘC CHO BÀI NÀY ===
 - Lối viết được chọn: ${editorialStyle.label} (${editorialStyle.shortName})

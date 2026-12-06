@@ -16,7 +16,10 @@ import {
 } from '@/lib/google-indexing';
 import { regenerateLlmsTxt } from '@/lib/llms-generator';
 import {
+  analyzeInlinePhotosWithGeminiVision,
   ensureBlogCoversDeduplicatedOnce,
+  sanitizeEditorialCaption,
+  sanitizeRoboticCaptionsInMarkdown,
   selectUniqueBlogMedia,
 } from '@/lib/blog-media-selector';
 
@@ -246,6 +249,8 @@ interface InlinePhotoCandidate {
   url: string;
   alt: string;
   caption: string;
+  visualSummary?: string;
+  recommendedTopic?: string;
   albumTitle: string;
   albumSlug: string;
   coupleNames: string;
@@ -433,11 +438,23 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
   const uniqueMedia = await selectUniqueBlogMedia({
     category: chosenAngle.category,
     keywords: selectedKeywords,
-    inlineCount: 4,
+    inlineCount: 3,
   });
 
+  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
+    .replace(/^models\//, '')
+    .trim();
+
+  // 2.5. Analyze each selected inline photo with Gemini Multimodal Vision
+  // so paragraph context and editorial captions match 100% with what is actually in each frame
+  const visionAnalyzedInline = await analyzeInlinePhotosWithGeminiVision(
+    uniqueMedia.inlinePhotos.slice(0, 3),
+    { apiKey, preferredModel }
+  );
+
   const coverPhoto: InlinePhotoCandidate = uniqueMedia.coverPhoto;
-  const inlinePhotos: InlinePhotoCandidate[] = uniqueMedia.inlinePhotos;
+  const inlinePhotos: InlinePhotoCandidate[] = visionAnalyzedInline;
 
   const chosenAlbums =
     uniqueMedia.relatedAlbumIds.length > 0
@@ -531,9 +548,10 @@ TIÊU CHUẨN BẮT BUỘC (EXPERT WEDDING SEO EDITORIAL — CẤU TRÚC 7 TẦN
      6) Khối Câu Hỏi Thường Gặp (\`## Câu Hỏi Thường Gặp Về ...\`) gồm **3–4 câu hỏi thực tế dạng \`###\`** với câu trả lời súc tích 2–4 câu đi thẳng vào trọng tâm (tối ưu Featured Snippets & FAQPage JSON-LD).
    - **BẮT BUỘC CÓ ÍT NHẤT 1 BẢNG ĐỐI CHIẾU / LỊCH TRÌNH (Markdown Table \`| Cột 1 | Cột 2 | Cột 3 |\`)** rõ ràng, 4–6 dòng dữ liệu thực tế.
    - **BẮT BUỘC CÓ ÍT NHẤT 2 HỘP LỜI KHUYÊN CHUYÊN GIA (Markdown Blockquote \`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`)**.
-   - **BẮT BUỘC CHÈN ĐẦY ĐỦ 2–3 ẢNH MINH HỌA THỰC TẾ ĐƯỢC CUNG CẤP** xen kẽ giữa các phần \`##\` theo đúng cú pháp:
-     \`![Mô tả ảnh chuẩn SEO giàu ngữ cảnh ánh sáng và cảm xúc](URL_CHINH_XAC)\`
-     Ngay dòng dưới mỗi ảnh viết 1 dòng chú thích tạp chí in nghiêng mô tả kỹ thuật ánh sáng & trích nguồn Bộ Sưu Tập thật: \`*Chú thích ánh sáng & cảm xúc — Trích từ bộ sưu tập "Tên Album" (PlusMoments).*\`
+   - **BẮT BUỘC CHÈN ĐẦY ĐỦ 2–3 ẢNH MINH HỌA THỰC TẾ ĐƯỢC CUNG CẤP** vào ĐÚNG MỤC \`##\` KHỚP 100% VỚI MÔ TẢ THỊ GIÁC THỰC TẾ CỦA TỪNG ẢNH (tuyệt đối không viết một đằng chèn ảnh một nẻo). Cú pháp:
+     \`![Mô tả ảnh chuẩn SEO khớp đúng khung hình](URL_CHINH_XAC)\`
+     Ngay dòng dưới mỗi ảnh viết ĐÚNG 1 câu chú thích tạp chí độc bản in nghiêng (15–28 từ, giọng nhiếp ảnh gia, mô tả khoảnh khắc + chất liệu ánh sáng thật của bức ảnh đó, kết thúc bằng \`(Tên Album)\`).
+     **CẤM TUYỆT ĐỐI** các tiền tố máy móc như "Chú thích ánh sáng & cảm xúc —", "Hình ảnh minh họa cho...", "Ảnh trích từ...".
    - **BẮT BUỘC LỒNG GHÉP TỰ NHIÊN 3–4 LIÊN KẾT NỘI BỘ** ngay trong mạch văn (không dồn thành danh sách spam):
      * [Bộ sưu tập ảnh cưới PlusMoments](/bo-suu-tap)${featuredAlbum ? ` (và nhắc tới [${featuredAlbum.title}](/bo-suu-tap/${featuredAlbum.slug}))` : ''}
      * [Các gói dịch vụ chụp ảnh cưới Bespoke](/bang-gia)
@@ -560,15 +578,17 @@ ${forbiddenTitles.length > 0 ? forbiddenTitles.map((t, i) => `${i + 1}. ${t}`).j
 === CHẤT LIỆU CHUYÊN MÔN TỪ KNOWLEDGE CHUNKS (${sampledChunks.length} CHUNKS) ===
 ${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') : '• Chia sẻ từ kinh nghiệm thực chiến chụp ảnh cưới cao cấp & phóng sự cưới của đội ngũ PlusMoments tại TP.HCM.'}
 
-=== HÌNH ẢNH THẬT KHÔNG TRÙNG LẶP TỪ ALBUM PLUSMOMENTS CẦN CHÈN TRONG BÀI ===
+=== HÌNH ẢNH THẬT KHÔNG TRÙNG LẶP ĐÃ PHÂN TÍCH THỊ GIÁC (BẮT BUỘC KHỚP 100% NGỮ CẢNH ĐOẠN VĂN VỚI TỪNG ẢNH) ===
 ${inlinePhotos
   .slice(0, 3)
   .map(
     (p, idx) =>
       `${idx + 1}. URL: ${p.url}
-   - Album: "${p.albumTitle}" (Cặp đôi: ${p.coupleNames} | Concept: ${p.concept} | Địa điểm: ${p.location})
+   - Bộ sưu tập: "${p.albumTitle}" (Cặp đôi: ${p.coupleNames} | Concept: ${p.concept} | Bối cảnh: ${p.location})
+   - Nội dung thực tế nhìn thấy trong ảnh (Gemini Vision): ${p.visualSummary || p.alt}
+   - Chủ đề H2 / đoạn văn phù hợp nhất để chèn ảnh này: ${p.recommendedTopic || p.concept}
    - Gợi ý Alt SEO: "${p.alt}"
-   - Ngữ cảnh ảnh: "${p.caption}"`
+   - Chú thích tạp chí đề xuất (15–28 từ, không tiền tố máy móc): "${p.caption}"`
   )
   .join('\n')}
 
@@ -585,10 +605,6 @@ ${inlinePhotos
   "content": "Nội dung bài Blog Markdown đầy đủ 1.600 – 2.200 từ gồm: đoạn mở đầu 120–150 từ, 5–6 thẻ ## H2, 8–10 thẻ ### H3, ít nhất 1 Bảng Markdown (|...|...|), ít nhất 2 Blockquote lời khuyên chuyên gia (> ...), 2–3 hình ảnh ![alt](url) kèm *chú thích ánh sáng*, mục ## Câu Hỏi Thường Gặp gồm 3–4 câu hỏi ### và liên kết nội bộ tự nhiên tới /bo-suu-tap, /bang-gia, /lich-cuoi, /thiep-cuoi."
 }`;
 
-  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
-  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
-    .replace(/^models\//, '')
-    .trim();
   const candidateModels = [
     preferredModel,
     'gemini-3.1-flash-lite',
@@ -702,10 +718,12 @@ ${photoBlocks[3] || ''}`,
     finalSlug = `${rawSlug}-${dateStr}-${Math.floor(100 + Math.random() * 900)}`;
   }
 
-  const finalContent = ensureInlineImagesAndInternalLinks(
-    String(parsed.content || ''),
-    inlinePhotos,
-    featuredAlbum
+  const finalContent = sanitizeRoboticCaptionsInMarkdown(
+    ensureInlineImagesAndInternalLinks(
+      String(parsed.content || ''),
+      inlinePhotos,
+      featuredAlbum
+    )
   );
 
   const wordCount = finalContent.split(/\s+/).filter(Boolean).length;
@@ -913,9 +931,24 @@ export async function upgradeExistingBlogPostToExpertSeo(postId: string) {
     inlineCount: 3,
   });
 
+  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+  if (!apiKey) {
+    throw new Error('Chưa cấu hình GEMINI_API_KEY để nâng cấp bài viết bằng AI.');
+  }
+
+  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
+    .replace(/^models\//, '')
+    .trim();
+
   const finalCoverUrl =
     !post.coverImage || duplicateCoverCount > 0 ? uniqueMedia.coverPhoto.url : post.coverImage;
-  const inlinePhotos = uniqueMedia.inlinePhotos.filter((p) => p.url !== finalCoverUrl).slice(0, 3);
+  const rawInlinePhotos = uniqueMedia.inlinePhotos
+    .filter((p) => p.url !== finalCoverUrl)
+    .slice(0, 3);
+  const inlinePhotos = await analyzeInlinePhotosWithGeminiVision(rawInlinePhotos, {
+    apiKey,
+    preferredModel,
+  });
   const featuredAlbum = uniqueMedia.featuredAlbum;
 
   const effectiveAddress =
@@ -932,7 +965,7 @@ TIÊU CHUẨN BẮT BUỘC:
    - Tối thiểu **5–6 thẻ \`##\` (H2)** và **8–10 thẻ \`###\` (H3)** chi tiết.
    - Ít nhất **1 Bảng đối chiếu / Lịch trình gợi ý (Markdown Table \`| ... | ... |\`)** gồm 3–4 cột, 4–6 hàng.
    - Ít nhất **2 Hộp Lời Khuyên Chuyên Gia (Blockquote \`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`)**.
-   - Chèn đầy đủ **2–3 ảnh minh họa thực tế** được cung cấp theo cú pháp \`![Alt SEO chi tiết](URL)\` + dòng chú thích ánh sáng in nghiêng \`*...*\` ngay dưới ảnh.
+   - Chèn đầy đủ **2–3 ảnh minh họa thực tế** vào ĐÚNG MỤC \`##\` KHỚP 100% VỚI NỘI DUNG THỊ GIÁC THỰC TẾ CỦA TỪNG ẢNH theo cú pháp \`![Alt SEO khớp khung hình](URL)\` + đúng 1 câu chú thích tạp chí độc bản in nghiêng \`*...*\` (15–28 từ, giọng nhiếp ảnh gia, kết thúc bằng \`(Tên Album)\`). CẤM tuyệt đối tiền tố máy móc như "Chú thích ánh sáng & cảm xúc —", "Hình ảnh minh họa cho...", "Ảnh trích từ...".
    - Mục \`## Câu Hỏi Thường Gặp\` gồm **3–4 câu hỏi \`###\`** trả lời súc tích 2–4 câu (tối ưu Featured Snippets & FAQPage JSON-LD).
    - Lồng ghép tự nhiên 3 liên kết nội bộ tới: \`/bo-suu-tap\`, \`/bang-gia\`, \`/lich-cuoi\`, \`/thiep-cuoi\`.
 3. TUYỆT ĐỐI KHÔNG NÊU GIÁ SỐ (VNĐ, triệu đồng, % giảm giá) và CẤM sáo ngữ AI: ${EDITORIAL_CLICHE_BLACKLIST.map((x) => `"${x}"`).join(', ')}.
@@ -948,14 +981,16 @@ TIÊU CHUẨN BẮT BUỘC:
 - Nội dung hiện tại (${oldWordCount} từ):
 ${(post.content || '').slice(0, 2500)}
 
-=== ẢNH THẬT KHÔNG TRÙNG LẶP CẦN CHÈN TRONG BÀI ===
+=== ẢNH THẬT ĐÃ PHÂN TÍCH THỊ GIÁC (BẮT BUỘC KHỚP 100% NGỮ CẢNH ĐOẠN VĂN VỚI TỪNG ẢNH) ===
 ${inlinePhotos
   .map(
     (p, idx) =>
       `${idx + 1}. URL: ${p.url}
-   - Album: "${p.albumTitle}" (${p.coupleNames} | ${p.concept} | ${p.location})
+   - Bộ sưu tập: "${p.albumTitle}" (${p.coupleNames} | ${p.concept} | ${p.location})
+   - Nội dung thực tế nhìn thấy trong ảnh (Gemini Vision): ${p.visualSummary || p.alt}
+   - Chủ đề H2 / đoạn văn phù hợp nhất: ${p.recommendedTopic || p.concept}
    - Gợi ý Alt SEO: "${p.alt}"
-   - Ngữ cảnh ảnh: "${p.caption}"`
+   - Chú thích tạp chí đề xuất (15–28 từ): "${p.caption}"`
   )
   .join('\n')}
 
@@ -967,17 +1002,9 @@ ${inlinePhotos
   "metaDescription": "Meta Description 145–155 ký tự chuẩn SEO",
   "keywords": ["${primaryKeyword}", "từ khóa 2", "từ khóa 3", "từ khóa 4"],
   "readingMinutes": 9,
-  "content": "Nội dung Markdown chuyên sâu 1.600 – 2.200 từ đủ 5–6 H2, 8–10 H3, 1 bảng Markdown, 2 blockquote chuyên gia, 2–3 ảnh kèm chú thích ánh sáng, mục ## Câu Hỏi Thường Gặp (3–4 H3) và liên kết nội bộ."
+  "content": "Nội dung Markdown chuyên sâu 1.600 – 2.200 từ đủ 5–6 H2, 8–10 H3, 1 bảng Markdown, 2 blockquote chuyên gia, 2–3 ảnh khớp 100% ngữ cảnh kèm chú thích tạp chí độc bản, mục ## Câu Hỏi Thường Gặp (3–4 H3) và liên kết nội bộ."
 }`;
 
-  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
-  if (!apiKey) {
-    throw new Error('Chưa cấu hình GEMINI_API_KEY để nâng cấp bài viết bằng AI.');
-  }
-
-  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
-    .replace(/^models\//, '')
-    .trim();
   const candidateModels = [
     preferredModel,
     'gemini-3.1-flash-lite',
@@ -1029,10 +1056,12 @@ ${inlinePhotos
     throw new Error('Không thể gọi Gemini AI để nâng cấp bài viết lúc này. Vui lòng thử lại.');
   }
 
-  const finalContent = ensureInlineImagesAndInternalLinks(
-    String(parsed.content || ''),
-    inlinePhotos,
-    featuredAlbum
+  const finalContent = sanitizeRoboticCaptionsInMarkdown(
+    ensureInlineImagesAndInternalLinks(
+      String(parsed.content || ''),
+      inlinePhotos,
+      featuredAlbum
+    )
   );
   const newWordCount = finalContent.split(/\s+/).filter(Boolean).length;
   const computedReadingMinutes = Math.max(
@@ -1129,5 +1158,165 @@ export async function upgradeShortBlogPostsBatch(minWords = 900, maxCount = 3) {
     remainingShortCount: Math.max(0, shortPosts.length - upgraded.length),
     upgraded,
     failed,
+  };
+}
+
+/**
+ * Scans existing BlogPosts containing robotic/template photo captions (or a specific postId),
+ * uses Gemini Vision to inspect every inline photo inside the post, and rewrites bespoke
+ * 15–28 word magazine captions matching the actual pixels (strictly preserving post.slug).
+ */
+export async function fixExistingBlogCaptionsWithVision(options?: {
+  postId?: string;
+  maxCount?: number;
+}) {
+  const [setting, albums] = await Promise.all([
+    prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+    prisma.album.findMany({
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        coupleNames: true,
+        concept: true,
+        location: true,
+        coverImage: true,
+        media: { select: { url: true } },
+      },
+    }),
+  ]);
+
+  const urlToAlbum = new Map<
+    string,
+    { id: string; title: string; slug: string; coupleNames: string; concept: string; location: string }
+  >();
+  for (const a of albums) {
+    if (a.coverImage) urlToAlbum.set(a.coverImage.trim(), a);
+    for (const m of a.media || []) {
+      if (m.url) urlToAlbum.set(m.url.trim(), a);
+    }
+  }
+
+  const posts = options?.postId
+    ? await prisma.blogPost.findMany({
+        where: { id: options.postId },
+        include: { images: { orderBy: { orderIndex: 'asc' } } },
+      })
+    : await prisma.blogPost.findMany({
+        orderBy: { publishedAt: 'desc' },
+        include: { images: { orderBy: { orderIndex: 'asc' } } },
+      });
+
+  const roboticPattern =
+    /chú thích ánh sáng\s*(?:&|và)\s*cảm xúc|trích từ bộ sưu tập|hình ảnh minh họa cho|ảnh trích từ/i;
+
+  const targetPosts = options?.postId
+    ? posts
+    : posts
+        .filter(
+          (p) =>
+            roboticPattern.test(p.content || '') ||
+            (p.images || []).some((img) => roboticPattern.test(img.caption || ''))
+        )
+        .slice(0, Math.max(1, Math.min(20, options?.maxCount ?? 10)));
+
+  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
+    .replace(/^models\//, '')
+    .trim();
+
+  const fixedPosts: Array<{ id: string; slug: string; title: string; fixedImagesCount: number }> = [];
+
+  for (const post of targetPosts) {
+    const mdImgRegex = /!\[([^\]]*)\]\(([^)\s]+)\)(?:\s*\n\s*\*([^*\n]+)\*)?/g;
+    const foundUrls: string[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = mdImgRegex.exec(post.content || '')) !== null) {
+      if (match[2]) foundUrls.push(match[2].trim());
+    }
+    for (const img of post.images || []) {
+      if (img.url && !foundUrls.includes(img.url.trim())) {
+        foundUrls.push(img.url.trim());
+      }
+    }
+
+    const uniqueUrls = Array.from(new Set(foundUrls)).slice(0, 6);
+    const candidates = uniqueUrls.map((url) => {
+      const alb = urlToAlbum.get(url);
+      return {
+        url,
+        alt: post.title,
+        caption: '',
+        albumId: alb?.id || null,
+        albumTitle: alb?.title || 'PlusMoments Editorial',
+        albumSlug: alb?.slug || '',
+        coupleNames: alb?.coupleNames || 'Cặp đôi PlusMoments',
+        concept: alb?.concept || post.category || 'Phóng sự cưới',
+        location: alb?.location || 'TP. Hồ Chí Minh',
+        width: null,
+        height: null,
+        source: 'album' as const,
+      };
+    });
+
+    const analyzed = await analyzeInlinePhotosWithGeminiVision(candidates, {
+      apiKey,
+      preferredModel,
+    });
+    const visionMap = new Map(analyzed.map((a) => [a.url, a]));
+
+    let newContent = (post.content || '').replace(
+      /!\[([^\]]*)\]\(([^)\s]+)\)(?:\s*\n\s*\*([^*\n]+)\*)?/g,
+      (_full, oldAlt: string, url: string, oldCap?: string) => {
+        const cleanUrl = url.trim();
+        const v = visionMap.get(cleanUrl);
+        const finalAlt = v?.alt || oldAlt || post.title;
+        const finalCap =
+          v?.caption || sanitizeEditorialCaption(oldCap, v?.albumTitle);
+        return finalCap
+          ? `![${finalAlt}](${cleanUrl})\n*${finalCap}*`
+          : `![${finalAlt}](${cleanUrl})`;
+      }
+    );
+    newContent = sanitizeRoboticCaptionsInMarkdown(newContent);
+
+    await prisma.blogPost.update({
+      where: { id: post.id },
+      data: { content: newContent },
+    });
+
+    for (const img of post.images || []) {
+      const v = visionMap.get(img.url.trim());
+      const nextCap = v?.caption || sanitizeEditorialCaption(img.caption, v?.albumTitle);
+      if (nextCap && nextCap !== img.caption) {
+        await prisma.postImage.update({
+          where: { id: img.id },
+          data: {
+            caption: nextCap,
+            ...(v?.alt ? { alt: v.alt } : {}),
+          },
+        });
+      }
+    }
+
+    try {
+      revalidateTag('blogs');
+      revalidatePath('/blog');
+      revalidatePath(`/blog/${post.slug}`, 'page');
+    } catch {}
+
+    fixedPosts.push({
+      id: post.id,
+      slug: post.slug,
+      title: post.title,
+      fixedImagesCount: analyzed.length,
+    });
+  }
+
+  return {
+    scannedCount: posts.length,
+    matchedRoboticCount: targetPosts.length,
+    fixedCount: fixedPosts.length,
+    fixedPosts,
   };
 }
