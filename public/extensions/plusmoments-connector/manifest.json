@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "PlusMoments — Đồng Bộ Group & Phiên Đọc",
+  "version": "1.0.0",
+  "description": "Tự động đồng bộ Cookie phiên đọc Facebook Group (Chỉ Đọc) và bắt bài viết tìm thợ về PlusMoments AI trong 1 chạm.",
+  "permissions": [
+    "cookies",
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.facebook.com/*",
+    "https://plusmoments.vn/*",
+    "https://www.plusmoments.vn/*",
+    "http://localhost:3000/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PlusMoments — Đồng Bộ Group & Phiên Đọc"
+  }
+}

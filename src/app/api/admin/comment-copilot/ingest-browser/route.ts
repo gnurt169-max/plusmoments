@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { getFreshAdminSession } from '@/lib/auth';
+import { hasModulePermission } from '@/lib/rbac';
 import {
   getGroupReaderCookieConfig,
   ingestBrowserGroupPosts,
@@ -14,22 +16,29 @@ const ALLOWED_ORIGINS = new Set([
   'https://web.facebook.com',
   'https://plusmoments.vn',
   'https://www.plusmoments.vn',
+  'http://localhost:3000',
 ]);
 
 function buildCorsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('origin') || '';
-  const allowOrigin =
-    ALLOWED_ORIGINS.has(origin) || origin.endsWith('.facebook.com')
-      ? origin
-      : 'https://www.facebook.com';
+  const isAllowed =
+    ALLOWED_ORIGINS.has(origin) ||
+    origin.endsWith('.facebook.com') ||
+    origin.startsWith('chrome-extension://');
 
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Origin': isAllowed ? origin : 'https://www.facebook.com',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, x-ingest-key',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
+
+  if (isAllowed && (origin.startsWith('chrome-extension://') || origin.includes('plusmoments.vn') || origin.includes('localhost'))) {
+    headers['Access-Control-Allow-Credentials'] = 'true';
+  }
+
+  return headers;
 }
 
 export async function OPTIONS(request: Request) {
@@ -62,12 +71,25 @@ export async function POST(request: Request) {
     ).trim();
 
     const { ingestKey } = await getGroupReaderCookieConfig();
-    if (!providedKey || providedKey !== ingestKey) {
+    let authorized = Boolean(providedKey && providedKey === ingestKey);
+    if (!authorized) {
+      const session = await getFreshAdminSession();
+      if (
+        session &&
+        (hasModulePermission(session, 'ADMIN_ONLY') ||
+          hasModulePermission(session, 'CONTACT') ||
+          hasModulePermission(session, 'BLOG'))
+      ) {
+        authorized = true;
+      }
+    }
+
+    if (!authorized) {
       return NextResponse.json(
         {
           success: false,
           error:
-            'Mã khóa Bookmarklet (ingestKey) không hợp lệ hoặc đã được làm mới. Vui lòng copy lại mã Bookmarklet mới trên /admin/comment-copilot.',
+            'Mã khóa Bookmarklet/Extension (ingestKey) không hợp lệ hoặc chưa đăng nhập /admin. Vui lòng copy lại mã mới trên /admin/comment-copilot.',
         },
         { status: 401, headers: corsHeaders }
       );

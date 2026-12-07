@@ -25,6 +25,7 @@ import {
   KeyRound,
   Zap,
   RefreshCw,
+  Download,
 } from 'lucide-react';
 
 interface MonitoredSource {
@@ -144,6 +145,7 @@ export default function AdminCommentCopilotPage() {
   const [regeneratingKey, setRegeneratingKey] = useState(false);
   const [siteOrigin, setSiteOrigin] = useState('https://plusmoments.vn');
   const bookmarkletLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const panelBookmarkletLinkRef = useRef<HTMLAnchorElement | null>(null);
 
   // Right Panel: Reply Drafts & Actions
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -202,7 +204,10 @@ export default function AdminCommentCopilotPage() {
     if (bookmarkletLinkRef.current && bookmarkletCode) {
       bookmarkletLinkRef.current.setAttribute('href', bookmarkletCode);
     }
-  }, [bookmarkletCode]);
+    if (panelBookmarkletLinkRef.current && bookmarkletCode) {
+      panelBookmarkletLinkRef.current.setAttribute('href', bookmarkletCode);
+    }
+  }, [bookmarkletCode, showCookiePanel]);
 
   const groupFeedPosts = useMemo(() => {
     const list = opportunities.filter((o) => o.sourceType === 'EXTERNAL_PAGE_SCAN');
@@ -670,29 +675,106 @@ export default function AdminCommentCopilotPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5 rounded-xl bg-[#F3EDE4]/70 border border-[#A68256]/20 p-3.5 space-y-1.5 text-[11px] text-[#57534E]">
-              <p className="font-semibold text-[#1C1917]">Hướng dẫn lấy Cookie (3 bước — dùng tài khoản phụ):</p>
-              <ol className="list-decimal list-inside space-y-1 leading-relaxed">
-                <li>Đăng nhập tài khoản Facebook phụ (đã tham gia các Group cưới hỏi) trên Chrome/Edge.</li>
-                <li>Nhấn <code className="px-1 py-0.5 bg-white rounded border border-stone-200 text-[#1C1917]">F12</code> → tab <strong>Application</strong> → <strong>Cookies</strong> → <code className="text-[#8E6D45]">https://www.facebook.com</code> (hoặc dùng extension <em>Cookie-Editor</em>).</li>
-                <li>Lấy 2 giá trị <code className="font-semibold text-[#1C1917]">c_user</code> và <code className="font-semibold text-[#1C1917]">xs</code> rồi dán theo dạng: <code className="text-[#8E6D45]">c_user=1000...; xs=42%3A...;</code></li>
+            {/* OPTION 1 (RECOMMENDED): 1-Click Chrome Extension */}
+            <div className="lg:col-span-6 rounded-xl bg-[#F3EDE4]/75 border border-[#A68256]/30 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#1C1917]">
+                  Cách 1 — Tự Động 1-Chạm Qua Chrome Extension
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[#1C1917] text-[#D4B996] text-[10px] font-semibold uppercase tracking-wider">
+                  Khuyên dùng
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href="/api/admin/comment-copilot/download-extension"
+                  download="plusmoments-chrome-connector.zip"
+                  className="px-3.5 py-2 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#D4B996]" />
+                  <span>⬇ Tải Extension Chrome (1-Chạm Tự Lấy Cookie)</span>
+                </a>
+
+                <button
+                  type="button"
+                  disabled={!config.browserIngestKey}
+                  onClick={() => {
+                    if (config.browserIngestKey) {
+                      copyPlainText('sync_token', config.browserIngestKey);
+                      showToast('✓ Đã copy Mã Đồng Bộ Nhanh!');
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#1C1917] border border-[#A68256]/40 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {copiedId === 'sync_token' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-[#A68256]" />
+                  )}
+                  <span>📋 Copy Mã Đồng Bộ Nhanh</span>
+                </button>
+              </div>
+
+              <ol className="list-decimal list-inside space-y-1 text-[11px] text-[#57534E] leading-relaxed">
+                <li>
+                  Bấm nút tải file ZIP &amp; <strong>giải nén</strong> ra thư mục trên máy tính (đã cài sẵn Mã Đồng Bộ).
+                </li>
+                <li>
+                  Mở <code className="px-1 py-0.5 bg-white rounded border border-stone-200 text-[#1C1917]">chrome://extensions</code> → bật <strong>Chế độ nhà phát triển</strong> → chọn <strong>&ldquo;Tải tiện ích đã giải nén&rdquo;</strong>.
+                </li>
+                <li>
+                  Bấm biểu tượng <strong>PlusMoments</strong> trên thanh Chrome để <strong>tự đồng bộ Cookie Facebook (gồm cả HttpOnly)</strong> hoặc <strong>bắt trực tiếp bài viết Group đang mở</strong>.
+                </li>
               </ol>
-              {config.hasGroupReaderCookie && config.groupReaderCookieHint && (
-                <p className="pt-1.5 text-emerald-800 font-medium">
-                  ✓ Hiện tại: {config.groupReaderCookieHint}
-                </p>
-              )}
+
+              {/* Quick Bookmarklet alternative for team members */}
+              <div className="pt-2.5 border-t border-[#A68256]/20 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-[#57534E]">
+                  Hoặc không cần cài Extension (kéo lên Bookmarks Bar):
+                </span>
+                <a
+                  ref={panelBookmarkletLinkRef}
+                  href="#bookmarklet"
+                  draggable
+                  onClick={(e) => {
+                    e.preventDefault();
+                    showToast(
+                      'Hãy KÉO-THẢ nút "📌 Bookmarklet Bắt Bài Nhanh" lên thanh dấu trang (Bookmarks Bar) của Chrome/Safari!'
+                    );
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#8E6D45] border border-[#A68256]/40 text-[11px] font-semibold cursor-grab active:cursor-grabbing select-none"
+                  title="Kéo thả lên thanh dấu trang Chrome/Safari"
+                >
+                  📌 Bookmarklet Bắt Bài Nhanh
+                </a>
+              </div>
             </div>
 
-            <div className="lg:col-span-7 space-y-2.5">
-              <textarea
-                rows={3}
-                value={cookieInput}
-                onChange={(e) => setCookieInput(e.target.value)}
-                placeholder="Dán chuỗi Cookie trình duyệt vào đây (VD: c_user=100088123456; xs=42%3Aabc...; datr=...)"
-                className="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* OPTION 2 (FALLBACK): Manual Cookie Paste */}
+            <div className="lg:col-span-6 rounded-xl bg-white border border-stone-200/90 p-4 space-y-2.5 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#1C1917]">
+                    Cách 2 — Dán Chuỗi Cookie Thủ Công (Dự Phòng)
+                  </span>
+                  {config.hasGroupReaderCookie && config.groupReaderCookieHint && (
+                    <span className="text-[11px] text-emerald-700 font-medium">
+                      ✓ {config.groupReaderCookieHint}
+                    </span>
+                  )}
+                </div>
+
+                <textarea
+                  rows={4}
+                  value={cookieInput}
+                  onChange={(e) => setCookieInput(e.target.value)}
+                  placeholder="Dán chuỗi Cookie trình duyệt vào đây nếu bạn muốn nhập thủ công (VD: c_user=100088123456; xs=42%3Aabc...; datr=...)"
+                  className="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-[#FAF7F2]/60 border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -719,8 +801,8 @@ export default function AdminCommentCopilotPage() {
                     </button>
                   )}
                 </div>
-                <span className="text-[11px] text-stone-400">
-                  Khóa lưu trữ: <code>FACEBOOK_GROUP_READER_COOKIE</code>
+                <span className="text-[10px] text-stone-400">
+                  Khóa: <code>FACEBOOK_GROUP_READER_COOKIE</code>
                 </span>
               </div>
             </div>

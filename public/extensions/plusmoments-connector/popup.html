@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlusMoments — Đồng Bộ Group & Phiên Đọc</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 360px;
+      background: #FAF7F2;
+      color: #1C1917;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 16px;
+      line-height: 1.45;
+    }
+    .header {
+      border-bottom: 1px solid rgba(166, 130, 86, 0.28);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+    .eyebrow {
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #A68256;
+      font-weight: 700;
+    }
+    .title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 17px;
+      font-weight: 500;
+      color: #1C1917;
+      margin-top: 3px;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #57534E;
+      margin-top: 2px;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: background 0.2s ease, opacity 0.2s ease;
+    }
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: #1C1917;
+      color: #FAF7F2;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: #A68256;
+    }
+    .btn-accent {
+      background: #FDFBF7;
+      color: #1C1917;
+      border: 1px solid rgba(166, 130, 86, 0.55);
+    }
+    .btn-accent:hover:not(:disabled) {
+      background: #F3EDE4;
+    }
+    .status {
+      display: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      margin-bottom: 12px;
+      word-break: break-word;
+    }
+    .status.show { display: block; }
+    .status.success {
+      background: #ECFDF5;
+      border: 1px solid #A7F3D0;
+      color: #065F46;
+    }
+    .status.error {
+      background: #FFF1F2;
+      border: 1px solid #FECDD3;
+      color: #9F1239;
+    }
+    .status.info {
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      color: #92400E;
+    }
+    .config-box {
+      background: #FDFBF7;
+      border: 1px solid rgba(166, 130, 86, 0.25);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .config-toggle {
+      width: 100%;
+      background: none;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: #57534E;
+      cursor: pointer;
+    }
+    .config-fields {
+      margin-top: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .config-fields.open { display: flex; }
+    .field label {
+      display: block;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #78716C;
+      margin-bottom: 3px;
+      font-weight: 600;
+    }
+    .field input {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid #D6D3D1;
+      background: #FFFFFF;
+      font-size: 11.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #1C1917;
+    }
+    .field input:focus {
+      outline: none;
+      border-color: #A68256;
+    }
+    .btn-save {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: none;
+      background: #A68256;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .footer-note {
+      margin-top: 10px;
+      font-size: 10.5px;
+      color: #78716C;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="eyebrow">✦ PLUSMOMENTS CONNECTOR</div>
+    <div class="title">Đồng Bộ Group &amp; Phiên Đọc</div>
+    <div class="subtitle">Chỉ đọc bài đăng Group — Tuyệt đối không tự động bình luận.</div>
+  </div>
+
+  <div id="statusBox" class="status"></div>
+
+  <div class="actions">
+    <button id="btnSyncCookie" type="button" class="btn btn-primary">
+      <span>🔑</span>
+      <span>Tự Động Đồng Bộ Cookie Facebook Hiện Tại</span>
+    </button>
+
+    <button id="btnCapturePosts" type="button" class="btn btn-accent">
+      <span>⚡</span>
+      <span>Bắt Tất Cả Bài Viết Đang Mở Trên Tab Group Này</span>
+    </button>
+  </div>
+
+  <div class="config-box">
+    <button id="btnToggleConfig" type="button" class="config-toggle">
+      <span>⚙ Cấu hình máy chủ &amp; Mã đồng bộ</span>
+      <span id="configArrow">▾</span>
+    </button>
+    <div id="configFields" class="config-fields">
+      <div class="field">
+        <label for="serverUrlInput">Địa chỉ Website PlusMoments</label>
+        <input id="serverUrlInput" type="url" placeholder="https://plusmoments.vn" />
+      </div>
+      <div class="field">
+        <label for="syncTokenInput">Mã Đồng Bộ Nhanh (tự động sẵn khi tải ZIP)</label>
+        <input id="syncTokenInput" type="text" placeholder="pm_ing_..." />
+      </div>
+      <button id="btnSaveConfig" type="button" class="btn-save">Lưu Cấu Hình</button>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    PlusMoments Wedding Studio • plusmoments.vn
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
