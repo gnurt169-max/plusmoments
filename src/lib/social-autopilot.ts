@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import {
   AI_CLICHE_BLACKLIST,
+  assembleFacebookFirstComment,
   buildFacebookFirstComment,
   EDITORIAL_STYLES,
   loadClusterVisionParts,
@@ -596,11 +597,10 @@ QUY TẮC BẮT BUỘC:
    - KHÔNG dùng dấu ngăn cách "---".
    - KHÔNG chèn bất kỳ đường link URL nào (https://..., plusmoments.vn/...) vào "caption" chính để tránh bị Facebook bóp reach (link chỉ đặt trong "firstComment").
    - KHÔNG nêu giá tiền số (VNĐ, triệu đồng, % giảm giá).
-3. QUY TẮC "NỐI MẠCH CẢM XÚC" CHO "firstComment" (45 – 75 TỪ, ZERO-TEMPLATE):
+3. QUY TẮC "NỐI MẠCH CẢM XÚC" CHO "firstCommentLead" (45 – 70 TỪ, CHỈ VIẾT LỜI DẪN — KHÔNG GÕ URL):
    - CẤM TUYỆT ĐỐI câu rập khuôn kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé...".
-   - Phải viết riêng nối tiếp trực tiếp 1 chi tiết đắt giá vừa nhắc trong "caption" (tên cặp đôi, ánh sáng lễ đường/nắng chiều, trang phục áo dài/váy cưới, khoảnh khắc gia đình...), dùng tối đa 1 icon ✦.
-   - Dòng 1: 1–2 câu ngắn nối mạch cảm xúc từ caption.
-   - Dòng 2: Mời dâu rể xem trọn bộ ảnh chất lượng cao tại đúng đường link đích và gợi ý nhắn Zalo ${effectiveHotline} nếu cần tư vấn concept/lịch chụp riêng.
+   - Viết 2–3 câu hoàn chỉnh, trọn ý, kết thúc bằng dấu chấm câu rõ ràng (.), nối tiếp trực tiếp 1 chi tiết đắt giá vừa nhắc trong "caption" (tên cặp đôi, ánh sáng lễ đường/nắng chiều, trang phục áo dài/váy cưới, khoảnh khắc gia đình...).
+   - KHÔNG tự gõ lại đường link URL hay số Zalo (hệ thống sẽ tự động nối đường link đích sạch xuống dòng mới ở cuối).
 4. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI:
 ${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}`;
 
@@ -638,7 +638,7 @@ ${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}
 CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKDOWN):
 {
   "caption": "Nội dung bài đăng chính (Zero-Link)...",
-  "firstComment": "Bình luận đầu tiên 45–75 từ nối mạch cảm xúc từ caption trên, gồm 2 dòng (dòng 1 nối chi tiết đắt giá, dòng 2 dẫn link ${targetAlbumUrl} và Zalo ${effectiveHotline})"
+  "firstCommentLead": "2–3 câu lời dẫn cảm xúc trọn ý (45–70 từ, kết thúc bằng dấu chấm câu rõ ràng, nối tiếp chi tiết đắt giá trong caption, KHÔNG chèn URL)"
 }`;
 
   // 6. Call Gemini Multimodal API (temperature = 0.85, structured JSON)
@@ -676,6 +676,7 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
             contents: [{ role: 'user', parts: requestParts }],
             generationConfig: {
               temperature: 0.85,
+              maxOutputTokens: 2048,
               responseMimeType: 'application/json',
             },
           }),
@@ -693,8 +694,17 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
             const parsed = JSON.parse(cleaned);
             if (parsed && typeof parsed.caption === 'string' && parsed.caption.trim()) {
               generatedCaption = parsed.caption.trim();
-              if (typeof parsed.firstComment === 'string' && parsed.firstComment.trim()) {
-                generatedFirstComment = parsed.firstComment.trim();
+              const leadRaw =
+                (typeof parsed.firstCommentLead === 'string' && parsed.firstCommentLead.trim()) ||
+                (typeof parsed.firstComment === 'string' && parsed.firstComment.trim()) ||
+                '';
+              if (leadRaw) {
+                generatedFirstComment = assembleFacebookFirstComment({
+                  leadText: leadRaw,
+                  url: targetAlbumUrl,
+                  type: 'album',
+                  hotline: effectiveHotline,
+                });
               }
               break;
             }
@@ -822,16 +832,16 @@ export async function generateContextFirstCommentWithGemini(params: {
       m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
   );
 
-  const systemInstruction = `Bạn là Creative Copywriter của PlusMoments — Wedding Pictures & Films (plusmoments.vn, Zalo ${effectiveHotline}).
-Hãy viết ĐÚNG 1 Bình Luận Đầu Tiên (Auto First Comment) cho bài đăng Fanpage Facebook vừa tạo theo chuẩn "Nối Mạch Cảm Xúc" (Zero-Template):
+  const systemInstruction = `Bạn là Creative Copywriter của PlusMoments — Wedding Pictures & Films (plusmoments.vn).
+Hãy viết ĐÚNG PHẦN LỜI DẪN CẢM XÚC cho Bình Luận Đầu Tiên (Auto First Comment) theo chuẩn "Nối Mạch Cảm Xúc" (Zero-Template):
 
 QUY TẮC BẮT BUỘC:
-1. ĐỘ DÀI: 45 – 75 từ, gồm đúng 2 dòng gọn gàng, ấm áp, tinh tế. Dùng TỐI ĐA 1 icon ✦ (không dùng emoji rườm rà).
-2. CẤM TUYỆT ĐỐI câu khuôn mẫu cũ kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé...".
+1. CHỈ VIẾT PHẦN LỜI DẪN (2–3 câu hoàn chỉnh, trọn ý, kết thúc bằng dấu chấm câu rõ ràng — 45 đến 70 từ). KHÔNG tự gõ lại đường link URL hay số Zalo (hệ thống sẽ tự động nối đường link sạch & Zalo xuống dòng mới ngay sau lời dẫn của bạn).
+2. CẤM TUYỆT ĐỐI câu khuôn mẫu cũ kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé..." và cấm dùng emoji rườm rà.
 3. BẮT BUỘC KHỚP 100% NGỮ CẢNH BÀI VIẾT:
-   - Nếu là bài Bộ Sưu Tập (Album): Dòng 1 nối tiếp 1 chi tiết đắt giá nhất ngay trong Caption vừa đăng (tên cặp đôi, ánh sáng, trang phục, bối cảnh địa điểm, cảm xúc gia đình/bạn thân...). Dòng 2 mời dâu rể xem trọn bộ ảnh chất lượng cao tại ${cleanUrl} và gợi ý nhắn Zalo ${effectiveHotline} để tư vấn concept/lịch chụp riêng (không nêu giá số).
-   - Nếu là bài Cẩm Nang Cưới (Blog): Dòng 1 tóm tắt 1 mẹo thực chiến đắt giá nhất trong bài viết như lời nhắn nhủ chân thành cho cặp đôi sắp cưới. Dòng 2 dẫn link đọc trọn bài hướng dẫn chi tiết tại ${cleanUrl} và gợi ý nhắn Zalo ${effectiveHotline} nếu cần tư vấn thêm.
-4. Trả về trực tiếp nội dung bình luận (plain text), không bọc dấu ngoặc kép hay markdown.`;
+   - Nếu là bài Bộ Sưu Tập (Album): Nối tiếp 1 chi tiết đắt giá nhất ngay trong Caption vừa đăng (tên cặp đôi, ánh sáng, trang phục, bối cảnh địa điểm, cảm xúc gia đình/bạn thân...) và mời dâu rể cảm nhận trọn vẹn câu chuyện bộ ảnh (không nêu giá số).
+   - Nếu là bài Cẩm Nang Cưới (Blog): Tóm tắt 1 mẹo thực chiến đắt giá nhất trong bài viết như lời nhắn nhủ chân thành cho các cặp đôi sắp cưới.
+4. Trả về trực tiếp đoạn lời dẫn hoàn chỉnh (plain text), không bọc dấu ngoặc kép hay markdown.`;
 
   const userPrompt = `=== LOẠI BÀI ĐĂNG ===
 ${type === 'blog' ? 'Bài chia sẻ Cẩm Nang Cưới (BlogPost)' : 'Bài chia sẻ Bộ Sưu Tập Ảnh Cưới (Album)'}
@@ -839,11 +849,10 @@ ${params.title ? `- Tiêu đề: "${params.title}"` : ''}
 ${params.coupleNames ? `- Cặp đôi: "${params.coupleNames}"` : ''}
 ${params.location ? `- Bối cảnh / Địa điểm: "${params.location}"` : ''}
 ${params.concept ? `- Phong cách / Concept: "${params.concept}"` : ''}
-- Đường link đích bắt buộc chèn trong bình luận: ${cleanUrl}
 
 === CAPTION BÀI ĐĂNG HIỆN TẠI ===
 ${params.caption}
-${params.previousComment ? `\n=== BÌNH LUẬN CŨ (VIẾT KHÁC HẲN CÁCH MỞ ĐẦU CÂU NÀY) ===\n${params.previousComment}` : ''}`;
+${params.previousComment ? `\n=== LỜI DẪN CŨ (VIẾT KHÁC HẲN CÁCH MỞ ĐẦU CÂU NÀY) ===\n${params.previousComment}` : ''}`;
 
   for (const modelName of candidateModels) {
     try {
@@ -857,19 +866,20 @@ ${params.previousComment ? `\n=== BÌNH LUẬN CŨ (VIẾT KHÁC HẲN CÁCH M�
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.8, maxOutputTokens: 320 },
+          generationConfig: { temperature: 0.8, maxOutputTokens: 1024 },
         }),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(22000),
       });
 
       const data = await res.json().catch(() => null);
       const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
       if (res.ok && out) {
-        let cleaned = out.replace(/^["'“”]+|["'“”]+$/g, '').trim();
-        if (!cleaned.includes(cleanUrl)) {
-          cleaned = `${cleaned}\n${cleanUrl}`;
-        }
-        return cleaned;
+        return assembleFacebookFirstComment({
+          leadText: out,
+          url: cleanUrl,
+          type,
+          hotline: effectiveHotline,
+        });
       }
     } catch (err: any) {
       console.warn(`[FIRST_COMMENT_GEMINI] Model ${modelName} failed:`, err?.message);

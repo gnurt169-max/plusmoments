@@ -82,6 +82,31 @@ export function stripLinksFromFacebookCaption(rawCaption: string): string {
     .trim();
 }
 
+export function assembleFacebookFirstComment(params: {
+  leadText: string;
+  url: string;
+  type?: 'album' | 'blog';
+  hotline?: string | null;
+}): string {
+  const cleanUrl = (params.url || 'https://plusmoments.vn/bo-suu-tap').trim();
+  const hotline = (params.hotline || '0901 577 993').trim();
+  // Strip any accidental URLs or duplicate Zalo lines from the AI lead so code owns the footer 100%
+  const cleanLead = (params.leadText || '')
+    .replace(/https?:\/\/[^\s)]+/gi, '')
+    .replace(/\bplusmoments\.vn\/[^\s)]*/gi, '')
+    .replace(/zalo\s*tư\s*vấn[^.\n]*/gi, '')
+    .replace(/^["'“”✦✨📖\s]+|["'“”\s]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  const ctaLine =
+    params.type === 'blog'
+      ? `✦ Đọc trọn bài hướng dẫn chi tiết tại: ${cleanUrl}`
+      : `✦ Xem trọn bộ hình ảnh & chi tiết tại: ${cleanUrl}`;
+
+  return `${cleanLead}\n\n${ctaLine}\nZalo tư vấn concept riêng: ${hotline}`;
+}
+
 /**
  * Builds a context-aware fallback First Comment (45–75 words, Zero-Template)
  * carrying the clean destination URL and Zalo consultation line (0901 577 993).
@@ -106,7 +131,12 @@ export function buildFacebookFirstComment(params: {
     const topicPart = title
       ? `Một mẹo nhỏ nhưng cực kỳ quan trọng khi chuẩn bị cho chủ đề "${title}" là hai bạn nên chốt sớm nhịp ánh sáng và lịch trình thực tế để ngày cưới luôn thong dong, không bị chạy giờ.`
       : 'Một mẹo nhỏ giúp ngày cưới luôn nhẹ nhàng là hai bạn nên chuẩn bị trước lịch trình ánh sáng và trao đổi kỹ gu cảm xúc với ekip để từng khoảnh khắc lên hình thật tự nhiên.';
-    return `✦ ${topicPart}\nDâu rể có thể đọc trọn bài hướng dẫn chi tiết tại ${cleanUrl} hoặc nhắn Zalo ${hotline} nếu cần ekip PlusMoments tư vấn thêm nhé.`;
+    return assembleFacebookFirstComment({
+      leadText: topicPart,
+      url: cleanUrl,
+      type: 'blog',
+      hotline,
+    });
   }
 
   const storyLead = couple
@@ -115,7 +145,12 @@ export function buildFacebookFirstComment(params: {
       ? `Mỗi khung hình trong bộ "${title}"${location ? ` tại ${location}` : ''} đều được ekip giữ trọn ánh sáng tự nhiên và những nhịp cảm xúc chân thật nhất của ngày trọng đại.`
       : 'Điều ekip PlusMoments trân trọng nhất ở mỗi bộ ảnh cưới là giữ lại đúng ánh sáng thật và cảm xúc tự nhiên nhất để nhiều năm sau nhìn lại vẫn thấy nguyên vẹn rung động.';
 
-  return `✦ ${storyLead}\nMời hai bạn xem trọn bộ ảnh chất lượng cao tại ${cleanUrl}, hoặc nhắn Zalo ${hotline} để PlusMoments tư vấn concept và lịch chụp phù hợp cho riêng mình nhé.`;
+  return assembleFacebookFirstComment({
+    leadText: storyLead,
+    url: cleanUrl,
+    type: 'album',
+    hotline,
+  });
 }
 
 /**

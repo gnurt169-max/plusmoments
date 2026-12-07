@@ -1514,21 +1514,28 @@ export default function AdminSocialAutopilotPage() {
                                 <div className="w-7 h-7 rounded-full bg-[#1C1917] text-[#D4B996] text-[10px] font-serif font-bold flex items-center justify-center shrink-0 mt-0.5">
                                   PM
                                 </div>
-                                <div className="flex-1 bg-white rounded-2xl px-3 py-2 border border-stone-200/80 shadow-2xs space-y-1">
+                                <div className="flex-1 min-w-0 bg-white rounded-2xl px-3.5 py-2.5 border border-stone-200/80 shadow-2xs space-y-1.5">
                                   <p className="font-semibold text-[11px] text-stone-900">
                                     PlusMoments — Wedding Pictures &amp; Films
                                   </p>
                                   <textarea
-                                    rows={3}
+                                    rows={4}
                                     value={draftFc}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
                                       setFirstCommentDrafts((prev) => ({
                                         ...prev,
                                         [post.id]: e.target.value,
-                                      }))
-                                    }
+                                      }));
+                                      e.currentTarget.style.height = 'auto';
+                                      e.currentTarget.style.height = `${Math.max(108, e.currentTarget.scrollHeight)}px`;
+                                    }}
+                                    onBlur={() => {
+                                      if (isFcModified && !busy) {
+                                        handleSaveFirstComment(post);
+                                      }
+                                    }}
                                     placeholder="Bình luận đầu tiên khớp ngữ cảnh bài đăng..."
-                                    className="w-full text-xs text-stone-800 leading-relaxed bg-transparent border border-transparent hover:border-stone-200 focus:border-amber-500 focus:bg-stone-50/40 rounded-lg p-1 -m-1 focus:outline-none resize-y"
+                                    className="w-full min-h-[108px] text-xs sm:text-[13px] text-stone-800 leading-relaxed whitespace-pre-wrap break-words bg-transparent border border-transparent hover:border-stone-200 focus:border-amber-500 focus:bg-stone-50/40 rounded-lg p-1.5 -m-1 focus:outline-none resize-y"
                                   />
                                 </div>
                               </div>
