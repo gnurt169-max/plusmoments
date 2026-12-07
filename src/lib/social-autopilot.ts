@@ -4,6 +4,7 @@ import {
   assembleFacebookFirstComment,
   buildFacebookFirstComment,
   EDITORIAL_STYLES,
+  isCorruptedFirstComment,
   loadClusterVisionParts,
   pickEditorialStyle,
   stripLinksFromFacebookCaption,
@@ -684,7 +685,12 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
         });
 
         const raw = await res.json().catch(() => null);
-        const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+        const parts: any[] = raw?.candidates?.[0]?.content?.parts || [];
+        const textOut = parts
+          .filter((p) => !p?.thought && typeof p?.text === 'string')
+          .map((p) => p.text)
+          .join('\n')
+          .trim();
         if (res.ok && textOut) {
           const cleaned = textOut
             .replace(/^```(?:json)?\s*/i, '')
@@ -698,13 +704,16 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
                 (typeof parsed.firstCommentLead === 'string' && parsed.firstCommentLead.trim()) ||
                 (typeof parsed.firstComment === 'string' && parsed.firstComment.trim()) ||
                 '';
-              if (leadRaw) {
-                generatedFirstComment = assembleFacebookFirstComment({
+              if (leadRaw && !/\(\d{1,3}\)|\b\d{1,3}\)\s+\S+/.test(leadRaw)) {
+                const assembled = assembleFacebookFirstComment({
                   leadText: leadRaw,
                   url: targetAlbumUrl,
                   type: 'album',
                   hotline: effectiveHotline,
                 });
+                if (!isCorruptedFirstComment(assembled)) {
+                  generatedFirstComment = assembled;
+                }
               }
               break;
             }
@@ -833,15 +842,16 @@ export async function generateContextFirstCommentWithGemini(params: {
   );
 
   const systemInstruction = `Bạn là Creative Copywriter của PlusMoments — Wedding Pictures & Films (plusmoments.vn).
-Hãy viết ĐÚNG PHẦN LỜI DẪN CẢM XÚC cho Bình Luận Đầu Tiên (Auto First Comment) theo chuẩn "Nối Mạch Cảm Xúc" (Zero-Template):
+Hãy viết 1 đoạn bình luận tự nhiên dài 2–3 câu hoàn chỉnh (khoảng 45–65 từ) nối tiếp cảm xúc từ Caption bài viết:
 
 QUY TẮC BẮT BUỘC:
-1. CHỈ VIẾT PHẦN LỜI DẪN (2–3 câu hoàn chỉnh, trọn ý, kết thúc bằng dấu chấm câu rõ ràng — 45 đến 70 từ). KHÔNG tự gõ lại đường link URL hay số Zalo (hệ thống sẽ tự động nối đường link sạch & Zalo xuống dòng mới ngay sau lời dẫn của bạn).
-2. CẤM TUYỆT ĐỐI câu khuôn mẫu cũ kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé..." và cấm dùng emoji rườm rà.
-3. BẮT BUỘC KHỚP 100% NGỮ CẢNH BÀI VIẾT:
-   - Nếu là bài Bộ Sưu Tập (Album): Nối tiếp 1 chi tiết đắt giá nhất ngay trong Caption vừa đăng (tên cặp đôi, ánh sáng, trang phục, bối cảnh địa điểm, cảm xúc gia đình/bạn thân...) và mời dâu rể cảm nhận trọn vẹn câu chuyện bộ ảnh (không nêu giá số).
+1. Viết trực tiếp 2–3 câu văn xuôi tự nhiên, trọn ý, kết thúc bằng dấu chấm câu rõ ràng (.).
+2. TUYỆT ĐỐI KHÔNG đánh số từ, KHÔNG dùng ngoặc đơn đếm từ kiểu (1) (2)..., KHÔNG markdown, KHÔNG tự chèn URL hay số Zalo (hệ thống sẽ tự động nối đường link đích sạch xuống dưới).
+3. CẤM TUYỆT ĐỐI câu khuôn mẫu cũ kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé..." và cấm dùng emoji rườm rà.
+4. BẮT BUỘC KHỚP 100% NGỮ CẢNH BÀI VIẾT:
+   - Nếu là bài Bộ Sưu Tập (Album): Nối tiếp 1 chi tiết đắt giá nhất ngay trong Caption vừa đăng (tên cặp đôi, ánh sáng, trang phục, bối cảnh địa điểm, khoảnh khắc gia đình/bạn thân...) và mời dâu rể cảm nhận trọn vẹn câu chuyện bộ ảnh (không nêu giá số).
    - Nếu là bài Cẩm Nang Cưới (Blog): Tóm tắt 1 mẹo thực chiến đắt giá nhất trong bài viết như lời nhắn nhủ chân thành cho các cặp đôi sắp cưới.
-4. Trả về trực tiếp đoạn lời dẫn hoàn chỉnh (plain text), không bọc dấu ngoặc kép hay markdown.`;
+5. Chỉ trả về đúng đoạn lời dẫn hoàn chỉnh (plain text), không thêm giải thích hay dấu ngoặc kép.`;
 
   const userPrompt = `=== LOẠI BÀI ĐĂNG ===
 ${type === 'blog' ? 'Bài chia sẻ Cẩm Nang Cưới (BlogPost)' : 'Bài chia sẻ Bộ Sưu Tập Ảnh Cưới (Album)'}
@@ -852,7 +862,7 @@ ${params.concept ? `- Phong cách / Concept: "${params.concept}"` : ''}
 
 === CAPTION BÀI ĐĂNG HIỆN TẠI ===
 ${params.caption}
-${params.previousComment ? `\n=== LỜI DẪN CŨ (VIẾT KHÁC HẲN CÁCH MỞ ĐẦU CÂU NÀY) ===\n${params.previousComment}` : ''}`;
+${params.previousComment && !isCorruptedFirstComment(params.previousComment) ? `\n=== LỜI DẪN CŨ (VIẾT KHÁC HẲN CÁCH MỞ ĐẦU CÂU NÀY) ===\n${params.previousComment}` : ''}`;
 
   for (const modelName of candidateModels) {
     try {
@@ -866,20 +876,38 @@ ${params.previousComment ? `\n=== LỜI DẪN CŨ (VIẾT KHÁC HẲN CÁCH MỞ
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.8, maxOutputTokens: 1024 },
+          generationConfig: {
+            temperature: 0.75,
+            maxOutputTokens: 2048,
+          },
         }),
-        signal: AbortSignal.timeout(22000),
+        signal: AbortSignal.timeout(24000),
       });
 
       const data = await res.json().catch(() => null);
-      const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      const parts: any[] = data?.candidates?.[0]?.content?.parts || [];
+      const out = parts
+        .filter((p) => !p?.thought && typeof p?.text === 'string')
+        .map((p) => p.text)
+        .join('\n')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .trim();
+
       if (res.ok && out) {
-        return assembleFacebookFirstComment({
+        // Reject if model leaked word-numbering or stopped mid-sentence
+        if (/\(\d{1,3}\)\s*\S+|\b\d{1,3}\)\s+[a-zA-ZÀ-ỹ]/u.test(out)) {
+          console.warn(`[FIRST_COMMENT_GEMINI] Model ${modelName} leaked word numbering, trying next.`);
+          continue;
+        }
+        const assembled = assembleFacebookFirstComment({
           leadText: out,
           url: cleanUrl,
           type,
           hotline: effectiveHotline,
         });
+        if (!isCorruptedFirstComment(assembled)) {
+          return assembled;
+        }
       }
     } catch (err: any) {
       console.warn(`[FIRST_COMMENT_GEMINI] Model ${modelName} failed:`, err?.message);
@@ -1070,7 +1098,7 @@ export async function publishPostToFacebookGraphAPI(
 
     if (targetUrl) {
       firstCommentText =
-        post.firstComment && post.firstComment.trim().length > 0
+        post.firstComment && !isCorruptedFirstComment(post.firstComment)
           ? post.firstComment.trim()
           : await generateContextFirstCommentWithGemini({
               caption: sanitizedCaption,

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
+import { isCorruptedFirstComment } from '@/lib/facebook-editorial-engine';
 import {
   buildVietnamScheduledDate,
   generateSingleAutoPost,
@@ -139,12 +140,12 @@ export async function GET(request: Request) {
 
     let todayPosts = await enrichPostsWithAlbums(todayPostsRaw);
 
-    // One-time auto-backfill for existing posts in Today's Queue that don't yet have a context-matched firstComment
-    const missingFirstComment = todayPosts.filter((p) => !p.firstComment || !p.firstComment.trim());
-    if (missingFirstComment.length > 0) {
+    // Auto-repair any existing post in Today's Queue whose firstComment is missing, corrupted (e.g. "16) ..."), or truncated mid-sentence
+    const corruptedOrMissing = todayPosts.filter((p) => isCorruptedFirstComment(p.firstComment));
+    if (corruptedOrMissing.length > 0) {
       const backfilledMap = new Map<string, string | null>();
       await Promise.all(
-        missingFirstComment.slice(0, 6).map(async (p) => {
+        corruptedOrMissing.slice(0, 6).map(async (p) => {
           try {
             const updated = await regenerateFirstCommentForPost(p.id);
             backfilledMap.set(p.id, updated.firstComment);

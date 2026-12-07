@@ -82,6 +82,27 @@ export function stripLinksFromFacebookCaption(rawCaption: string): string {
     .trim();
 }
 
+/**
+ * Detects whether a saved firstComment is empty, contains leaked AI word-numbering
+ * (e.g. "16) khoảnh (17) khắc"), or was cut off mid-sentence before the footer link.
+ */
+export function isCorruptedFirstComment(text?: string | null): boolean {
+  const trimmed = (text || '').trim();
+  if (!trimmed || trimmed.length < 30) return true;
+  // Detect word-numbering artifacts like "(16)" or "16) khoảnh"
+  if (/\(\d{1,3}\)\s*\S+|\b\d{1,3}\)\s+[a-zA-ZÀ-ỹ]/u.test(trimmed)) {
+    return true;
+  }
+  // Extract the lead paragraph before the "✦ Xem trọn" / "✦ Đọc trọn" footer
+  const leadPart = trimmed.split(/\n\s*✦/)[0]?.trim() || trimmed;
+  if (leadPart.length < 25) return true;
+  // Lead must end with proper sentence punctuation (not cut off mid-word)
+  if (!/[.!?…]$/.test(leadPart)) {
+    return true;
+  }
+  return false;
+}
+
 export function assembleFacebookFirstComment(params: {
   leadText: string;
   url: string;
@@ -90,11 +111,13 @@ export function assembleFacebookFirstComment(params: {
 }): string {
   const cleanUrl = (params.url || 'https://plusmoments.vn/bo-suu-tap').trim();
   const hotline = (params.hotline || '0901 577 993').trim();
-  // Strip any accidental URLs or duplicate Zalo lines from the AI lead so code owns the footer 100%
+  // Strip any accidental URLs, duplicate Zalo lines, or word-numbering artifacts
   const cleanLead = (params.leadText || '')
     .replace(/https?:\/\/[^\s)]+/gi, '')
     .replace(/\bplusmoments\.vn\/[^\s)]*/gi, '')
     .replace(/zalo\s*tư\s*vấn[^.\n]*/gi, '')
+    .replace(/\(\d{1,3}\)\s*/g, '')
+    .replace(/\b\d{1,3}\)\s*/g, '')
     .replace(/^["'“”✦✨📖\s]+|["'“”\s]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
