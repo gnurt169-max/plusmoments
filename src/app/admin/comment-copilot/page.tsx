@@ -22,10 +22,10 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  KeyRound,
   Zap,
   RefreshCw,
   Download,
+  Radio,
 } from 'lucide-react';
 
 interface MonitoredSource {
@@ -63,9 +63,24 @@ interface CopilotConfig {
   webhookVerifyToken: string;
   fbConnected: boolean;
   fbPageId: string | null;
-  hasGroupReaderCookie?: boolean;
-  groupReaderCookieHint?: string | null;
   browserIngestKey?: string;
+}
+
+interface RadarStatus {
+  lastPingAt: string | null;
+  isOnline: boolean;
+  lastMode: string | null;
+  lastGroupName: string | null;
+}
+
+function formatSecondsAgoVi(isoDate: string | null, nowMs: number): string {
+  if (!isoDate) return '';
+  const diffSec = Math.max(1, Math.floor((nowMs - new Date(isoDate).getTime()) / 1000));
+  if (diffSec < 60) return `${diffSec} giây trước`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} phút trước`;
+  const hours = Math.floor(mins / 60);
+  return `${hours} giờ trước`;
 }
 
 function buildBookmarkletCode(origin: string, ingestKey: string): string {
@@ -138,14 +153,20 @@ export default function AdminCommentCopilotPage() {
   const [privateGroupName, setPrivateGroupName] = useState('');
   const [analyzingPrivatePost, setAnalyzingPrivatePost] = useState(false);
 
-  // Read-Only Facebook Group Session Cookie Config & 1-Click Bookmarklet
-  const [showCookiePanel, setShowCookiePanel] = useState(false);
-  const [cookieInput, setCookieInput] = useState('');
-  const [savingCookie, setSavingCookie] = useState(false);
+  // Real-Time Chrome Extension Radar Status & 1-Click Bookmarklet
+  const [showRadarPanel, setShowRadarPanel] = useState(false);
+  const [radarStatus, setRadarStatus] = useState<RadarStatus>({
+    lastPingAt: null,
+    isOnline: false,
+    lastMode: null,
+    lastGroupName: null,
+  });
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [regeneratingKey, setRegeneratingKey] = useState(false);
   const [siteOrigin, setSiteOrigin] = useState('https://plusmoments.vn');
   const bookmarkletLinkRef = useRef<HTMLAnchorElement | null>(null);
   const panelBookmarkletLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const knownOppIdsRef = useRef<Set<string>>(new Set());
 
   // Right Panel: Reply Drafts & Actions
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -163,29 +184,53 @@ export default function AdminCommentCopilotPage() {
     setTimeout(() => setToastMsg((curr) => (curr === msg ? null : curr)), 4500);
   };
 
-  const fetchData = async () => {
+  const fetchData = async (silent = false) => {
     try {
       const res = await fetch('/api/admin/comment-copilot', { cache: 'no-store' });
       const data = await res.json();
       if (res.ok && data.success) {
-        setSources(data.sources || []);
-        setOpportunities(data.opportunities || []);
+        const nextSources: MonitoredSource[] = data.sources || [];
+        const nextOpps: CommentOpportunity[] = data.opportunities || [];
+
+        setSources(nextSources);
         if (data.config) setConfig(data.config);
-        const drafts: Record<string, string> = {};
-        (data.opportunities || []).forEach((o: CommentOpportunity) => {
-          drafts[o.id] = o.suggestedReply;
+        if (data.radarStatus) setRadarStatus(data.radarStatus);
+
+        if (silent) {
+          const prevKnown = knownOppIdsRef.current;
+          const newlyArrived = nextOpps.filter(
+            (o) => o.sourceType === 'EXTERNAL_PAGE_SCAN' && !prevKnown.has(o.id)
+          );
+          if (newlyArrived.length > 0 && prevKnown.size > 0) {
+            showToast(
+              `✦ Có ${newlyArrived.length} bài đăng mới vừa từ Facebook Group đổ về!`
+            );
+          }
+        }
+
+        knownOppIdsRef.current = new Set(nextOpps.map((o) => o.id));
+        setOpportunities(nextOpps);
+
+        // Smart merge drafts: preserve any text Admin is currently typing/editing
+        setReplyDrafts((prevDrafts) => {
+          const merged = { ...prevDrafts };
+          nextOpps.forEach((o) => {
+            if (merged[o.id] === undefined) {
+              merged[o.id] = o.suggestedReply;
+            }
+          });
+          return merged;
         });
-        setReplyDrafts(drafts);
       }
     } catch (err) {
-      console.error('Load comment copilot error:', err);
+      if (!silent) console.error('Load comment copilot error:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    fetchData(false);
     if (typeof window !== 'undefined' && window.location?.origin) {
       setSiteOrigin(
         window.location.hostname === 'localhost'
@@ -193,6 +238,17 @@ export default function AdminCommentCopilotPage() {
           : 'https://plusmoments.vn'
       );
     }
+  }, []);
+
+  // Real-Time Live Feed: silently sync new posts & Radar status every 3 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setNowTick(Date.now());
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchData(true);
+      }
+    }, 3000);
+    return () => clearInterval(interval);
   }, []);
 
   const bookmarkletCode = useMemo(() => {
@@ -207,7 +263,7 @@ export default function AdminCommentCopilotPage() {
     if (panelBookmarkletLinkRef.current && bookmarkletCode) {
       panelBookmarkletLinkRef.current.setAttribute('href', bookmarkletCode);
     }
-  }, [bookmarkletCode, showCookiePanel]);
+  }, [bookmarkletCode, showRadarPanel]);
 
   const groupFeedPosts = useMemo(() => {
     const list = opportunities.filter((o) => o.sourceType === 'EXTERNAL_PAGE_SCAN');
@@ -505,36 +561,6 @@ export default function AdminCommentCopilotPage() {
     } catch {}
   };
 
-  const handleSaveGroupCookie = async (clear = false) => {
-    if (savingCookie) return;
-    setSavingCookie(true);
-    try {
-      const res = await fetch('/api/admin/comment-copilot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'save_group_cookie',
-          clear,
-          cookie: clear ? '' : cookieInput.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Không thể lưu Cookie.');
-      setConfig((prev) => ({
-        ...prev,
-        hasGroupReaderCookie: Boolean(data.hasGroupReaderCookie),
-        groupReaderCookieHint: data.groupReaderCookieHint || null,
-      }));
-      setCookieInput('');
-      if (!clear) setShowCookiePanel(false);
-      showToast(data.message || 'Đã cập nhật phiên đọc Group!');
-    } catch (err: any) {
-      alert(err?.message || 'Lỗi khi lưu phiên đọc Group.');
-    } finally {
-      setSavingCookie(false);
-    }
-  };
-
   const handleRegenerateIngestKey = async () => {
     if (regeneratingKey) return;
     if (!confirm('Tạo mã khóa Bookmarklet mới? Các Bookmarklet cũ đã lưu trên trình duyệt sẽ cần copy/kéo lại.')) {
@@ -582,32 +608,44 @@ export default function AdminCommentCopilotPage() {
           </p>
         </div>
 
-        {/* Right Controls: Session Status + Tabs */}
+        {/* Right Controls: Chrome Radar Real-Time Status + Tabs */}
         <div className="flex flex-col items-start md:items-end gap-2.5 self-start">
-          {/* Read-Only Group Session Status & Button */}
+          {/* Live Chrome Extension Radar Status Pill & Setup Button */}
           <div className="flex flex-wrap items-center gap-2">
-            {config.hasGroupReaderCookie ? (
-              <span
-                title={config.groupReaderCookieHint || 'Đã lưu bảo mật'}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Đã kết nối phiên đọc Group</span>
+            {radarStatus.isOnline && radarStatus.lastPingAt ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>
+                  Đang hoạt động • Đồng bộ {formatSecondsAgoVi(radarStatus.lastPingAt, nowTick)}
+                </span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                <span>Chưa gắn phiên đọc (Chỉ quét công khai)</span>
+                <span>
+                  {radarStatus.lastPingAt
+                    ? `Tín hiệu cuối: ${formatSecondsAgoVi(radarStatus.lastPingAt, nowTick)}`
+                    : 'Chờ tín hiệu Chrome Radar'}
+                </span>
               </span>
             )}
 
+            <a
+              href="/api/admin/comment-copilot/download-extension"
+              download="plusmoments-chrome-connector.zip"
+              className="px-3 py-1.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 text-[#D4B996]" />
+              <span>⬇ Tải Extension Radar Real-Time (.ZIP)</span>
+            </a>
+
             <button
               type="button"
-              onClick={() => setShowCookiePanel((v) => !v)}
+              onClick={() => setShowRadarPanel((v) => !v)}
               className="px-3 py-1.5 rounded-full bg-[#FDFBF7] hover:bg-[#F3EDE4] text-[#1C1917] border border-[#A68256]/40 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <KeyRound className="w-3.5 h-3.5 text-[#A68256]" />
-              <span>🔑 Kết Nối Phiên Đọc Group</span>
+              <Radio className="w-3.5 h-3.5 text-[#A68256]" />
+              <span>📡 Hướng Dẫn Radar</span>
             </button>
           </div>
 
@@ -652,22 +690,22 @@ export default function AdminCommentCopilotPage() {
         </div>
       </div>
 
-      {/* Collapsible Read-Only Facebook Session Cookie Configuration Card */}
-      {showCookiePanel && (
+      {/* Collapsible Chrome Radar Real-Time Setup & Status Card */}
+      {showRadarPanel && (
         <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/40 p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <h3 className="font-serif text-lg text-[#1C1917] font-medium flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[#A68256]" />
-                <span>Cấu Hình Phiên Đọc Group (Facebook Cookie — Chỉ Đọc)</span>
+                <Radio className="w-4 h-4 text-[#A68256]" />
+                <span>📡 Trạng Thái Chrome Radar Real-Time (v2.0)</span>
               </h3>
-              <p className="text-xs text-[#57534E] max-w-2xl">
-                Cookie chỉ được dùng ở chế độ <strong>Chỉ Đọc (Read-Only)</strong> để hệ thống đọc danh sách bài viết trong các Group cưới hỏi mà tài khoản phụ đã tham gia. <strong>Tuyệt đối không dùng để tự động đăng bình luận.</strong>
+              <p className="text-xs text-[#57534E] max-w-3xl">
+                Toàn bộ việc đọc bài đăng từ Facebook Group diễn ra <strong>trực tiếp trên trình duyệt Chrome của bạn</strong> (dùng chính phiên đăng nhập &amp; IP mạng thật nên không bao giờ bị Meta chặn lệch IP hay hết hạn Cookie) và bắn bài mới real-time về cột phải sau vài giây.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setShowCookiePanel(false)}
+              onClick={() => setShowRadarPanel(false)}
               className="text-xs text-stone-500 hover:text-stone-900 cursor-pointer"
             >
               Đóng ✕
@@ -675,17 +713,7 @@ export default function AdminCommentCopilotPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {/* OPTION 1 (RECOMMENDED): 1-Click Chrome Extension */}
-            <div className="lg:col-span-6 rounded-xl bg-[#F3EDE4]/75 border border-[#A68256]/30 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#1C1917]">
-                  Cách 1 — Tự Động 1-Chạm Qua Chrome Extension
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-[#1C1917] text-[#D4B996] text-[10px] font-semibold uppercase tracking-wider">
-                  Khuyên dùng
-                </span>
-              </div>
-
+            <div className="lg:col-span-7 rounded-xl bg-[#F3EDE4]/75 border border-[#A68256]/30 p-4 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <a
                   href="/api/admin/comment-copilot/download-extension"
@@ -693,7 +721,7 @@ export default function AdminCommentCopilotPage() {
                   className="px-3.5 py-2 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5 text-[#D4B996]" />
-                  <span>⬇ Tải Extension Chrome (1-Chạm Tự Lấy Cookie)</span>
+                  <span>⬇ Tải Extension Radar Real-Time (.ZIP)</span>
                 </a>
 
                 <button
@@ -718,20 +746,39 @@ export default function AdminCommentCopilotPage() {
 
               <ol className="list-decimal list-inside space-y-1 text-[11px] text-[#57534E] leading-relaxed">
                 <li>
-                  Bấm nút tải file ZIP &amp; <strong>giải nén</strong> ra thư mục trên máy tính (đã cài sẵn Mã Đồng Bộ).
+                  Tải file <code>plusmoments-chrome-connector.zip</code> &amp; <strong>giải nén</strong> (đã nhúng sẵn Mã Đồng Bộ).
                 </li>
                 <li>
-                  Mở <code className="px-1 py-0.5 bg-white rounded border border-stone-200 text-[#1C1917]">chrome://extensions</code> → bật <strong>Chế độ nhà phát triển</strong> → chọn <strong>&ldquo;Tải tiện ích đã giải nén&rdquo;</strong>.
+                  Mở <code className="px-1 py-0.5 bg-white rounded border border-stone-200 text-[#1C1917]">chrome://extensions</code> → bật <strong>Chế độ nhà phát triển</strong> → bấm <strong>&ldquo;Tải tiện ích đã giải nén&rdquo;</strong> chọn thư mục vừa giải nén.
                 </li>
                 <li>
-                  Bấm biểu tượng <strong>PlusMoments</strong> trên thanh Chrome để <strong>tự đồng bộ Cookie Facebook (gồm cả HttpOnly)</strong> hoặc <strong>bắt trực tiếp bài viết Group đang mở</strong>.
+                  Mở các Facebook Group cưới hỏi trên Chrome: Radar sẽ tự theo dõi real-time (<code>MutationObserver</code>) &amp; quét ngầm định kỳ các Group đã lưu, gửi bài mới tức thì về đây!
                 </li>
               </ol>
+            </div>
 
-              {/* Quick Bookmarklet alternative for team members */}
-              <div className="pt-2.5 border-t border-[#A68256]/20 flex flex-wrap items-center justify-between gap-2">
+            <div className="lg:col-span-5 rounded-xl bg-white border border-stone-200/90 p-4 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-[#1C1917]">
+                  Tín hiệu kết nối hiện tại
+                </p>
+                <p className="text-[11px] text-[#57534E] leading-relaxed">
+                  {radarStatus.isOnline && radarStatus.lastPingAt ? (
+                    <span className="text-emerald-700 font-medium">
+                      ● Chrome Radar đang hoạt động — nhận tín hiệu gần nhất {formatSecondsAgoVi(radarStatus.lastPingAt, nowTick)}
+                      {radarStatus.lastGroupName ? ` (${radarStatus.lastGroupName})` : ''}.
+                    </span>
+                  ) : (
+                    <span>
+                      Chưa nhận tín hiệu trong 5 phút gần đây. Hãy cài Extension hoặc mở một tab Facebook Group trên Chrome để Radar tự kích hoạt.
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div className="pt-2.5 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-[#57534E]">
-                  Hoặc không cần cài Extension (kéo lên Bookmarks Bar):
+                  Không cần cài Extension:
                 </span>
                 <a
                   ref={panelBookmarkletLinkRef}
@@ -743,67 +790,11 @@ export default function AdminCommentCopilotPage() {
                       'Hãy KÉO-THẢ nút "📌 Bookmarklet Bắt Bài Nhanh" lên thanh dấu trang (Bookmarks Bar) của Chrome/Safari!'
                     );
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#8E6D45] border border-[#A68256]/40 text-[11px] font-semibold cursor-grab active:cursor-grabbing select-none"
+                  className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#F3EDE4] text-[#8E6D45] border border-[#A68256]/40 text-[11px] font-semibold cursor-grab active:cursor-grabbing select-none"
                   title="Kéo thả lên thanh dấu trang Chrome/Safari"
                 >
                   📌 Bookmarklet Bắt Bài Nhanh
                 </a>
-              </div>
-            </div>
-
-            {/* OPTION 2 (FALLBACK): Manual Cookie Paste */}
-            <div className="lg:col-span-6 rounded-xl bg-white border border-stone-200/90 p-4 space-y-2.5 flex flex-col justify-between">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#1C1917]">
-                    Cách 2 — Dán Chuỗi Cookie Thủ Công (Dự Phòng)
-                  </span>
-                  {config.hasGroupReaderCookie && config.groupReaderCookieHint && (
-                    <span className="text-[11px] text-emerald-700 font-medium">
-                      ✓ {config.groupReaderCookieHint}
-                    </span>
-                  )}
-                </div>
-
-                <textarea
-                  rows={4}
-                  value={cookieInput}
-                  onChange={(e) => setCookieInput(e.target.value)}
-                  placeholder="Dán chuỗi Cookie trình duyệt vào đây nếu bạn muốn nhập thủ công (VD: c_user=100088123456; xs=42%3Aabc...; datr=...)"
-                  className="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-[#FAF7F2]/60 border border-stone-200 focus:outline-none focus:border-[#A68256]"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={savingCookie || !cookieInput.trim()}
-                    onClick={() => handleSaveGroupCookie(false)}
-                    className="px-4 py-2 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {savingCookie ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Save className="w-3.5 h-3.5" />
-                    )}
-                    <span>Lưu Phiên Đọc Group</span>
-                  </button>
-
-                  {config.hasGroupReaderCookie && (
-                    <button
-                      type="button"
-                      disabled={savingCookie}
-                      onClick={() => handleSaveGroupCookie(true)}
-                      className="px-3.5 py-2 rounded-full bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      Ngắt Kết Nối Cookie
-                    </button>
-                  )}
-                </div>
-                <span className="text-[10px] text-stone-400">
-                  Khóa: <code>FACEBOOK_GROUP_READER_COOKIE</code>
-                </span>
               </div>
             </div>
           </div>
@@ -1124,9 +1115,15 @@ export default function AdminCommentCopilotPage() {
           <div className="lg:col-span-8 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-serif text-xl text-[#1C1917] font-normal">
-                  Bài Đăng Tiềm Năng Từ Các Group ({groupFeedPosts.length})
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-serif text-xl text-[#1C1917] font-normal">
+                    Bài Đăng Tiềm Năng Từ Các Group ({groupFeedPosts.length})
+                  </h2>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>Live Feed • Tự cập nhật 3s</span>
+                  </span>
+                </div>
                 <p className="text-[11px] text-[#78716C]">
                   Kiểm duyệt nội dung &amp; bấm Copy để tự dán bình luận lên Facebook — tuyệt đối không auto-spam.
                 </p>
@@ -1165,15 +1162,26 @@ export default function AdminCommentCopilotPage() {
                 {groupFeedPosts.map((opp) => {
                   const meta = INTENT_META[opp.intentCategory] || INTENT_META.GENERAL;
                   const draft = replyDrafts[opp.id] ?? opp.suggestedReply;
+                  const isBrandNew =
+                    nowTick - new Date(opp.createdAt).getTime() <= 60 * 1000;
                   return (
                     <div
                       key={opp.id}
-                      className="rounded-2xl bg-white border border-stone-200 overflow-hidden shadow-2xs"
+                      className={`rounded-2xl bg-white border overflow-hidden shadow-2xs transition-all ${
+                        isBrandNew
+                          ? 'border-[#A68256] ring-2 ring-[#A68256]/20'
+                          : 'border-stone-200'
+                      }`}
                     >
                       {/* LAYER 1: FACEBOOK USER ORIGINAL POST */}
                       <div className="p-5 bg-[#FAF7F2]/80 border-b border-stone-200/80 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
+                            {isBrandNew && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#1C1917] text-[#D4B996] text-[10px] font-bold uppercase tracking-wider animate-pulse">
+                                ✦ MỚI VỪA ĐĂNG
+                              </span>
+                            )}
                             <span className="font-semibold text-sm text-[#1C1917]">
                               {opp.sourceName}
                             </span>

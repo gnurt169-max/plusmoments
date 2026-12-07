@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "PlusMoments — Đồng Bộ Group & Phiên Đọc",
-  "version": "1.0.0",
-  "description": "Tự động đồng bộ Cookie phiên đọc Facebook Group (Chỉ Đọc) và bắt bài viết tìm thợ về PlusMoments AI trong 1 chạm.",
+  "name": "PlusMoments — Real-Time Group Radar",
+  "version": "2.0.0",
+  "description": "Theo dõi bài đăng Facebook Group theo thời gian thực ngay trên Chrome và gửi về PlusMoments AI phân tích tức thì (Chỉ đọc, không auto-spam).",
   "permissions": [
-    "cookies",
-    "activeTab",
+    "alarms",
+    "tabs",
     "scripting",
-    "storage"
+    "storage",
+    "notifications"
   ],
   "host_permissions": [
     "https://*.facebook.com/*",
@@ -15,8 +16,23 @@
     "https://www.plusmoments.vn/*",
     "http://localhost:3000/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.facebook.com/groups/*",
+        "https://mbasic.facebook.com/groups/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "PlusMoments — Đồng Bộ Group & Phiên Đọc"
+    "default_title": "PlusMoments — Real-Time Group Radar"
   }
 }

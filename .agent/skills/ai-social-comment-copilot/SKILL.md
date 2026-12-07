@@ -63,16 +63,20 @@ Luôn phối hợp đồng bộ với:
 
 ---
 
-## 3.5. Hai Cơ Chế Bóc Tách Bài Đăng Thực Tế Từ Group Kín (Chống Tường Đăng Nhập Facebook)
+## 3.5. Kiến Trúc Real-Time Chrome Extension Group Radar (Chống Chặn Lệch IP Của Meta)
 
-Vì Facebook chặn request ẩn danh từ VPS đối với phần lớn Group kín, hệ thống hỗ trợ đồng thời **2 cơ chế đọc bài an toàn (Read-Only, tuyệt đối không tự động đăng bình luận)**:
+Vì Meta áp dụng **Session IP Binding** (chặn Cookie khi server VPS gửi request từ IP khác với trình duyệt người dùng), toàn bộ việc đọc bài đăng từ Facebook Group được thực hiện **trực tiếp trong trình duyệt Chrome của người dùng** (cùng phiên đăng nhập & IP thật) và bắn dữ liệu real-time về `plusmoments.vn`:
 
-1. **Cấu Hình Phiên Đọc Group (`FACEBOOK_GROUP_READER_COOKIE` lưu bảo mật trong `SocialAutoConfig.fbGroupReaderCookie`):**
-   - Giao diện `/admin/comment-copilot` hiển thị badge trạng thái (**`● Đã kết nối phiên đọc Group`** / **`○ Chưa gắn phiên đọc (Chỉ quét công khai)`**) kèm nút **`🔑 Kết Nối Phiên Đọc Group`** mở thẻ nhập Cookie (`c_user=...; xs=...`) của tài khoản phụ đã tham gia các Group cưới hỏi (không bao giờ trả raw cookie về client trong GET).
-   - `POST /api/admin/comment-copilot/scan-groups` đính kèm `Cookie` + Desktop Chrome `User-Agent` khi quét `mbasic.facebook.com` và `www.facebook.com`, bóc tách `<article>`, `div[data-ft]`, `[role="article"]` (tên người đăng, nội dung, permalink). Nếu Cookie hết hạn (Facebook vẫn trả trang login), báo rõ: *"Phiên Cookie đọc Group đã hết hạn, vui lòng cập nhật lại Cookie mới hoặc dùng nút Bookmarklet trên trình duyệt."*
-2. **Bookmarklet 1-Chạm Bắt Bài Trên Trình Duyệt (`POST /api/admin/comment-copilot/ingest-browser`):**
-   - Hoạt động **100% không cần Cookie/Token Facebook**, xác thực bằng mã khóa riêng `SocialAutoConfig.browserIngestKey` (`x-ingest-key` / `ingestKey`) và bật CORS cho `https://www.facebook.com` (`m.facebook.com`, `mbasic.facebook.com`, `web.facebook.com`).
-   - Trên `/admin/comment-copilot` có thẻ **`⚡ Bắt Bài Nhanh Khi Đang Lướt Group (Bookmarklet 1-Chạm)`** gồm nút kéo-thả lên Bookmarks Bar và nút **`Copy Mã`**: khi bấm trên tab Facebook Group đang mở, script tự quét `[role="article"]` đang hiển thị, gửi `{ authorName, postText, postUrl, groupName }` về `/api/admin/comment-copilot/ingest-browser`, chạy qua Gemini AI lọc bài tiềm năng và hiển thị thông báo nổi ngay góc màn hình Facebook.
+1. **Chrome Extension Manifest V3 (`public/extensions/plusmoments-connector/` — v2.0):**
+   - `manifest.json`: quyền `alarms`, `tabs`, `scripting`, `storage`, `notifications` (bỏ hoàn toàn `cookies`).
+   - `content.js`: tự chạy trên `https://www.facebook.com/groups/*` và `https://mbasic.facebook.com/groups/*`, dùng `MutationObserver` + quét định kỳ 10 giây, tự mở nút `"Xem thêm"`, trích xuất `[role="article"]` (`postUrl`, `authorName`, `groupName`, `postText`, `capturedAt`), chống trùng lặp trong `chrome.storage.local` và hiển thị huy hiệu `✦ PlusMoments Radar: Đang theo dõi real-time (Đã bắt X bài)`.
+   - `background.js`: đồng bộ danh sách Group từ `GET /api/admin/comment-copilot/sources` mỗi 2 phút qua `chrome.alarms`, tự quét ngầm luân phiên các Group đã lưu khi bật **Auto-Radar**, và gửi bài mới về `POST /api/admin/comment-copilot/ingest-realtime`.
+   - `popup.html` & `popup.js`: hiển thị trạng thái kết nối, công tắc bật/tắt **Radar Real-Time Tự Động**, nút **`⚡ Quét Ngay Bây Giờ`**, bộ đếm hôm nay và log 5 bài gần nhất.
+2. **Backend APIs & Live Feed trên `/admin/comment-copilot`:**
+   - `GET /api/admin/comment-copilot/download-extension`: đóng gói động file `plusmoments-chrome-connector.zip` kèm sẵn `default-config.json` (tự điền `serverUrl` + `syncToken`).
+   - `GET /api/admin/comment-copilot/sources` & `POST /api/admin/comment-copilot/ingest-realtime`: hỗ trợ CORS cho `chrome-extension://` & `https://www.facebook.com`, ghi nhận heartbeat của Extension, lọc trùng, chạy Gemini AI (`intentScore >= 5`) và lưu vào `SocialCommentOpportunity`.
+   - Giao diện `/admin/comment-copilot` loại bỏ ô dán Cookie thủ công, hiển thị thẻ **`📡 Trạng Thái Chrome Radar Real-Time`**, tự đồng bộ Live Feed mỗi **3 giây** (giữ nguyên nội dung Admin đang gõ) và gắn nhãn **`✦ MỚI VỪA ĐĂNG`** trong 60 giây đầu cho các bài mới đổ về.
+3. **Dự Phòng Không Cài Extension:** Giữ nút kéo-thả **`📌 Bookmarklet Bắt Bài Nhanh`** (`/ingest-browser`) cho bất kỳ thành viên nào muốn bắt bài nhanh trên Chrome/Safari.
 
 ---
 

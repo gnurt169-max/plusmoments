@@ -1,8 +1,13 @@
 const DEFAULT_SERVER_URL = 'https://plusmoments.vn';
 
+const connPill = document.getElementById('connPill');
+const connText = document.getElementById('connText');
+const statSent = document.getElementById('statSent');
+const statGroups = document.getElementById('statGroups');
+const toggleRadar = document.getElementById('toggleRadar');
+const btnScanNow = document.getElementById('btnScanNow');
 const statusBox = document.getElementById('statusBox');
-const btnSyncCookie = document.getElementById('btnSyncCookie');
-const btnCapturePosts = document.getElementById('btnCapturePosts');
+const logsList = document.getElementById('logsList');
 const btnToggleConfig = document.getElementById('btnToggleConfig');
 const configFields = document.getElementById('configFields');
 const configArrow = document.getElementById('configArrow');
@@ -15,9 +20,13 @@ function setStatus(message, type = 'info') {
   statusBox.className = `status show ${type}`;
 }
 
-function normalizeServerUrl(raw) {
-  const cleaned = (raw || DEFAULT_SERVER_URL).trim().replace(/\/+$/, '');
-  return /^https?:\/\//i.test(cleaned) ? cleaned : DEFAULT_SERVER_URL;
+function formatShortTime(iso) {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
 }
 
 async function loadBundledDefaultConfig() {
@@ -31,18 +40,121 @@ async function loadBundledDefaultConfig() {
   }
 }
 
-async function getConfig() {
-  const stored = await chrome.storage.local.get(['serverUrl', 'syncToken']);
+async function renderPopupState() {
+  const stored = await chrome.storage.local.get([
+    'serverUrl',
+    'syncToken',
+    'radarEnabled',
+    'connected',
+    'monitoredSources',
+    'todayDate',
+    'todaySentCount',
+    'recentLogs',
+  ]);
   const bundled = await loadBundledDefaultConfig();
 
-  const serverUrl = normalizeServerUrl(stored.serverUrl || bundled.serverUrl || DEFAULT_SERVER_URL);
+  const serverUrl = (stored.serverUrl || bundled.serverUrl || DEFAULT_SERVER_URL).trim();
   const syncToken = (stored.syncToken || bundled.syncToken || '').trim();
-
   serverUrlInput.value = serverUrl;
   syncTokenInput.value = syncToken;
 
-  return { serverUrl, syncToken };
+  toggleRadar.checked = stored.radarEnabled !== false;
+
+  const isConnected = Boolean(stored.connected);
+  connPill.className = isConnected ? 'conn-pill ok' : 'conn-pill';
+  connText.textContent = isConnected ? 'Đã kết nối' : 'Chưa đồng bộ';
+
+  const today = new Date().toISOString().slice(0, 10);
+  const sentToday = stored.todayDate === today ? Number(stored.todaySentCount || 0) : 0;
+  statSent.textContent = String(sentToday);
+
+  const sources = Array.isArray(stored.monitoredSources) ? stored.monitoredSources : [];
+  statGroups.textContent = String(sources.length);
+
+  const logs = Array.isArray(stored.recentLogs) ? stored.recentLogs : [];
+  if (logs.length === 0) {
+    logsList.className = 'empty-log';
+    logsList.textContent =
+      'Chưa có bài đăng nào được bắt. Mở một Facebook Group để Radar hoạt động ngay!';
+  } else {
+    logsList.className = '';
+    logsList.innerHTML = logs
+      .slice(0, 5)
+      .map(
+        (item) => `
+        <div class="log-item">
+          <div class="log-meta">
+            <span>${escapeHtml(item.groupName || 'Facebook Group')}</span>
+            <span>${formatShortTime(item.capturedAt)}</span>
+          </div>
+          <div class="log-text">${escapeHtml(item.snippet || '')}</div>
+        </div>
+      `
+      )
+      .join('');
+  }
 }
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+toggleRadar.addEventListener('change', async () => {
+  const enabled = toggleRadar.checked;
+  await chrome.storage.local.set({ radarEnabled: enabled, autoRadarEnabled: enabled });
+  const tabs = await chrome.tabs.query({ url: 'https://*.facebook.com/groups/*' });
+  for (const t of tabs) {
+    if (t.id) {
+      chrome.tabs.sendMessage(t.id, { type: 'RADAR_STATE_CHANGED', radarEnabled: enabled }).catch(() => {});
+    }
+  }
+  setStatus(
+    enabled
+      ? '✦ Đã bật Radar Real-Time Tự Động.'
+      : 'Đã tạm dừng Radar Real-Time.',
+    enabled ? 'success' : 'info'
+  );
+});
+
+btnScanNow.addEventListener('click', async () => {
+  btnScanNow.disabled = true;
+  setStatus('⚡ Đang quét bài viết mới ngay bây giờ...', 'info');
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab && tab.id && tab.url && /facebook\.com\/groups\//i.test(tab.url)) {
+      const res = await chrome.tabs.sendMessage(tab.id, { type: 'SCAN_NOW' }).catch(() => null);
+      if (res && res.received > 0) {
+        setStatus(
+          res.message ||
+            `✓ Đã gửi ${res.received} bài mới & lọc được ${res.saved || 0} bài tiềm năng về PlusMoments!`,
+          'success'
+        );
+      } else {
+        setStatus(
+          '✓ Đã kiểm tra tab Group hiện tại — chưa có bài đăng mới nào ngoài các bài đã gửi.',
+          'info'
+        );
+      }
+    } else {
+      await chrome.runtime.sendMessage({ type: 'SYNC_SOURCES_NOW' });
+      await chrome.runtime.sendMessage({ type: 'RUN_BACKGROUND_SWEEP_NOW' });
+      setStatus(
+        '✦ Đã kích hoạt quét ngầm Group đang theo dõi trên Chrome! Các bài mới sẽ đổ về /admin/comment-copilot sau vài giây.',
+        'success'
+      );
+    }
+    await renderPopupState();
+  } catch (err) {
+    setStatus(err?.message || 'Lỗi khi quét bài đăng.', 'error');
+  } finally {
+    btnScanNow.disabled = false;
+  }
+});
 
 btnToggleConfig.addEventListener('click', () => {
   const isOpen = configFields.classList.toggle('open');
@@ -50,203 +162,21 @@ btnToggleConfig.addEventListener('click', () => {
 });
 
 btnSaveConfig.addEventListener('click', async () => {
-  const serverUrl = normalizeServerUrl(serverUrlInput.value);
+  const serverUrl = (serverUrlInput.value || DEFAULT_SERVER_URL).trim().replace(/\/+$/, '');
   const syncToken = syncTokenInput.value.trim();
   await chrome.storage.local.set({ serverUrl, syncToken });
-  setStatus('✓ Đã lưu cấu hình kết nối PlusMoments.', 'success');
+  const synced = await chrome.runtime.sendMessage({ type: 'SYNC_SOURCES_NOW' });
+  await renderPopupState();
+  setStatus(
+    synced?.success
+      ? `✓ Đã kết nối PlusMoments & đồng bộ ${(synced.sources || []).length} Group!`
+      : 'Đã lưu cấu hình nhưng chưa kết nối được tới PlusMoments. Kiểm tra lại Mã Đồng Bộ.',
+    synced?.success ? 'success' : 'error'
+  );
 });
 
-// Button 1: Read full Facebook cookies (including HttpOnly xs & c_user) and sync to PlusMoments
-btnSyncCookie.addEventListener('click', async () => {
-  btnSyncCookie.disabled = true;
-  setStatus('Đang đọc trọn bộ Cookie phiên Facebook trên Chrome...', 'info');
-
-  try {
-    const { serverUrl, syncToken } = await getConfig();
-    const cookies = await chrome.cookies.getAll({ domain: 'facebook.com' });
-
-    if (!cookies || cookies.length === 0) {
-      throw new Error(
-        'Không tìm thấy phiên đăng nhập Facebook trên trình duyệt này. Hãy đăng nhập Facebook trước rồi bấm lại.'
-      );
-    }
-
-    const cookieMap = new Map();
-    for (const c of cookies) {
-      if (c && c.name && typeof c.value === 'string') {
-        cookieMap.set(c.name, c.value);
-      }
-    }
-
-    if (!cookieMap.has('c_user') || !cookieMap.has('xs')) {
-      throw new Error(
-        'Chưa thấy cookie c_user hoặc xs. Vui lòng mở facebook.com và đăng nhập tài khoản phụ đã vào các Group cưới hỏi.'
-      );
-    }
-
-    const cookieString = Array.from(cookieMap.entries())
-      .map(([k, v]) => `${k}=${v}`)
-      .join('; ');
-
-    const res = await fetch(`${serverUrl}/api/admin/comment-copilot/sync-cookie`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(syncToken ? { 'x-ingest-key': syncToken } : {}),
-      },
-      body: JSON.stringify({
-        cookie: cookieString,
-        syncToken: syncToken || undefined,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.success) {
-      throw new Error(
-        data.error ||
-          'Không thể đồng bộ Cookie. Hãy đăng nhập /admin trên PlusMoments hoặc dán Mã Đồng Bộ Nhanh trong phần Cấu hình.'
-      );
-    }
-
-    setStatus(
-      '✓ Đã đồng bộ phiên Facebook thành công! Quay lại web bấm Quét Group ngay.',
-      'success'
-    );
-  } catch (err) {
-    setStatus(err?.message || 'Lỗi khi đồng bộ Cookie Facebook.', 'error');
-  } finally {
-    btnSyncCookie.disabled = false;
-  }
+// Boot popup: render cached state & trigger fresh source sync
+renderPopupState().then(async () => {
+  await chrome.runtime.sendMessage({ type: 'SYNC_SOURCES_NOW' }).catch(() => {});
+  await renderPopupState();
 });
-
-// Function injected into the active Facebook Group tab to scrape visible [role="article"] posts
-function extractVisibleFacebookGroupPosts() {
-  const gEl = document.querySelector('h1 a, h1');
-  const groupName =
-    (gEl && gEl.innerText
-      ? gEl.innerText
-      : document.title.replace(/\s*\|\s*Facebook.*$/i, '')
-    ).trim() || 'Facebook Group';
-
-  const articles = Array.from(document.querySelectorAll('[role="article"]'));
-  const seen = new Set();
-  const posts = [];
-
-  for (const article of articles) {
-    if (posts.length >= 15) break;
-
-    const msgEl = article.querySelector(
-      '[data-ad-preview="message"], [data-ad-comet-preview="message"]'
-    );
-    let postText = '';
-    if (msgEl && msgEl.innerText) {
-      postText = msgEl.innerText;
-    } else {
-      const autoDirs = Array.from(article.querySelectorAll('div[dir="auto"]'));
-      postText = autoDirs
-        .map((d) => (d.innerText || '').trim())
-        .filter((s) => s.length >= 20)
-        .slice(0, 4)
-        .join(' ');
-    }
-
-    postText = (postText || '').replace(/\s+/g, ' ').trim();
-    if (postText.length < 20) continue;
-
-    const dedupKey = postText.slice(0, 70).toLowerCase();
-    if (seen.has(dedupKey)) continue;
-    seen.add(dedupKey);
-
-    const authorEl = article.querySelector('h2 strong, h3 strong, strong a, h2 a, h3 a');
-    const authorName =
-      (authorEl && authorEl.innerText ? authorEl.innerText : 'Thành viên Group').trim();
-
-    const linkEl = article.querySelector(
-      'a[href*="/posts/"], a[href*="/permalink/"], a[href*="story_fbid"]'
-    );
-    const postUrl =
-      linkEl && linkEl.href ? linkEl.href.split('?')[0] : window.location.href;
-
-    posts.push({
-      authorName,
-      postText: postText.slice(0, 1200),
-      postUrl,
-      groupName,
-    });
-  }
-
-  return {
-    groupName,
-    groupUrl: window.location.href,
-    posts,
-  };
-}
-
-// Button 2: Capture all visible posts on the currently open Facebook Group tab
-btnCapturePosts.addEventListener('click', async () => {
-  btnCapturePosts.disabled = true;
-  setStatus('Đang quét các bài viết hiển thị trên tab Group hiện tại...', 'info');
-
-  try {
-    const { serverUrl, syncToken } = await getConfig();
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-
-    if (!tab || !tab.id || !tab.url || !/facebook\.com/i.test(tab.url)) {
-      throw new Error('Hãy mở một tab Facebook Group (facebook.com/groups/...) rồi bấm nút này.');
-    }
-
-    const injected = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: extractVisibleFacebookGroupPosts,
-    });
-
-    const payload = injected?.[0]?.result;
-    if (!payload || !Array.isArray(payload.posts) || payload.posts.length === 0) {
-      throw new Error(
-        'Chưa thấy bài viết nào trên màn hình Group. Hãy cuộn xuống để Facebook tải bài viết rồi bấm lại!'
-      );
-    }
-
-    setStatus(
-      `⚡ Đang gửi ${payload.posts.length} bài viết từ "${payload.groupName}" về PlusMoments AI...`,
-      'info'
-    );
-
-    const res = await fetch(`${serverUrl}/api/admin/comment-copilot/ingest-browser`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(syncToken ? { 'x-ingest-key': syncToken } : {}),
-      },
-      body: JSON.stringify({
-        ingestKey: syncToken || undefined,
-        groupName: payload.groupName,
-        groupUrl: payload.groupUrl,
-        posts: payload.posts,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.success) {
-      throw new Error(
-        data.error ||
-          'Không gửi được bài viết. Hãy kiểm tra lại Mã Đồng Bộ Nhanh hoặc đăng nhập /admin trên PlusMoments.'
-      );
-    }
-
-    setStatus(
-      data.message ||
-        `✓ Đã gửi ${payload.posts.length} bài viết về PlusMoments AI thành công!`,
-      'success'
-    );
-  } catch (err) {
-    setStatus(err?.message || 'Lỗi khi bắt bài viết từ tab Facebook Group.', 'error');
-  } finally {
-    btnCapturePosts.disabled = false;
-  }
-});
-
-// Initialize config on popup open
-getConfig();

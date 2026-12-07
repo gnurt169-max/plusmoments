@@ -1112,17 +1112,71 @@ export interface BrowserIngestPostItem {
   postText: string;
   postUrl?: string;
   groupName?: string;
+  groupUrl?: string;
+}
+
+interface RadarHeartbeatState {
+  lastPingAt: string | null;
+  lastMode: string | null;
+  lastGroupName: string | null;
+}
+
+const globalForRadar = globalThis as unknown as {
+  __pmRadarHeartbeat?: RadarHeartbeatState;
+};
+
+export function recordRadarHeartbeat(meta?: { mode?: string; groupName?: string }) {
+  globalForRadar.__pmRadarHeartbeat = {
+    lastPingAt: new Date().toISOString(),
+    lastMode: meta?.mode || globalForRadar.__pmRadarHeartbeat?.lastMode || 'SYNC',
+    lastGroupName: meta?.groupName || globalForRadar.__pmRadarHeartbeat?.lastGroupName || null,
+  };
+}
+
+export async function getRadarHeartbeatStatus(): Promise<{
+  lastPingAt: string | null;
+  isOnline: boolean;
+  lastMode: string | null;
+  lastGroupName: string | null;
+}> {
+  const mem = globalForRadar.__pmRadarHeartbeat;
+  let lastPingAt = mem?.lastPingAt || null;
+
+  if (!lastPingAt) {
+    const latestExternal = await prisma.socialCommentOpportunity.findFirst({
+      where: { sourceType: 'EXTERNAL_PAGE_SCAN' },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    if (latestExternal?.createdAt) {
+      lastPingAt = latestExternal.createdAt.toISOString();
+    }
+  }
+
+  const isOnline = Boolean(
+    lastPingAt && Date.now() - new Date(lastPingAt).getTime() <= 5 * 60 * 1000
+  );
+
+  return {
+    lastPingAt,
+    isOnline,
+    lastMode: mem?.lastMode || null,
+    lastGroupName: mem?.lastGroupName || null,
+  };
 }
 
 /**
  * Processes posts extracted directly from the user's open Facebook Group tab via
- * the 1-Click Browser Bookmarklet: deduplicates, filters spam, runs Gemini AI intent
- * analysis + real plusmoments.vn URL matching, and saves qualified leads.
+ * the Chrome Extension Real-Time Radar or 1-Click Browser Bookmarklet:
+ * deduplicates, filters spam, runs Gemini AI intent analysis + real plusmoments.vn URL matching,
+ * and saves qualified leads (intentScore >= minScore, default 5).
  */
 export async function ingestBrowserGroupPosts(params: {
   posts: BrowserIngestPostItem[];
   defaultGroupName?: string;
   defaultGroupUrl?: string;
+  minScore?: number;
+  saveAll?: boolean;
 }): Promise<{
   receivedCount: number;
   savedCount: number;
@@ -1130,7 +1184,7 @@ export async function ingestBrowserGroupPosts(params: {
   filteredOutCount: number;
   savedOpportunities: any[];
 }> {
-  const { posts, defaultGroupName, defaultGroupUrl } = params;
+  const { posts, defaultGroupName, defaultGroupUrl, minScore = 5, saveAll = false } = params;
   const savedOpportunities: any[] = [];
   let skippedDuplicates = 0;
   let filteredOutCount = 0;
@@ -1144,23 +1198,23 @@ export async function ingestBrowserGroupPosts(params: {
       continue;
     }
 
-    if (SPAM_SELLER_REGEX.test(cleanText) && !LEAD_SEEKER_REGEX.test(cleanText)) {
+    if (!saveAll && SPAM_SELLER_REGEX.test(cleanText) && !LEAD_SEEKER_REGEX.test(cleanText)) {
       filteredOutCount += 1;
       continue;
     }
 
-    const postUrl = String(item.postUrl || defaultGroupUrl || '').trim() || null;
+    const postUrl = String(item.postUrl || item.groupUrl || defaultGroupUrl || '').trim() || null;
     const sourceName =
-      String(item.groupName || defaultGroupName || 'Facebook Group (Bookmarklet)').trim() ||
-      'Facebook Group (Bookmarklet)';
+      String(item.groupName || defaultGroupName || 'Facebook Group (Radar)').trim() ||
+      'Facebook Group (Radar)';
     const authorName = String(item.authorName || 'Thành viên Group Facebook').trim();
 
-    // Anti-duplicate check
+    // Anti-duplicate check by text prefix or exact permalink URL
     const existing = await prisma.socialCommentOpportunity.findFirst({
       where: {
         OR: [
           { commentText: { startsWith: cleanText.slice(0, 80) } },
-          ...(postUrl && /\/(posts|permalink)\/\d+/i.test(postUrl) ? [{ postUrl }] : []),
+          ...(postUrl && /\/(posts|permalink)\/\d+|story_fbid=/i.test(postUrl) ? [{ postUrl }] : []),
         ],
       },
       select: { id: true },
@@ -1177,7 +1231,7 @@ export async function ingestBrowserGroupPosts(params: {
       sourceName,
     });
 
-    if (!analysis.isPhotographerRequest || analysis.intentScore < 6) {
+    if (!saveAll && (!analysis.isPhotographerRequest || analysis.intentScore < minScore)) {
       filteredOutCount += 1;
       continue;
     }

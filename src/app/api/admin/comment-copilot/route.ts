@@ -9,6 +9,7 @@ import {
   analyzeDirectPostLeadWithGemini,
   fetchPublicFacebookPostSnippets,
   getGroupReaderCookieConfig,
+  getRadarHeartbeatStatus,
   parseRawCommentsBlock,
   regenerateReplyForOpportunity,
   sendFacebookCommentReplyAndPrivateMessage,
@@ -54,20 +55,22 @@ export async function GET() {
     const auth = await requireCommentCopilotAccess();
     if (!auth.authorized) return auth.response;
 
-    const [sources, opportunities, config, pendingCount, readerConfig] = await Promise.all([
-      prisma.monitoredSocialSource.findMany({
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.socialCommentOpportunity.findMany({
-        orderBy: [{ createdAt: 'desc' }],
-        take: 100,
-      }),
-      getOrCreateSocialAutoConfig(),
-      prisma.socialCommentOpportunity.count({
-        where: { status: 'PENDING', intentScore: { gte: 6 } },
-      }),
-      getGroupReaderCookieConfig(),
-    ]);
+    const [sources, opportunities, config, pendingCount, readerConfig, radarStatus] =
+      await Promise.all([
+        prisma.monitoredSocialSource.findMany({
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.socialCommentOpportunity.findMany({
+          orderBy: [{ createdAt: 'desc' }],
+          take: 100,
+        }),
+        getOrCreateSocialAutoConfig(),
+        prisma.socialCommentOpportunity.count({
+          where: { status: 'PENDING', intentScore: { gte: 5 } },
+        }),
+        getGroupReaderCookieConfig(),
+        getRadarHeartbeatStatus(),
+      ]);
 
     const creds = resolveFacebookCredentials(config);
 
@@ -76,6 +79,7 @@ export async function GET() {
       pendingCount,
       sources,
       opportunities,
+      radarStatus,
       config: {
         autoReplyComments: Boolean(config.autoReplyComments),
         autoPrivateReply: Boolean(config.autoPrivateReply),
