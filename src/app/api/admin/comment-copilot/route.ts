@@ -5,6 +5,8 @@ import { hasModulePermission } from '@/lib/rbac';
 import { getOrCreateSocialAutoConfig, resolveFacebookCredentials } from '@/lib/social-autopilot';
 import {
   analyzeCommentsWithGemini,
+  analyzeDirectPostLeadWithGemini,
+  fetchPublicFacebookPostSnippets,
   parseRawCommentsBlock,
   sendFacebookCommentReplyAndPrivateMessage,
 } from '@/lib/comment-copilot';
@@ -98,76 +100,260 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const action = String(body.action || '').trim();
 
-    // 1. Analyze pasted post context + comments from external Facebook Page/Group
+    // 1. Analyze Direct Post ("Tìm thợ / Tìm chụp"), Post + Comments, OR Batch Multi-URLs
     if (action === 'analyze_paste') {
-      const sourceName = String(body.sourceName || 'Cộng đồng Cưới Hỏi Facebook').trim();
+      const sourceName = String(body.sourceName || 'Hội Nhóm Cưới Hỏi Facebook').trim();
       const postTitle = String(body.postTitle || '').trim();
-      const postUrl = String(body.postUrl || '').trim() || null;
+      const rawPostUrl = String(body.postUrl || '').trim();
       const postContext = String(body.postContext || postTitle || '').trim();
       const rawCommentsText = String(body.rawCommentsText || '').trim();
 
-      if (!rawCommentsText) {
+      // Detect if user pasted multiple Facebook URLs (Batch URL Mode: 1 URL per line in postUrl or postContext)
+      const batchUrlLines = rawPostUrl
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^https?:\/\//i.test(l));
+
+      if (!rawPostUrl && !postContext && !rawCommentsText) {
         return NextResponse.json(
-          { success: false, error: 'Vui lòng dán ít nhất 1 bình luận để AI phân tích.' },
+          {
+            success: false,
+            error: 'Vui lòng dán ít nhất Link bài viết tìm thợ, Nội dung bài đăng hoặc Danh sách bình luận.',
+          },
           { status: 400 }
         );
       }
 
-      const parsedComments = parseRawCommentsBlock(rawCommentsText);
-      if (parsedComments.length === 0) {
-        return NextResponse.json(
-          { success: false, error: 'Không nhận diện được nội dung bình luận hợp lệ.' },
-          { status: 400 }
-        );
-      }
+      const savedOpportunities: any[] = [];
 
-      const analyzedList = await analyzeCommentsWithGemini({
-        postContext,
-        comments: parsedComments,
-        sourceName,
-      });
+      // Mode A: Batch Multi-URL Mode (>= 2 URLs pasted)
+      if (batchUrlLines.length >= 2) {
+        for (const singleUrl of batchUrlLines.slice(0, 10)) {
+          const fetched = await fetchPublicFacebookPostSnippets(singleUrl);
+          const snippetText =
+            fetched.snippets[0]?.text ||
+            postContext ||
+            `Bài đăng tìm thợ chụp ảnh cưới tại ${singleUrl}`;
+          const directLead = await analyzeDirectPostLeadWithGemini({
+            postContext: snippetText,
+            postUrl: fetched.resolvedUrl || singleUrl,
+            sourceName,
+          });
 
-      const savedOpportunities = [];
-      let highIntentCount = 0;
-
-      for (const item of analyzedList) {
-        const isHighIntent = item.intentScore >= 6;
-        if (isHighIntent) highIntentCount += 1;
-
-        // Persist qualified opportunities (intentScore >= 6) into queue
-        if (isHighIntent) {
           const created = await prisma.socialCommentOpportunity.create({
             data: {
               sourceType: 'EXTERNAL_PAGE_SCAN',
               sourceName,
-              postTitle: postTitle || postContext.slice(0, 120) || 'Bài đăng cộng đồng',
-              postUrl,
-              commenterName: item.commenterName,
-              commentText: item.commentText,
-              intentCategory: item.intentCategory,
-              intentScore: item.intentScore,
-              matchedContentTitle: item.matchedContentTitle,
-              matchedContentUrl: item.matchedContentUrl,
-              suggestedReply: item.suggestedReply,
-              privateReplyText: item.privateReplyText,
+              postTitle: directLead.detectedDate
+                ? `Tìm thợ ngày ${directLead.detectedDate}${directLead.detectedLocation ? ` • ${directLead.detectedLocation}` : ''}`
+                : snippetText.slice(0, 110),
+              postUrl: fetched.resolvedUrl || singleUrl,
+              commenterName: 'Chủ Bài Viết Tìm Thợ (Direct Post Lead)',
+              commentText:
+                directLead.calendarInsight
+                  ? `${snippetText}\n📅 ${directLead.calendarInsight}`
+                  : snippetText,
+              intentCategory: directLead.intentCategory,
+              intentScore: directLead.intentScore,
+              matchedContentTitle: directLead.matchedContentTitle,
+              matchedContentUrl: directLead.matchedContentUrl,
+              suggestedReply: directLead.studioPitchReply,
+              privateReplyText: directLead.softShareReply,
               status: 'PENDING',
             },
           });
           savedOpportunities.push(created);
         }
+
+        return NextResponse.json({
+          success: true,
+          totalScanned: batchUrlLines.length,
+          highIntentCount: savedOpportunities.length,
+          savedOpportunities,
+          message: `✦ Đã phân tích hàng loạt ${savedOpportunities.length} link bài tìm thợ và soạn sẵn 2 phương án câu chào cho từng bài!`,
+        });
+      }
+
+      const singlePostUrl = batchUrlLines[0] || rawPostUrl || null;
+
+      // Mode B: Direct Post-Level Lead Analysis (runs whenever postUrl or postContext is provided!)
+      let directPostLeadCreated = false;
+      if (singlePostUrl || postContext) {
+        let effectiveContext = postContext;
+        if (!effectiveContext && singlePostUrl) {
+          const fetched = await fetchPublicFacebookPostSnippets(singlePostUrl);
+          effectiveContext =
+            fetched.snippets[0]?.text ||
+            `Khách đăng bài tìm ekip chụp ảnh cưới tại ${sourceName} (${singlePostUrl})`;
+        }
+
+        const directLead = await analyzeDirectPostLeadWithGemini({
+          postContext: effectiveContext,
+          postUrl: singlePostUrl,
+          sourceName,
+        });
+
+        if (directLead.isPhotographerRequest || !rawCommentsText) {
+          const created = await prisma.socialCommentOpportunity.create({
+            data: {
+              sourceType: 'EXTERNAL_PAGE_SCAN',
+              sourceName,
+              postTitle: directLead.detectedDate
+                ? `Tìm thợ ngày ${directLead.detectedDate}${directLead.detectedLocation ? ` • ${directLead.detectedLocation}` : ''}`
+                : postTitle || effectiveContext.slice(0, 110),
+              postUrl: singlePostUrl,
+              commenterName: 'Chủ Bài Viết Tìm Thợ (Direct Post Lead)',
+              commentText: directLead.calendarInsight
+                ? `${effectiveContext}\n📅 ${directLead.calendarInsight}`
+                : effectiveContext,
+              intentCategory: directLead.intentCategory,
+              intentScore: directLead.intentScore,
+              matchedContentTitle: directLead.matchedContentTitle,
+              matchedContentUrl: directLead.matchedContentUrl,
+              suggestedReply: directLead.studioPitchReply,
+              privateReplyText: directLead.softShareReply,
+              status: 'PENDING',
+            },
+          });
+          savedOpportunities.push(created);
+          directPostLeadCreated = true;
+        }
+      }
+
+      // Mode C: Optional Comment List Analysis (if user also pasted comments below the post)
+      let commentHighIntentCount = 0;
+      let totalCommentsScanned = 0;
+      if (rawCommentsText) {
+        const parsedComments = parseRawCommentsBlock(rawCommentsText);
+        totalCommentsScanned = parsedComments.length;
+        if (parsedComments.length > 0) {
+          const analyzedList = await analyzeCommentsWithGemini({
+            postContext,
+            comments: parsedComments,
+            sourceName,
+          });
+
+          for (const item of analyzedList) {
+            if (item.intentScore >= 6) {
+              commentHighIntentCount += 1;
+              const created = await prisma.socialCommentOpportunity.create({
+                data: {
+                  sourceType: 'EXTERNAL_PAGE_SCAN',
+                  sourceName,
+                  postTitle: postTitle || postContext.slice(0, 120) || 'Bài đăng cộng đồng',
+                  postUrl: singlePostUrl,
+                  commenterName: item.commenterName,
+                  commentText: item.commentText,
+                  intentCategory: item.intentCategory,
+                  intentScore: item.intentScore,
+                  matchedContentTitle: item.matchedContentTitle,
+                  matchedContentUrl: item.matchedContentUrl,
+                  suggestedReply: item.suggestedReply,
+                  privateReplyText: item.privateReplyText,
+                  status: 'PENDING',
+                },
+              });
+              savedOpportunities.push(created);
+            }
+          }
+        }
       }
 
       return NextResponse.json({
         success: true,
-        totalScanned: analyzedList.length,
-        highIntentCount,
-        ignoredCount: analyzedList.length - highIntentCount,
+        totalScanned: totalCommentsScanned + (directPostLeadCreated ? 1 : 0),
+        highIntentCount: savedOpportunities.length,
         savedOpportunities,
-        allAnalyzed: analyzedList,
         message:
-          highIntentCount > 0
-            ? `✨ AI đã phát hiện ${highIntentCount}/${analyzedList.length} bình luận tiềm năng (điểm ≥ 6) và ghép sẵn bài viết PlusMoments khớp nhất!`
-            : `Đã quét ${analyzedList.length} bình luận nhưng chưa có bình luận nào có nhu cầu chụp cưới rõ ràng (điểm ≥ 6).`,
+          directPostLeadCreated && commentHighIntentCount > 0
+            ? `✦ Đã soạn 2 phương án chào Chủ Bài Viết Tìm Thợ + phát hiện thêm ${commentHighIntentCount} bình luận tiềm năng!`
+            : directPostLeadCreated
+              ? `✦ Đã phân tích bài đăng tìm thợ (kèm tra cứu Lịch Đỏ–Xanh) và soạn sẵn 2 phương án câu trả lời!`
+              : commentHighIntentCount > 0
+                ? `✦ AI đã phát hiện ${commentHighIntentCount}/${totalCommentsScanned} bình luận tiềm năng!`
+                : 'Chưa phát hiện bình luận nào có nhu cầu chụp cưới rõ ràng (điểm ≥ 6).',
+      });
+    }
+
+    // 1.5. Saved Group Radar Scanner (Scan 1 specific group or ALL active MonitoredSocialSources)
+    if (action === 'scan_sources') {
+      const targetSourceId = typeof body.sourceId === 'string' && body.sourceId.trim() ? body.sourceId.trim() : null;
+      const targetSources = targetSourceId
+        ? await prisma.monitoredSocialSource.findMany({ where: { id: targetSourceId } })
+        : await prisma.monitoredSocialSource.findMany({ where: { isActive: true } });
+
+      if (targetSources.length === 0) {
+        return NextResponse.json(
+          { success: false, error: 'Chưa có Fanpage / Hội nhóm nào trong danh sách theo dõi.' },
+          { status: 400 }
+        );
+      }
+
+      let foundLeadsCount = 0;
+      const privateGroupNames: string[] = [];
+      const savedOpportunities: any[] = [];
+
+      for (const src of targetSources.slice(0, 8)) {
+        const fetched = await fetchPublicFacebookPostSnippets(src.pageUrl);
+        if (fetched.requiresLogin) {
+          privateGroupNames.push(src.name);
+          continue;
+        }
+
+        for (const snippet of fetched.snippets.slice(0, 3)) {
+          // Deduplicate against already saved opportunities with same commentText
+          const exists = await prisma.socialCommentOpportunity.findFirst({
+            where: { commentText: { startsWith: snippet.text.slice(0, 80) } },
+            select: { id: true },
+          });
+          if (exists) continue;
+
+          const directLead = await analyzeDirectPostLeadWithGemini({
+            postContext: snippet.text,
+            postUrl: snippet.url || src.pageUrl,
+            sourceName: src.name,
+          });
+
+          const created = await prisma.socialCommentOpportunity.create({
+            data: {
+              sourceType: 'EXTERNAL_PAGE_SCAN',
+              sourceName: src.name,
+              postTitle: directLead.detectedDate
+                ? `Tìm thợ ngày ${directLead.detectedDate}`
+                : `Bài tìm thợ từ ${src.name}`,
+              postUrl: snippet.url || src.pageUrl,
+              commenterName: 'Chủ Bài Viết Tìm Thợ (Direct Post Lead)',
+              commentText: directLead.calendarInsight
+                ? `${snippet.text}\n📅 ${directLead.calendarInsight}`
+                : snippet.text,
+              intentCategory: directLead.intentCategory,
+              intentScore: directLead.intentScore,
+              matchedContentTitle: directLead.matchedContentTitle,
+              matchedContentUrl: directLead.matchedContentUrl,
+              suggestedReply: directLead.studioPitchReply,
+              privateReplyText: directLead.softShareReply,
+              status: 'PENDING',
+            },
+          });
+          savedOpportunities.push(created);
+          foundLeadsCount += 1;
+        }
+      }
+
+      const msg =
+        foundLeadsCount > 0
+          ? `✦ Đã quét ${targetSources.length} nhóm, tìm thấy ${foundLeadsCount} bài đăng tìm thợ mới và soạn sẵn câu trả lời!`
+          : privateGroupNames.length > 0
+            ? `Đã quét ${targetSources.length} nhóm (${privateGroupNames.join(', ')} đang bật chế độ riêng tư yêu cầu đăng nhập Facebook). Hãy mở nhóm và dán trực tiếp link/nội dung bài tìm thợ vào ô bên trên để AI gen câu trả lời ngay!`
+            : `Đã quét ${targetSources.length} nhóm công khai, hiện chưa thấy bài tìm thợ mới nào (bạn có thể dán trực tiếp link bài tìm thợ vào ô bên trên).`;
+
+      return NextResponse.json({
+        success: true,
+        scannedGroups: targetSources.length,
+        foundLeadsCount,
+        privateGroupNames,
+        savedOpportunities,
+        message: msg,
       });
     }
 

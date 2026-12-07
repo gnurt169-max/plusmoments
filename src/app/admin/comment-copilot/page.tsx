@@ -18,6 +18,7 @@ import {
   Save,
   Bot,
   Link2,
+  Search,
 } from 'lucide-react';
 
 interface MonitoredSource {
@@ -107,8 +108,11 @@ export default function AdminCommentCopilotPage() {
 
   // Reply drafts & action states
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [altReplyDrafts, setAltReplyDrafts] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyOppId, setBusyOppId] = useState<string | null>(null);
+  const [scanningSourceId, setScanningSourceId] = useState<string | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'REPLIED'>('PENDING');
@@ -127,10 +131,13 @@ export default function AdminCommentCopilotPage() {
         setOpportunities(data.opportunities || []);
         if (data.config) setConfig(data.config);
         const drafts: Record<string, string> = {};
+        const altDrafts: Record<string, string> = {};
         (data.opportunities || []).forEach((o: CommentOpportunity) => {
           drafts[o.id] = o.suggestedReply;
+          if (o.privateReplyText) altDrafts[o.id] = o.privateReplyText;
         });
         setReplyDrafts(drafts);
+        setAltReplyDrafts(altDrafts);
       }
     } catch (err) {
       console.error('Load comment copilot error:', err);
@@ -225,7 +232,7 @@ export default function AdminCommentCopilotPage() {
 
   const handleAnalyzePaste = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rawCommentsText.trim() || analyzing) return;
+    if ((!postUrl.trim() && !postContext.trim() && !rawCommentsText.trim()) || analyzing) return;
 
     setAnalyzing(true);
     try {
@@ -234,7 +241,7 @@ export default function AdminCommentCopilotPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'analyze_paste',
-          sourceName: sourceName.trim() || 'Cộng đồng Cưới Hỏi Facebook',
+          sourceName: sourceName.trim() || 'Hội Nhóm Cưới Hỏi Facebook',
           postUrl: postUrl.trim(),
           postContext: postContext.trim(),
           rawCommentsText: rawCommentsText.trim(),
@@ -242,15 +249,47 @@ export default function AdminCommentCopilotPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'AI không thể phân tích bình luận lúc này.');
+        throw new Error(data.error || 'AI không thể phân tích bài viết lúc này.');
       }
-      showToast(data.message || 'Đã phân tích bình luận thành công!');
+      showToast(data.message || 'Đã phân tích & soạn câu trả lời thành công!');
       setRawCommentsText('');
+      setPostContext('');
+      setPostUrl('');
+      setPostUrlAutoDetected(false);
       await fetchData();
     } catch (err: any) {
-      alert(err?.message || 'Lỗi khi phân tích bình luận.');
+      alert(err?.message || 'Lỗi khi phân tích bài viết.');
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const handleScanSavedSources = async (sourceId?: string) => {
+    if (scanningSourceId) return;
+    setScanningSourceId(sourceId || 'ALL');
+    setScanNotice(null);
+    try {
+      const res = await fetch('/api/admin/comment-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'scan_sources',
+          ...(sourceId ? { sourceId } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể quét nhóm lúc này.');
+      }
+      setScanNotice(data.message || 'Đã hoàn tất quét nhóm.');
+      showToast(data.message || 'Đã hoàn tất quét nhóm.');
+      if (data.foundLeadsCount > 0) {
+        await fetchData();
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi quét nhóm theo dõi.');
+    } finally {
+      setScanningSourceId(null);
     }
   };
 
@@ -292,12 +331,17 @@ export default function AdminCommentCopilotPage() {
     } catch {}
   };
 
-  const handleCopyAndOpen = async (opp: CommentOpportunity) => {
-    const replyText = (replyDrafts[opp.id] ?? opp.suggestedReply).trim();
+  const handleCopyAndOpen = async (
+    opp: CommentOpportunity,
+    overrideText?: string,
+    copyKey?: string
+  ) => {
+    const replyText = (overrideText ?? replyDrafts[opp.id] ?? opp.suggestedReply).trim();
+    const effectiveKey = copyKey || opp.id;
     try {
       await navigator.clipboard.writeText(replyText);
-      setCopiedId(opp.id);
-      setTimeout(() => setCopiedId((curr) => (curr === opp.id ? null : curr)), 2500);
+      setCopiedId(effectiveKey);
+      setTimeout(() => setCopiedId((curr) => (curr === effectiveKey ? null : curr)), 2500);
     } catch {}
 
     if (opp.postUrl) {
@@ -313,13 +357,11 @@ export default function AdminCommentCopilotPage() {
           action: 'update_status',
           id: opp.id,
           status: 'REPLIED',
-          suggestedReply: replyText,
+          suggestedReply: replyDrafts[opp.id] ?? opp.suggestedReply,
         }),
       });
       setOpportunities((prev) =>
-        prev.map((item) =>
-          item.id === opp.id ? { ...item, status: 'REPLIED', suggestedReply: replyText } : item
-        )
+        prev.map((item) => (item.id === opp.id ? { ...item, status: 'REPLIED' } : item))
       );
       showToast(`Đã copy câu trả lời cho ${opp.commenterName} & đánh dấu Đã Phản Hồi!`);
     } catch {}
@@ -488,7 +530,7 @@ export default function AdminCommentCopilotPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-serif text-lg text-[#1C1917] font-medium">
-                  Phân Tích Nhanh Bình Luận Cộng Đồng
+                  Phân Tích Nhanh Bài Tìm Thợ &amp; Bình Luận
                 </h2>
                 <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                   1-Click An Toàn
@@ -498,10 +540,10 @@ export default function AdminCommentCopilotPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                    Link bài viết / bình luận gốc *
+                    Link bài viết tìm thợ (dán 1 hoặc nhiều link/dòng)
                   </label>
-                  <input
-                    type="url"
+                  <textarea
+                    rows={2}
                     value={postUrl}
                     onChange={(e) => {
                       setPostUrl(e.target.value);
@@ -509,17 +551,17 @@ export default function AdminCommentCopilotPage() {
                     }}
                     onPaste={(e) => {
                       const pasted = e.clipboardData.getData('text');
-                      if (pasted) {
+                      if (pasted && !pasted.trim().includes('\n')) {
                         setTimeout(() => resolveFacebookUrlMetadata(pasted, 'scan_form'), 60);
                       }
                     }}
                     onBlur={() => {
-                      if (postUrl.trim() && !sourceName.trim()) {
+                      if (postUrl.trim() && !postUrl.includes('\n') && !sourceName.trim()) {
                         resolveFacebookUrlMetadata(postUrl, 'scan_form');
                       }
                     }}
-                    placeholder="Dán link bài viết Facebook..."
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    placeholder="Dán link bài viết Facebook (mỗi dòng 1 link nếu muốn quét hàng loạt)..."
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256] resize-none"
                   />
                 </div>
                 <div>
@@ -566,42 +608,62 @@ export default function AdminCommentCopilotPage() {
 
               <div>
                 <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                  Danh sách bình luận copy từ Facebook (mỗi dòng 1 bình luận) *
+                  Danh sách bình luận kèm theo (Không bắt buộc — để trống nếu muốn AI trả lời thẳng chủ bài viết tìm thợ)
                 </label>
                 <textarea
-                  rows={6}
-                  required
+                  rows={4}
                   value={rawCommentsText}
                   onChange={(e) => setRawCommentsText(e.target.value)}
-                  placeholder={`VD:\nNgọc Anh: Bộ ảnh áo dài này chụp ở đâu ở Sài Gòn vậy ạ?\nMinh Thư: Tháng 11 cưới thì nên đặt lịch chụp trước mấy tháng mọi người ơi?\nHoàng Nam: Xin tham khảo gói chụp phóng sự cưới ạ`}
+                  placeholder={`(Tùy chọn) Dán bình luận nếu muốn AI phân tích thêm người comment bên dưới:\nNgọc Anh: Bộ ảnh áo dài này chụp ở đâu ở Sài Gòn vậy ạ?`}
                   className="w-full px-3 py-2.5 text-xs leading-relaxed rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256] resize-y font-sans"
                 />
               </div>
 
               <button
                 type="submit"
-                disabled={analyzing}
-                className="w-full min-h-[46px] rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                disabled={analyzing || (!postUrl.trim() && !postContext.trim() && !rawCommentsText.trim())}
+                className="w-full min-h-[46px] rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {analyzing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>AI đang đọc ngữ cảnh &amp; khớp bài viết...</span>
+                    <span>AI đang đọc bài tìm thợ &amp; đối chiếu Lịch Đỏ–Xanh...</span>
                   </>
                 ) : (
-                  <span>✦ AI PHÂN TÍCH NGỮ CẢNH &amp; TÌM BÀI VIẾT KHỚP</span>
+                  <span>✦ AI PHÂN TÍCH BÀI TÌM THỢ &amp; GEN CÂU TRẢ LỜI</span>
                 )}
               </button>
             </form>
 
             {/* MONITORED SOURCES LIST */}
             <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs uppercase tracking-[0.16em] font-bold text-stone-700 flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5 text-[#A68256]" />
                   <span>Danh Sách Fanpage / Hội Nhóm Theo Dõi ({sources.length})</span>
                 </h3>
+                {sources.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={Boolean(scanningSourceId)}
+                    onClick={() => handleScanSavedSources()}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {scanningSourceId === 'ALL' ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Search className="w-3 h-3 text-[#D4B996]" />
+                    )}
+                    <span>✦ Quét Tất Cả Nhóm</span>
+                  </button>
+                )}
               </div>
+
+              {scanNotice && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                  {scanNotice}
+                </div>
+              )}
 
               <form onSubmit={handleAddSource} className="space-y-2">
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -692,6 +754,20 @@ export default function AdminCommentCopilotPage() {
                         </a>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={Boolean(scanningSourceId)}
+                          onClick={() => handleScanSavedSources(src.id)}
+                          className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          title="Quét bài tìm thợ công khai từ nhóm/page này"
+                        >
+                          {scanningSourceId === src.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Search className="w-3 h-3" />
+                          )}
+                          <span>Quét</span>
+                        </button>
                         <a
                           href={src.pageUrl}
                           target="_blank"
@@ -826,67 +902,115 @@ export default function AdminCommentCopilotPage() {
                         </div>
                       )}
 
-                      {/* Editable AI Suggested Reply */}
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-semibold text-stone-600">
-                          Câu trả lời AI soạn sẵn (có thể tinh chỉnh trước khi copy):
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={draft}
-                          onChange={(e) =>
-                            setReplyDrafts((prev) => ({ ...prev, [opp.id]: e.target.value }))
-                          }
-                          className="w-full p-3 text-xs sm:text-[13px] leading-relaxed rounded-xl bg-stone-50 border border-stone-200 focus:bg-white focus:outline-none focus:border-[#A68256] resize-y"
-                        />
-                      </div>
+                      {/* Editable AI Suggested Replies (Option 1 + Option 2 when available) */}
+                      {(() => {
+                        const altDraft = altReplyDrafts[opp.id] ?? opp.privateReplyText ?? '';
+                        const hasSecondOption = Boolean(altDraft && altDraft.trim().length > 10);
+                        return (
+                          <div className="space-y-3">
+                            {/* Option 1 */}
+                            <div className="space-y-1.5 p-3 rounded-xl bg-stone-50/80 border border-stone-200/90">
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="text-[11px] font-semibold text-[#1C1917]">
+                                  {hasSecondOption
+                                    ? 'Phương án 1 — Giọng Studio Tư Vấn Tận Tâm:'
+                                    : 'Câu trả lời AI soạn sẵn (có thể tinh chỉnh trước khi copy):'}
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyAndOpen(opp, draft, `${opp.id}-opt1`)}
+                                  className="px-3 py-1.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                  {copiedId === `${opp.id}-opt1` ? (
+                                    <>
+                                      <Check className="w-3 h-3 text-emerald-300" />
+                                      <span>Đã Copy!</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3 h-3 text-[#D4B996]" />
+                                      <span>
+                                        📋 Copy {opp.postUrl ? '& Mở Bài Gốc ↗' : ''}
+                                      </span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                              <textarea
+                                rows={3}
+                                value={draft}
+                                onChange={(e) =>
+                                  setReplyDrafts((prev) => ({ ...prev, [opp.id]: e.target.value }))
+                                }
+                                className="w-full p-2.5 text-xs sm:text-[13px] leading-relaxed rounded-lg bg-white border border-stone-200 focus:outline-none focus:border-[#A68256] resize-y"
+                              />
+                            </div>
 
-                      {/* 1-Click Actions */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyAndOpen(opp)}
-                          className="px-4 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
-                        >
-                          {copiedId === opp.id ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-300" />
-                              <span>Đã Copy Câu Trả Lời!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 text-[#D4B996]" />
-                              <span>
-                                📋 Copy Câu Trả Lời {opp.postUrl ? '& Mở Bình Luận Gốc ↗' : ''}
-                              </span>
-                            </>
-                          )}
-                        </button>
+                            {/* Option 2 (Soft Experience Share) */}
+                            {hasSecondOption && (
+                              <div className="space-y-1.5 p-3 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25">
+                                <div className="flex items-center justify-between gap-2">
+                                  <label className="text-[11px] font-semibold text-[#8E6D45]">
+                                    Phương án 2 — Giọng Chia Sẻ Kinh Nghiệm Nhẹ Nhàng:
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyAndOpen(opp, altDraft, `${opp.id}-opt2`)}
+                                    className="px-3 py-1.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                  >
+                                    {copiedId === `${opp.id}-opt2` ? (
+                                      <>
+                                        <Check className="w-3 h-3" />
+                                        <span>Đã Copy!</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3 h-3" />
+                                        <span>
+                                          📋 Copy {opp.postUrl ? '& Mở Bài Gốc ↗' : ''}
+                                        </span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                                <textarea
+                                  rows={3}
+                                  value={altDraft}
+                                  onChange={(e) =>
+                                    setAltReplyDrafts((prev) => ({ ...prev, [opp.id]: e.target.value }))
+                                  }
+                                  className="w-full p-2.5 text-xs sm:text-[13px] leading-relaxed rounded-lg bg-white border border-[#A68256]/25 focus:outline-none focus:border-[#A68256] resize-y"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
-                        <div className="flex items-center gap-2">
-                          {opp.status !== 'REPLIED' && (
-                            <button
-                              type="button"
-                              disabled={busyOppId === opp.id}
-                              onClick={() => handleUpdateStatus(opp, 'REPLIED')}
-                              className="px-3 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-xs font-medium flex items-center gap-1 cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Đã đăng</span>
-                            </button>
-                          )}
-                          {opp.status !== 'IGNORED' && (
-                            <button
-                              type="button"
-                              disabled={busyOppId === opp.id}
-                              onClick={() => handleUpdateStatus(opp, 'IGNORED')}
-                              className="px-3 py-1.5 rounded-lg border border-stone-200 text-stone-500 hover:text-red-600 hover:bg-red-50 text-xs font-medium flex items-center gap-1 cursor-pointer"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Bỏ qua</span>
-                            </button>
-                          )}
-                        </div>
+                      {/* Status Actions */}
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        {opp.status !== 'REPLIED' && (
+                          <button
+                            type="button"
+                            disabled={busyOppId === opp.id}
+                            onClick={() => handleUpdateStatus(opp, 'REPLIED')}
+                            className="px-3 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Đánh dấu đã đăng</span>
+                          </button>
+                        )}
+                        {opp.status !== 'IGNORED' && (
+                          <button
+                            type="button"
+                            disabled={busyOppId === opp.id}
+                            onClick={() => handleUpdateStatus(opp, 'IGNORED')}
+                            className="px-3 py-1.5 rounded-lg border border-stone-200 text-stone-500 hover:text-red-600 hover:bg-red-50 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Bỏ qua</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

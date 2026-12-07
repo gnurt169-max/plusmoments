@@ -65,7 +65,36 @@ AI đánh giá đồng thời nội dung bài đăng gốc + nội dung bình lu
 
 ---
 
-## 3. Cấu Trúc Dữ Liệu Đầu Ra Chuẩn Của AI Copilot
+## 3. Hai Luồng Nhận Diện Khách "Tìm Thợ / Tìm Chụp" Trực Tiếp Từ Bài Đăng Group
+
+Ngoài việc đọc danh sách bình luận dưới một bài đăng, hệ thống bắt buộc hỗ trợ **nhận diện trực tiếp chủ bài viết (Post-Level Lead Detection)** khi cô dâu chú rể đăng bài hỏi tìm ekip chụp ảnh / quay phim cưới trên các hội nhóm Facebook:
+
+### 3.1. Chế Độ 1 — Phân Tích Trực Tiếp Bài Đăng Tìm Thợ (Không Bắt Buộc Có Comment)
+- **Ô danh sách bình luận là TÙY CHỌN (`Optional`), tuyệt đối không gắn `required`.**
+- Khi Admin dán **Link bài viết Facebook Group** và/hoặc **Nội dung bài đăng gốc** chứa nhu cầu tìm dịch vụ cưới (*"tìm thợ chụp"*, *"tìm studio"*, *"chụp phóng sự cưới"*, *"pre-wedding"*, *"quay phóng sự"*, *"xin info chụp ảnh cưới"*):
+  1. **Nếu chỉ có bài đăng gốc (không dán bình luận):** Gemini AI tự động phân tích **ngữ cảnh của chính chủ bài viết** — trích xuất **ngày cưới dự kiến** (VD: `09/01/2027`), **khu vực** (VD: `TP.HCM`), **hạng mục dịch vụ** (Phóng sự cưới / Pre-wedding / Lễ Gia Tiên / Quay phim).
+  2. **Đối chiếu chéo dữ liệu thật của hệ thống:**
+     - Nếu bài đăng có ghi ngày cưới cụ thể → tự động tra cứu trạng thái ngày đó qua **`wedding-calendar`** (Lịch Đỏ – Lịch Xanh & lịch trống ekip).
+     - Khớp với **Bộ Sưu Tập (`/bo-suu-tap/[slug]`)** và **Cẩm Nang Cưới (`/blog/[slug]`)** đang xuất bản.
+  3. **Sinh ngay 2–3 phương án câu bình luận chào khách chuyên nghiệp** (hiển thị dạng tab/nút chuyển phương án trên thẻ cơ hội):
+     - **Phương án 1 — Giọng Studio Tư Vấn Tận Tâm:** Gọi đúng ngày cưới/khu vực của khách, xác nhận khả năng hỗ trợ & gợi ý xem bộ ảnh thực tế khớp nhất.
+     - **Phương án 2 — Giọng Chia Sẻ Kinh Nghiệm Nhẹ Nhàng:** Gợi mở góc nhìn chuyên môn hữu ích về ánh sáng/lịch trình kèm link bài Cẩm Nang Cưới phù hợp.
+     - **Phương án 3 (tùy chọn) — Nhắn Tin Riêng (Soft DM):** Ngắn gọn 2 câu để chủ động gửi tin nhắn chào hỏi lịch sự nếu khách để mở inbox.
+  4. **Nếu có dán thêm danh sách bình luận bên dưới:** AI phân tích đồng thời **CẢ chủ bài viết LẪN từng bình luận tiềm năng** để tạo thẻ cơ hội và câu trả lời riêng cho từng người.
+
+### 3.2. Chế Độ 2 — Quét Tự Động Từ "Danh Sách Fanpage / Hội Nhóm Theo Dõi" (Saved Group Radar)
+- Từ các nguồn đã lưu trong `MonitoredSocialSource`:
+  - Cung cấp nút **`🔍 Quét Bài Tìm Thợ Từ Các Nhóm Đã Lưu`** VÀ chế độ **Dán nhanh nhiều link bài viết tìm thợ cùng lúc (mỗi dòng 1 link)**.
+  - Hệ thống tự động truy xuất metadata/nội dung công khai từ từng URL/nguồn, lọc bỏ bài bán hàng/spam, chấm `Intent Score`, trích xuất ngày cưới & địa điểm, và tự động tạo thẻ cơ hội kèm 2–3 phương án câu trả lời AI soạn sẵn ở cột bên phải.
+
+### 3.3. Công Thức Viết Câu Chào Khách Khi Bắt Bài "Tìm Thợ Chụp" (High-Converting Soft Pitch)
+1. **Mở đầu cá nhân hóa theo đúng chi tiết bài đăng:** Gọi chính xác ngày cưới, khu vực hoặc yêu cầu khách vừa nêu (VD: *"Chào bạn, thấy bạn đang tìm ekip chụp phóng sự cưới cho ngày 09/01/2027 tại TP.HCM (ngày này rơi vào Lịch Đỏ cao điểm nên đặt sớm là rất chuẩn luôn ạ)..."*).
+2. **Nêu ngắn gọn thế mạnh đúng gu PlusMoments:** Nhấn mạnh ánh sáng tự nhiên, bắt trọn cảm xúc chân thật, dẫn dắt tự nhiên không gượng gạo (tuyệt đối không rao vặt giá số).
+3. **1 đường link thật giàu giá trị:** Đính kèm đúng 1 URL bộ ảnh thực tế (`/bo-suu-tap/[slug]`) hoặc bài kinh nghiệm (`/blog/[slug]`) khớp sát nhất trên `plusmoments.vn`.
+
+---
+
+## 4. Cấu Trúc Dữ Liệu Đầu Ra Chuẩn Của AI Copilot
 
 ```ts
 export type CommentIntentCategory =
@@ -92,9 +121,11 @@ export interface CommentCopilotAnalysis {
 
 ---
 
-## 4. Checklist Kiểm Duyệt Bắt Buộc (Definition of Done)
+## 5. Checklist Kiểm Duyệt Bắt Buộc (Definition of Done)
 
 - [ ] **Phân tách rõ 2 chế độ an toàn:** Auto-Reply + Private Reply chỉ áp dụng cho Fanpage chính chủ qua Graph API; cộng đồng bên ngoài chạy 100% theo cơ chế 1-Click Human-in-the-Loop Copilot (cấm bot spam).
+- [ ] **Hỗ trợ Post-Level Lead Detection không cần Comment:** Ô bình luận là tùy chọn; khi chỉ dán link/nội dung bài tìm thợ, AI tự phân tích chủ bài viết, tra cứu Lịch Đỏ–Xanh nếu có ngày cưới và sinh 2–3 phương án câu chào khách.
+- [ ] **Saved Group Radar & Multi-URL Batch:** Hỗ trợ quét từ `MonitoredSocialSource` đã lưu và dán hàng loạt nhiều link bài tìm thợ cùng lúc.
 - [ ] **Đủ 4 nhóm Intent & thang điểm 1–10:** Tự động bỏ qua nhóm `KHÔNG_CÓ_NHU_CẦU` (`score <= 3`).
 - [ ] **100% URL thật từ DB:** Mọi link gợi ý đều đối chiếu từ `BlogPost` / `Album` đang xuất bản hoặc trang cốt lõi (`/bang-gia`, `/lich-cuoi`, `/thiep-cuoi`, `/bo-suu-tap`).
 - [ ] **Giọng văn chuyên gia đồng cảm (2–3 câu):** Giải đáp giá trị trước rồi mới gợi ý link nhẹ nhàng; sạch 100% văn phong rao vặt và không tự bịa giá số.

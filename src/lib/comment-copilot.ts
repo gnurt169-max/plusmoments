@@ -4,6 +4,12 @@ import {
   resolveFacebookCredentials,
   resolvePageAccessToken,
 } from '@/lib/social-autopilot';
+import {
+  buildWeddingCalendarMonth,
+  DEMAND_META,
+  formatDateKey,
+  formatDisplayDate,
+} from '@/lib/wedding-calendar';
 
 export type CopilotIntentCategory =
   | 'PRICING'
@@ -551,4 +557,374 @@ export async function sendFacebookCommentReplyAndPrivateMessage(params: {
   }
 
   return { publicReplyOk, privateReplyOk, error: lastError };
+}
+
+/**
+ * Extracts a Vietnamese wedding date mentioned in a post (e.g. "9/1/2027", "09-01-2027", "ngày 9 tháng 1 năm 2027")
+ * and looks up its real Lịch Đỏ – Lịch Xanh status from src/lib/wedding-calendar.ts + PostgreSQL overrides.
+ */
+export async function lookupMentionedWeddingDateInfo(text: string): Promise<{
+  dateKey: string;
+  displayDate: string;
+  demandLabel: string;
+  lunarLabel: string;
+  summary: string;
+} | null> {
+  if (!text) return null;
+
+  let day = 0;
+  let month = 0;
+  let year = 0;
+
+  const slashMatch = text.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](202\d)\b/);
+  if (slashMatch) {
+    day = parseInt(slashMatch[1], 10);
+    month = parseInt(slashMatch[2], 10);
+    year = parseInt(slashMatch[3], 10);
+  } else {
+    const viMatch = text.match(
+      /ng[àa]y\s+(\d{1,2})\s+th[áa]ng\s+(\d{1,2})(?:\s+n[ăa]m\s+(202\d))?/i
+    );
+    if (viMatch) {
+      day = parseInt(viMatch[1], 10);
+      month = parseInt(viMatch[2], 10);
+      year = viMatch[3] ? parseInt(viMatch[3], 10) : new Date().getFullYear() + 1;
+    }
+  }
+
+  if (day < 1 || day > 31 || month < 1 || month > 12 || year < 2025 || year > 2032) {
+    return null;
+  }
+
+  try {
+    const dateKey = formatDateKey(year, month, day);
+    const overrides = await prisma.calendarDayOverride.findMany({
+      where: { dateKey },
+    });
+
+    const calendarMonth = buildWeddingCalendarMonth({
+      year,
+      month,
+      overrides: overrides.map((o) => ({
+        dateKey: o.dateKey,
+        demandLevel: o.demandLevel,
+        customLabel: o.customLabel,
+        maxSlots: o.maxSlots,
+        adminNote: o.adminNote,
+      })),
+      bookingsByDate: {},
+    });
+
+    const foundDay = calendarMonth.days.find((d) => d.dateKey === dateKey);
+    if (!foundDay) return null;
+
+    const meta = DEMAND_META[foundDay.demandLevel];
+    const displayDate = formatDisplayDate(year, month, day);
+    const lunarLabel = foundDay.lunar?.fullLabel || foundDay.lunar?.shortLabel || '';
+    const demandLabel = meta?.shortLabel || foundDay.demandLevel;
+
+    return {
+      dateKey,
+      displayDate,
+      demandLabel,
+      lunarLabel,
+      summary: `Ngày ${displayDate}${lunarLabel ? ` (${lunarLabel})` : ''} thuộc ${demandLabel} (${meta?.label || ''}) — ${foundDay.demandLevel === 'HIGH' || foundDay.demandLevel === 'FULL' ? 'ngày đẹp cao điểm, nên đặt giữ ekip sớm' : 'lịch còn khá thoáng, dễ chọn khung giờ ánh sáng đẹp'}.`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface DirectPostLeadAnalysis {
+  isPhotographerRequest: boolean;
+  intentCategory: CopilotIntentCategory;
+  intentScore: number;
+  detectedDate: string | null;
+  calendarInsight: string | null;
+  detectedLocation: string | null;
+  matchedContentTitle: string | null;
+  matchedContentUrl: string | null;
+  studioPitchReply: string; // Option 1: Giọng Studio tư vấn tận tâm
+  softShareReply: string; // Option 2: Giọng chia sẻ kinh nghiệm nhẹ nhàng kèm link
+}
+
+/**
+ * Direct Post-Level Lead Analysis (Chế Độ 1 — Không bắt buộc có Comment):
+ * Analyzes the post author's photographer/wedding request, cross-checks Lịch Đỏ–Xanh if a date is mentioned,
+ * matches the best REAL BlogPost/Album on plusmoments.vn, and generates 2 distinct reply options.
+ */
+export async function analyzeDirectPostLeadWithGemini(params: {
+  postContext: string;
+  postUrl?: string | null;
+  sourceName?: string;
+}): Promise<DirectPostLeadAnalysis> {
+  const { postContext, postUrl, sourceName } = params;
+  const cleanContext = (postContext || '').trim();
+  const [{ catalog, apiKey, preferredModel }, dateInfo] = await Promise.all([
+    loadRealSiteContentCatalog(),
+    lookupMentionedWeddingDateInfo(cleanContext),
+  ]);
+
+  const validUrlMap = new Map(catalog.map((c) => [c.url, c]));
+  const norm = stripVietnamese(cleanContext);
+
+  const isRequestHeuristic =
+    /(tim tho|tim chup|tim ekip|tim studio|can tim|phong su cuoi|pre-wedding|prewedding|quay phong su|xin info|chup anh cuoi|chup cuoi|gia tien|chup le|bao gia)/i.test(
+      norm
+    );
+
+  // Pick smart deterministic fallback match
+  const fallbackMatch = (() => {
+    let best = catalog.find((c) => c.type === 'album') || catalog[0];
+    let bestScore = -1;
+    for (const item of catalog) {
+      let sc = 0;
+      const itemNorm = stripVietnamese(`${item.title} ${item.summary} ${item.keywords}`);
+      if (/(gia|bao gia|goi)/.test(norm) && item.url.endsWith('/bang-gia')) sc += 30;
+      if (dateInfo && item.url.endsWith('/lich-cuoi')) sc += 20;
+      const tokens = norm.split(/\s+/).filter((t) => t.length >= 3);
+      for (const tok of tokens) {
+        if (itemNorm.includes(tok)) sc += 3;
+      }
+      if (item.type === 'album' && /(tim tho|tim chup|phong su|pre-wedding|studio)/.test(norm)) {
+        sc += 12;
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = item;
+      }
+    }
+    return best;
+  })();
+
+  const buildFallbackResult = (): DirectPostLeadAnalysis => {
+    const dateMention = dateInfo
+      ? `cho ngày ${dateInfo.displayDate} (${dateInfo.demandLabel})`
+      : 'cho ngày trọng đại sắp tới';
+    const locMention = /(tphcm|sai gon|hcm|tp\.hcm|ho chi minh)/.test(norm)
+      ? ' tại TP.HCM'
+      : '';
+
+    return {
+      isPhotographerRequest: isRequestHeuristic || cleanContext.length > 0,
+      intentCategory: /(gia|bao gia|chi phi)/.test(norm)
+        ? 'PRICING'
+        : dateInfo
+          ? 'AUSPICIOUS_DATE'
+          : 'CONCEPT_LOCATION',
+      intentScore: isRequestHeuristic ? 9 : 7,
+      detectedDate: dateInfo?.displayDate || null,
+      calendarInsight: dateInfo?.summary || null,
+      detectedLocation: locMention ? 'TP.HCM' : null,
+      matchedContentTitle: fallbackMatch?.title || null,
+      matchedContentUrl: fallbackMatch?.url || null,
+      studioPitchReply: `Chào bạn, thấy bạn đang tìm ekip chụp cưới ${dateMention}${locMention} nên tụi mình xin phép chia sẻ nhẹ nha. Ekip PlusMoments chuyên phong cách ánh sáng tự nhiên, bắt trọn cảm xúc chân thật không gượng gạo — bạn có thể xem thử bộ ảnh thực tế của tụi mình tại ${fallbackMatch?.url || 'https://plusmoments.vn/bo-suu-tap'} để xem có hợp gu hai bạn không nhé.`,
+      softShareReply: `Chào bạn, ${dateInfo ? `ngày ${dateInfo.displayDate} rơi vào ${dateInfo.demandLabel} nên hai bạn tìm hiểu và giữ ekip sớm là rất chuẩn luôn ạ. ` : ''}Kinh nghiệm nhỏ là hai bạn nên xem trước ảnh gốc/album phóng sự hoàn chỉnh để chọn đúng ekip hợp gu ánh sáng và màu da tự nhiên nhất, bạn có thể tham khảo thêm tại ${fallbackMatch?.url || 'https://plusmoments.vn/blog'} nhé.`,
+    };
+  };
+
+  if (!apiKey) {
+    return buildFallbackResult();
+  }
+
+  const catalogBlock = catalog
+    .map(
+      (item, idx) =>
+        `${idx + 1}. [${item.type.toUpperCase()}] "${item.title}" | URL: ${item.url} | Tóm tắt: ${item.summary}`
+    )
+    .join('\n');
+
+  const systemInstruction = `Bạn là Chuyên gia Tư vấn & Nhiếp ảnh gia trưởng của PlusMoments Wedding Studio (plusmoments.vn, TP.HCM).
+Một cô dâu/chú rể vừa đăng bài trực tiếp trên Facebook Group để tìm thợ chụp ảnh/quay phim cưới (hoặc hỏi kinh nghiệm cưới).
+Hãy phân tích CHÍNH CHỦ BÀI VIẾT và tạo ra **2 phương án câu bình luận chào khách** đạt chuẩn High-Converting Soft Pitch:
+
+QUY TẮC BẮT BUỘC:
+1. Gọi đúng chi tiết thật trong bài đăng (ngày cưới nếu có, khu vực TP.HCM/tỉnh, nhu cầu chụp phóng sự/pre-wedding/gia tiên). Nếu có thông tin Lịch Đỏ–Xanh đính kèm, khéo léo nhắc nhẹ để thể hiện sự chuyên nghiệp.
+2. Nêu ngắn gọn thế mạnh đúng gu PlusMoments: ánh sáng tự nhiên, bắt trọn cảm xúc chân thật, dẫn dắt nhẹ nhàng không gượng gạo.
+3. Chọn đúng 1 URL THỰC TẾ khớp nhất từ DANH MỤC NỘI DUNG PLUSMOMENTS (tuyệt đối không tự bịa URL).
+4. CẤM TUYỆT ĐỐI văn phong rao vặt/spam ("Inbox shop báo giá ngay ạ!", "Ib em tư vấn!", "Giảm ngay XX%") và CẤM tự bịa giá số.
+5. Tạo ĐÚNG 2 phương án khác biệt rõ rệt:
+   - "studioPitchReply": 2–3 câu giọng Studio tư vấn tận tâm, lịch sự, mời xem bộ ảnh/thông tin thực tế kèm link.
+   - "softShareReply": 2–3 câu giọng chia sẻ kinh nghiệm thực tế nhẹ nhàng (ưu tiên chia sẻ giá trị trước, gợi ý link tham khảo tinh tế ở cuối).
+
+CHỈ TRẢ VỀ JSON HỢP LỆ:
+{
+  "isPhotographerRequest": true,
+  "intentCategory": "PRICING" | "CONCEPT_LOCATION" | "AUSPICIOUS_DATE" | "GENERAL",
+  "intentScore": 9,
+  "detectedDate": "09/01/2027 hoặc null",
+  "detectedLocation": "TP.HCM hoặc null",
+  "matchedContentUrl": "https://plusmoments.vn/...",
+  "studioPitchReply": "...",
+  "softShareReply": "..."
+}`;
+
+  const userPrompt = `=== NGUỒN & LINK BÀI ĐĂNG ===
+- Nhóm/Page: "${sourceName || 'Hội Nhóm Cưới Hỏi Facebook'}"
+- URL bài viết: ${postUrl || '(Không có)'}
+${dateInfo ? `- Dữ liệu Lịch Đỏ – Lịch Xanh hệ thống PlusMoments: ${dateInfo.summary}` : ''}
+
+=== NỘI DUNG BÀI ĐĂNG TÌM THỢ CỦA KHÁCH ===
+${cleanContext || '(Người dùng chỉ dán link bài đăng tìm thợ chụp ảnh cưới từ Facebook Group)'}
+
+=== DANH MỤC NỘI DUNG THẬT TRÊN PLUSMOMENTS.VN (CHỈ ĐƯỢC CHỌN URL TRONG ĐÂY) ===
+${catalogBlock}`;
+
+  const candidateModels = [
+    preferredModel,
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.8-flash',
+  ].filter(
+    (m, idx, arr) =>
+      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
+  );
+
+  for (const modelName of candidateModels) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.55,
+            maxOutputTokens: 1536,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+
+      const raw = await res.json().catch(() => null);
+      const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      if (!res.ok || !textOut) continue;
+
+      const cleaned = textOut
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleaned);
+      if (!parsed || typeof parsed.studioPitchReply !== 'string') continue;
+
+      const matchedEntry =
+        validUrlMap.get(String(parsed.matchedContentUrl || '').trim()) || fallbackMatch;
+      const validCats: CopilotIntentCategory[] = [
+        'PRICING',
+        'CONCEPT_LOCATION',
+        'AUSPICIOUS_DATE',
+        'GENERAL',
+      ];
+      const intentCategory: CopilotIntentCategory = validCats.includes(parsed.intentCategory)
+        ? parsed.intentCategory
+        : 'CONCEPT_LOCATION';
+
+      return {
+        isPhotographerRequest: parsed.isPhotographerRequest !== false,
+        intentCategory,
+        intentScore: Math.max(6, Math.min(10, Math.round(Number(parsed.intentScore) || 9))),
+        detectedDate: parsed.detectedDate || dateInfo?.displayDate || null,
+        calendarInsight: dateInfo?.summary || null,
+        detectedLocation: parsed.detectedLocation || null,
+        matchedContentTitle: matchedEntry?.title || null,
+        matchedContentUrl: matchedEntry?.url || null,
+        studioPitchReply: parsed.studioPitchReply.trim(),
+        softShareReply:
+          typeof parsed.softShareReply === 'string' && parsed.softShareReply.trim()
+            ? parsed.softShareReply.trim()
+            : buildFallbackResult().softShareReply,
+      };
+    } catch (err: any) {
+      console.warn(`[DIRECT_POST_LEAD_GEMINI] Model ${modelName} failed:`, err?.message);
+    }
+  }
+
+  return buildFallbackResult();
+}
+
+const LEAD_SEEKER_REGEX =
+  /(tìm thợ|tim tho|tìm chụp|tim chup|cần tìm studio|can tim studio|tìm ekip|phóng sự cưới|phong su cuoi|pre-wedding|prewedding|chụp ảnh cưới|chup anh cuoi|quay phóng sự|xin info chụp|xin báo giá)/i;
+
+const SPAM_SELLER_REGEX =
+  /(nhận chụp|tuyển mẫu|tuyển dụng|thanh lý váy|thanh ly|giảm giá sốc|chỉ từ \d|ib nhận ưu đãi)/i;
+
+/**
+ * Fetches public HTML from a Facebook URL (or saved Group/Page URL) and extracts
+ * public title/description or candidate photographer-seeking posts.
+ */
+export async function fetchPublicFacebookPostSnippets(targetUrl: string): Promise<{
+  requiresLogin: boolean;
+  resolvedUrl: string;
+  snippets: Array<{ text: string; url: string }>;
+}> {
+  let resolvedUrl = targetUrl;
+  try {
+    const res = await fetch(targetUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8',
+      },
+      signal: AbortSignal.timeout(6000),
+    });
+
+    if (res.url && !res.url.includes('/login')) {
+      resolvedUrl = res.url;
+    }
+
+    const html = (await res.text()).slice(0, 220000);
+    const isLoginWall =
+      res.url.includes('/login') ||
+      /log in to facebook|đăng nhập vào facebook|you must log in to continue/i.test(html);
+
+    const snippets: Array<{ text: string; url: string }> = [];
+    const seen = new Set<string>();
+
+    // 1. Check og:description & og:title
+    const ogDesc =
+      html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i)?.[1] ||
+      '';
+    if (ogDesc && ogDesc.length >= 20 && LEAD_SEEKER_REGEX.test(ogDesc) && !SPAM_SELLER_REGEX.test(ogDesc)) {
+      const clean = ogDesc.replace(/\s+/g, ' ').trim();
+      seen.add(clean);
+      snippets.push({ text: clean, url: resolvedUrl });
+    }
+
+    // 2. Scan visible paragraph/text blocks inside public HTML
+    const textBlocks = html.match(/<p[^>]*>([^<]{25,400})<\/p>/gi) || [];
+    for (const block of textBlocks) {
+      const plain = block.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      if (
+        plain.length >= 25 &&
+        !seen.has(plain) &&
+        LEAD_SEEKER_REGEX.test(plain) &&
+        !SPAM_SELLER_REGEX.test(plain)
+      ) {
+        seen.add(plain);
+        snippets.push({ text: plain, url: resolvedUrl });
+        if (snippets.length >= 5) break;
+      }
+    }
+
+    return {
+      requiresLogin: isLoginWall && snippets.length === 0,
+      resolvedUrl,
+      snippets,
+    };
+  } catch {
+    return {
+      requiresLogin: true,
+      resolvedUrl,
+      snippets: [],
+    };
+  }
 }
