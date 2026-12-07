@@ -1,0 +1,131 @@
+import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { getFreshAdminSession } from '@/lib/auth';
+import { hasModulePermission } from '@/lib/rbac';
+import {
+  analyzeDirectPostLeadWithGemini,
+  fetchPublicFacebookPostSnippets,
+} from '@/lib/comment-copilot';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * POST /api/admin/comment-copilot/scan-groups
+ * Scans 1 specific MonitoredSocialSource (via sourceId) or ALL active saved Facebook Groups,
+ * fetches public member posts seeking wedding photography/services, runs Gemini AI intent
+ * analysis + real plusmoments.vn Blog/Album matching, deduplicates, and saves new opportunities.
+ */
+export async function POST(request: Request) {
+  try {
+    const session = await getFreshAdminSession();
+    if (!session) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const allowed =
+      hasModulePermission(session, 'ADMIN_ONLY') ||
+      hasModulePermission(session, 'CONTACT') ||
+      hasModulePermission(session, 'BLOG');
+    if (!allowed) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const sourceId =
+      typeof body?.sourceId === 'string' && body.sourceId.trim() ? body.sourceId.trim() : null;
+
+    const targetSources = sourceId
+      ? await prisma.monitoredSocialSource.findMany({ where: { id: sourceId } })
+      : await prisma.monitoredSocialSource.findMany({
+          where: { isActive: true },
+          orderBy: { createdAt: 'desc' },
+        });
+
+    if (targetSources.length === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Chưa có link Facebook Group nào trong danh sách theo dõi. Vui lòng thêm ít nhất 1 Group ở cột trái.',
+        },
+        { status: 400 }
+      );
+    }
+
+    let foundLeadsCount = 0;
+    const privateGroupNames: string[] = [];
+    const savedOpportunities: any[] = [];
+
+    for (const src of targetSources.slice(0, 10)) {
+      const fetched = await fetchPublicFacebookPostSnippets(src.pageUrl);
+      if (fetched.requiresLogin) {
+        privateGroupNames.push(src.name);
+        continue;
+      }
+
+      for (const snippet of fetched.snippets.slice(0, 4)) {
+        // Anti-duplicate guard by content prefix
+        const exists = await prisma.socialCommentOpportunity.findFirst({
+          where: {
+            OR: [
+              { commentText: { startsWith: snippet.text.slice(0, 80) } },
+              ...(snippet.url && snippet.url !== src.pageUrl ? [{ postUrl: snippet.url }] : []),
+            ],
+          },
+          select: { id: true },
+        });
+        if (exists) continue;
+
+        const analysis = await analyzeDirectPostLeadWithGemini({
+          postContext: snippet.text,
+          postUrl: snippet.url || src.pageUrl,
+          sourceName: src.name,
+        });
+
+        if (!analysis.isPhotographerRequest || analysis.intentScore < 6) continue;
+
+        const created = await prisma.socialCommentOpportunity.create({
+          data: {
+            sourceType: 'EXTERNAL_PAGE_SCAN',
+            sourceName: src.name,
+            postTitle: analysis.needSummary,
+            postUrl: snippet.url || src.pageUrl,
+            commenterName: snippet.authorName || 'Thành viên Group Facebook',
+            commentText: analysis.calendarInsight
+              ? `${snippet.text}\n📅 ${analysis.calendarInsight}`
+              : snippet.text,
+            intentCategory: analysis.intentCategory,
+            intentScore: analysis.intentScore,
+            matchedContentTitle: analysis.matchedContentTitle,
+            matchedContentUrl: analysis.matchedContentUrl,
+            suggestedReply: analysis.studioPitchReply,
+            privateReplyText: analysis.softShareReply,
+            status: 'PENDING',
+          },
+        });
+        savedOpportunities.push(created);
+        foundLeadsCount += 1;
+      }
+    }
+
+    const message =
+      foundLeadsCount > 0
+        ? `✦ Đã quét ${targetSources.length} Group, phát hiện ${foundLeadsCount} bài đăng tiềm năng mới và soạn sẵn bình luận duyệt tay!`
+        : privateGroupNames.length > 0
+          ? `Đã kiểm tra ${targetSources.length} Group (${privateGroupNames.join(', ')} đang ở chế độ Group kín yêu cầu đăng nhập Facebook). Bạn có thể bấm "+ Dán nhanh 1 bài trong Group kín" ở cuối cột trái để AI phân tích ngay!`
+          : `Đã quét ${targetSources.length} Group công khai — hiện chưa có bài đăng tìm dịch vụ cưới mới nào (hoặc các bài đã được đưa vào danh sách).`;
+
+    return NextResponse.json({
+      success: true,
+      scannedGroups: targetSources.length,
+      foundLeadsCount,
+      privateGroupNames,
+      savedOpportunities,
+      message,
+    });
+  } catch (error: any) {
+    console.error('[SCAN_GROUPS_ERROR]:', error);
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Lỗi khi quét bài đăng từ Group Facebook.' },
+      { status: 500 }
+    );
+  }
+}

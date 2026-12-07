@@ -8,6 +8,7 @@ import {
   analyzeDirectPostLeadWithGemini,
   fetchPublicFacebookPostSnippets,
   parseRawCommentsBlock,
+  regenerateReplyForOpportunity,
   sendFacebookCommentReplyAndPrivateMessage,
 } from '@/lib/comment-copilot';
 
@@ -411,6 +412,20 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json({ success: true, opportunity: updated });
+    }
+
+    // 4.5. Regenerate an alternative AI reply angle for an existing opportunity ("↻ Viết Lại")
+    if (action === 'regenerate_reply') {
+      const id = String(body.id || '').trim();
+      if (!id) {
+        return NextResponse.json({ success: false, error: 'Thiếu ID bài đăng cần viết lại.' }, { status: 400 });
+      }
+      const updated = await regenerateReplyForOpportunity(id);
+      return NextResponse.json({
+        success: true,
+        opportunity: updated,
+        message: '✦ Đã tạo lại câu bình luận theo một góc tiếp cận mới!',
+      });
     }
 
     // 5. Send Reply + optional Private Reply on Own Facebook Page

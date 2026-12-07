@@ -13,12 +13,15 @@ import {
   Globe,
   Send,
   ShieldCheck,
-  CheckCircle2,
   XCircle,
   Save,
   Bot,
   Link2,
   Search,
+  RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  Clock,
 } from 'lucide-react';
 
 interface MonitoredSource {
@@ -64,21 +67,35 @@ const INTENT_META: Record<string, { label: string; badgeClass: string }> = {
     badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
   },
   CONCEPT_LOCATION: {
-    label: 'Tìm Địa Điểm / Concept',
+    label: 'Tìm Studio / Concept / Địa Điểm',
     badgeClass: 'bg-amber-50 text-amber-900 border-amber-200',
   },
   AUSPICIOUS_DATE: {
-    label: 'Hỏi Ngày Đẹp / Lịch Chụp',
+    label: 'Xem Ngày Đẹp / Lịch Chụp',
     badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   GENERAL: {
-    label: 'Quan Tâm Chung',
+    label: 'Nhu Cầu Cưới Hỏi',
     badgeClass: 'bg-stone-100 text-stone-700 border-stone-200',
   },
 };
 
+function formatRelativeTimeVi(isoDate: string): string {
+  try {
+    const diffMs = Date.now() - new Date(isoDate).getTime();
+    const mins = Math.max(1, Math.floor(diffMs / 60000));
+    if (mins < 60) return `${mins} phút trước`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours} giờ trước`;
+    const days = Math.floor(hours / 24);
+    return `${days} ngày trước`;
+  } catch {
+    return '';
+  }
+}
+
 export default function AdminCommentCopilotPage() {
-  const [activeTab, setActiveTab] = useState<'external' | 'own_page'>('external');
+  const [activeTab, setActiveTab] = useState<'groups' | 'own_page'>('groups');
   const [loading, setLoading] = useState(true);
   const [sources, setSources] = useState<MonitoredSource[]>([]);
   const [opportunities, setOpportunities] = useState<CommentOpportunity[]>([]);
@@ -90,36 +107,38 @@ export default function AdminCommentCopilotPage() {
     fbPageId: null,
   });
 
-  // Tab 1: Scan Form
-  const [sourceName, setSourceName] = useState('');
-  const [postUrl, setPostUrl] = useState('');
-  const [postContext, setPostContext] = useState('');
-  const [rawCommentsText, setRawCommentsText] = useState('');
-  const [analyzing, setAnalyzing] = useState(false);
-  const [resolvingPostUrl, setResolvingPostUrl] = useState(false);
-  const [postUrlAutoDetected, setPostUrlAutoDetected] = useState(false);
+  // Left Panel: Single Group Link Input + Auto-Detect
+  const [groupUrlInput, setGroupUrlInput] = useState('');
+  const [detectedGroupName, setDetectedGroupName] = useState('');
+  const [resolvingGroupUrl, setResolvingGroupUrl] = useState(false);
+  const [groupAutoDetected, setGroupAutoDetected] = useState(false);
+  const [addingGroup, setAddingGroup] = useState(false);
 
-  // Add Source Form
-  const [newSourceName, setNewSourceName] = useState('');
-  const [newSourceUrl, setNewSourceUrl] = useState('');
-  const [addingSource, setAddingSource] = useState(false);
-  const [resolvingNewSourceUrl, setResolvingNewSourceUrl] = useState(false);
-  const [newSourceAutoDetected, setNewSourceAutoDetected] = useState(false);
+  // Scanning state
+  const [scanningId, setScanningId] = useState<string | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
 
-  // Reply drafts & action states
+  // Optional collapsible private-group quick paste (hidden by default)
+  const [showPrivateGroupHelper, setShowPrivateGroupHelper] = useState(false);
+  const [privatePostUrl, setPrivatePostUrl] = useState('');
+  const [privatePostText, setPrivatePostText] = useState('');
+  const [privateGroupName, setPrivateGroupName] = useState('');
+  const [analyzingPrivatePost, setAnalyzingPrivatePost] = useState(false);
+
+  // Right Panel: Reply Drafts & Actions
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
-  const [altReplyDrafts, setAltReplyDrafts] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyOppId, setBusyOppId] = useState<string | null>(null);
-  const [scanningSourceId, setScanningSourceId] = useState<string | null>(null);
-  const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'PENDING' | 'REPLIED' | 'ALL'>('PENDING');
+
+  // Tab 2 Config
   const [savingConfig, setSavingConfig] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'REPLIED'>('PENDING');
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg((curr) => (curr === msg ? null : curr)), 4000);
+    setTimeout(() => setToastMsg((curr) => (curr === msg ? null : curr)), 4500);
   };
 
   const fetchData = async () => {
@@ -131,13 +150,10 @@ export default function AdminCommentCopilotPage() {
         setOpportunities(data.opportunities || []);
         if (data.config) setConfig(data.config);
         const drafts: Record<string, string> = {};
-        const altDrafts: Record<string, string> = {};
         (data.opportunities || []).forEach((o: CommentOpportunity) => {
           drafts[o.id] = o.suggestedReply;
-          if (o.privateReplyText) altDrafts[o.id] = o.privateReplyText;
         });
         setReplyDrafts(drafts);
-        setAltReplyDrafts(altDrafts);
       }
     } catch (err) {
       console.error('Load comment copilot error:', err);
@@ -150,9 +166,9 @@ export default function AdminCommentCopilotPage() {
     fetchData();
   }, []);
 
-  const externalOpportunities = useMemo(() => {
+  const groupFeedPosts = useMemo(() => {
     const list = opportunities.filter((o) => o.sourceType === 'EXTERNAL_PAGE_SCAN');
-    if (statusFilter === 'ALL') return list;
+    if (statusFilter === 'ALL') return list.filter((o) => o.status !== 'IGNORED');
     return list.filter((o) => o.status === statusFilter);
   }, [opportunities, statusFilter]);
 
@@ -161,7 +177,7 @@ export default function AdminCommentCopilotPage() {
     [opportunities]
   );
 
-  const pendingExternalCount = useMemo(
+  const pendingGroupCount = useMemo(
     () =>
       opportunities.filter((o) => o.sourceType === 'EXTERNAL_PAGE_SCAN' && o.status === 'PENDING')
         .length,
@@ -175,21 +191,12 @@ export default function AdminCommentCopilotPage() {
     [opportunities]
   );
 
-  const resolveFacebookUrlMetadata = async (
-    targetUrl: string,
-    mode: 'scan_form' | 'add_source'
-  ) => {
-    const clean = (targetUrl || '').trim();
-    if (!clean || !/facebook\.com|fb\.watch|fb\.com/i.test(clean)) return;
+  const resolveGroupUrl = async (rawUrl: string): Promise<{ pageName: string; cleanUrl: string } | null> => {
+    const clean = (rawUrl || '').trim();
+    if (!clean || !/facebook\.com|fb\.com/i.test(clean)) return null;
 
-    if (mode === 'scan_form') {
-      setResolvingPostUrl(true);
-      setPostUrlAutoDetected(false);
-    } else {
-      setResolvingNewSourceUrl(true);
-      setNewSourceAutoDetected(false);
-    }
-
+    setResolvingGroupUrl(true);
+    setGroupAutoDetected(false);
     try {
       const res = await fetch('/api/admin/comment-copilot/resolve-url', {
         method: 'POST',
@@ -198,129 +205,61 @@ export default function AdminCommentCopilotPage() {
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.success) {
-        if (mode === 'scan_form') {
-          if (data.pageName) {
-            setSourceName(data.pageName);
-            setPostUrlAutoDetected(true);
-          }
-          if (data.postSummary && !postContext.trim()) {
-            setPostContext(data.postSummary);
-          }
-          if (data.cleanUrl) {
-            setPostUrl(data.cleanUrl);
-          }
-        } else {
-          if (data.pageName) {
-            setNewSourceName(data.pageName);
-            setNewSourceAutoDetected(true);
-          }
-          if (data.cleanUrl) {
-            setNewSourceUrl(data.cleanUrl);
-          }
-        }
+        const name = data.pageName || 'Group Cưới Hỏi Facebook';
+        const resolvedUrl = data.cleanUrl || clean;
+        setDetectedGroupName(name);
+        setGroupUrlInput(resolvedUrl);
+        setGroupAutoDetected(true);
+        return { pageName: name, cleanUrl: resolvedUrl };
       }
     } catch {
-      // Silent fail so user can still type manually
+      // silent fallback
     } finally {
-      if (mode === 'scan_form') {
-        setResolvingPostUrl(false);
-      } else {
-        setResolvingNewSourceUrl(false);
-      }
+      setResolvingGroupUrl(false);
     }
+    return null;
   };
 
-  const handleAnalyzePaste = async (e: React.FormEvent) => {
+  const handleAddGroup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!postUrl.trim() && !postContext.trim() && !rawCommentsText.trim()) || analyzing) return;
+    const rawUrl = groupUrlInput.trim();
+    if (!rawUrl || addingGroup) return;
 
-    setAnalyzing(true);
+    setAddingGroup(true);
     try {
-      const res = await fetch('/api/admin/comment-copilot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'analyze_paste',
-          sourceName: sourceName.trim() || 'Hội Nhóm Cưới Hỏi Facebook',
-          postUrl: postUrl.trim(),
-          postContext: postContext.trim(),
-          rawCommentsText: rawCommentsText.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'AI không thể phân tích bài viết lúc này.');
+      let finalName = detectedGroupName.trim();
+      let finalUrl = rawUrl;
+      if (!finalName) {
+        const resolved = await resolveGroupUrl(rawUrl);
+        finalName = resolved?.pageName || 'Group Cưới Hỏi Facebook';
+        finalUrl = resolved?.cleanUrl || rawUrl;
       }
-      showToast(data.message || 'Đã phân tích & soạn câu trả lời thành công!');
-      setRawCommentsText('');
-      setPostContext('');
-      setPostUrl('');
-      setPostUrlAutoDetected(false);
-      await fetchData();
-    } catch (err: any) {
-      alert(err?.message || 'Lỗi khi phân tích bài viết.');
-    } finally {
-      setAnalyzing(false);
-    }
-  };
 
-  const handleScanSavedSources = async (sourceId?: string) => {
-    if (scanningSourceId) return;
-    setScanningSourceId(sourceId || 'ALL');
-    setScanNotice(null);
-    try {
-      const res = await fetch('/api/admin/comment-copilot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'scan_sources',
-          ...(sourceId ? { sourceId } : {}),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Không thể quét nhóm lúc này.');
-      }
-      setScanNotice(data.message || 'Đã hoàn tất quét nhóm.');
-      showToast(data.message || 'Đã hoàn tất quét nhóm.');
-      if (data.foundLeadsCount > 0) {
-        await fetchData();
-      }
-    } catch (err: any) {
-      alert(err?.message || 'Lỗi khi quét nhóm theo dõi.');
-    } finally {
-      setScanningSourceId(null);
-    }
-  };
-
-  const handleAddSource = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSourceName.trim() || !newSourceUrl.trim() || addingSource) return;
-    setAddingSource(true);
-    try {
       const res = await fetch('/api/admin/comment-copilot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'add_source',
-          name: newSourceName.trim(),
-          pageUrl: newSourceUrl.trim(),
+          name: finalName,
+          pageUrl: finalUrl,
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error);
-      setNewSourceName('');
-      setNewSourceUrl('');
-      showToast(data.message || 'Đã thêm nguồn theo dõi.');
+      if (!res.ok || !data.success) throw new Error(data.error || 'Không thể thêm Group.');
+
+      setGroupUrlInput('');
+      setDetectedGroupName('');
+      setGroupAutoDetected(false);
+      showToast(`Đã thêm Group "${finalName}" vào danh sách theo dõi!`);
       await fetchData();
     } catch (err: any) {
-      alert(err?.message || 'Lỗi thêm nguồn.');
+      alert(err?.message || 'Lỗi khi thêm Group Facebook.');
     } finally {
-      setAddingSource(false);
+      setAddingGroup(false);
     }
   };
 
-  const handleDeleteSource = async (id: string) => {
+  const handleDeleteGroup = async (id: string) => {
     try {
       await fetch('/api/admin/comment-copilot', {
         method: 'POST',
@@ -331,24 +270,74 @@ export default function AdminCommentCopilotPage() {
     } catch {}
   };
 
-  const handleCopyAndOpen = async (
-    opp: CommentOpportunity,
-    overrideText?: string,
-    copyKey?: string
-  ) => {
-    const replyText = (overrideText ?? replyDrafts[opp.id] ?? opp.suggestedReply).trim();
-    const effectiveKey = copyKey || opp.id;
+  const handleScanGroups = async (sourceId?: string) => {
+    if (scanningId) return;
+    setScanningId(sourceId || 'ALL');
+    setScanNotice(null);
+    try {
+      const res = await fetch('/api/admin/comment-copilot/scan-groups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sourceId ? { sourceId } : {}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể quét bài đăng từ Group lúc này.');
+      }
+      setScanNotice(data.message || 'Đã hoàn tất quét Group.');
+      showToast(data.message || 'Đã hoàn tất quét Group.');
+      if (data.foundLeadsCount > 0) {
+        await fetchData();
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi quét bài đăng từ Group.');
+    } finally {
+      setScanningId(null);
+    }
+  };
+
+  const handleAnalyzePrivateGroupPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if ((!privatePostUrl.trim() && !privatePostText.trim()) || analyzingPrivatePost) return;
+    setAnalyzingPrivatePost(true);
+    try {
+      const res = await fetch('/api/admin/comment-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'analyze_paste',
+          sourceName: privateGroupName.trim() || sources[0]?.name || 'Group Kín Facebook',
+          postUrl: privatePostUrl.trim(),
+          postContext: privatePostText.trim(),
+          rawCommentsText: '',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error);
+      showToast(data.message || '✦ AI đã phân tích bài trong Group kín và soạn bình luận!');
+      setPrivatePostUrl('');
+      setPrivatePostText('');
+      setShowPrivateGroupHelper(false);
+      await fetchData();
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi phân tích bài đăng Group kín.');
+    } finally {
+      setAnalyzingPrivatePost(false);
+    }
+  };
+
+  const handleCopyAndOpenPost = async (opp: CommentOpportunity) => {
+    const replyText = (replyDrafts[opp.id] ?? opp.suggestedReply).trim();
     try {
       await navigator.clipboard.writeText(replyText);
-      setCopiedId(effectiveKey);
-      setTimeout(() => setCopiedId((curr) => (curr === effectiveKey ? null : curr)), 2500);
+      setCopiedId(opp.id);
+      setTimeout(() => setCopiedId((curr) => (curr === opp.id ? null : curr)), 2500);
     } catch {}
 
     if (opp.postUrl) {
       window.open(opp.postUrl, '_blank', 'noopener,noreferrer');
     }
 
-    // Mark as REPLIED cleanly in DB
     try {
       await fetch('/api/admin/comment-copilot', {
         method: 'POST',
@@ -357,33 +346,58 @@ export default function AdminCommentCopilotPage() {
           action: 'update_status',
           id: opp.id,
           status: 'REPLIED',
-          suggestedReply: replyDrafts[opp.id] ?? opp.suggestedReply,
+          suggestedReply: replyText,
         }),
       });
       setOpportunities((prev) =>
-        prev.map((item) => (item.id === opp.id ? { ...item, status: 'REPLIED' } : item))
+        prev.map((item) =>
+          item.id === opp.id ? { ...item, status: 'REPLIED', suggestedReply: replyText } : item
+        )
       );
-      showToast(`Đã copy câu trả lời cho ${opp.commenterName} & đánh dấu Đã Phản Hồi!`);
+      showToast('Đã copy bình luận & mở bài Facebook — chuyển trạng thái sang Đã Duyệt!');
     } catch {}
   };
 
-  const handleUpdateStatus = async (opp: CommentOpportunity, status: 'REPLIED' | 'IGNORED' | 'PENDING') => {
+  const handleRegenerateReply = async (opp: CommentOpportunity) => {
+    if (regeneratingId) return;
+    setRegeneratingId(opp.id);
+    try {
+      const res = await fetch('/api/admin/comment-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'regenerate_reply', id: opp.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error);
+      if (data.opportunity?.suggestedReply) {
+        setReplyDrafts((prev) => ({ ...prev, [opp.id]: data.opportunity.suggestedReply }));
+        setOpportunities((prev) =>
+          prev.map((item) =>
+            item.id === opp.id
+              ? { ...item, suggestedReply: data.opportunity.suggestedReply }
+              : item
+          )
+        );
+      }
+      showToast(data.message || '✦ Đã viết lại câu bình luận theo góc tiếp cận mới!');
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi viết lại câu trả lời.');
+    } finally {
+      setRegeneratingId(null);
+    }
+  };
+
+  const handleIgnorePost = async (opp: CommentOpportunity) => {
     setBusyOppId(opp.id);
     try {
       const res = await fetch('/api/admin/comment-copilot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'update_status',
-          id: opp.id,
-          status,
-          suggestedReply: replyDrafts[opp.id] ?? opp.suggestedReply,
-        }),
+        body: JSON.stringify({ action: 'update_status', id: opp.id, status: 'IGNORED' }),
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      if (res.ok) {
         setOpportunities((prev) =>
-          prev.map((item) => (item.id === opp.id ? { ...item, status } : item))
+          prev.map((item) => (item.id === opp.id ? { ...item, status: 'IGNORED' } : item))
         );
       }
     } finally {
@@ -465,10 +479,10 @@ export default function AdminCommentCopilotPage() {
             ✦ AI SOCIAL COMMENT COPILOT
           </p>
           <h1 className="font-serif text-2xl sm:text-3xl text-[#1C1917] font-normal">
-            Kéo Khách Từ Comment &amp; Tự Động Tư Vấn Fanpage
+            Quét Bài Đăng Group &amp; Kéo Khách Về Website
           </h1>
           <p className="text-xs sm:text-sm text-[#57534E] font-light max-w-2xl">
-            AI đọc ngữ cảnh bài viết &amp; bình luận, chấm điểm nhu cầu thật (1–10), tự động khớp bài Cẩm Nang Cưới / Bộ Sưu Tập thật trên <code className="font-mono text-[#8E6D45]">plusmoments.vn</code> và soạn sẵn câu chia sẻ tinh tế không spam.
+            Dán link các Facebook Group cưới hỏi ở cột trái → hệ thống quét bài đăng của thành viên, Gemini AI phân tích nhu cầu, khớp bài viết <code className="font-mono text-[#8E6D45]">plusmoments.vn</code> và soạn sẵn bình luận để Admin duyệt đăng an toàn (không auto-spam).
           </p>
         </div>
 
@@ -476,18 +490,18 @@ export default function AdminCommentCopilotPage() {
         <div className="flex items-center gap-2 bg-[#F3EDE4] p-1 rounded-xl border border-[#A68256]/25 self-start">
           <button
             type="button"
-            onClick={() => setActiveTab('external')}
+            onClick={() => setActiveTab('groups')}
             className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'external'
+              activeTab === 'groups'
                 ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs'
                 : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
             <MessageSquarePlus className="w-3.5 h-3.5" />
-            <span>Quét Bình Luận Các Page</span>
-            {pendingExternalCount > 0 && (
+            <span>Quét Bài Đăng Từ Các Group</span>
+            {pendingGroupCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-[#A68256] text-white text-[10px] font-mono">
-                {pendingExternalCount}
+                {pendingGroupCount}
               </span>
             )}
           </button>
@@ -515,502 +529,440 @@ export default function AdminCommentCopilotPage() {
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center text-stone-400 gap-2">
           <Loader2 className="w-7 h-7 animate-spin text-[#A68256]" />
-          <span className="text-xs">Đang tải dữ liệu AI Comment Copilot...</span>
+          <span className="text-xs">Đang tải dữ liệu Group &amp; Bài đăng...</span>
         </div>
-      ) : activeTab === 'external' ? (
+      ) : activeTab === 'groups' ? (
         /* =====================================================================
-           TAB 1: QUÉT & PHÂN TÍCH BÌNH LUẬN TỪ CÁC PAGE (1-CLICK HUMAN-IN-THE-LOOP)
+           TAB 1: 35:65 GROUP-LINK-DRIVEN FEED DISCOVERY + MANUAL ADMIN APPROVAL
            ===================================================================== */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* LEFT: PASTE ANALYZER + MONITORED SOURCES (5 COLS) */}
-          <div className="lg:col-span-5 space-y-5">
-            <form
-              onSubmit={handleAnalyzePaste}
-              className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 p-5 sm:p-6 space-y-4 shadow-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-serif text-lg text-[#1C1917] font-medium">
-                  Phân Tích Nhanh Bài Tìm Thợ &amp; Bình Luận
+          {/* LEFT PANEL (35% -> 4 COLS): PURELY FOR FACEBOOK GROUP LINKS */}
+          <div className="lg:col-span-4 space-y-4">
+            <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/30 p-5 space-y-4 shadow-xs">
+              <div className="space-y-1">
+                <h2 className="font-serif text-lg text-[#1C1917] font-medium flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#A68256]" />
+                  <span>Nguồn Group Facebook Theo Dõi</span>
                 </h2>
-                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                  1-Click An Toàn
-                </span>
+                <p className="text-[11px] text-[#57534E] leading-relaxed">
+                  Dán link Facebook Group cưới hỏi — hệ thống tự nhận diện tên nhóm và lưu vào danh sách quét.
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                    Link bài viết tìm thợ (dán 1 hoặc nhiều link/dòng)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={postUrl}
-                    onChange={(e) => {
-                      setPostUrl(e.target.value);
-                      setPostUrlAutoDetected(false);
-                    }}
-                    onPaste={(e) => {
-                      const pasted = e.clipboardData.getData('text');
-                      if (pasted && !pasted.trim().includes('\n')) {
-                        setTimeout(() => resolveFacebookUrlMetadata(pasted, 'scan_form'), 60);
-                      }
-                    }}
-                    onBlur={() => {
-                      if (postUrl.trim() && !postUrl.includes('\n') && !sourceName.trim()) {
-                        resolveFacebookUrlMetadata(postUrl, 'scan_form');
-                      }
-                    }}
-                    placeholder="Dán link bài viết Facebook (mỗi dòng 1 link nếu muốn quét hàng loạt)..."
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256] resize-none"
-                  />
-                </div>
-                <div>
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <label className="block text-[11px] font-semibold text-stone-700">
-                      Tên Fanpage / Nhóm nguồn
-                    </label>
-                    {resolvingPostUrl ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] text-[#8E6D45] font-medium">
-                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                        <span>Đang nhận diện Page...</span>
-                      </span>
-                    ) : postUrlAutoDetected ? (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-semibold">
-                        ✓ Tự động nhận diện
-                      </span>
-                    ) : null}
-                  </div>
-                  <input
-                    type="text"
-                    value={sourceName}
-                    onChange={(e) => {
-                      setSourceName(e.target.value);
-                      setPostUrlAutoDetected(false);
-                    }}
-                    placeholder="Tự điền khi dán link (hoặc nhập tay)"
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                  Nội dung bài đăng gốc (Ngữ cảnh)
-                </label>
-                <textarea
-                  rows={2}
-                  value={postContext}
-                  onChange={(e) => setPostContext(e.target.value)}
-                  placeholder="Dán tóm tắt hoặc nội dung bài đăng mà khách đang bình luận bên dưới..."
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256] resize-y"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                  Danh sách bình luận kèm theo (Không bắt buộc — để trống nếu muốn AI trả lời thẳng chủ bài viết tìm thợ)
-                </label>
-                <textarea
-                  rows={4}
-                  value={rawCommentsText}
-                  onChange={(e) => setRawCommentsText(e.target.value)}
-                  placeholder={`(Tùy chọn) Dán bình luận nếu muốn AI phân tích thêm người comment bên dưới:\nNgọc Anh: Bộ ảnh áo dài này chụp ở đâu ở Sài Gòn vậy ạ?`}
-                  className="w-full px-3 py-2.5 text-xs leading-relaxed rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256] resize-y font-sans"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={analyzing || (!postUrl.trim() && !postContext.trim() && !rawCommentsText.trim())}
-                className="w-full min-h-[46px] rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {analyzing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>AI đang đọc bài tìm thợ &amp; đối chiếu Lịch Đỏ–Xanh...</span>
-                  </>
-                ) : (
-                  <span>✦ AI PHÂN TÍCH BÀI TÌM THỢ &amp; GEN CÂU TRẢ LỜI</span>
-                )}
-              </button>
-            </form>
-
-            {/* MONITORED SOURCES LIST */}
-            <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs uppercase tracking-[0.16em] font-bold text-stone-700 flex items-center gap-1.5">
-                  <Globe className="w-3.5 h-3.5 text-[#A68256]" />
-                  <span>Danh Sách Fanpage / Hội Nhóm Theo Dõi ({sources.length})</span>
-                </h3>
-                {sources.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={Boolean(scanningSourceId)}
-                    onClick={() => handleScanSavedSources()}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {scanningSourceId === 'ALL' ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Search className="w-3 h-3 text-[#D4B996]" />
-                    )}
-                    <span>✦ Quét Tất Cả Nhóm</span>
-                  </button>
-                )}
-              </div>
-
-              {scanNotice && (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
-                  {scanNotice}
-                </div>
-              )}
-
-              <form onSubmit={handleAddSource} className="space-y-2">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              {/* Single Group Link Input */}
+              <form onSubmit={handleAddGroup} className="space-y-2.5">
+                <div className="space-y-1.5">
                   <input
                     type="url"
-                    value={newSourceUrl}
+                    required
+                    value={groupUrlInput}
                     onChange={(e) => {
-                      setNewSourceUrl(e.target.value);
-                      setNewSourceAutoDetected(false);
+                      setGroupUrlInput(e.target.value);
+                      setGroupAutoDetected(false);
                     }}
                     onPaste={(e) => {
                       const pasted = e.clipboardData.getData('text');
                       if (pasted) {
-                        setTimeout(() => resolveFacebookUrlMetadata(pasted, 'add_source'), 60);
+                        setTimeout(() => resolveGroupUrl(pasted), 60);
                       }
                     }}
                     onBlur={() => {
-                      if (newSourceUrl.trim() && !newSourceName.trim()) {
-                        resolveFacebookUrlMetadata(newSourceUrl, 'add_source');
+                      if (groupUrlInput.trim() && !detectedGroupName.trim()) {
+                        resolveGroupUrl(groupUrlInput);
                       }
                     }}
-                    placeholder="Dán link Fanpage / Hội nhóm..."
-                    className="sm:col-span-5 px-3 py-2 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    placeholder="Dán Link Facebook Group (facebook.com/groups/...)"
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
                   />
-                  <div className="sm:col-span-5 relative">
-                    <input
-                      type="text"
-                      value={newSourceName}
-                      onChange={(e) => {
-                        setNewSourceName(e.target.value);
-                        setNewSourceAutoDetected(false);
-                      }}
-                      placeholder={
-                        resolvingNewSourceUrl ? 'Đang nhận diện...' : 'Tên nhóm / Page (tự điền)'
-                      }
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256]"
-                    />
-                    {resolvingNewSourceUrl && (
-                      <Loader2 className="w-3 h-3 animate-spin text-[#A68256] absolute right-2.5 top-1/2 -translate-y-1/2" />
-                    )}
-                    {!resolvingNewSourceUrl && newSourceAutoDetected && (
-                      <span className="text-[10px] text-emerald-700 font-bold absolute right-2.5 top-1/2 -translate-y-1/2">
-                        ✓
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={addingSource}
-                    className="sm:col-span-2 px-3 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Lưu</span>
-                  </button>
+
+                  {resolvingGroupUrl && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#8E6D45] px-1">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Đang tự động nhận diện tên Group...</span>
+                    </div>
+                  )}
+
+                  {!resolvingGroupUrl && groupAutoDetected && detectedGroupName && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800">
+                      <span className="truncate font-medium">✓ {detectedGroupName}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const edited = prompt('Sửa tên Group nếu muốn:', detectedGroupName);
+                          if (edited && edited.trim()) setDetectedGroupName(edited.trim());
+                        }}
+                        className="text-[10px] underline shrink-0 cursor-pointer"
+                      >
+                        Sửa tên
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                <button
+                  type="submit"
+                  disabled={addingGroup || !groupUrlInput.trim()}
+                  className="w-full min-h-[42px] rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {addingGroup ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5 text-[#D4B996]" />
+                  )}
+                  <span>+ Thêm Group</span>
+                </button>
               </form>
 
-              {sources.length === 0 ? (
-                <p className="text-xs text-stone-400 italic">
-                  Chưa lưu Fanpage/Group theo dõi nào. Thêm link nhóm cưới hỏi để mở nhanh mỗi ngày.
-                </p>
-              ) : (
-                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                  {sources.map((src) => (
-                    <div
-                      key={src.id}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-50 border border-stone-200/80"
-                    >
-                      <div className="min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSourceName(src.name);
-                            setPostUrl(src.pageUrl);
-                          }}
-                          className="text-xs font-semibold text-stone-900 hover:text-[#A68256] truncate block text-left cursor-pointer"
-                          title="Chọn làm nguồn đang quét"
-                        >
-                          {src.name}
-                        </button>
-                        <a
-                          href={src.pageUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[11px] text-blue-600 hover:underline truncate block"
-                        >
-                          {src.pageUrl}
-                        </a>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          disabled={Boolean(scanningSourceId)}
-                          onClick={() => handleScanSavedSources(src.id)}
-                          className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                          title="Quét bài tìm thợ công khai từ nhóm/page này"
-                        >
-                          {scanningSourceId === src.id ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Search className="w-3 h-3" />
-                          )}
-                          <span>Quét</span>
-                        </button>
-                        <a
-                          href={src.pageUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-200/70"
-                          title="Mở Page/Group"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSource(src.id)}
-                          className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                          title="Xóa nguồn"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+              {/* Master Scan All Groups CTA */}
+              {sources.length > 0 && (
+                <button
+                  type="button"
+                  disabled={Boolean(scanningId)}
+                  onClick={() => handleScanGroups()}
+                  className="w-full min-h-[46px] rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.14em] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {scanningId === 'ALL' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Đang quét {sources.length} Group...</span>
+                    </>
+                  ) : (
+                    <span>✦ Quét Bài Đăng Mới Từ Tất Cả Group</span>
+                  )}
+                </button>
+              )}
+
+              {scanNotice && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                  {scanNotice}
                 </div>
               )}
+
+              {/* Saved Group List */}
+              <div className="space-y-2 pt-2 border-t border-[#A68256]/15">
+                <p className="text-[10px] uppercase tracking-[0.18em] font-bold text-stone-500">
+                  Group Đang Theo Dõi ({sources.length})
+                </p>
+
+                {sources.length === 0 ? (
+                  <p className="text-xs text-stone-400 italic py-2">
+                    Chưa có Group nào. Hãy dán link Facebook Group cưới hỏi ở ô trên để bắt đầu quét.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
+                    {sources.map((src) => (
+                      <div
+                        key={src.id}
+                        className="p-3 rounded-xl bg-white border border-stone-200/90 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#1C1917] truncate">
+                              {src.name}
+                            </p>
+                            <a
+                              href={src.pageUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] text-blue-600 hover:underline truncate block"
+                            >
+                              {src.pageUrl}
+                            </a>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteGroup(src.id)}
+                            className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 shrink-0 cursor-pointer"
+                            title="Xóa Group"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            disabled={Boolean(scanningId)}
+                            onClick={() => handleScanGroups(src.id)}
+                            className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#F3EDE4] text-[#8E6D45] border border-[#A68256]/30 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {scanningId === src.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Search className="w-3 h-3" />
+                            )}
+                            <span>Quét Bài Mới</span>
+                          </button>
+
+                          <a
+                            href={src.pageUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="py-1.5 px-2.5 rounded-lg border border-stone-200 text-stone-600 hover:text-stone-900 hover:bg-stone-50 text-[11px] font-medium inline-flex items-center gap-1"
+                          >
+                            <span>Mở</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Subtle Collapsible Helper ONLY for Private Groups */}
+              <div className="pt-2 border-t border-[#A68256]/15">
+                <button
+                  type="button"
+                  onClick={() => setShowPrivateGroupHelper((v) => !v)}
+                  className="w-full flex items-center justify-between text-[11px] font-medium text-[#78716C] hover:text-[#1C1917] py-1 cursor-pointer"
+                >
+                  <span>+ Dán nhanh nội dung/link 1 bài trong Group kín</span>
+                  {showPrivateGroupHelper ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+
+                {showPrivateGroupHelper && (
+                  <form
+                    onSubmit={handleAnalyzePrivateGroupPost}
+                    className="mt-2.5 space-y-2.5 p-3 rounded-xl bg-white border border-stone-200"
+                  >
+                    <input
+                      type="text"
+                      value={privateGroupName}
+                      onChange={(e) => setPrivateGroupName(e.target.value)}
+                      placeholder="Tên Group kín (tùy chọn)..."
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    />
+                    <input
+                      type="url"
+                      value={privatePostUrl}
+                      onChange={(e) => setPrivatePostUrl(e.target.value)}
+                      placeholder="Link bài đăng của user trong Group kín..."
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    />
+                    <textarea
+                      rows={3}
+                      value={privatePostText}
+                      onChange={(e) => setPrivatePostText(e.target.value)}
+                      placeholder="Dán nội dung bài hỏi tìm thợ của user..."
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256] resize-y"
+                    />
+                    <button
+                      type="submit"
+                      disabled={
+                        analyzingPrivatePost ||
+                        (!privatePostUrl.trim() && !privatePostText.trim())
+                      }
+                      className="w-full py-2 rounded-lg bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {analyzingPrivatePost ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <span>✦ Phân Tích Bài Này &amp; Đẩy Sang Phải</span>
+                      )}
+                    </button>
+                  </form>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* RIGHT: OPPORTUNITY QUEUE (7 COLS) */}
-          <div className="lg:col-span-7 space-y-4">
+          {/* RIGHT PANEL (65% -> 8 COLS): EXTRACTED FACEBOOK USER POSTS FEED FOR ADMIN APPROVAL */}
+          <div className="lg:col-span-8 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-serif text-xl text-[#1C1917] font-normal">
-                Cơ Hội Kéo Khách Tiềm Năng ({externalOpportunities.length})
-              </h2>
+              <div>
+                <h2 className="font-serif text-xl text-[#1C1917] font-normal">
+                  Bài Đăng Tiềm Năng Từ Các Group ({groupFeedPosts.length})
+                </h2>
+                <p className="text-[11px] text-[#78716C]">
+                  Kiểm duyệt nội dung &amp; bấm Copy để tự dán bình luận lên Facebook — tuyệt đối không auto-spam.
+                </p>
+              </div>
               <div className="flex items-center gap-1.5 text-xs">
                 {(['PENDING', 'REPLIED', 'ALL'] as const).map((st) => (
                   <button
                     key={st}
                     type="button"
                     onClick={() => setStatusFilter(st)}
-                    className={`px-3 py-1.5 rounded-full border font-medium transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full border font-medium transition-colors cursor-pointer ${
                       statusFilter === st
                         ? 'bg-[#1C1917] text-white border-[#1C1917]'
                         : 'bg-white text-stone-600 border-stone-200 hover:border-[#A68256]'
                     }`}
                   >
-                    {st === 'PENDING' ? 'Chờ Duyệt' : st === 'REPLIED' ? 'Đã Phản Hồi' : 'Tất Cả'}
+                    {st === 'PENDING' ? 'Chờ Duyệt' : st === 'REPLIED' ? 'Đã Duyệt' : 'Tất Cả'}
                   </button>
                 ))}
               </div>
             </div>
 
-            {externalOpportunities.length === 0 ? (
-              <div className="rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/35 p-10 text-center space-y-2">
-                <Sparkles className="w-7 h-7 text-[#A68256] mx-auto" />
+            {groupFeedPosts.length === 0 ? (
+              <div className="rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/35 p-12 text-center space-y-2.5">
+                <Search className="w-7 h-7 text-[#A68256] mx-auto" />
                 <p className="font-serif text-lg text-[#1C1917]">
-                  Chưa có bình luận tiềm năng nào trong mục này
+                  Chưa có bài đăng nào trong mục này
                 </p>
-                <p className="text-xs text-[#57534E] max-w-md mx-auto">
-                  Dán bình luận từ các nhóm cưới hỏi bên trái và bấm nút AI Phân Tích để hệ thống chấm điểm nhu cầu &amp; soạn sẵn câu chia sẻ kèm link bài viết khớp nhất.
+                <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
+                  Thêm link các Facebook Group cưới hỏi ở cột trái rồi bấm{' '}
+                  <strong className="text-[#1C1917]">✦ Quét Bài Đăng Mới Từ Tất Cả Group</strong> để hệ thống thu thập bài đăng tìm ekip của dâu rể và soạn sẵn bình luận duyệt tay.
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
-                {externalOpportunities.map((opp) => {
+                {groupFeedPosts.map((opp) => {
                   const meta = INTENT_META[opp.intentCategory] || INTENT_META.GENERAL;
                   const draft = replyDrafts[opp.id] ?? opp.suggestedReply;
                   return (
                     <div
                       key={opp.id}
-                      className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5 shadow-2xs"
+                      className="rounded-2xl bg-white border border-stone-200 overflow-hidden shadow-2xs"
                     >
-                      {/* Top Row */}
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="space-y-1">
+                      {/* LAYER 1: FACEBOOK USER ORIGINAL POST */}
+                      <div className="p-5 bg-[#FAF7F2]/80 border-b border-stone-200/80 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-sm text-[#1C1917]">
-                              {opp.commenterName}
+                              {opp.sourceName}
                             </span>
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.badgeClass}`}
-                            >
-                              {meta.label}
-                            </span>
-                            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#1C1917] text-[#D4B996]">
-                              Điểm: {opp.intentScore}/10
+                            <span className="text-[11px] text-stone-400">•</span>
+                            <span className="text-[11px] text-stone-500 inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {formatRelativeTimeVi(opp.createdAt)}
                             </span>
                           </div>
-                          <p className="text-[11px] text-stone-500">
-                            Nguồn: <strong>{opp.sourceName}</strong>
-                            {opp.postTitle ? ` • ${opp.postTitle}` : ''}
-                          </p>
-                        </div>
 
-                        <span
-                          className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full ${
-                            opp.status === 'REPLIED'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : opp.status === 'IGNORED'
-                                ? 'bg-stone-100 text-stone-500'
-                                : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {opp.status === 'REPLIED'
-                            ? 'Đã Phản Hồi'
-                            : opp.status === 'IGNORED'
-                              ? 'Đã Bỏ Qua'
-                              : 'Chờ Phản Hồi'}
-                        </span>
-                      </div>
-
-                      {/* Original Comment Quote */}
-                      <div className="p-3 rounded-xl bg-[#FAF7F2] border-l-2 border-[#A68256] text-xs sm:text-[13px] text-[#1C1917] italic">
-                        &ldquo;{opp.commentText}&rdquo;
-                      </div>
-
-                      {/* Matched Content */}
-                      {opp.matchedContentUrl && (
-                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Link2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                            <span className="text-emerald-900 font-medium truncate">
-                              Khớp nhất: {opp.matchedContentTitle || opp.matchedContentUrl}
-                            </span>
-                          </div>
-                          <a
-                            href={opp.matchedContentUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-emerald-700 hover:underline font-semibold shrink-0 flex items-center gap-1"
-                          >
-                            <span>Mở link</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        </div>
-                      )}
-
-                      {/* Editable AI Suggested Replies (Option 1 + Option 2 when available) */}
-                      {(() => {
-                        const altDraft = altReplyDrafts[opp.id] ?? opp.privateReplyText ?? '';
-                        const hasSecondOption = Boolean(altDraft && altDraft.trim().length > 10);
-                        return (
-                          <div className="space-y-3">
-                            {/* Option 1 */}
-                            <div className="space-y-1.5 p-3 rounded-xl bg-stone-50/80 border border-stone-200/90">
-                              <div className="flex items-center justify-between gap-2">
-                                <label className="text-[11px] font-semibold text-[#1C1917]">
-                                  {hasSecondOption
-                                    ? 'Phương án 1 — Giọng Studio Tư Vấn Tận Tâm:'
-                                    : 'Câu trả lời AI soạn sẵn (có thể tinh chỉnh trước khi copy):'}
-                                </label>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyAndOpen(opp, draft, `${opp.id}-opt1`)}
-                                  className="px-3 py-1.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                                >
-                                  {copiedId === `${opp.id}-opt1` ? (
-                                    <>
-                                      <Check className="w-3 h-3 text-emerald-300" />
-                                      <span>Đã Copy!</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy className="w-3 h-3 text-[#D4B996]" />
-                                      <span>
-                                        📋 Copy {opp.postUrl ? '& Mở Bài Gốc ↗' : ''}
-                                      </span>
-                                    </>
-                                  )}
-                                </button>
-                              </div>
-                              <textarea
-                                rows={3}
-                                value={draft}
-                                onChange={(e) =>
-                                  setReplyDrafts((prev) => ({ ...prev, [opp.id]: e.target.value }))
-                                }
-                                className="w-full p-2.5 text-xs sm:text-[13px] leading-relaxed rounded-lg bg-white border border-stone-200 focus:outline-none focus:border-[#A68256] resize-y"
-                              />
-                            </div>
-
-                            {/* Option 2 (Soft Experience Share) */}
-                            {hasSecondOption && (
-                              <div className="space-y-1.5 p-3 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25">
-                                <div className="flex items-center justify-between gap-2">
-                                  <label className="text-[11px] font-semibold text-[#8E6D45]">
-                                    Phương án 2 — Giọng Chia Sẻ Kinh Nghiệm Nhẹ Nhàng:
-                                  </label>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCopyAndOpen(opp, altDraft, `${opp.id}-opt2`)}
-                                    className="px-3 py-1.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                                  >
-                                    {copiedId === `${opp.id}-opt2` ? (
-                                      <>
-                                        <Check className="w-3 h-3" />
-                                        <span>Đã Copy!</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="w-3 h-3" />
-                                        <span>
-                                          📋 Copy {opp.postUrl ? '& Mở Bài Gốc ↗' : ''}
-                                        </span>
-                                      </>
-                                    )}
-                                  </button>
-                                </div>
-                                <textarea
-                                  rows={3}
-                                  value={altDraft}
-                                  onChange={(e) =>
-                                    setAltReplyDrafts((prev) => ({ ...prev, [opp.id]: e.target.value }))
-                                  }
-                                  className="w-full p-2.5 text-xs sm:text-[13px] leading-relaxed rounded-lg bg-white border border-[#A68256]/25 focus:outline-none focus:border-[#A68256] resize-y"
-                                />
-                              </div>
+                          <div className="flex items-center gap-2">
+                            {opp.postUrl && (
+                              <a
+                                href={opp.postUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[11px] font-semibold text-blue-600 hover:underline inline-flex items-center gap-1"
+                              >
+                                <span>Xem bài gốc trên Facebook</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
                             )}
+                            <span
+                              className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full ${
+                                opp.status === 'REPLIED'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {opp.status === 'REPLIED' ? 'Đã Duyệt' : 'Chờ Duyệt'}
+                            </span>
                           </div>
-                        );
-                      })()}
+                        </div>
 
-                      {/* Status Actions */}
-                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                        {opp.status !== 'REPLIED' && (
+                        <div className="p-3.5 rounded-xl bg-white border-l-2 border-[#A68256] text-xs sm:text-[13.5px] text-[#1C1917] leading-relaxed whitespace-pre-line">
+                          {opp.commentText}
+                        </div>
+                      </div>
+
+                      {/* LAYER 2: AI INTENT ANALYSIS & MATCHED PLUSMOMENTS CONTENT */}
+                      <div className="px-5 py-3.5 bg-white border-b border-stone-100 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-[#1C1917] text-[#D4B996]">
+                            Điểm: {opp.intentScore}/10
+                          </span>
+                          <span
+                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${meta.badgeClass}`}
+                          >
+                            {meta.label}
+                          </span>
+                          {opp.postTitle && (
+                            <span className="text-xs text-[#57534E] font-medium">
+                              — {opp.postTitle}
+                            </span>
+                          )}
+                        </div>
+
+                        {opp.matchedContentUrl && (
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/75 border border-emerald-200/80 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Link2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                              <span className="text-emerald-950 font-medium truncate">
+                                Bài viết / Album khớp nhất:{' '}
+                                <strong>{opp.matchedContentTitle || opp.matchedContentUrl}</strong>
+                              </span>
+                            </div>
+                            <a
+                              href={opp.matchedContentUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-emerald-700 hover:underline font-semibold shrink-0 inline-flex items-center gap-1"
+                            >
+                              <span>Xem</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* LAYER 3: EDITABLE AI COMMENT & 3 MANUAL APPROVAL ACTIONS */}
+                      <div className="p-5 space-y-3 bg-white">
+                        <label className="block text-[11px] font-semibold text-stone-600">
+                          Bình luận AI đề xuất (chỉnh sửa trực tiếp trước khi copy):
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={draft}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({ ...prev, [opp.id]: e.target.value }))
+                          }
+                          className="w-full p-3 text-xs sm:text-[13px] leading-relaxed rounded-xl bg-stone-50/80 border border-stone-200 focus:bg-white focus:outline-none focus:border-[#A68256] resize-y"
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                           <button
                             type="button"
-                            disabled={busyOppId === opp.id}
-                            onClick={() => handleUpdateStatus(opp, 'REPLIED')}
-                            className="px-3 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                            onClick={() => handleCopyAndOpenPost(opp)}
+                            className="px-4 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Đánh dấu đã đăng</span>
+                            {copiedId === opp.id ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-300" />
+                                <span>Đã Copy Bình Luận!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 text-[#D4B996]" />
+                                <span>📋 Copy Bình Luận &amp; Mở Bài Facebook ↗</span>
+                              </>
+                            )}
                           </button>
-                        )}
-                        {opp.status !== 'IGNORED' && (
-                          <button
-                            type="button"
-                            disabled={busyOppId === opp.id}
-                            onClick={() => handleUpdateStatus(opp, 'IGNORED')}
-                            className="px-3 py-1.5 rounded-lg border border-stone-200 text-stone-500 hover:text-red-600 hover:bg-red-50 text-xs font-medium flex items-center gap-1 cursor-pointer"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            <span>Bỏ qua</span>
-                          </button>
-                        )}
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={regeneratingId === opp.id}
+                              onClick={() => handleRegenerateReply(opp)}
+                              className="px-3 py-2 rounded-lg border border-[#A68256]/35 bg-[#FAF7F2] hover:bg-[#F3EDE4] text-[#8E6D45] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {regeneratingId === opp.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              )}
+                              <span>↻ Viết Lại</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busyOppId === opp.id}
+                              onClick={() => handleIgnorePost(opp)}
+                              className="px-3 py-2 rounded-lg border border-stone-200 text-stone-500 hover:text-red-600 hover:bg-red-50 text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Bỏ Qua</span>
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );
@@ -1024,7 +976,6 @@ export default function AdminCommentCopilotPage() {
            TAB 2: TỰ ĐỘNG TRẢ LỜI BÌNH LUẬN & INBOX TRÊN FANPAGE NHÀ
            ===================================================================== */
         <div className="space-y-6">
-          {/* Config Card */}
           <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/30 p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
@@ -1100,7 +1051,6 @@ export default function AdminCommentCopilotPage() {
               </label>
             </div>
 
-            {/* Webhook Setup Info */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[#A68256]/15">
               <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-1">
                 <span className="text-[10px] uppercase tracking-wider font-bold text-stone-500">
@@ -1147,7 +1097,6 @@ export default function AdminCommentCopilotPage() {
             </div>
           </div>
 
-          {/* Own Page Webhook History */}
           <div className="space-y-3">
             <h3 className="font-serif text-xl text-[#1C1917]">
               Lịch Sử Bình Luận &amp; Tư Vấn Tự Động Trên Fanpage Nhà ({ownPageOpportunities.length})

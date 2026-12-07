@@ -639,6 +639,7 @@ export interface DirectPostLeadAnalysis {
   isPhotographerRequest: boolean;
   intentCategory: CopilotIntentCategory;
   intentScore: number;
+  needSummary: string;
   detectedDate: string | null;
   calendarInsight: string | null;
   detectedLocation: string | null;
@@ -713,6 +714,9 @@ export async function analyzeDirectPostLeadWithGemini(params: {
           ? 'AUSPICIOUS_DATE'
           : 'CONCEPT_LOCATION',
       intentScore: isRequestHeuristic ? 9 : 7,
+      needSummary: dateInfo
+        ? `Cặp đôi đang tìm ekip chụp cưới ngày ${dateInfo.displayDate}${locMention} (${dateInfo.demandLabel})`
+        : `Thành viên đang hỏi thông tin chụp ảnh cưới${locMention}`,
       detectedDate: dateInfo?.displayDate || null,
       calendarInsight: dateInfo?.summary || null,
       detectedLocation: locMention ? 'TP.HCM' : null,
@@ -752,6 +756,7 @@ CHỈ TRẢ VỀ JSON HỢP LỆ:
   "isPhotographerRequest": true,
   "intentCategory": "PRICING" | "CONCEPT_LOCATION" | "AUSPICIOUS_DATE" | "GENERAL",
   "intentScore": 9,
+  "needSummary": "1 câu ngắn tóm tắt nhu cầu cốt lõi của user (VD: Cô dâu tìm ekip chụp phóng sự cưới tự nhiên ngày 09/01/2027 tại TP.HCM)",
   "detectedDate": "09/01/2027 hoặc null",
   "detectedLocation": "TP.HCM hoặc null",
   "matchedContentUrl": "https://plusmoments.vn/...",
@@ -829,6 +834,10 @@ ${catalogBlock}`;
         isPhotographerRequest: parsed.isPhotographerRequest !== false,
         intentCategory,
         intentScore: Math.max(6, Math.min(10, Math.round(Number(parsed.intentScore) || 9))),
+        needSummary:
+          typeof parsed.needSummary === 'string' && parsed.needSummary.trim()
+            ? parsed.needSummary.trim()
+            : buildFallbackResult().needSummary,
         detectedDate: parsed.detectedDate || dateInfo?.displayDate || null,
         calendarInsight: dateInfo?.summary || null,
         detectedLocation: parsed.detectedLocation || null,
@@ -855,76 +864,164 @@ const SPAM_SELLER_REGEX =
   /(nhận chụp|tuyển mẫu|tuyển dụng|thanh lý váy|thanh ly|giảm giá sốc|chỉ từ \d|ib nhận ưu đãi)/i;
 
 /**
- * Fetches public HTML from a Facebook URL (or saved Group/Page URL) and extracts
- * public title/description or candidate photographer-seeking posts.
+ * Fetches public HTML from a Facebook Group/Post URL (trying both www and mbasic endpoints)
+ * and extracts candidate member posts seeking wedding photography/services.
  */
 export async function fetchPublicFacebookPostSnippets(targetUrl: string): Promise<{
   requiresLogin: boolean;
   resolvedUrl: string;
-  snippets: Array<{ text: string; url: string }>;
+  snippets: Array<{ text: string; url: string; authorName?: string }>;
 }> {
   let resolvedUrl = targetUrl;
+  const snippets: Array<{ text: string; url: string; authorName?: string }> = [];
+  const seen = new Set<string>();
+  let anyLoginWall = false;
+
+  const candidateUrls: string[] = [targetUrl];
   try {
-    const res = await fetch(targetUrl, {
-      method: 'GET',
-      redirect: 'follow',
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8',
-      },
-      signal: AbortSignal.timeout(6000),
-    });
-
-    if (res.url && !res.url.includes('/login')) {
-      resolvedUrl = res.url;
+    const u = new URL(targetUrl);
+    if (u.hostname.includes('facebook.com') && u.hostname !== 'mbasic.facebook.com') {
+      const mbasic = new URL(targetUrl);
+      mbasic.hostname = 'mbasic.facebook.com';
+      candidateUrls.push(mbasic.toString());
     }
+  } catch {}
 
-    const html = (await res.text()).slice(0, 220000);
-    const isLoginWall =
-      res.url.includes('/login') ||
-      /log in to facebook|đăng nhập vào facebook|you must log in to continue/i.test(html);
+  for (const urlToTry of candidateUrls) {
+    try {
+      const res = await fetch(urlToTry, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'User-Agent': urlToTry.includes('mbasic.')
+            ? 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+            : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8',
+        },
+        signal: AbortSignal.timeout(6000),
+      });
 
-    const snippets: Array<{ text: string; url: string }> = [];
-    const seen = new Set<string>();
-
-    // 1. Check og:description & og:title
-    const ogDesc =
-      html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
-      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i)?.[1] ||
-      '';
-    if (ogDesc && ogDesc.length >= 20 && LEAD_SEEKER_REGEX.test(ogDesc) && !SPAM_SELLER_REGEX.test(ogDesc)) {
-      const clean = ogDesc.replace(/\s+/g, ' ').trim();
-      seen.add(clean);
-      snippets.push({ text: clean, url: resolvedUrl });
-    }
-
-    // 2. Scan visible paragraph/text blocks inside public HTML
-    const textBlocks = html.match(/<p[^>]*>([^<]{25,400})<\/p>/gi) || [];
-    for (const block of textBlocks) {
-      const plain = block.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-      if (
-        plain.length >= 25 &&
-        !seen.has(plain) &&
-        LEAD_SEEKER_REGEX.test(plain) &&
-        !SPAM_SELLER_REGEX.test(plain)
-      ) {
-        seen.add(plain);
-        snippets.push({ text: plain, url: resolvedUrl });
-        if (snippets.length >= 5) break;
+      if (res.url && !res.url.includes('/login')) {
+        resolvedUrl = res.url.replace('mbasic.facebook.com', 'www.facebook.com');
       }
-    }
 
-    return {
-      requiresLogin: isLoginWall && snippets.length === 0,
-      resolvedUrl,
-      snippets,
-    };
-  } catch {
-    return {
-      requiresLogin: true,
-      resolvedUrl,
-      snippets: [],
-    };
+      const html = (await res.text()).slice(0, 260000);
+      const isLoginWall =
+        res.url.includes('/login') ||
+        /log in to facebook|đăng nhập vào facebook|you must log in to continue/i.test(html);
+      if (isLoginWall) anyLoginWall = true;
+
+      // 1. Check og:description
+      const ogDesc =
+        html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i)?.[1] ||
+        '';
+      if (
+        ogDesc &&
+        ogDesc.length >= 20 &&
+        LEAD_SEEKER_REGEX.test(ogDesc) &&
+        !SPAM_SELLER_REGEX.test(ogDesc)
+      ) {
+        const clean = ogDesc.replace(/\s+/g, ' ').trim();
+        if (!seen.has(clean)) {
+          seen.add(clean);
+          snippets.push({ text: clean, url: resolvedUrl, authorName: 'Thành viên Group' });
+        }
+      }
+
+      // 2. Scan visible <p> and <div> story blocks inside public HTML
+      const textBlocks = html.match(/<(?:p|span)[^>]*>([^<]{25,450})<\/(?:p|span)>/gi) || [];
+      for (const block of textBlocks) {
+        const plain = block.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        if (
+          plain.length >= 25 &&
+          !seen.has(plain) &&
+          LEAD_SEEKER_REGEX.test(plain) &&
+          !SPAM_SELLER_REGEX.test(plain)
+        ) {
+          seen.add(plain);
+          snippets.push({ text: plain, url: resolvedUrl, authorName: 'Thành viên Group' });
+          if (snippets.length >= 6) break;
+        }
+      }
+
+      if (snippets.length > 0) break;
+    } catch {
+      anyLoginWall = true;
+    }
   }
+
+  return {
+    requiresLogin: anyLoginWall && snippets.length === 0,
+    resolvedUrl,
+    snippets,
+  };
+}
+
+/**
+ * Regenerates a fresh alternative AI reply angle for an existing SocialCommentOpportunity
+ * when Admin clicks "↻ Viết Lại" (keeps the matched plusmoments.vn URL intact).
+ */
+export async function regenerateReplyForOpportunity(opportunityId: string) {
+  const opp = await prisma.socialCommentOpportunity.findUnique({
+    where: { id: opportunityId },
+  });
+  if (!opp) {
+    throw new Error('Không tìm thấy bài đăng cần viết lại câu trả lời.');
+  }
+
+  const { apiKey, preferredModel } = await loadRealSiteContentCatalog();
+  const targetUrl = opp.matchedContentUrl || 'https://plusmoments.vn/bo-suu-tap';
+
+  const fallbackAlt = `Chào bạn, kinh nghiệm thực tế khi chuẩn bị chụp cưới là nên xem trước trọn bộ ảnh gốc & cách ekip xử lý ánh sáng tự nhiên để đảm bảo lên hình thật tự nhiên, không bị gượng. Bạn có thể tham khảo thêm cảm hứng thực tế của tụi mình tại ${targetUrl} nhé.`;
+
+  let newReply = '';
+
+  if (apiKey) {
+    const modelName =
+      preferredModel &&
+      !preferredModel.includes('2.5') &&
+      !preferredModel.includes('2.0') &&
+      !preferredModel.includes('1.5')
+        ? preferredModel
+        : 'gemini-3.1-flash-lite';
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const prompt = `Bạn là nhiếp ảnh gia của PlusMoments Wedding Studio. Hãy viết lại 1 bình luận Facebook KHÁC HẲN về cách mở đầu và góc tiếp cận so với câu cũ (2–3 câu ngắn gọn, chân thành, tinh tế, không rao vặt, không bịa giá số, lồng ghép tự nhiên đúng đường link ${targetUrl}).
+
+- Bài đăng của user trong Group "${opp.sourceName}":
+"${opp.commentText}"
+- Câu trả lời cũ (KHÔNG ĐƯỢC LẶP LẠI CÂU NÀY):
+"${opp.suggestedReply}"
+
+Chỉ trả về đúng đoạn bình luận mới (plain text), không thêm tiêu đề hay dấu ngoặc kép.`;
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.85, maxOutputTokens: 320 },
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const data = await res.json().catch(() => null);
+      const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      if (res.ok && out) {
+        newReply = out.replace(/^["'“”]+|["'“”]+$/g, '').trim();
+      }
+    } catch {}
+  }
+
+  const finalReply = newReply || fallbackAlt;
+  const updated = await prisma.socialCommentOpportunity.update({
+    where: { id: opp.id },
+    data: { suggestedReply: finalReply },
+  });
+
+  return updated;
 }
