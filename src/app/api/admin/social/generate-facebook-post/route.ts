@@ -3,13 +3,13 @@ import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import {
   AI_CLICHE_BLACKLIST,
-  buildFacebookFirstComment,
   loadClusterVisionParts,
   pickEditorialStyle,
   stripLinksFromFacebookCaption,
   weightedSampleChunks,
   WeightedChunkItem,
 } from '@/lib/facebook-editorial-engine';
+import { generateContextFirstCommentWithGemini } from '@/lib/social-autopilot';
 
 export const dynamic = 'force-dynamic';
 
@@ -565,9 +565,13 @@ PlusMoments — Wedding Pictures & Films
     }
 
     generatedPostContent = stripLinksFromFacebookCaption(generatedPostContent);
-    const firstCommentText = buildFacebookFirstComment({
+    const firstCommentText = await generateContextFirstCommentWithGemini({
+      caption: generatedPostContent,
       type: postUrl.includes('/blog/') ? 'blog' : 'album',
       url: postUrl,
+      title: effectiveTitle,
+      coupleNames: effectiveCouple,
+      location: effectiveLocation,
     });
 
     return NextResponse.json({

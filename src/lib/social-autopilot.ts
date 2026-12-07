@@ -577,6 +577,9 @@ export async function generateSingleAutoPost(
   const visionParts = await loadClusterVisionParts(chosenImageUrls, 5);
 
   const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
+  const targetAlbumUrl = selectedAlbum.slug
+    ? `${baseUrl}/bo-suu-tap/${selectedAlbum.slug}`
+    : `${baseUrl}/bo-suu-tap`;
   const effectiveHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901 577 993';
   const effectiveAddress =
     setting?.studioAddress?.trim() || setting?.address?.trim() || '32/35 Cao Thắng, Q.3, TP.HCM';
@@ -591,9 +594,14 @@ QUY TẮC BẮT BUỘC:
    - KHÔNG dùng mở đầu khuôn mẫu "Gửi [Tên cô dâu] & [Tên chú rể], ngày hôm ấy...".
    - KHÔNG liệt kê gạch đầu dòng khô cứng ("• Cặp đôi: ... • Concept: ... • Địa điểm: ...").
    - KHÔNG dùng dấu ngăn cách "---".
-   - KHÔNG chèn bất kỳ đường link URL nào (https://..., plusmoments.vn/...) vào caption chính để tránh bị Facebook bóp reach (link sẽ tự động thả ở bình luận đầu tiên).
+   - KHÔNG chèn bất kỳ đường link URL nào (https://..., plusmoments.vn/...) vào "caption" chính để tránh bị Facebook bóp reach (link chỉ đặt trong "firstComment").
    - KHÔNG nêu giá tiền số (VNĐ, triệu đồng, % giảm giá).
-3. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI:
+3. QUY TẮC "NỐI MẠCH CẢM XÚC" CHO "firstComment" (45 – 75 TỪ, ZERO-TEMPLATE):
+   - CẤM TUYỆT ĐỐI câu rập khuôn kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé...".
+   - Phải viết riêng nối tiếp trực tiếp 1 chi tiết đắt giá vừa nhắc trong "caption" (tên cặp đôi, ánh sáng lễ đường/nắng chiều, trang phục áo dài/váy cưới, khoảnh khắc gia đình...), dùng tối đa 1 icon ✦.
+   - Dòng 1: 1–2 câu ngắn nối mạch cảm xúc từ caption.
+   - Dòng 2: Mời dâu rể xem trọn bộ ảnh chất lượng cao tại đúng đường link đích và gợi ý nhắn Zalo ${effectiveHotline} nếu cần tư vấn concept/lịch chụp riêng.
+4. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI:
 ${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}`;
 
   const userPrompt = `${
@@ -612,23 +620,28 @@ ${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}`;
 - Cặp đôi: "${selectedAlbum.coupleNames}"
 - Phong cách: "${selectedAlbum.concept}"
 - Bối cảnh: "${selectedAlbum.location}"
+- Đường link đích cho firstComment: ${targetAlbumUrl}
 ${selectedAlbum.description ? `- Câu chuyện: "${selectedAlbum.description.slice(0, 220)}"` : ''}
 
 === KNOWLEDGE CHUNKS NGẪU NHIÊN (${sampledChunks.length} CHUNKS — LÀM CẢM HỨNG CÂU CHỮ) ===
 ${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') : '• Viết trực tiếp theo cảm nhận thị giác từ ảnh thực tế.'}
 
-=== BỐ CỤC CAPTION FACEBOOK CHUẨN VIRAL STORYTELLING (120 – 170 TỪ) ===
+=== BỐ CỤC CAPTION FACEBOOK CHUẨN VIRAL STORYTELLING (120 – 170 TỪ, ZERO-LINK) ===
 1. Dòng Hook mở đầu (1–2 câu tự nhiên, viết chữ thường tinh tế theo đúng công thức "${editorialStyle.shortName}" để người xem bấm "Xem thêm").
 2. 2–3 đoạn ngắn thoáng mắt (mỗi đoạn 2–3 câu) kể lại cảm xúc thật của ${selectedAlbum.coupleNames} hoặc không khí buổi chụp, tuyệt đối không viết gạch đầu dòng thông số.
 3. Kết thân bài bằng đúng 1 câu hỏi mở nhẹ nhàng khơi gợi bình luận hoặc tag người thương / hội bạn thân.
 4. Chân bài tối giản đúng 2 dòng + 3–4 hashtag gọn gàng (KHÔNG có "---", KHÔNG có URL):
 PlusMoments — Wedding Pictures & Films
-32/35 Cao Thắng, Q.3, TP.HCM • Zalo tư vấn: ${effectiveHotline}
+${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}
 #PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM
 
-Chỉ trả về trực tiếp nội dung caption hoàn chỉnh (plain text), không bọc markdown codeblock, không giải thích thừa.`;
+CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKDOWN):
+{
+  "caption": "Nội dung bài đăng chính (Zero-Link)...",
+  "firstComment": "Bình luận đầu tiên 45–75 từ nối mạch cảm xúc từ caption trên, gồm 2 dòng (dòng 1 nối chi tiết đắt giá, dòng 2 dẫn link ${targetAlbumUrl} và Zalo ${effectiveHotline})"
+}`;
 
-  // 6. Call Gemini Multimodal API (temperature = 0.85)
+  // 6. Call Gemini Multimodal API (temperature = 0.85, structured JSON)
   const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
   const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
     .replace(/^models\//, '')
@@ -645,6 +658,7 @@ Chỉ trả về trực tiếp nội dung caption hoàn chỉnh (plain text), kh
   );
 
   let generatedCaption = '';
+  let generatedFirstComment = '';
   const requestParts: any[] = [...visionParts, { text: userPrompt }];
 
   if (apiKey) {
@@ -660,16 +674,35 @@ Chỉ trả về trực tiếp nội dung caption hoàn chỉnh (plain text), kh
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemInstruction }] },
             contents: [{ role: 'user', parts: requestParts }],
-            generationConfig: { temperature: 0.85 },
+            generationConfig: {
+              temperature: 0.85,
+              responseMimeType: 'application/json',
+            },
           }),
-          signal: AbortSignal.timeout(24000),
+          signal: AbortSignal.timeout(26000),
         });
 
         const raw = await res.json().catch(() => null);
         const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
         if (res.ok && textOut) {
-          generatedCaption = textOut.replace(/^```(?:\w+)?\n?/, '').replace(/\n?```$/, '').trim();
-          break;
+          const cleaned = textOut
+            .replace(/^```(?:json)?\s*/i, '')
+            .replace(/\s*```$/i, '')
+            .trim();
+          try {
+            const parsed = JSON.parse(cleaned);
+            if (parsed && typeof parsed.caption === 'string' && parsed.caption.trim()) {
+              generatedCaption = parsed.caption.trim();
+              if (typeof parsed.firstComment === 'string' && parsed.firstComment.trim()) {
+                generatedFirstComment = parsed.firstComment.trim();
+              }
+              break;
+            }
+          } catch {
+            // Fallback if model returned plain caption text
+            generatedCaption = cleaned;
+            break;
+          }
         }
       } catch (err: any) {
         console.warn(`[AUTOPILOT_GEMINI] Model ${modelName} failed:`, err?.message);
@@ -685,12 +718,26 @@ Không cần những tư thế tạo dáng cầu kỳ hay kịch bản gò bó, 
 Còn bạn, bạn thích bộ ảnh cưới của mình mang không khí rộn ràng bên hội bạn thân hay nhẹ nhàng, riêng tư chỉ có hai người?
 
 PlusMoments — Wedding Pictures & Films
-32/35 Cao Thắng, Q.3, TP.HCM • Zalo tư vấn: ${effectiveHotline}
+${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}
 #PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM`;
   }
 
   // Strictly enforce Zero-Link In Caption (link is posted automatically as First Comment)
   generatedCaption = stripLinksFromFacebookCaption(generatedCaption);
+
+  if (!generatedFirstComment) {
+    generatedFirstComment = buildFacebookFirstComment({
+      type: 'album',
+      url: targetAlbumUrl,
+      title: selectedAlbum.title,
+      coupleNames: selectedAlbum.coupleNames,
+      location: selectedAlbum.location,
+      concept: selectedAlbum.concept,
+      hotline: effectiveHotline,
+    });
+  } else if (!generatedFirstComment.includes(targetAlbumUrl)) {
+    generatedFirstComment = `${generatedFirstComment.trim()}\n${targetAlbumUrl}`;
+  }
 
   // 7. Save or Update ScheduledSocialPost in PostgreSQL
   if (options?.existingPostId) {
@@ -701,6 +748,7 @@ PlusMoments — Wedding Pictures & Films
         albumTitle: selectedAlbum.title,
         albumSlug: selectedAlbum.slug,
         caption: generatedCaption,
+        firstComment: generatedFirstComment,
         imageUrls: chosenImageUrls,
         chunksUsed: sampledChunks,
         styleLabel: editorialStyle.label,
@@ -718,12 +766,168 @@ PlusMoments — Wedding Pictures & Films
       slotIndex,
       scheduledFor,
       caption: generatedCaption,
+      firstComment: generatedFirstComment,
       imageUrls: chosenImageUrls,
       chunksUsed: sampledChunks,
       styleLabel: editorialStyle.label,
       status: 'READY',
     },
   });
+}
+
+/**
+ * Generates a bespoke, context-matched Auto First Comment (45–75 words, Zero-Template)
+ * directly aligned with a post's caption, album/blog context, and destination URL.
+ */
+export async function generateContextFirstCommentWithGemini(params: {
+  caption: string;
+  url: string;
+  type?: 'album' | 'blog';
+  title?: string | null;
+  coupleNames?: string | null;
+  location?: string | null;
+  concept?: string | null;
+  previousComment?: string | null;
+}): Promise<string> {
+  const setting = await prisma.systemSetting.findUnique({ where: { id: 'default' } });
+  const effectiveHotline =
+    setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901 577 993';
+  const cleanUrl = (params.url || 'https://plusmoments.vn/bo-suu-tap').trim();
+  const type = params.type || (cleanUrl.includes('/blog/') ? 'blog' : 'album');
+
+  const fallback = buildFacebookFirstComment({
+    type,
+    url: cleanUrl,
+    title: params.title,
+    coupleNames: params.coupleNames,
+    location: params.location,
+    concept: params.concept,
+    hotline: effectiveHotline,
+  });
+
+  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+  if (!apiKey) return fallback;
+
+  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
+    .replace(/^models\//, '')
+    .trim();
+  const candidateModels = [
+    preferredModel,
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.8-flash',
+  ].filter(
+    (m, idx, arr) =>
+      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
+  );
+
+  const systemInstruction = `Bạn là Creative Copywriter của PlusMoments — Wedding Pictures & Films (plusmoments.vn, Zalo ${effectiveHotline}).
+Hãy viết ĐÚNG 1 Bình Luận Đầu Tiên (Auto First Comment) cho bài đăng Fanpage Facebook vừa tạo theo chuẩn "Nối Mạch Cảm Xúc" (Zero-Template):
+
+QUY TẮC BẮT BUỘC:
+1. ĐỘ DÀI: 45 – 75 từ, gồm đúng 2 dòng gọn gàng, ấm áp, tinh tế. Dùng TỐI ĐA 1 icon ✦ (không dùng emoji rườm rà).
+2. CẤM TUYỆT ĐỐI câu khuôn mẫu cũ kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé...".
+3. BẮT BUỘC KHỚP 100% NGỮ CẢNH BÀI VIẾT:
+   - Nếu là bài Bộ Sưu Tập (Album): Dòng 1 nối tiếp 1 chi tiết đắt giá nhất ngay trong Caption vừa đăng (tên cặp đôi, ánh sáng, trang phục, bối cảnh địa điểm, cảm xúc gia đình/bạn thân...). Dòng 2 mời dâu rể xem trọn bộ ảnh chất lượng cao tại ${cleanUrl} và gợi ý nhắn Zalo ${effectiveHotline} để tư vấn concept/lịch chụp riêng (không nêu giá số).
+   - Nếu là bài Cẩm Nang Cưới (Blog): Dòng 1 tóm tắt 1 mẹo thực chiến đắt giá nhất trong bài viết như lời nhắn nhủ chân thành cho cặp đôi sắp cưới. Dòng 2 dẫn link đọc trọn bài hướng dẫn chi tiết tại ${cleanUrl} và gợi ý nhắn Zalo ${effectiveHotline} nếu cần tư vấn thêm.
+4. Trả về trực tiếp nội dung bình luận (plain text), không bọc dấu ngoặc kép hay markdown.`;
+
+  const userPrompt = `=== LOẠI BÀI ĐĂNG ===
+${type === 'blog' ? 'Bài chia sẻ Cẩm Nang Cưới (BlogPost)' : 'Bài chia sẻ Bộ Sưu Tập Ảnh Cưới (Album)'}
+${params.title ? `- Tiêu đề: "${params.title}"` : ''}
+${params.coupleNames ? `- Cặp đôi: "${params.coupleNames}"` : ''}
+${params.location ? `- Bối cảnh / Địa điểm: "${params.location}"` : ''}
+${params.concept ? `- Phong cách / Concept: "${params.concept}"` : ''}
+- Đường link đích bắt buộc chèn trong bình luận: ${cleanUrl}
+
+=== CAPTION BÀI ĐĂNG HIỆN TẠI ===
+${params.caption}
+${params.previousComment ? `\n=== BÌNH LUẬN CŨ (VIẾT KHÁC HẲN CÁCH MỞ ĐẦU CÂU NÀY) ===\n${params.previousComment}` : ''}`;
+
+  for (const modelName of candidateModels) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: { temperature: 0.8, maxOutputTokens: 320 },
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+
+      const data = await res.json().catch(() => null);
+      const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      if (res.ok && out) {
+        let cleaned = out.replace(/^["'“”]+|["'“”]+$/g, '').trim();
+        if (!cleaned.includes(cleanUrl)) {
+          cleaned = `${cleaned}\n${cleanUrl}`;
+        }
+        return cleaned;
+      }
+    } catch (err: any) {
+      console.warn(`[FIRST_COMMENT_GEMINI] Model ${modelName} failed:`, err?.message);
+    }
+  }
+
+  return fallback;
+}
+
+/**
+ * Regenerates the context-matched Auto First Comment for an existing ScheduledSocialPost
+ * based on its current (or newly edited) caption and saves it to PostgreSQL.
+ */
+export async function regenerateFirstCommentForPost(postId: string, customCaption?: string) {
+  const [post, setting] = await Promise.all([
+    prisma.scheduledSocialPost.findUnique({ where: { id: postId } }),
+    prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+  ]);
+
+  if (!post) {
+    throw new Error('Không tìm thấy bài đăng trong hàng đợi.');
+  }
+
+  const album = post.albumId
+    ? await prisma.album.findUnique({
+        where: { id: post.albumId },
+        select: { title: true, slug: true, coupleNames: true, location: true, concept: true },
+      })
+    : null;
+
+  const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
+  const slug = album?.slug || post.albumSlug;
+  const targetUrl = slug ? `${baseUrl}/bo-suu-tap/${slug}` : `${baseUrl}/bo-suu-tap`;
+  const effectiveCaption =
+    typeof customCaption === 'string' && customCaption.trim()
+      ? stripLinksFromFacebookCaption(customCaption)
+      : post.caption;
+
+  const newFirstComment = await generateContextFirstCommentWithGemini({
+    caption: effectiveCaption,
+    url: targetUrl,
+    type: 'album',
+    title: album?.title || post.albumTitle,
+    coupleNames: album?.coupleNames,
+    location: album?.location,
+    concept: album?.concept,
+    previousComment: post.firstComment,
+  });
+
+  const updated = await prisma.scheduledSocialPost.update({
+    where: { id: post.id },
+    data: {
+      caption: effectiveCaption,
+      firstComment: newFirstComment,
+    },
+  });
+
+  return updated;
 }
 
 /**
@@ -736,7 +940,9 @@ export async function publishPostToFacebookGraphAPI(
   post: {
     id: string;
     caption: string;
+    firstComment?: string | null;
     imageUrls: string[];
+    albumTitle?: string | null;
     albumSlug?: string | null;
     firstCommentUrl?: string | null;
     contentType?: 'album' | 'blog';
@@ -853,10 +1059,15 @@ export async function publishPostToFacebookGraphAPI(
       (post.albumSlug ? `${baseUrl}/bo-suu-tap/${post.albumSlug}` : `${baseUrl}/bo-suu-tap`);
 
     if (targetUrl) {
-      firstCommentText = buildFacebookFirstComment({
-        type: post.contentType || 'album',
-        url: targetUrl,
-      });
+      firstCommentText =
+        post.firstComment && post.firstComment.trim().length > 0
+          ? post.firstComment.trim()
+          : await generateContextFirstCommentWithGemini({
+              caption: sanitizedCaption,
+              url: targetUrl,
+              type: post.contentType || 'album',
+              title: post.albumTitle,
+            });
 
       try {
         const commentRes = await fetch(
@@ -894,6 +1105,7 @@ export async function publishPostToFacebookGraphAPI(
       data: {
         status: 'PUBLISHED',
         caption: sanitizedCaption,
+        ...(firstCommentText ? { firstComment: firstCommentText } : {}),
         fbPostId,
         publishedAt: new Date(),
         triggerSource,

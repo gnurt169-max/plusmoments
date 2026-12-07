@@ -57,6 +57,7 @@ interface ScheduledSocialPost {
   slotIndex: number;
   scheduledFor: string;
   caption: string;
+  firstComment?: string | null;
   imageUrls: string[];
   chunksUsed: string[];
   styleLabel: string | null;
@@ -170,8 +171,9 @@ export default function AdminSocialAutopilotPage() {
   const [fbAccessToken, setFbAccessToken] = useState('');
   const [showToken, setShowToken] = useState(false);
 
-  // Caption draft state keyed by postId
+  // Caption & First Comment draft states keyed by postId
   const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({});
+  const [firstCommentDrafts, setFirstCommentDrafts] = useState<Record<string, string>>({});
 
   // Action states
   const [savingConfig, setSavingConfig] = useState(false);
@@ -191,6 +193,15 @@ export default function AdminSocialAutopilotPage() {
       const next: Record<string, string> = { ...prev };
       for (const p of posts) {
         next[p.id] = p.caption;
+      }
+      return next;
+    });
+    setFirstCommentDrafts((prev) => {
+      const next: Record<string, string> = { ...prev };
+      for (const p of posts) {
+        if (typeof p.firstComment === 'string' && p.firstComment.trim()) {
+          next[p.id] = p.firstComment;
+        }
       }
       return next;
     });
@@ -432,22 +443,95 @@ export default function AdminSocialAutopilotPage() {
     }
   };
 
+  const handleSaveFirstComment = async (post: ScheduledSocialPost) => {
+    const fcDraft = (firstCommentDrafts[post.id] ?? post.firstComment ?? '').trim();
+    if (!fcDraft) return;
+    setBusyPostAction((prev) => ({ ...prev, [post.id]: 'saving_fc' }));
+    try {
+      const res = await fetch('/api/admin/social/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_post',
+          postId: post.id,
+          firstComment: fcDraft,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Lưu bình luận đầu tiên thất bại.');
+      }
+      setTodayPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...data.post } : p)));
+      showBanner('success', `Đã lưu chỉnh sửa Bình luận đầu tiên của Bài #${post.slotIndex}.`);
+    } catch (err: any) {
+      showBanner('error', err?.message || 'Lỗi lưu bình luận đầu tiên.');
+    } finally {
+      setBusyPostAction((prev) => {
+        const next = { ...prev };
+        delete next[post.id];
+        return next;
+      });
+    }
+  };
+
+  const handleRegenerateFirstComment = async (post: ScheduledSocialPost) => {
+    const currentCaption = captionDrafts[post.id] ?? post.caption;
+    setBusyPostAction((prev) => ({ ...prev, [post.id]: 'regen_fc' }));
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/social/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'regenerate_first_comment',
+          postId: post.id,
+          caption: currentCaption,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể viết lại bình luận đầu tiên.');
+      }
+      if (data.post) {
+        setTodayPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...data.post } : p)));
+        if (typeof data.post.firstComment === 'string') {
+          setFirstCommentDrafts((prev) => ({ ...prev, [post.id]: data.post.firstComment }));
+        }
+      }
+      showBanner(
+        'success',
+        data.message || `✦ AI đã viết lại bình luận đầu tiên khớp ngữ cảnh cho Bài #${post.slotIndex}!`
+      );
+    } catch (err: any) {
+      showBanner('error', err?.message || 'Lỗi gọi AI viết lại bình luận đầu tiên.');
+    } finally {
+      setBusyPostAction((prev) => {
+        const next = { ...prev };
+        delete next[post.id];
+        return next;
+      });
+    }
+  };
+
   const handlePublishNow = async (post: ScheduledSocialPost) => {
-    // Save unsaved caption changes first if modified
+    // Save unsaved caption or firstComment changes first if modified
     const draft = captionDrafts[post.id];
-    const hasUnsavedChanges = typeof draft === 'string' && draft !== post.caption;
+    const fcDraft = firstCommentDrafts[post.id];
+    const hasUnsavedCaption = typeof draft === 'string' && draft !== post.caption;
+    const hasUnsavedFc = typeof fcDraft === 'string' && fcDraft.trim() !== (post.firstComment || '').trim();
 
     setBusyPostAction((prev) => ({ ...prev, [post.id]: 'publishing' }));
     setBanner(null);
     try {
-      if (hasUnsavedChanges) {
+      if (hasUnsavedCaption || hasUnsavedFc) {
         await fetch('/api/admin/social/autopilot', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'update_post',
             postId: post.id,
-            caption: draft,
+            ...(hasUnsavedCaption ? { caption: draft } : {}),
+            ...(hasUnsavedFc ? { firstComment: fcDraft } : {}),
           }),
         });
       }
@@ -505,6 +589,9 @@ export default function AdminSocialAutopilotPage() {
       if (data.post) {
         setTodayPosts((prev) => prev.map((p) => (p.id === post.id ? data.post : p)));
         setCaptionDrafts((prev) => ({ ...prev, [post.id]: data.post.caption }));
+        if (typeof data.post.firstComment === 'string') {
+          setFirstCommentDrafts((prev) => ({ ...prev, [post.id]: data.post.firstComment }));
+        }
       }
       showBanner('success', data.message || `AI đã làm mới Bài #${post.slotIndex}!`);
     } catch (err: any) {
@@ -1363,46 +1450,86 @@ export default function AdminSocialAutopilotPage() {
                           className="w-full flex-1 p-3.5 text-xs sm:text-[13px] leading-relaxed text-stone-800 bg-stone-50/50 rounded-xl border border-stone-200 focus:bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-y"
                         />
 
-                        {/* AUTO FIRST-COMMENT FACEBOOK PREVIEW */}
+                        {/* AUTO FIRST-COMMENT CONTEXT-AWARE EDITOR */}
                         {(() => {
                           const targetUrl = post.albumSlug
                             ? `https://plusmoments.vn/bo-suu-tap/${post.albumSlug}`
                             : 'https://plusmoments.vn/bo-suu-tap';
-                          const firstCommentPreview = `✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé: ${targetUrl}`;
+                          const savedFc = (post.firstComment || '').trim();
+                          const draftFc =
+                            firstCommentDrafts[post.id] ??
+                            (savedFc ||
+                              `✦ Mời hai bạn xem trọn bộ ảnh chất lượng cao tại ${targetUrl}, hoặc nhắn Zalo 0901 577 993 để PlusMoments tư vấn concept riêng nhé.`);
+                          const isFcModified = draftFc.trim() !== savedFc && draftFc.trim().length > 0;
+                          const isRegenFc = busy === 'regen_fc';
+                          const isSavingFc = busy === 'saving_fc';
                           return (
-                            <div className="mt-2 p-3 rounded-xl bg-[#F0F2F5] border border-stone-200/90 space-y-1.5">
-                              <div className="flex items-center justify-between gap-2">
+                            <div className="mt-2 p-3 rounded-xl bg-[#F0F2F5] border border-stone-200/90 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[10px] uppercase tracking-wider font-bold text-blue-700 flex items-center gap-1.5">
                                   <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
                                   Bình luận đầu tiên tự động (Auto First Comment)
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyText(`fc-${post.id}`, firstCommentPreview)}
-                                  className="text-[10px] font-semibold text-stone-600 hover:text-stone-900 underline underline-offset-2 cursor-pointer"
-                                >
-                                  {copiedId === `fc-${post.id}` ? 'Đã copy' : 'Copy bình luận'}
-                                </button>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {isFcModified && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(busy)}
+                                      onClick={() => handleSaveFirstComment(post)}
+                                      className="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                    >
+                                      {isSavingFc ? (
+                                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                      ) : (
+                                        <Save className="w-2.5 h-2.5" />
+                                      )}
+                                      <span>Lưu Comment</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(busy)}
+                                    onClick={() => handleRegenerateFirstComment(post)}
+                                    className="px-2.5 py-0.5 rounded-md bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[10px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isRegenFc ? (
+                                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                    ) : (
+                                      <Sparkles className="w-2.5 h-2.5 text-[#D4B996]" />
+                                    )}
+                                    <span>
+                                      {isRegenFc ? 'Đang viết...' : '✦ Viết Lại Comment Theo Ngữ Cảnh'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyText(`fc-${post.id}`, draftFc)}
+                                    className="text-[10px] font-semibold text-stone-600 hover:text-stone-900 underline underline-offset-2 cursor-pointer"
+                                  >
+                                    {copiedId === `fc-${post.id}` ? 'Đã copy' : 'Copy bình luận'}
+                                  </button>
+                                </div>
                               </div>
                               <div className="flex items-start gap-2.5">
                                 <div className="w-7 h-7 rounded-full bg-[#1C1917] text-[#D4B996] text-[10px] font-serif font-bold flex items-center justify-center shrink-0 mt-0.5">
                                   PM
                                 </div>
-                                <div className="flex-1 bg-white rounded-2xl px-3 py-2 border border-stone-200/80 text-xs text-stone-800 leading-relaxed shadow-2xs">
-                                  <p className="font-semibold text-[11px] text-stone-900 mb-0.5">
+                                <div className="flex-1 bg-white rounded-2xl px-3 py-2 border border-stone-200/80 shadow-2xs space-y-1">
+                                  <p className="font-semibold text-[11px] text-stone-900">
                                     PlusMoments — Wedding Pictures &amp; Films
                                   </p>
-                                  <p className="break-words">
-                                    ✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé:{' '}
-                                    <a
-                                      href={targetUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="text-blue-600 hover:underline font-medium"
-                                    >
-                                      {targetUrl}
-                                    </a>
-                                  </p>
+                                  <textarea
+                                    rows={3}
+                                    value={draftFc}
+                                    onChange={(e) =>
+                                      setFirstCommentDrafts((prev) => ({
+                                        ...prev,
+                                        [post.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Bình luận đầu tiên khớp ngữ cảnh bài đăng..."
+                                    className="w-full text-xs text-stone-800 leading-relaxed bg-transparent border border-transparent hover:border-stone-200 focus:border-amber-500 focus:bg-stone-50/40 rounded-lg p-1 -m-1 focus:outline-none resize-y"
+                                  />
                                 </div>
                               </div>
                             </div>

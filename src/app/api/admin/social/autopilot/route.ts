@@ -7,6 +7,7 @@ import {
   getOrCreateSocialAutoConfig,
   getVietnamDayBounds,
   publishPostToFacebookGraphAPI,
+  regenerateFirstCommentForPost,
   resolveFacebookCredentials,
   runDailyAutopilotTick,
   testFacebookConnection,
@@ -136,7 +137,26 @@ export async function GET(request: Request) {
       }),
     ]);
 
-    const todayPosts = await enrichPostsWithAlbums(todayPostsRaw);
+    let todayPosts = await enrichPostsWithAlbums(todayPostsRaw);
+
+    // One-time auto-backfill for existing posts in Today's Queue that don't yet have a context-matched firstComment
+    const missingFirstComment = todayPosts.filter((p) => !p.firstComment || !p.firstComment.trim());
+    if (missingFirstComment.length > 0) {
+      const backfilledMap = new Map<string, string | null>();
+      await Promise.all(
+        missingFirstComment.slice(0, 6).map(async (p) => {
+          try {
+            const updated = await regenerateFirstCommentForPost(p.id);
+            backfilledMap.set(p.id, updated.firstComment);
+          } catch {}
+        })
+      );
+      if (backfilledMap.size > 0) {
+        todayPosts = todayPosts.map((p) =>
+          backfilledMap.has(p.id) ? { ...p, firstComment: backfilledMap.get(p.id) ?? p.firstComment } : p
+        );
+      }
+    }
 
     const baseUrl = (setting?.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
     const cronSecret =
@@ -348,6 +368,7 @@ export async function POST(request: Request) {
       }
       const updateData: Record<string, any> = {};
       if (typeof body.caption === 'string') updateData.caption = body.caption;
+      if (typeof body.firstComment === 'string') updateData.firstComment = body.firstComment.trim();
       if (typeof body.status === 'string') updateData.status = body.status;
       if (typeof body.timeHHMM === 'string' && /^\d{2}:\d{2}$/.test(body.timeHHMM.trim())) {
         updateData.scheduledFor = buildVietnamScheduledDate(body.timeHHMM.trim());
@@ -360,6 +381,21 @@ export async function POST(request: Request) {
         success: true,
         post: updated,
         message: 'Đã lưu thay đổi bài đăng.',
+      });
+    }
+
+    if (action === 'regenerate_first_comment') {
+      const postId = String(body.postId || '').trim();
+      if (!postId) {
+        return NextResponse.json({ success: false, error: 'Thiếu ID bài đăng.' }, { status: 400 });
+      }
+      const customCaption = typeof body.caption === 'string' ? body.caption : undefined;
+      const updated = await regenerateFirstCommentForPost(postId, customCaption);
+      return NextResponse.json({
+        success: true,
+        post: updated,
+        firstComment: updated.firstComment,
+        message: `✦ AI đã viết lại bình luận đầu tiên khớp 100% ngữ cảnh cho Bài #${updated.slotIndex}!`,
       });
     }
 

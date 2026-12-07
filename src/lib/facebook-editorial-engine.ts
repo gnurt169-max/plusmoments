@@ -83,17 +83,39 @@ export function stripLinksFromFacebookCaption(rawCaption: string): string {
 }
 
 /**
- * Builds the natural First Comment text carrying the website link (Auto First-Comment strategy)
+ * Builds a context-aware fallback First Comment (45–75 words, Zero-Template)
+ * carrying the clean destination URL and Zalo consultation line (0901 577 993).
  */
 export function buildFacebookFirstComment(params: {
   type?: 'album' | 'blog';
   url: string;
+  title?: string | null;
+  coupleNames?: string | null;
+  location?: string | null;
+  concept?: string | null;
+  hotline?: string | null;
 }): string {
   const cleanUrl = (params.url || '').trim();
+  const hotline = (params.hotline || '0901 577 993').trim();
+  const title = (params.title || '').trim();
+  const couple = (params.coupleNames || '').trim();
+  const location = (params.location || '').trim();
+  const concept = (params.concept || '').trim();
+
   if (params.type === 'blog') {
-    return `📖 Đọc trọn bài chia sẻ chi tiết & kinh nghiệm chuẩn bị ngày cưới tại đây nha dâu rể ơi: ${cleanUrl}`;
+    const topicPart = title
+      ? `Một mẹo nhỏ nhưng cực kỳ quan trọng khi chuẩn bị cho chủ đề "${title}" là hai bạn nên chốt sớm nhịp ánh sáng và lịch trình thực tế để ngày cưới luôn thong dong, không bị chạy giờ.`
+      : 'Một mẹo nhỏ giúp ngày cưới luôn nhẹ nhàng là hai bạn nên chuẩn bị trước lịch trình ánh sáng và trao đổi kỹ gu cảm xúc với ekip để từng khoảnh khắc lên hình thật tự nhiên.';
+    return `✦ ${topicPart}\nDâu rể có thể đọc trọn bài hướng dẫn chi tiết tại ${cleanUrl} hoặc nhắn Zalo ${hotline} nếu cần ekip PlusMoments tư vấn thêm nhé.`;
   }
-  return `✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé: ${cleanUrl}`;
+
+  const storyLead = couple
+    ? `Nhìn lại từng khung hình của ${couple}${location ? ` tại ${location}` : ''}${concept ? ` theo tinh thần ${concept}` : ''}, điều ekip nhớ nhất vẫn là sự tự nhiên và những ánh mắt không hề diễn của hai bạn.`
+    : title
+      ? `Mỗi khung hình trong bộ "${title}"${location ? ` tại ${location}` : ''} đều được ekip giữ trọn ánh sáng tự nhiên và những nhịp cảm xúc chân thật nhất của ngày trọng đại.`
+      : 'Điều ekip PlusMoments trân trọng nhất ở mỗi bộ ảnh cưới là giữ lại đúng ánh sáng thật và cảm xúc tự nhiên nhất để nhiều năm sau nhìn lại vẫn thấy nguyên vẹn rung động.';
+
+  return `✦ ${storyLead}\nMời hai bạn xem trọn bộ ảnh chất lượng cao tại ${cleanUrl}, hoặc nhắn Zalo ${hotline} để PlusMoments tư vấn concept và lịch chụp phù hợp cho riêng mình nhé.`;
 }
 
 /**

@@ -1,6 +1,6 @@
 ---
 name: facebook-viral-storytelling
-description: Quy chuẩn viết nội dung Fanpage Facebook giàu tương tác (3-Second Hook Architecture), kỷ luật Zero-Link In Caption kết hợp tự động thả link ở Bình luận đầu tiên (First-Comment Link Strategy qua Facebook Graph API POST /{post-id}/comments) và quy tắc chọn lưới ảnh 1 hoặc 4 khung hình chuẩn thị giác cho hệ thống Social Auto-Pilot của plusmoments.vn. Sử dụng khi nâng cấp, viết prompt AI hoặc kiểm duyệt tính năng tự động đăng bài Fanpage Facebook. Luôn phối hợp đồng bộ với editorial-luxury-ui và blog-unique-media-selector.
+description: Quy chuẩn viết nội dung Fanpage Facebook giàu tương tác (3-Second Hook Architecture), kỷ luật Zero-Link In Caption kết hợp tự động thả Bình luận đầu tiên khớp ngữ cảnh từng bài (Context-Matched Zero-Template First Comment 45–75 từ qua Facebook Graph API POST /{post-id}/comments) và quy tắc chọn lưới ảnh 1 hoặc 4 khung hình chuẩn thị giác cho hệ thống Social Auto-Pilot của plusmoments.vn. Sử dụng khi nâng cấp, viết prompt AI hoặc kiểm duyệt tính năng tự động đăng bài Fanpage Facebook. Luôn phối hợp đồng bộ với editorial-luxury-ui và blog-unique-media-selector.
 ---
 
 # Facebook Viral Storytelling — High-Engagement Copywriting & First-Comment Strategy (`plusmoments.vn`)
@@ -59,19 +59,18 @@ Trên News Feed Facebook, người dùng chỉ mất **2–3 giây** để quy�
 - Thuật toán Facebook giảm mạnh phân phối tự nhiên (Organic Reach Penalty) đối với các bài viết chứa liên kết kéo người dùng rời khỏi nền tảng ngay trong nội dung chính.
 - Do đó, **bộ lọc hậu xử lý (Sanitizer) bắt buộc loại bỏ mọi chuỗi `http://`, `https://`, `plusmoments.vn/...`** khỏi `caption` trước khi gửi lên Graph API.
 
-### 2.2. Tự Động Đăng Bình Luận Đầu Tiên Qua Facebook Graph API
-- Ngay sau khi đăng bài thành công (`POST /{page-id}/photos` hoặc `POST /{page-id}/feed`) và nhận về `fbPostId` (ưu tiên `post_id || id`):
-  1. Gọi ngay endpoint **`POST https://graph.facebook.com/v21.0/{fbPostId}/comments`** với `access_token` của Fanpage và tham số `message`:
-     - *Mẫu cho bài Album:*
-       ```text
-       ✦ Mời hai bạn xem trọn vẹn bộ ảnh cưới & câu chuyện đầy đủ tại đây nhé:
-       https://plusmoments.vn/bo-suu-tap/{slug}
-       ```
-     - *Mẫu cho bài Cẩm Nang Cưới (Blog):*
-       ```text
-       ✦ Mời hai bạn đọc trọn bộ cẩm nang & checklist chi tiết tại đây nhé:
-       https://plusmoments.vn/blog/{slug}
-       ```
+### 2.2. Nguyên Tắc "Nối Mạch Cảm Xúc" Cho Bình Luận Đầu Tiên (Zero-Template First Comment)
+- **Cấm tuyệt đối** dùng các câu bình luận khuôn mẫu cứng nhắc lặp lại giống hệt nhau giữa các bài (VD: cấm *"✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé: [URL]"* hoặc *"✦ Mời hai bạn xem trọn vẹn bộ ảnh cưới & câu chuyện đầy đủ tại đây nhé:"*).
+- Mỗi bài đăng bắt buộc phải có **1 bình luận đầu tiên được AI viết riêng (bespoke)** dựa trực tiếp vào **Caption vừa tạo**, tên cặp đôi, bối cảnh ánh sáng/địa điểm và link đích (`Album` hoặc `BlogPost`):
+  - **Với bài chia sẻ Bộ Sưu Tập (`Album`):** Nối tiếp chi tiết đắt giá nhất trong caption (VD: ánh sáng lễ đường, khoảnh khắc gia đình, concept áo dài, sắc nắng chiều Sài Gòn...) + mời dâu rể xem trọn bộ album chất lượng cao và nhắn PlusMoments tư vấn lịch chụp/báo giá phù hợp (tuyệt đối không tự bịa giá số).
+  - **Với bài chia sẻ Cẩm Nang Cưới (`BlogPost`):** Tóm tắt **1 mẹo thực chiến đắt giá nhất** trong bài viết như một lời nhắn nhủ chân thành cho các cặp đôi sắp cưới, sau đó mới dẫn link đọc trọn bài hướng dẫn chi tiết trên `plusmoments.vn`.
+
+### 2.3. Cấu Trúc Bình Luận Chuẩn Tự Nhiên (45 – 75 Từ) & Thực Thi Graph API
+- **Độ dài chuẩn:** **45 – 75 từ**, giọng văn ấm áp, tinh tế, dùng **tối đa 1 icon `✦`** (hoặc không dùng icon rườm rà):
+  - **Dòng 1 (Nối mạch chuyện):** 1–2 câu ngắn nối tiếp tự nhiên với cảm xúc/chi tiết đắt giá trong caption vừa đăng.
+  - **Dòng 2 (Điều hướng & Tư vấn nhẹ nhàng):** Lời mời xem trọn bộ ảnh / cẩm nang kèm đường link đích sạch (`https://plusmoments.vn/bo-suu-tap/{slug}` hoặc `https://plusmoments.vn/blog/{slug}`) và gợi ý nhắn **Zalo `0901 577 993`** nếu cặp đôi cần tư vấn concept riêng.
+- **Quy trình đăng qua Facebook Graph API:**
+  1. Ngay sau khi đăng bài thành công (`POST /{page-id}/photos` hoặc `POST /{page-id}/feed`) và nhận về `fbPostId` (ưu tiên `post_id || id`), gọi ngay **`POST https://graph.facebook.com/v21.0/{fbPostId}/comments`** với `access_token` của Fanpage và tham số `message` là nội dung `firstCommentText` đã được AI viết riêng cho bài đó.
   2. Lưu `firstCommentText` (và `firstCommentId` nếu thành công) vào lịch sử bài đăng để Admin có thể xem lại hoặc sửa trong `/admin/social-autopilot`.
   3. **Xử lý lỗi an toàn (Graceful Degradation):** Nếu lệnh đăng bình luận đầu tiên gặp lỗi tạm thời (rate limit / quyền comment), ghi log cảnh báo rõ ràng nhưng **không đánh dấu thất bại bài đăng chính đã xuất bản thành công**.
 
@@ -96,5 +95,5 @@ Trên News Feed Facebook, người dùng chỉ mất **2–3 giây** để quy�
 - [ ] **Thân bài 110–160 từ & Comment Trigger:** Ngắt đoạn ngắn 2–3 dòng thoáng mắt trên mobile, kết bài có 1 câu hỏi mở khơi gợi tương tác.
 - [ ] **Chân bài tối giản:** Đúng 2 dòng chữ ký `PlusMoments — Wedding Pictures & Films` + địa chỉ/Zalo và tối đa 3–4 hashtag.
 - [ ] **Zero-Link In Caption:** 100% caption chính không chứa bất kỳ URL `http(s)://` nào.
-- [ ] **Auto First-Comment:** Tự động gọi `POST /{fbPostId}/comments` ngay sau khi đăng bài để thả link `https://plusmoments.vn/...` vào bình luận đầu tiên.
+- [ ] **Context-Matched Auto First-Comment (45–75 từ, Zero-Template):** Tự động gọi `POST /{fbPostId}/comments` ngay sau khi đăng bài với bình luận được AI viết riêng nối mạch cảm xúc từ caption (Album nối chi tiết ảnh/bối cảnh; Blog tóm tắt 1 mẹo thực chiến), tối đa 1 icon `✦`, kèm link sạch `https://plusmoments.vn/...` và gợi ý nhắn Zalo `0901 577 993`.
 - [ ] **Lưới ảnh chuẩn thị giác:** Chọn 1 ảnh chủ đạo hoặc 4 ảnh cân đối từ kho ảnh thật, không cắt đầu, không lấy ảnh thiệp khách.

@@ -773,6 +773,7 @@ model ScheduledSocialPost {
   slotIndex    Int      // 1, 2, hoặc 3 trong ngày
   scheduledFor DateTime
   caption      String   @db.Text
+  firstComment String?  @db.Text // Bình luận đầu tiên tự động khớp ngữ cảnh từng bài (45–75 từ)
   imageUrls    String[]
   chunksUsed   String[] @default([])
   styleLabel   String?
