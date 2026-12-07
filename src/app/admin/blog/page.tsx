@@ -88,8 +88,10 @@ interface BlogPostItem {
 
 interface BlogAutoConfigState {
   isEnabled: boolean;
+  dailyLimit: number;
   publishTime: string;
   autoPublish: boolean;
+  autoShareToFanpage: boolean;
   targetKeywords: string[];
 }
 
@@ -120,8 +122,10 @@ export default function AdminBlogPage() {
   // Blog SEO Auto-Pilot State
   const [blogAutoConfig, setBlogAutoConfig] = useState<BlogAutoConfigState>({
     isEnabled: true,
+    dailyLimit: 1,
     publishTime: '09:00',
     autoPublish: true,
+    autoShareToFanpage: true,
     targetKeywords: [
       'chụp ảnh cưới',
       'chụp ảnh cưới cao cấp',
@@ -138,6 +142,8 @@ export default function AdminBlogPage() {
   const [batchUpgradingShort, setBatchUpgradingShort] = useState(false);
   const [newKeywordInput, setNewKeywordInput] = useState('');
   const [todayAutoPost, setTodayAutoPost] = useState<{ id: string; title: string; slug: string } | null>(null);
+  const [todayAutoCount, setTodayAutoCount] = useState(0);
+  const [nextSlotLabel, setNextSlotLabel] = useState('Hôm nay 09:08 (VN)');
   const [totalAutoPosts, setTotalAutoPosts] = useState(0);
   const [siteBaseUrl, setSiteBaseUrl] = useState('https://plusmoments.vn');
   const [copiedIndexSlug, setCopiedIndexSlug] = useState<string | null>(null);
@@ -247,17 +253,47 @@ export default function AdminBlogPage() {
         if (data.config) {
           setBlogAutoConfig({
             isEnabled: Boolean(data.config.isEnabled),
+            dailyLimit: Math.min(2, Math.max(1, Number(data.config.dailyLimit) || 1)),
             publishTime: data.config.publishTime || '09:00',
             autoPublish: Boolean(data.config.autoPublish),
+            autoShareToFanpage:
+              data.config.autoShareToFanpage !== undefined
+                ? Boolean(data.config.autoShareToFanpage)
+                : true,
             targetKeywords: Array.isArray(data.config.targetKeywords) ? data.config.targetKeywords : [],
           });
         }
         setTodayAutoPost(data.todayAutoPost || null);
+        setTodayAutoCount(Number(data.todayAutoCount) || 0);
+        if (data.nextSlotLabel) setNextSlotLabel(data.nextSlotLabel);
         setTotalAutoPosts(Number(data.totalAutoPosts) || 0);
         if (data.baseUrl) setSiteBaseUrl(data.baseUrl);
       }
     } catch {
       // Non-blocking
+    }
+  };
+
+  const handleQuickUpdateCadence = async (patch: Partial<BlogAutoConfigState>) => {
+    const nextConfig = { ...blogAutoConfig, ...patch };
+    setBlogAutoConfig(nextConfig);
+    setSavingAutoBlogConfig(true);
+    try {
+      const res = await fetch('/api/admin/blog/autopilot', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nextConfig),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể cập nhật nhịp xuất bản SEO.');
+      }
+      showToast('✦ Đã cập nhật nhịp xuất bản SEO & cấu hình Google Index!');
+      fetchBlogAutopilot();
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi cập nhật cấu hình Auto-Blog.');
+    } finally {
+      setSavingAutoBlogConfig(false);
     }
   };
 
@@ -951,102 +987,152 @@ export default function AdminBlogPage() {
         </button>
       </div>
 
-      {/* COMPACT BLOG SEO AUTO-PILOT STATUS BAR (1 POST / DAY) */}
-      <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-stone-700">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-stone-900">
-              <span
-                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  blogAutoConfig.isEnabled
-                    ? 'bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]'
-                    : 'bg-stone-400'
+      {/* EDITORIAL LUXURY SEO CADENCE & GOOGLE INDEX CONTROL CARD */}
+      <div className="bg-[#FDFBF7] rounded-2xl border border-[#A68256]/30 shadow-xs overflow-hidden">
+        <div className="px-4 sm:px-5 py-4 space-y-3.5">
+          {/* Row 1: Title, Live Counter & Primary Action Buttons */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] font-semibold text-[#8E6D45]">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      blogAutoConfig.isEnabled
+                        ? 'bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]'
+                        : 'bg-stone-400'
+                    }`}
+                  />
+                  <span>✦ Nhịp Xuất Bản SEO &amp; Trạng Thái Google Index</span>
+                </span>
+
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white text-[#1C1917] border border-[#A68256]/35">
+                  Hôm nay đã xuất bản: <strong>{todayAutoCount} / {blogAutoConfig.dailyLimit}</strong> bài
+                </span>
+
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#F3EDE4] text-[#57534E]">
+                  <Clock className="w-3 h-3 text-[#A68256]" />
+                  <span>Kế tiếp: {nextSlotLabel}</span>
+                </span>
+
+                {todayAutoPost && (
+                  <a
+                    href={`/blog/${todayAutoPost.slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold hover:bg-emerald-100 transition-colors"
+                  >
+                    <Globe className="w-3 h-3 text-emerald-600" />
+                    <span className="truncate max-w-[160px]">Đã ping Sitemap &amp; Index</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
+              </div>
+              <p className="text-[11px] text-[#78716C]">
+                Xoay vòng 6 trụ cột chuyên mục (kiểm tra 30 bài gần nhất chống giẫm chân từ khóa) • {blogAutoConfig.targetKeywords.length} từ khóa SEO • {totalAutoPosts} bài Auto
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsAutoBlogConfigOpen((v) => !v)}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                  isAutoBlogConfigOpen
+                    ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                    : 'bg-white text-stone-800 border-stone-200 hover:bg-[#F3EDE4]'
                 }`}
-              />
-              <span>
-                ✍️ Blog SEO Auto-Pilot (1 bài/ngày • {blogAutoConfig.publishTime} sáng)
-              </span>
-            </span>
-
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-stone-100 text-stone-700 border border-stone-200">
-              {blogAutoConfig.autoPublish ? 'Tự động xuất bản' : 'Lưu nháp chờ duyệt'}
-            </span>
-
-            <span className="text-stone-500">
-              {blogAutoConfig.targetKeywords.length} từ khóa SEO • {totalAutoPosts} bài Auto
-            </span>
-
-            {todayAutoPost && (
-              <a
-                href={`/blog/${todayAutoPost.slug}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold hover:bg-emerald-100 transition-colors"
               >
-                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                <span className="truncate max-w-[180px]">Hôm nay đã đăng</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
+                <Settings className={`w-3.5 h-3.5 ${isAutoBlogConfigOpen ? 'text-[#D4B996]' : 'text-stone-600'}`} />
+                <span>Cấu Hình Nâng Cao</span>
+                {isAutoBlogConfigOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleBatchUpgradeShortPosts}
+                disabled={batchUpgradingShort || generatingAutoBlog}
+                className="px-3 py-2 rounded-xl bg-white hover:bg-[#F3EDE4] text-[#8E6D45] text-xs font-semibold flex items-center gap-1.5 border border-[#A68256]/40 transition-colors cursor-pointer disabled:opacity-60"
+                title="Viết lại các bài ngắn dưới 900 từ lên chuẩn chuyên gia 1.600–2.200 từ (giữ nguyên slug)"
+              >
+                {batchUpgradingShort ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Đang nâng cấp...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Nâng Cấp Bài Ngắn</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleGenerateAutoBlogNow}
+                disabled={generatingAutoBlog || batchUpgradingShort}
+                className="px-4 py-2 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {generatingAutoBlog ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D4B996]" />
+                    <span>AI đang biên tập 1.600–2.200 từ...</span>
+                  </>
+                ) : (
+                  <span>⚡ Xuất Bản Ngay 1 Bài Chuẩn Chuyên Gia</span>
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsAutoBlogConfigOpen((v) => !v)}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer ${
-                isAutoBlogConfigOpen
-                  ? 'bg-stone-900 text-white border-stone-900'
-                  : 'bg-stone-50 text-stone-800 border-stone-200 hover:bg-stone-100'
-              }`}
-            >
-              <Settings className={`w-3.5 h-3.5 ${isAutoBlogConfigOpen ? 'text-amber-400' : 'text-stone-600'}`} />
-              <span>Cấu Hình Auto-Blog</span>
-              {isAutoBlogConfigOpen ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </button>
+          {/* Row 2: Cadence Selector (1 vs 2 Posts/Day) + Auto-Share to Fanpage (+45m) Toggle */}
+          <div className="pt-3 border-t border-[#A68256]/20 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={savingAutoBlogConfig}
+                onClick={() => handleQuickUpdateCadence({ dailyLimit: 1 })}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer disabled:opacity-60 ${
+                  blogAutoConfig.dailyLimit === 1
+                    ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917] shadow-2xs'
+                    : 'bg-white text-[#57534E] border-stone-200 hover:border-[#A68256]'
+                }`}
+              >
+                1 Bài / Ngày (09:00 — Khuyên dùng cho SEO bền vững)
+              </button>
 
-            <button
-              type="button"
-              onClick={handleBatchUpgradeShortPosts}
-              disabled={batchUpgradingShort || generatingAutoBlog}
-              className="px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-semibold flex items-center gap-1.5 border border-amber-500/40 transition-colors cursor-pointer disabled:opacity-60"
-              title="Viết lại các bài ngắn dưới 900 từ lên chuẩn chuyên gia 1.600–2.200 từ (giữ nguyên slug)"
-            >
-              {batchUpgradingShort ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Đang nâng cấp bài ngắn...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Nâng Cấp Bài Ngắn (&lt; 900 từ)</span>
-                </>
-              )}
-            </button>
+              <button
+                type="button"
+                disabled={savingAutoBlogConfig}
+                onClick={() => handleQuickUpdateCadence({ dailyLimit: 2 })}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer disabled:opacity-60 ${
+                  blogAutoConfig.dailyLimit === 2
+                    ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917] shadow-2xs'
+                    : 'bg-white text-[#57534E] border-stone-200 hover:border-[#A68256]'
+                }`}
+              >
+                2 Bài / Ngày (09:00 &amp; 15:00 — Tăng tốc phủ từ khóa)
+              </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={handleGenerateAutoBlogNow}
-              disabled={generatingAutoBlog || batchUpgradingShort}
-              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {generatingAutoBlog ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>AI đang biên tập 1.600–2.200 từ...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Tạo &amp; Đăng Ngay 1 Bài Blog Mẫu</span>
-                </>
-              )}
-            </button>
+            <label className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white border border-stone-200 hover:border-[#A68256]/50 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={blogAutoConfig.autoShareToFanpage}
+                disabled={savingAutoBlogConfig}
+                onChange={(e) =>
+                  handleQuickUpdateCadence({ autoShareToFanpage: e.target.checked })
+                }
+                className="h-4 w-4 rounded border-stone-300 text-[#A68256] focus:ring-[#A68256] cursor-pointer"
+              />
+              <span className="text-xs font-medium text-[#1C1917]">
+                Tự động đẩy link bài Blog sang Fanpage sau 45 phút
+              </span>
+            </label>
           </div>
         </div>
 

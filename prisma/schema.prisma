@@ -794,12 +794,14 @@ model ScheduledSocialPost {
 // 18. DAILY SEO BLOG AUTO-PILOT ENGINE (1 EDITORIAL POST / DAY)
 // -----------------------------------------------------------------------------
 model BlogAutoConfig {
-  id             String   @id @default("default")
-  isEnabled      Boolean  @default(true)
-  publishTime    String   @default("09:00") // Giờ Việt Nam UTC+7
-  autoPublish    Boolean  @default(true)    // true = xuất bản công khai, false = lưu nháp chờ duyệt
-  targetKeywords String[] @default(["chụp ảnh cưới", "chụp ảnh cưới cao cấp", "chụp ảnh cưới TPHCM", "kinh nghiệm chụp ảnh cưới", "phóng sự cưới", "studio chụp ảnh cưới đẹp"])
-  updatedAt      DateTime @updatedAt
+  id                 String   @id @default("default")
+  isEnabled          Boolean  @default(true)
+  dailyLimit         Int      @default(1) // 1 bài/ngày (09:00) hoặc tối đa 2 bài/ngày (09:00 & 15:00)
+  publishTime        String   @default("09:00") // Giờ Việt Nam UTC+7
+  autoPublish        Boolean  @default(true)    // true = xuất bản công khai, false = lưu nháp chờ duyệt
+  autoShareToFanpage Boolean  @default(true)    // Tự động đẩy bài Blog vào hàng đợi Social Auto-Pilot sau 45 phút
+  targetKeywords     String[] @default(["chụp ảnh cưới", "chụp ảnh cưới cao cấp", "chụp ảnh cưới TPHCM", "kinh nghiệm chụp ảnh cưới", "phóng sự cưới", "studio chụp ảnh cưới đẹp"])
+  updatedAt          DateTime @updatedAt
 }
 
 // -----------------------------------------------------------------------------

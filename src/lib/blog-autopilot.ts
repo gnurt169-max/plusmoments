@@ -2,11 +2,13 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import {
   AI_CLICHE_BLACKLIST,
+  stripLinksFromFacebookCaption,
   weightedSampleChunks,
   WeightedChunkItem,
 } from '@/lib/facebook-editorial-engine';
 import {
   buildVietnamScheduledDate,
+  generateContextFirstCommentWithGemini,
   getVietnamDayBounds,
 } from '@/lib/social-autopilot';
 import {
@@ -212,7 +214,119 @@ const EDITORIAL_ANGLE_TEMPLATES = [
     angle:
       'Từ bộ ảnh Pre-wedding đến thiệp cưới điện tử và album in nghệ thuật: cách đồng bộ thẩm mỹ hình ảnh xuyên suốt hành trình mời khách và lưu giữ kỷ niệm.',
   },
+
+  // 6. Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments (4 góc nhìn)
+  {
+    id: 'behind-the-scenes-plusmoments-craft',
+    category: 'Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments',
+    angle:
+      'Hậu trường một ngày bấm máy chuẩn Editorial cùng ekip PlusMoments tại TP.HCM: từ khâu đọc ánh sáng, điều phối cảm xúc đến quy trình hậu kỳ màu da trung thực.',
+  },
+  {
+    id: 'bespoke-wedding-consultation-process',
+    category: 'Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments',
+    angle:
+      'Quy trình tư vấn Bespoke tại PlusMoments: cách biến câu chuyện tình yêu và cá tính riêng của từng cặp đôi thành kịch bản hình ảnh độc bản không rập khuôn.',
+  },
+  {
+    id: 'archival-print-and-heirloom-craft',
+    category: 'Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments',
+    angle:
+      'Nghệ thuật in ấn album cưới chuẩn bảo tàng (Archival Fine-Art Print): lựa chọn giấy mỹ thuật, bố cục tạp chí và cách bảo quản cuốn sách ảnh bền màu hàng thập kỷ.',
+  },
+  {
+    id: 'cinematic-wedding-storytelling-ethos',
+    category: 'Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments',
+    angle:
+      'Triết lý Quiet Luxury trong nhiếp ảnh cưới hiện đại: vì sao sự tiết chế, ánh sáng thật và cảm xúc tự nhiên luôn chạm sâu hơn mọi hiệu ứng cầu kỳ.',
+  },
 ];
+
+/**
+ * Deterministic daily human-like jitter (Asia/Ho_Chi_Minh):
+ * - Slot 1: morning hour (from config.publishTime, default 09) + 3..18 minutes (e.g. 09:03–09:18)
+ * - Slot 2: afternoon 15 + 5..22 minutes (e.g. 15:05–15:22)
+ */
+export function getJitteredBlogSlotTime(
+  dateStr: string,
+  slotNumber: 1 | 2,
+  morningPublishTime = '09:00'
+): { timeHHMM: string; scheduledDate: Date } {
+  let seed = 0;
+  const key = `${dateStr}-slot-${slotNumber}`;
+  for (let i = 0; i < key.length; i++) {
+    seed = (Math.imul(31, seed) + key.charCodeAt(i)) | 0;
+  }
+  const absSeed = Math.abs(seed);
+
+  if (slotNumber === 1) {
+    const baseHour = /^\d{2}:\d{2}$/.test(morningPublishTime.trim())
+      ? morningPublishTime.trim().slice(0, 2)
+      : '09';
+    const minute = 3 + (absSeed % 16); // 03..18
+    const timeHHMM = `${baseHour}:${String(minute).padStart(2, '0')}`;
+    return { timeHHMM, scheduledDate: buildVietnamScheduledDate(timeHHMM, dateStr) };
+  }
+
+  const minute = 5 + (absSeed % 18); // 05..22
+  const timeHHMM = `15:${String(minute).padStart(2, '0')}`;
+  return { timeHHMM, scheduledDate: buildVietnamScheduledDate(timeHHMM, dateStr) };
+}
+
+export function getNextBlogScheduleSummary(params: {
+  dateStr: string;
+  dailyLimit: number;
+  publishTime: string;
+  todayAutoCount: number;
+  isEnabled: boolean;
+}): {
+  dailyLimit: number;
+  nextSlotLabel: string;
+  slot1Time: string;
+  slot2Time: string;
+} {
+  const safeLimit = Math.min(2, Math.max(1, Number(params.dailyLimit) || 1));
+  const slot1 = getJitteredBlogSlotTime(params.dateStr, 1, params.publishTime || '09:00');
+  const slot2 = getJitteredBlogSlotTime(params.dateStr, 2, params.publishTime || '09:00');
+
+  if (!params.isEnabled) {
+    return {
+      dailyLimit: safeLimit,
+      nextSlotLabel: 'Đang tạm tắt',
+      slot1Time: slot1.timeHHMM,
+      slot2Time: slot2.timeHHMM,
+    };
+  }
+
+  if (params.todayAutoCount >= safeLimit) {
+    // Next run is tomorrow morning
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const tomorrowStr = getVietnamDayBounds(tomorrow).dateStr;
+    const tomorrowSlot1 = getJitteredBlogSlotTime(tomorrowStr, 1, params.publishTime || '09:00');
+    return {
+      dailyLimit: safeLimit,
+      nextSlotLabel: `Ngày mai ${tomorrowSlot1.timeHHMM} (VN)`,
+      slot1Time: slot1.timeHHMM,
+      slot2Time: slot2.timeHHMM,
+    };
+  }
+
+  if (params.todayAutoCount === 0) {
+    return {
+      dailyLimit: safeLimit,
+      nextSlotLabel: `Hôm nay ${slot1.timeHHMM} (VN)`,
+      slot1Time: slot1.timeHHMM,
+      slot2Time: slot2.timeHHMM,
+    };
+  }
+
+  return {
+    dailyLimit: safeLimit,
+    nextSlotLabel: `Hôm nay ${slot2.timeHHMM} (VN)`,
+    slot1Time: slot1.timeHHMM,
+    slot2Time: slot2.timeHHMM,
+  };
+}
 
 export function slugifyVietnamese(input: string): string {
   return (input || '')
@@ -236,8 +350,10 @@ export async function getOrCreateBlogAutoConfig() {
       data: {
         id: 'default',
         isEnabled: true,
+        dailyLimit: 1,
         publishTime: '09:00',
         autoPublish: true,
+        autoShareToFanpage: true,
         targetKeywords: DEFAULT_BLOG_TARGET_KEYWORDS,
       },
     });
@@ -365,9 +481,12 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
       take: 30,
       select: {
         title: true,
+        metaTitle: true,
+        category: true,
         slug: true,
         keywords: true,
         coverImage: true,
+        createdAt: true,
       },
     }),
     prisma.album.findMany({
@@ -430,9 +549,36 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
   }
   const primaryKeyword = selectedKeywords[0] || 'chụp ảnh cưới cao cấp';
 
-  // Pick editorial angle early so media selection matches topic & category
-  const chosenAngle =
-    EDITORIAL_ANGLE_TEMPLATES[Math.floor(Math.random() * EDITORIAL_ANGLE_TEMPLATES.length)];
+  // Anti-Cannibalization Category Rotation:
+  // Strictly avoid categories of the latest 3 posts (and prefer pillars not used in the last 7 days)
+  const last3Categories = new Set(
+    recentBlogs
+      .slice(0, 3)
+      .map((b) => (b.category || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const last7DayCategories = new Set(
+    recentBlogs
+      .filter((b) => b.createdAt && new Date(b.createdAt).getTime() >= sevenDaysAgoMs)
+      .map((b) => (b.category || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  const fresh7DayAngles = EDITORIAL_ANGLE_TEMPLATES.filter(
+    (a) => !last7DayCategories.has(a.category.trim().toLowerCase())
+  );
+  const fresh3PostAngles = EDITORIAL_ANGLE_TEMPLATES.filter(
+    (a) => !last3Categories.has(a.category.trim().toLowerCase())
+  );
+  const anglePool =
+    fresh7DayAngles.length > 0
+      ? fresh7DayAngles
+      : fresh3PostAngles.length > 0
+        ? fresh3PostAngles
+        : EDITORIAL_ANGLE_TEMPLATES;
+
+  const chosenAngle = anglePool[Math.floor(Math.random() * anglePool.length)];
 
   // 2. Zero-Duplicate Image Selection across ALL published Album images + Studio Media Library
   const uniqueMedia = await selectUniqueBlogMedia({
@@ -527,7 +673,15 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
   const effectiveHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901577993';
   const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
 
-  const forbiddenTitles = recentBlogs.map((b) => b.title).filter(Boolean);
+  const forbiddenTitles = recentBlogs
+    .map((b) => {
+      const t = (b.title || '').trim();
+      const mt = (b.metaTitle || '').trim();
+      const cat = (b.category || '').trim();
+      if (!t) return '';
+      return `${t}${mt && mt !== t ? ` (Meta: ${mt})` : ''}${cat ? ` [${cat}]` : ''}`;
+    })
+    .filter(Boolean);
 
   // 4. Call Gemini 3.x for 1,600–2,200 word Long-Form Expert E-E-A-T Wedding SEO Article
   const systemInstruction = `Bạn là Tổng Biên Tập tạp chí cưới cao cấp (Vogue Weddings / Kinfolk Việt Nam) đồng thời là Giám đốc Sáng tạo & Nhiếp ảnh gia trưởng của PlusMoments Wedding Studio (${effectiveAddress} — Hotline/Zalo: ${effectiveHotline}).
@@ -778,11 +932,13 @@ ${photoBlocks[3] || ''}`,
     },
   });
 
-  // 6. Revalidate Next.js cache, Sitemap.xml, llms.txt & ping Google Indexing API
+  // 6. Revalidate Next.js cache, Home, Blog, Sitemap.xml, llms.txt & ping Google Indexing API
   try {
     revalidateTag('blogs');
+    revalidatePath('/');
     revalidatePath('/blog');
     revalidatePath(`/blog/${created.slug}`);
+    revalidatePath('/blog/[slug]', 'page');
     revalidatePath('/sitemap.xml');
     await regenerateLlmsTxt().catch(() => {});
   } catch (err) {
@@ -791,19 +947,92 @@ ${photoBlocks[3] || ''}`,
 
   const publicUrl = `${baseUrl}/blog/${created.slug}`;
   let indexResult: Awaited<ReturnType<typeof requestGoogleUrlIndex>> | null = null;
+  let queuedSocialPostId: string | null = null;
 
   if (shouldPublish) {
     try {
       indexResult = await requestGoogleUrlIndex(publicUrl, baseUrl);
-      await prisma.blogPost.update({
-        where: { id: created.id },
-        data: {
-          indexStatus: indexResult.status,
-          lastIndexedAt: indexResult.ok ? new Date() : null,
-        },
-      });
+      const nowTime = new Date();
+      await Promise.all([
+        prisma.blogPost.update({
+          where: { id: created.id },
+          data: {
+            indexStatus: indexResult.status,
+            lastIndexedAt: indexResult.ok ? nowTime : null,
+          },
+        }),
+        prisma.urlIndexStatus.upsert({
+          where: { url: publicUrl },
+          create: {
+            url: publicUrl,
+            category: 'BLOG',
+            title: created.title,
+            isIndexed: false,
+            verdict: 'UNKNOWN',
+            lastRequestedAt: nowTime,
+          },
+          update: {
+            title: created.title,
+            lastRequestedAt: nowTime,
+          },
+        }),
+      ]);
+      console.log(
+        `[BLOG_INDEX_SIGNAL] ${publicUrl} -> ${indexResult.status} at ${nowTime.toISOString()}`
+      );
     } catch (err) {
       console.warn('[BLOG_AUTOPILOT] Google Indexing API ping warning:', err);
+    }
+
+    // 7. Auto-Queue Blog Post to Social Auto-Pilot (+45 minutes) to drive real social clicks for faster Google indexing
+    if (config.autoShareToFanpage) {
+      try {
+        const scheduledFor = new Date(Date.now() + 45 * 60 * 1000);
+        const socialCaption = stripLinksFromFacebookCaption(
+          `Nhiều cặp đôi hay băn khoăn trước ngày trọng đại, và đây là góc nhìn thực chiến từ ekip PlusMoments về chủ đề "${created.title}".\n\n${(created.summary || '').trim()}\n\nCòn hai bạn đang chuẩn bị cưới vào tháng mấy năm nay? Để lại bình luận hoặc tag người thương vào đây cùng tham khảo nhé.\n\nPlusMoments — Wedding Pictures & Films\n${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}\n#PlusMoments #CamNangCuoi #ChupAnhCuoiTPHCM #PhongSuCuoi`
+        );
+        const socialFirstComment = await generateContextFirstCommentWithGemini({
+          caption: socialCaption,
+          url: publicUrl,
+          type: 'blog',
+          title: created.title,
+        });
+        const shareImages = Array.from(
+          new Set([coverPhoto.url, ...inlinePhotos.map((p) => p.url)].filter(Boolean))
+        ).slice(0, 4);
+
+        const existingTodaySocialCount = await prisma.scheduledSocialPost.count({
+          where: {
+            scheduledFor: {
+              gte: getVietnamDayBounds(scheduledFor).startUtc,
+              lte: getVietnamDayBounds(scheduledFor).endUtc,
+            },
+          },
+        });
+
+        const queued = await prisma.scheduledSocialPost.create({
+          data: {
+            albumId: null,
+            albumTitle: `[Blog SEO] ${created.title}`,
+            albumSlug: null,
+            slotIndex: existingTodaySocialCount + 1,
+            scheduledFor,
+            caption: socialCaption,
+            firstComment: socialFirstComment,
+            imageUrls: shareImages,
+            chunksUsed: [created.category, ...finalKeywords.slice(0, 3)],
+            styleLabel: 'Blog SEO Auto-Share (+45p)',
+            status: 'READY',
+            triggerSource: 'CRON',
+          },
+        });
+        queuedSocialPostId = queued.id;
+        console.log(
+          `[BLOG_SOCIAL_QUEUE] Queued Blog "${created.slug}" -> Social Post ${queued.id} at ${scheduledFor.toISOString()}`
+        );
+      } catch (err) {
+        console.warn('[BLOG_AUTOPILOT] Auto-queue to Social Auto-Pilot warning:', err);
+      }
     }
   }
 
@@ -815,6 +1044,7 @@ ${photoBlocks[3] || ''}`,
     publicUrl,
     gscInspectUrl: buildGscInspectUrl(publicUrl, baseUrl),
     indexResult,
+    queuedSocialPostId,
     chunksUsedCount: sampledChunks.length,
     inlineImagesCount: inlinePhotos.length,
     wordCount,
@@ -822,7 +1052,7 @@ ${photoBlocks[3] || ''}`,
 }
 
 /**
- * Daily cron runner for Blog SEO Auto-Pilot (1 editorial post / day)
+ * Daily cron runner for Blog SEO Auto-Pilot (1–2 editorial posts/day with Human-Like Jitter)
  */
 export async function runDailyBlogAutopilotTick(options?: {
   ignoreEnabledFlag?: boolean;
@@ -835,46 +1065,63 @@ export async function runDailyBlogAutopilotTick(options?: {
 
   const config = await getOrCreateBlogAutoConfig();
   const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
+  // Hard cap at 2 posts/day to protect domain from Google Scaled Content Abuse
+  const envLimit = Number(process.env.BLOG_DAILY_LIMIT || 0);
+  const dailyLimit = Math.min(2, Math.max(1, Number(config.dailyLimit) || envLimit || 1));
 
   if (!config.isEnabled && !options?.ignoreEnabledFlag && !options?.forceGenerate) {
     return {
       skipped: true,
       reason: 'Blog SEO Auto-Pilot đang tắt trong cấu hình.',
       vietnamDate: dateStr,
+      dailyLimit,
+      todayAutoCount: 0,
       generated: false,
     };
   }
 
-  // Check if an auto-generated blog post already exists today (Vietnam time)
-  if (!options?.forceGenerate) {
-    const existingToday = await prisma.blogPost.findFirst({
-      where: {
-        isAutoGenerated: true,
-        createdAt: { gte: startUtc, lte: endUtc },
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, title: true, slug: true, published: true, publishedAt: true },
-    });
+  // Count auto-generated blog posts created today (Asia/Ho_Chi_Minh)
+  const todayPosts = await prisma.blogPost.findMany({
+    where: {
+      isAutoGenerated: true,
+      createdAt: { gte: startUtc, lte: endUtc },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, title: true, slug: true, published: true, publishedAt: true },
+  });
+  const todayAutoCount = todayPosts.length;
 
-    if (existingToday) {
-      return {
-        skipped: true,
-        reason: `Hôm nay (${dateStr}) đã có bài Blog SEO tự động: "${existingToday.title}".`,
-        vietnamDate: dateStr,
-        generated: false,
-        existingPost: existingToday,
-      };
-    }
+  if (!options?.forceGenerate && todayAutoCount >= dailyLimit) {
+    console.log(
+      `[BLOG_CADENCE_CAP] ${dateStr}: đã đạt hạn mức ${todayAutoCount}/${dailyLimit} bài/ngày — bỏ qua an toàn.`
+    );
+    return {
+      skipped: true,
+      reason: `Hôm nay (${dateStr}) đã xuất bản đủ hạn mức ${todayAutoCount}/${dailyLimit} bài Blog SEO tự động.`,
+      vietnamDate: dateStr,
+      dailyLimit,
+      todayAutoCount,
+      generated: false,
+      existingPost: todayPosts[0] || null,
+    };
   }
 
-  // Check Vietnam publishTime (default 09:00)
+  // Check human-like jittered slot time (Slot 1: 09:03–09:18; Slot 2: 15:05–15:22)
   if (!options?.ignoreScheduleTime && !options?.forceGenerate) {
-    const scheduledTime = buildVietnamScheduledDate(config.publishTime || '09:00', dateStr);
-    if (Date.now() < scheduledTime.getTime()) {
+    const nextSlot: 1 | 2 = todayAutoCount === 0 ? 1 : 2;
+    const { timeHHMM, scheduledDate } = getJitteredBlogSlotTime(
+      dateStr,
+      nextSlot,
+      config.publishTime || '09:00'
+    );
+    if (Date.now() < scheduledDate.getTime()) {
       return {
         skipped: true,
-        reason: `Chưa đến giờ đăng Blog hôm nay (${config.publishTime || '09:00'} giờ VN).`,
+        reason: `Chưa đến khung giờ tự nhiên cho Bài #${nextSlot}/${dailyLimit} hôm nay (${timeHHMM} giờ VN).`,
         vietnamDate: dateStr,
+        dailyLimit,
+        todayAutoCount,
+        nextSlotTime: timeHHMM,
         generated: false,
       };
     }
@@ -888,6 +1135,8 @@ export async function runDailyBlogAutopilotTick(options?: {
   return {
     skipped: false,
     vietnamDate: dateStr,
+    dailyLimit,
+    todayAutoCount: todayAutoCount + 1,
     generated: true,
     ...generated,
   };
