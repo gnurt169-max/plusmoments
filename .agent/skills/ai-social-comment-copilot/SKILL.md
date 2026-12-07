@@ -24,9 +24,10 @@ Luôn phối hợp đồng bộ với:
 ### 1.2. Trên Các Fanpage / Hội Nhóm / Cộng Đồng Bên Ngoài (1-Click Human-in-the-Loop Copilot)
 - **Cấm tuyệt đối:** Dùng bot tự động quét và rải link hàng loạt lên các group hoặc Fanpage khác (dễ bị Facebook đánh dấu spam, khóa tài khoản quản trị hoặc chặn tên miền `plusmoments.vn`).
 - **Quy chuẩn vận hành an toàn (`Human-in-the-Loop`):**
-  1. Nhân sự hoặc luồng Social Listening nhập ngữ cảnh bài đăng gốc + nội dung bình luận + link bình luận gốc vào trang **AI Comment Copilot** trong `/admin`.
-  2. AI thực hiện quy trình phân tích 3 bước: chấm `Intent Score`, tìm đúng 1 URL thật khớp nhất trên `plusmoments.vn`, và soạn sẵn câu trả lời chia sẻ giá trị tự nhiên.
-  3. Giao diện cung cấp thao tác **1-Click (`Copy câu trả lời & Mở thẳng link bình luận gốc`)** để Admin/nhân sự kiểm duyệt và đăng tay an toàn trong 3 giây.
+  1. **Luồng nhập liệu URL-First Auto-Detect:** Ô dán link Facebook luôn đặt lên vị trí số 1; ngay khi người dùng dán (`onPaste`) hoặc rời ô (`onBlur`), hệ thống tự động gọi `POST /api/admin/comment-copilot/resolve-url` (mở rộng link rút gọn `share/p/...`, bóc tách `og:title`/`og:description`, fallback suy luận tên tiếng Việt từ URL slug bằng Gemini AI) để tự điền ngay **Tên Fanpage / Nhóm nguồn** và **Ngữ cảnh bài viết gốc**.
+  2. Nhân sự dán bình luận vào trang **AI Comment Copilot** (`/admin/comment-copilot`) và bấm **`✦ AI PHÂN TÍCH NGỮ CẢNH & TÌM BÀI VIẾT KHỚP`** (chỉ dùng 1 ký hiệu `✦`, không lặp icon).
+  3. AI thực hiện quy trình phân tích 3 bước: chấm `Intent Score`, tìm đúng 1 URL thật khớp nhất trên `plusmoments.vn`, và soạn sẵn câu trả lời chia sẻ giá trị tự nhiên.
+  4. Giao diện cung cấp thao tác **1-Click (`Copy câu trả lời & Mở thẳng link bình luận gốc`)** để Admin/nhân sự kiểm duyệt và đăng tay an toàn trong 3 giây.
 
 ---
 

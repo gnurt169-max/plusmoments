@@ -90,16 +90,20 @@ export default function AdminCommentCopilotPage() {
   });
 
   // Tab 1: Scan Form
-  const [sourceName, setSourceName] = useState('Hội Cô Dâu Sắp Cưới TP.HCM');
+  const [sourceName, setSourceName] = useState('');
   const [postUrl, setPostUrl] = useState('');
   const [postContext, setPostContext] = useState('');
   const [rawCommentsText, setRawCommentsText] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
+  const [resolvingPostUrl, setResolvingPostUrl] = useState(false);
+  const [postUrlAutoDetected, setPostUrlAutoDetected] = useState(false);
 
   // Add Source Form
   const [newSourceName, setNewSourceName] = useState('');
   const [newSourceUrl, setNewSourceUrl] = useState('');
   const [addingSource, setAddingSource] = useState(false);
+  const [resolvingNewSourceUrl, setResolvingNewSourceUrl] = useState(false);
+  const [newSourceAutoDetected, setNewSourceAutoDetected] = useState(false);
 
   // Reply drafts & action states
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -163,6 +167,61 @@ export default function AdminCommentCopilotPage() {
         .length,
     [opportunities]
   );
+
+  const resolveFacebookUrlMetadata = async (
+    targetUrl: string,
+    mode: 'scan_form' | 'add_source'
+  ) => {
+    const clean = (targetUrl || '').trim();
+    if (!clean || !/facebook\.com|fb\.watch|fb\.com/i.test(clean)) return;
+
+    if (mode === 'scan_form') {
+      setResolvingPostUrl(true);
+      setPostUrlAutoDetected(false);
+    } else {
+      setResolvingNewSourceUrl(true);
+      setNewSourceAutoDetected(false);
+    }
+
+    try {
+      const res = await fetch('/api/admin/comment-copilot/resolve-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: clean }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        if (mode === 'scan_form') {
+          if (data.pageName) {
+            setSourceName(data.pageName);
+            setPostUrlAutoDetected(true);
+          }
+          if (data.postSummary && !postContext.trim()) {
+            setPostContext(data.postSummary);
+          }
+          if (data.cleanUrl) {
+            setPostUrl(data.cleanUrl);
+          }
+        } else {
+          if (data.pageName) {
+            setNewSourceName(data.pageName);
+            setNewSourceAutoDetected(true);
+          }
+          if (data.cleanUrl) {
+            setNewSourceUrl(data.cleanUrl);
+          }
+        }
+      }
+    } catch {
+      // Silent fail so user can still type manually
+    } finally {
+      if (mode === 'scan_form') {
+        setResolvingPostUrl(false);
+      } else {
+        setResolvingNewSourceUrl(false);
+      }
+    }
+  };
 
   const handleAnalyzePaste = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -439,25 +498,54 @@ export default function AdminCommentCopilotPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                    Tên Fanpage / Nhóm nguồn
-                  </label>
-                  <input
-                    type="text"
-                    value={sourceName}
-                    onChange={(e) => setSourceName(e.target.value)}
-                    placeholder="VD: Hội Cô Dâu Sắp Cưới TP.HCM"
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                    Link bài viết / bình luận gốc
+                    Link bài viết / bình luận gốc *
                   </label>
                   <input
                     type="url"
                     value={postUrl}
-                    onChange={(e) => setPostUrl(e.target.value)}
-                    placeholder="https://facebook.com/..."
+                    onChange={(e) => {
+                      setPostUrl(e.target.value);
+                      setPostUrlAutoDetected(false);
+                    }}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (pasted) {
+                        setTimeout(() => resolveFacebookUrlMetadata(pasted, 'scan_form'), 60);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (postUrl.trim() && !sourceName.trim()) {
+                        resolveFacebookUrlMetadata(postUrl, 'scan_form');
+                      }
+                    }}
+                    placeholder="Dán link bài viết Facebook..."
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="block text-[11px] font-semibold text-stone-700">
+                      Tên Fanpage / Nhóm nguồn
+                    </label>
+                    {resolvingPostUrl ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] text-[#8E6D45] font-medium">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                        <span>Đang nhận diện Page...</span>
+                      </span>
+                    ) : postUrlAutoDetected ? (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-semibold">
+                        ✓ Tự động nhận diện
+                      </span>
+                    ) : null}
+                  </div>
+                  <input
+                    type="text"
+                    value={sourceName}
+                    onChange={(e) => {
+                      setSourceName(e.target.value);
+                      setPostUrlAutoDetected(false);
+                    }}
+                    placeholder="Tự điền khi dán link (hoặc nhập tay)"
                     className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
                   />
                 </div>
@@ -501,10 +589,7 @@ export default function AdminCommentCopilotPage() {
                     <span>AI đang đọc ngữ cảnh &amp; khớp bài viết...</span>
                   </>
                 ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 text-[#D4B996]" />
-                    <span>✨ AI Phân Tích Ngữ Cảnh &amp; Tìm Bài Viết Khớp</span>
-                  </>
+                  <span>✦ AI PHÂN TÍCH NGỮ CẢNH &amp; TÌM BÀI VIẾT KHỚP</span>
                 )}
               </button>
             </form>
@@ -518,29 +603,60 @@ export default function AdminCommentCopilotPage() {
                 </h3>
               </div>
 
-              <form onSubmit={handleAddSource} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <input
-                  type="text"
-                  value={newSourceName}
-                  onChange={(e) => setNewSourceName(e.target.value)}
-                  placeholder="Tên nhóm / Page..."
-                  className="sm:col-span-5 px-3 py-2 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256]"
-                />
-                <input
-                  type="url"
-                  value={newSourceUrl}
-                  onChange={(e) => setNewSourceUrl(e.target.value)}
-                  placeholder="https://facebook.com/groups/..."
-                  className="sm:col-span-5 px-3 py-2 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256]"
-                />
-                <button
-                  type="submit"
-                  disabled={addingSource}
-                  className="sm:col-span-2 px-3 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Lưu</span>
-                </button>
+              <form onSubmit={handleAddSource} className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input
+                    type="url"
+                    value={newSourceUrl}
+                    onChange={(e) => {
+                      setNewSourceUrl(e.target.value);
+                      setNewSourceAutoDetected(false);
+                    }}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (pasted) {
+                        setTimeout(() => resolveFacebookUrlMetadata(pasted, 'add_source'), 60);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (newSourceUrl.trim() && !newSourceName.trim()) {
+                        resolveFacebookUrlMetadata(newSourceUrl, 'add_source');
+                      }
+                    }}
+                    placeholder="Dán link Fanpage / Hội nhóm..."
+                    className="sm:col-span-5 px-3 py-2 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                  />
+                  <div className="sm:col-span-5 relative">
+                    <input
+                      type="text"
+                      value={newSourceName}
+                      onChange={(e) => {
+                        setNewSourceName(e.target.value);
+                        setNewSourceAutoDetected(false);
+                      }}
+                      placeholder={
+                        resolvingNewSourceUrl ? 'Đang nhận diện...' : 'Tên nhóm / Page (tự điền)'
+                      }
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-[#A68256]"
+                    />
+                    {resolvingNewSourceUrl && (
+                      <Loader2 className="w-3 h-3 animate-spin text-[#A68256] absolute right-2.5 top-1/2 -translate-y-1/2" />
+                    )}
+                    {!resolvingNewSourceUrl && newSourceAutoDetected && (
+                      <span className="text-[10px] text-emerald-700 font-bold absolute right-2.5 top-1/2 -translate-y-1/2">
+                        ✓
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={addingSource}
+                    className="sm:col-span-2 px-3 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Lưu</span>
+                  </button>
+                </div>
               </form>
 
               {sources.length === 0 ? (
