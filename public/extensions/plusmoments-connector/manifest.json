@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PlusMoments — Real-Time Group Radar",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Theo dõi bài đăng Facebook Group theo thời gian thực ngay trên Chrome và gửi về PlusMoments AI phân tích tức thì (Chỉ đọc, không auto-spam).",
   "permissions": [
     "alarms",

@@ -35,6 +35,47 @@ function buildCorsHeaders(request: Request): Record<string, string> {
   return headers;
 }
 
+const TRACKING_QUERY_KEYS = [
+  '__cft__',
+  '__tn__',
+  'comment_id',
+  'reply_comment_id',
+  'notif_id',
+  'notif_t',
+  'ref',
+  'mibextid',
+  'fbclid',
+];
+
+function sanitizeFacebookPostUrl(rawUrl?: string): { url: string | null; rejected: boolean } {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return { url: null, rejected: false };
+  if (/\/messages\/|messenger\.com/i.test(trimmed)) {
+    return { url: null, rejected: true };
+  }
+  try {
+    const u = new URL(trimmed);
+    for (const k of Array.from(u.searchParams.keys())) {
+      if (
+        TRACKING_QUERY_KEYS.includes(k) ||
+        k.startsWith('__cft__') ||
+        k.startsWith('__tn__')
+      ) {
+        u.searchParams.delete(k);
+      }
+    }
+    if (u.pathname.includes('story.php')) {
+      return { url: u.toString(), rejected: false };
+    }
+    return {
+      url: `${u.origin}${u.pathname.replace(/\/+$/, '')}${u.search}`,
+      rejected: false,
+    };
+  } catch {
+    return { url: trimmed, rejected: false };
+  }
+}
+
 export async function OPTIONS(request: Request) {
   return new NextResponse(null, {
     status: 204,
@@ -97,25 +138,37 @@ export async function POST(request: Request) {
     });
 
     const rawPosts = Array.isArray(body.posts) ? body.posts : [];
-    const posts: BrowserIngestPostItem[] = rawPosts
-      .filter((p: any) => p && typeof p.postText === 'string' && p.postText.trim().length >= 20)
-      .map((p: any) => ({
+    const posts: BrowserIngestPostItem[] = [];
+    for (const p of rawPosts) {
+      if (!p || typeof p.postText !== 'string') continue;
+      const cleanText = String(p.postText).replace(/\s+/g, ' ').trim();
+      if (cleanText.length < 20) continue;
+
+      const rawPostUrl = typeof p.postUrl === 'string' ? p.postUrl.trim() : undefined;
+      const { url: sanitizedUrl, rejected } = sanitizeFacebookPostUrl(rawPostUrl);
+      if (rejected) continue;
+
+      const rawGroupUrl =
+        typeof p.groupUrl === 'string'
+          ? p.groupUrl.trim()
+          : typeof sourceInfo.groupUrl === 'string'
+            ? sourceInfo.groupUrl.trim()
+            : undefined;
+      const { url: sanitizedGroupUrl } = sanitizeFacebookPostUrl(rawGroupUrl);
+
+      posts.push({
         authorName: typeof p.authorName === 'string' ? p.authorName.trim() : undefined,
-        postText: String(p.postText).trim(),
-        postUrl: typeof p.postUrl === 'string' ? p.postUrl.trim() : undefined,
+        postText: cleanText,
+        postUrl: sanitizedUrl || sanitizedGroupUrl || undefined,
         groupName:
           typeof p.groupName === 'string'
             ? p.groupName.trim()
             : typeof sourceInfo.groupName === 'string'
               ? sourceInfo.groupName.trim()
               : undefined,
-        groupUrl:
-          typeof p.groupUrl === 'string'
-            ? p.groupUrl.trim()
-            : typeof sourceInfo.groupUrl === 'string'
-              ? sourceInfo.groupUrl.trim()
-              : undefined,
-      }));
+        groupUrl: sanitizedGroupUrl || undefined,
+      });
+    }
 
     if (posts.length === 0) {
       return NextResponse.json(

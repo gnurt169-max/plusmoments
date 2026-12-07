@@ -8,12 +8,54 @@
   let mutationTimer = null;
   let sentKeysCache = new Set();
 
+  const COMMENT_ARIA_REGEX = /^(bình luận|comment|phản hồi|reply)/i;
+  const POST_PERMALINK_REGEX = /\/groups\/[^/?#]+\/(?:posts|permalink)\/\d+|story_fbid=/i;
+  const TRACKING_PARAMS = [
+    '__cft__[0]',
+    '__cft__',
+    '__tn__',
+    'comment_id',
+    'reply_comment_id',
+    'notif_id',
+    'notif_t',
+    'ref',
+    'mibextid',
+    'fbclid',
+  ];
+
   function hashText(str) {
     let h = 0;
     for (let i = 0; i < str.length; i++) {
       h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
     }
     return String(h >>> 0);
+  }
+
+  function cleanPostUrl(rawHref) {
+    if (!rawHref) return '';
+    if (/\/messages\/|messenger\.com/i.test(rawHref)) return '';
+    try {
+      const u = new URL(rawHref, window.location.origin);
+      // Reject comment links
+      if (u.searchParams.has('comment_id') || u.searchParams.has('reply_comment_id')) {
+        return '';
+      }
+      for (const p of TRACKING_PARAMS) {
+        u.searchParams.delete(p);
+      }
+      // Also strip any __cft__[*] variants
+      for (const key of Array.from(u.searchParams.keys())) {
+        if (key.startsWith('__cft__') || key.startsWith('__tn__')) {
+          u.searchParams.delete(key);
+        }
+      }
+      if (u.pathname.includes('story.php')) {
+        return u.toString();
+      }
+      return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
+    } catch {
+      return '';
+    }
   }
 
   function ensureBadge() {
@@ -54,15 +96,70 @@
     } catch {}
   }
 
-  function expandSeeMoreButtons(article) {
+  function getMainFeedContainer() {
+    return (
+      document.querySelector('div[role="main"] div[role="feed"]') ||
+      document.querySelector('div[role="feed"]')
+    );
+  }
+
+  function isTopLevelGroupPost(el) {
+    if (!el) return false;
+    // Exclude nested comments/replies (any [role="article"] inside another [role="article"])
+    if (el.parentElement && el.parentElement.closest('[role="article"]') !== null) {
+      return false;
+    }
+    // Exclude Messenger chat popups, modal dialogs, and right sidebars
+    if (
+      el.closest('[role="dialog"]') !== null ||
+      el.closest('[data-pagelet="ChatTab"]') !== null ||
+      el.closest('[role="complementary"]') !== null ||
+      el.closest('[aria-label*="Messenger" i]') !== null
+    ) {
+      return false;
+    }
+    // Exclude any comment/reply aria-label
+    const aria = (el.getAttribute('aria-label') || '').trim();
+    if (aria && COMMENT_ARIA_REGEX.test(aria)) {
+      return false;
+    }
+    return true;
+  }
+
+  function findActionBarNode(postEl) {
+    const buttons = postEl.querySelectorAll('div[role="button"], span[role="button"]');
+    for (const btn of buttons) {
+      if (btn.closest('[role="article"]') !== postEl) continue;
+      const label = (btn.getAttribute('aria-label') || btn.innerText || '').trim().toLowerCase();
+      if (
+        label === 'thích' ||
+        label === 'like' ||
+        label === 'bình luận' ||
+        label === 'comment' ||
+        label === 'chia sẻ' ||
+        label === 'share'
+      ) {
+        return btn;
+      }
+    }
+    return null;
+  }
+
+  function expandSeeMoreInPostBody(postEl, actionBarNode) {
     try {
-      const candidates = article.querySelectorAll('div[role="button"], span[role="button"]');
+      const candidates = postEl.querySelectorAll('div[role="button"], span[role="button"]');
       for (const btn of candidates) {
-        const txt = (btn.innerText || '').trim().toLowerCase();
+        // Must belong directly to top-level postEl (NOT inside nested comment article)
+        if (btn.closest('[role="article"]') !== postEl) continue;
+        // Must appear before the Like/Comment/Share action bar if present
         if (
-          (txt === 'xem thêm' || txt === 'see more') &&
-          !btn.dataset.pmExpanded
+          actionBarNode &&
+          !(btn.compareDocumentPosition(actionBarNode) & Node.DOCUMENT_POSITION_FOLLOWING)
         ) {
+          continue;
+        }
+        const txt = (btn.innerText || '').trim().toLowerCase();
+        if ((txt === 'xem thêm' || txt === 'see more') && !btn.dataset.pmExpanded) {
           btn.dataset.pmExpanded = '1';
           btn.click();
         }
@@ -70,9 +167,66 @@
     } catch {}
   }
 
+  function extractPostPermalink(postEl, fallbackGroupUrl) {
+    const links = postEl.querySelectorAll('a[href]');
+    for (const a of links) {
+      if (a.closest('[role="article"]') !== postEl) continue;
+      const href = a.href || '';
+      if (!POST_PERMALINK_REGEX.test(href)) continue;
+      if (/comment_id=|reply_comment_id=/i.test(href)) continue;
+      const cleaned = cleanPostUrl(href);
+      if (cleaned) return cleaned;
+    }
+    return fallbackGroupUrl;
+  }
+
+  function extractPostAuthor(postEl) {
+    const selectors = ['h2 a', 'h3 a', 'strong a', 'h2 strong', 'h3 strong'];
+    for (const sel of selectors) {
+      const el = postEl.querySelector(sel);
+      if (el && el.closest('[role="article"]') === postEl) {
+        const name = (el.innerText || '').trim();
+        if (name && name.length >= 2 && name.length <= 80) {
+          return name;
+        }
+      }
+    }
+    return 'Thành viên Group';
+  }
+
+  function extractPostBodyText(postEl, actionBarNode) {
+    // 1. Primary Facebook message container
+    const msgEl = postEl.querySelector(
+      '[data-ad-preview="message"], [data-ad-comet-preview="message"]'
+    );
+    if (msgEl && msgEl.closest('[role="article"]') === postEl && msgEl.innerText) {
+      return msgEl.innerText.replace(/\s+/g, ' ').trim();
+    }
+
+    // 2. Fallback: top-level div[dir="auto"] nodes strictly BEFORE the Like/Comment/Share bar
+    const autoDirs = Array.from(postEl.querySelectorAll('div[dir="auto"]'));
+    const parts = [];
+    for (const d of autoDirs) {
+      if (d.closest('[role="article"]') !== postEl) continue;
+      if (d.closest('[role="textbox"], [contenteditable="true"], form')) continue;
+      if (
+        actionBarNode &&
+        !(d.compareDocumentPosition(actionBarNode) & Node.DOCUMENT_POSITION_FOLLOWING)
+      ) {
+        continue;
+      }
+      const txt = (d.innerText || '').replace(/\s+/g, ' ').trim();
+      if (txt.length >= 18) {
+        parts.push(txt);
+      }
+      if (parts.length >= 4) break;
+    }
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
   function getGroupName() {
-    const h1 = document.querySelector('h1 a, h1');
-    const fromH1 = h1 && h1.innerText ? h1.innerText.trim() : '';
+    const mainH1 = document.querySelector('div[role="main"] h1 a, div[role="main"] h1, h1 a, h1');
+    const fromH1 = mainH1 && mainH1.innerText ? mainH1.innerText.trim() : '';
     if (fromH1 && fromH1.length >= 2) return fromH1;
     return (
       document.title
@@ -82,50 +236,33 @@
     );
   }
 
-  function extractArticles() {
+  function extractTopLevelGroupPosts() {
     const groupName = getGroupName();
-    const groupUrl = window.location.href.split('?')[0];
-    const articles = Array.from(document.querySelectorAll('[role="article"]'));
+    const groupUrl = cleanPostUrl(window.location.href) || window.location.href.split('?')[0];
+
+    // CRITICAL: Only scan inside the main Group Feed container — NEVER scan document.body!
+    const feedContainer = getMainFeedContainer();
+    if (!feedContainer) {
+      return { groupName, groupUrl, posts: [] };
+    }
+
+    const candidates = Array.from(feedContainer.querySelectorAll('[role="article"]'));
     const extracted = [];
     const localSeen = new Set();
 
-    for (const article of articles) {
+    for (const postEl of candidates) {
       if (extracted.length >= 15) break;
+      if (!isTopLevelGroupPost(postEl)) continue;
 
-      expandSeeMoreButtons(article);
+      const actionBarNode = findActionBarNode(postEl);
+      expandSeeMoreInPostBody(postEl, actionBarNode);
 
-      const msgEl = article.querySelector(
-        '[data-ad-preview="message"], [data-ad-comet-preview="message"]'
-      );
-      let postText = '';
-      if (msgEl && msgEl.innerText) {
-        postText = msgEl.innerText;
-      } else {
-        const autoDirs = Array.from(article.querySelectorAll('div[dir="auto"]'));
-        postText = autoDirs
-          .map((d) => (d.innerText || '').trim())
-          .filter((s) => s.length >= 22)
-          .slice(0, 4)
-          .join(' ');
-      }
+      const postText = extractPostBodyText(postEl, actionBarNode);
+      if (!postText || postText.length < 20) continue;
+      if (postText.toLowerCase() === groupName.toLowerCase()) continue;
 
-      postText = (postText || '').replace(/\s+/g, ' ').trim();
-      if (postText.length < 22) continue;
-
-      const linkEl = article.querySelector(
-        'a[href*="/posts/"], a[href*="/permalink/"], a[href*="story_fbid"]'
-      );
-      let postUrl = groupUrl;
-      if (linkEl && linkEl.href) {
-        try {
-          const u = new URL(linkEl.href);
-          postUrl = u.pathname.includes('story.php')
-            ? linkEl.href
-            : `${u.origin}${u.pathname}`;
-        } catch {
-          postUrl = linkEl.href.split('?')[0];
-        }
-      }
+      const postUrl = extractPostPermalink(postEl, groupUrl);
+      if (!postUrl || /\/messages\/|messenger\.com/i.test(postUrl)) continue;
 
       const dedupKey =
         postUrl !== groupUrl
@@ -135,9 +272,7 @@
       if (localSeen.has(dedupKey) || sentKeysCache.has(dedupKey)) continue;
       localSeen.add(dedupKey);
 
-      const authorEl = article.querySelector('h2 strong, h3 strong, strong a, h2 a, h3 a');
-      const authorName =
-        (authorEl && authorEl.innerText ? authorEl.innerText : 'Thành viên Group').trim();
+      const authorName = extractPostAuthor(postEl);
 
       extracted.push({
         dedupKey,
@@ -156,7 +291,7 @@
   async function scanAndDispatch(force = false) {
     if (!radarEnabled && !force) return { received: 0, saved: 0 };
 
-    const { groupName, groupUrl, posts } = extractArticles();
+    const { groupName, groupUrl, posts } = extractTopLevelGroupPosts();
     if (posts.length === 0) {
       ensureBadge();
       return { received: 0, saved: 0 };
@@ -209,11 +344,16 @@
     return false;
   });
 
-  // Boot observer + 10-second periodic sweep
-  loadState().then(() => {
-    setTimeout(() => scanAndDispatch(false), 2500);
+  // Boot observer scoped to main Feed container + 10-second periodic sweep
+  let activeObserver = null;
+  let observedFeedNode = null;
 
-    const observer = new MutationObserver((mutations) => {
+  function attachFeedObserver() {
+    const feed = getMainFeedContainer();
+    if (!feed || feed === observedFeedNode) return;
+    if (activeObserver) activeObserver.disconnect();
+    observedFeedNode = feed;
+    activeObserver = new MutationObserver((mutations) => {
       for (const m of mutations) {
         if (m.addedNodes && m.addedNodes.length > 0) {
           scheduleMutationScan();
@@ -221,18 +361,23 @@
         }
       }
     });
+    activeObserver.observe(feed, { childList: true, subtree: true });
+  }
 
-    if (document.body) {
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
+  loadState().then(() => {
+    setTimeout(() => {
+      attachFeedObserver();
+      scanAndDispatch(false);
+    }, 2500);
 
     scanTimer = setInterval(() => {
+      attachFeedObserver();
       scanAndDispatch(false);
     }, 10000);
   });
 
   window.addEventListener('beforeunload', () => {
     if (scanTimer) clearInterval(scanTimer);
-    if (mutationTimer) clearTimeout(mutationTimer);
+    if (activeObserver) activeObserver.disconnect();
   });
 })();
