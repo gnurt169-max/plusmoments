@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   Sparkles,
   MessageSquarePlus,
@@ -22,6 +22,9 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  KeyRound,
+  Zap,
+  RefreshCw,
 } from 'lucide-react';
 
 interface MonitoredSource {
@@ -59,6 +62,15 @@ interface CopilotConfig {
   webhookVerifyToken: string;
   fbConnected: boolean;
   fbPageId: string | null;
+  hasGroupReaderCookie?: boolean;
+  groupReaderCookieHint?: string | null;
+  browserIngestKey?: string;
+}
+
+function buildBookmarkletCode(origin: string, ingestKey: string): string {
+  const endpoint = `${origin.replace(/\/$/, '')}/api/admin/comment-copilot/ingest-browser`;
+  const script = `(function(){var E=${JSON.stringify(endpoint)},K=${JSON.stringify(ingestKey)};function T(m,ok){var id='pm-ing-toast',el=document.getElementById(id);if(!el){el=document.createElement('div');el.id=id;el.style.cssText='position:fixed;bottom:24px;right:24px;z-index:2147483647;max-width:360px;padding:12px 16px;border-radius:14px;background:#1C1917;color:#FAF7F2;border:1px solid #A68256;font:500 13px/1.45 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.35);transition:opacity .3s';document.body.appendChild(el)}el.style.borderColor=ok===false?'#e11d48':'#A68256';el.textContent=m;el.style.opacity='1';clearTimeout(window.__pmT);window.__pmT=setTimeout(function(){if(el)el.style.opacity='0'},5500)}if(!/facebook\\.com/i.test(location.hostname)){T('Hãy mở trang Facebook Group rồi bấm nút Bookmarklet này!',false);return}var gEl=document.querySelector('h1 a,h1');var gName=(gEl&&gEl.innerText?gEl.innerText:document.title.replace(/\\s*\\|\\s*Facebook.*$/i,'')).trim()||'Facebook Group';var arts=Array.prototype.slice.call(document.querySelectorAll('[role="article"]'));var seen={},posts=[];arts.forEach(function(a){if(posts.length>=15)return;var msg=a.querySelector('[data-ad-preview="message"],[data-ad-comet-preview="message"]');var txt='';if(msg){txt=msg.innerText}else{var dirs=Array.prototype.slice.call(a.querySelectorAll('div[dir="auto"]'));txt=dirs.map(function(d){return(d.innerText||'').trim()}).filter(function(s){return s.length>=20}).slice(0,4).join(' ')}txt=(txt||'').replace(/\\s+/g,' ').trim();if(txt.length<20)return;var key=txt.slice(0,70).toLowerCase();if(seen[key])return;seen[key]=1;var au=a.querySelector('h2 strong,h3 strong,strong a,h2 a,h3 a');var author=(au&&au.innerText?au.innerText:'Thành viên Group').trim();var lnk=a.querySelector('a[href*="/posts/"],a[href*="/permalink/"],a[href*="story_fbid"]');var url=lnk&&lnk.href?lnk.href.split('?')[0]:location.href;posts.push({authorName:author,postText:txt.slice(0,1200),postUrl:url,groupName:gName})});if(!posts.length){T('Không thấy bài viết nào trên màn hình. Hãy cuộn xuống tải bài rồi bấm lại!',false);return}T('⚡ Đang gửi '+posts.length+' bài viết về PlusMoments AI...');fetch(E,{method:'POST',headers:{'Content-Type':'application/json','x-ingest-key':K},body:JSON.stringify({ingestKey:K,groupName:gName,groupUrl:location.href,posts:posts})}).then(function(r){return r.json()}).then(function(d){if(d&&d.success){T(d.message||('✓ Đã gửi '+posts.length+' bài viết về PlusMoments AI!'),true)}else{T('Lỗi: '+(d&&d.error?d.error:'Không gửi được dữ liệu'),false)}}).catch(function(){T('Không thể kết nối PlusMoments API. Kiểm tra lại mạng hoặc CORS.',false)})})();`;
+  return `javascript:${encodeURIComponent(script)}`;
 }
 
 const INTENT_META: Record<string, { label: string; badgeClass: string }> = {
@@ -125,6 +137,14 @@ export default function AdminCommentCopilotPage() {
   const [privateGroupName, setPrivateGroupName] = useState('');
   const [analyzingPrivatePost, setAnalyzingPrivatePost] = useState(false);
 
+  // Read-Only Facebook Group Session Cookie Config & 1-Click Bookmarklet
+  const [showCookiePanel, setShowCookiePanel] = useState(false);
+  const [cookieInput, setCookieInput] = useState('');
+  const [savingCookie, setSavingCookie] = useState(false);
+  const [regeneratingKey, setRegeneratingKey] = useState(false);
+  const [siteOrigin, setSiteOrigin] = useState('https://plusmoments.vn');
+  const bookmarkletLinkRef = useRef<HTMLAnchorElement | null>(null);
+
   // Right Panel: Reply Drafts & Actions
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -164,7 +184,25 @@ export default function AdminCommentCopilotPage() {
 
   useEffect(() => {
     fetchData();
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      setSiteOrigin(
+        window.location.hostname === 'localhost'
+          ? window.location.origin
+          : 'https://plusmoments.vn'
+      );
+    }
   }, []);
+
+  const bookmarkletCode = useMemo(() => {
+    if (!config.browserIngestKey) return '';
+    return buildBookmarkletCode(siteOrigin, config.browserIngestKey);
+  }, [siteOrigin, config.browserIngestKey]);
+
+  useEffect(() => {
+    if (bookmarkletLinkRef.current && bookmarkletCode) {
+      bookmarkletLinkRef.current.setAttribute('href', bookmarkletCode);
+    }
+  }, [bookmarkletCode]);
 
   const groupFeedPosts = useMemo(() => {
     const list = opportunities.filter((o) => o.sourceType === 'EXTERNAL_PAGE_SCAN');
@@ -462,6 +500,59 @@ export default function AdminCommentCopilotPage() {
     } catch {}
   };
 
+  const handleSaveGroupCookie = async (clear = false) => {
+    if (savingCookie) return;
+    setSavingCookie(true);
+    try {
+      const res = await fetch('/api/admin/comment-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_group_cookie',
+          clear,
+          cookie: clear ? '' : cookieInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Không thể lưu Cookie.');
+      setConfig((prev) => ({
+        ...prev,
+        hasGroupReaderCookie: Boolean(data.hasGroupReaderCookie),
+        groupReaderCookieHint: data.groupReaderCookieHint || null,
+      }));
+      setCookieInput('');
+      if (!clear) setShowCookiePanel(false);
+      showToast(data.message || 'Đã cập nhật phiên đọc Group!');
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi lưu phiên đọc Group.');
+    } finally {
+      setSavingCookie(false);
+    }
+  };
+
+  const handleRegenerateIngestKey = async () => {
+    if (regeneratingKey) return;
+    if (!confirm('Tạo mã khóa Bookmarklet mới? Các Bookmarklet cũ đã lưu trên trình duyệt sẽ cần copy/kéo lại.')) {
+      return;
+    }
+    setRegeneratingKey(true);
+    try {
+      const res = await fetch('/api/admin/comment-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'regenerate_ingest_key' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error);
+      setConfig((prev) => ({ ...prev, browserIngestKey: data.browserIngestKey }));
+      showToast(data.message || 'Đã tạo mã khóa Bookmarklet mới!');
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi tạo mã khóa mới.');
+    } finally {
+      setRegeneratingKey(false);
+    }
+  };
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
       {/* Toast */}
@@ -486,45 +577,156 @@ export default function AdminCommentCopilotPage() {
           </p>
         </div>
 
-        {/* Tabs */}
-        <div className="flex items-center gap-2 bg-[#F3EDE4] p-1 rounded-xl border border-[#A68256]/25 self-start">
-          <button
-            type="button"
-            onClick={() => setActiveTab('groups')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'groups'
-                ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs'
-                : 'text-[#57534E] hover:text-[#1C1917]'
-            }`}
-          >
-            <MessageSquarePlus className="w-3.5 h-3.5" />
-            <span>Quét Bài Đăng Từ Các Group</span>
-            {pendingGroupCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-[#A68256] text-white text-[10px] font-mono">
-                {pendingGroupCount}
+        {/* Right Controls: Session Status + Tabs */}
+        <div className="flex flex-col items-start md:items-end gap-2.5 self-start">
+          {/* Read-Only Group Session Status & Button */}
+          <div className="flex flex-wrap items-center gap-2">
+            {config.hasGroupReaderCookie ? (
+              <span
+                title={config.groupReaderCookieHint || 'Đã lưu bảo mật'}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>Đã kết nối phiên đọc Group</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                <span>Chưa gắn phiên đọc (Chỉ quét công khai)</span>
               </span>
             )}
-          </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('own_page')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'own_page'
-                ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs'
-                : 'text-[#57534E] hover:text-[#1C1917]'
-            }`}
-          >
-            <Bot className="w-3.5 h-3.5" />
-            <span>Tự Động Trả Lời Fanpage Nhà</span>
-            {pendingOwnCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-mono">
-                {pendingOwnCount}
-              </span>
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowCookiePanel((v) => !v)}
+              className="px-3 py-1.5 rounded-full bg-[#FDFBF7] hover:bg-[#F3EDE4] text-[#1C1917] border border-[#A68256]/40 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[#A68256]" />
+              <span>🔑 Kết Nối Phiên Đọc Group</span>
+            </button>
+          </div>
+
+          {/* Tabs */}
+          <div className="flex items-center gap-2 bg-[#F3EDE4] p-1 rounded-xl border border-[#A68256]/25">
+            <button
+              type="button"
+              onClick={() => setActiveTab('groups')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'groups'
+                  ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5" />
+              <span>Quét Bài Đăng Từ Các Group</span>
+              {pendingGroupCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#A68256] text-white text-[10px] font-mono">
+                  {pendingGroupCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('own_page')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'own_page'
+                  ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              <Bot className="w-3.5 h-3.5" />
+              <span>Tự Động Trả Lời Fanpage Nhà</span>
+              {pendingOwnCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-mono">
+                  {pendingOwnCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Collapsible Read-Only Facebook Session Cookie Configuration Card */}
+      {showCookiePanel && (
+        <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/40 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h3 className="font-serif text-lg text-[#1C1917] font-medium flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#A68256]" />
+                <span>Cấu Hình Phiên Đọc Group (Facebook Cookie — Chỉ Đọc)</span>
+              </h3>
+              <p className="text-xs text-[#57534E] max-w-2xl">
+                Cookie chỉ được dùng ở chế độ <strong>Chỉ Đọc (Read-Only)</strong> để hệ thống đọc danh sách bài viết trong các Group cưới hỏi mà tài khoản phụ đã tham gia. <strong>Tuyệt đối không dùng để tự động đăng bình luận.</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCookiePanel(false)}
+              className="text-xs text-stone-500 hover:text-stone-900 cursor-pointer"
+            >
+              Đóng ✕
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 rounded-xl bg-[#F3EDE4]/70 border border-[#A68256]/20 p-3.5 space-y-1.5 text-[11px] text-[#57534E]">
+              <p className="font-semibold text-[#1C1917]">Hướng dẫn lấy Cookie (3 bước — dùng tài khoản phụ):</p>
+              <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                <li>Đăng nhập tài khoản Facebook phụ (đã tham gia các Group cưới hỏi) trên Chrome/Edge.</li>
+                <li>Nhấn <code className="px-1 py-0.5 bg-white rounded border border-stone-200 text-[#1C1917]">F12</code> → tab <strong>Application</strong> → <strong>Cookies</strong> → <code className="text-[#8E6D45]">https://www.facebook.com</code> (hoặc dùng extension <em>Cookie-Editor</em>).</li>
+                <li>Lấy 2 giá trị <code className="font-semibold text-[#1C1917]">c_user</code> và <code className="font-semibold text-[#1C1917]">xs</code> rồi dán theo dạng: <code className="text-[#8E6D45]">c_user=1000...; xs=42%3A...;</code></li>
+              </ol>
+              {config.hasGroupReaderCookie && config.groupReaderCookieHint && (
+                <p className="pt-1.5 text-emerald-800 font-medium">
+                  ✓ Hiện tại: {config.groupReaderCookieHint}
+                </p>
+              )}
+            </div>
+
+            <div className="lg:col-span-7 space-y-2.5">
+              <textarea
+                rows={3}
+                value={cookieInput}
+                onChange={(e) => setCookieInput(e.target.value)}
+                placeholder="Dán chuỗi Cookie trình duyệt vào đây (VD: c_user=100088123456; xs=42%3Aabc...; datr=...)"
+                className="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-white border border-stone-200 focus:outline-none focus:border-[#A68256]"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingCookie || !cookieInput.trim()}
+                    onClick={() => handleSaveGroupCookie(false)}
+                    className="px-4 py-2 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {savingCookie ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span>Lưu Phiên Đọc Group</span>
+                  </button>
+
+                  {config.hasGroupReaderCookie && (
+                    <button
+                      type="button"
+                      disabled={savingCookie}
+                      onClick={() => handleSaveGroupCookie(true)}
+                      className="px-3.5 py-2 rounded-full bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      Ngắt Kết Nối Cookie
+                    </button>
+                  )}
+                </div>
+                <span className="text-[11px] text-stone-400">
+                  Khóa lưu trữ: <code>FACEBOOK_GROUP_READER_COOKIE</code>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center text-stone-400 gap-2">
@@ -767,6 +969,71 @@ export default function AdminCommentCopilotPage() {
                     </button>
                   </form>
                 )}
+              </div>
+            </div>
+            {/* 1-Click Browser Bookmarklet Card (Works 100% without Cookie/Token) */}
+            <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 p-4 space-y-3 shadow-xs">
+              <div className="space-y-1">
+                <h3 className="font-serif text-base text-[#1C1917] font-medium flex items-center gap-1.5">
+                  <Zap className="w-4 h-4 text-[#A68256]" />
+                  <span>Bắt Bài Nhanh Khi Đang Lướt Group (Bookmarklet 1-Chạm)</span>
+                </h3>
+                <p className="text-[11px] text-[#57534E] leading-relaxed">
+                  Hoạt động <strong>100% không cần Cookie/Token</strong> trên cả Group kín lẫn Group công khai: kéo nút bên dưới lên thanh dấu trang (Bookmarks Bar), khi lướt Facebook Group chỉ cần bấm 1 chạm để gửi toàn bộ bài trên màn hình về AI phân tích.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  ref={bookmarkletLinkRef}
+                  href="#bookmarklet"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    showToast(
+                      'Hãy KÉO-THẢ nút này lên thanh dấu trang (Bookmarks Bar) của Chrome/Safari, hoặc bấm "Copy Mã Bookmarklet"!'
+                    );
+                  }}
+                  draggable
+                  className="flex-1 min-w-[180px] py-2 px-3 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold text-center inline-flex items-center justify-center gap-1.5 transition-colors cursor-grab active:cursor-grabbing select-none"
+                  title="Kéo thả nút này lên thanh Bookmarks Bar của trình duyệt"
+                >
+                  <Zap className="w-3.5 h-3.5 text-[#D4B996]" />
+                  <span>⚡ Gửi Bài Về PlusMoments AI</span>
+                </a>
+
+                <button
+                  type="button"
+                  disabled={!bookmarkletCode}
+                  onClick={() => {
+                    copyPlainText('bookmarklet_code', bookmarkletCode);
+                    showToast(
+                      '✓ Đã copy mã Bookmarklet! Tạo dấu trang mới trên trình duyệt và dán vào ô URL.'
+                    );
+                  }}
+                  className="py-2 px-3 rounded-xl bg-white hover:bg-[#F3EDE4] text-[#1C1917] border border-[#A68256]/40 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {copiedId === 'bookmarklet_code' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-[#A68256]" />
+                  )}
+                  <span>Copy Mã</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-[10px] text-stone-500 pt-1 border-t border-[#A68256]/15">
+                <span className="truncate">
+                  API: <code className="text-[#8E6D45]">/ingest-browser</code>
+                </span>
+                <button
+                  type="button"
+                  disabled={regeneratingKey}
+                  onClick={handleRegenerateIngestKey}
+                  className="inline-flex items-center gap-1 text-stone-500 hover:text-[#1C1917] cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3 h-3 ${regeneratingKey ? 'animate-spin' : ''}`} />
+                  <span>Đổi mã khóa</span>
+                </button>
               </div>
             </div>
           </div>

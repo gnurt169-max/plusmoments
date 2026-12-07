@@ -5,6 +5,7 @@ import { hasModulePermission } from '@/lib/rbac';
 import {
   analyzeDirectPostLeadWithGemini,
   fetchPublicFacebookPostSnippets,
+  getGroupReaderCookieConfig,
 } from '@/lib/comment-copilot';
 
 export const dynamic = 'force-dynamic';
@@ -50,18 +51,28 @@ export async function POST(request: Request) {
       );
     }
 
+    const { cookie: readerCookie, hasCookie } = await getGroupReaderCookieConfig();
+
     let foundLeadsCount = 0;
+    let anyCookieExpired = false;
     const privateGroupNames: string[] = [];
     const savedOpportunities: any[] = [];
 
     for (const src of targetSources.slice(0, 10)) {
-      const fetched = await fetchPublicFacebookPostSnippets(src.pageUrl);
+      const fetched = await fetchPublicFacebookPostSnippets(src.pageUrl, {
+        cookie: readerCookie || undefined,
+      });
+      if (fetched.cookieExpired) {
+        anyCookieExpired = true;
+        privateGroupNames.push(src.name);
+        continue;
+      }
       if (fetched.requiresLogin) {
         privateGroupNames.push(src.name);
         continue;
       }
 
-      for (const snippet of fetched.snippets.slice(0, 4)) {
+      for (const snippet of fetched.snippets.slice(0, 5)) {
         // Anti-duplicate guard by content prefix
         const exists = await prisma.socialCommentOpportunity.findFirst({
           where: {
@@ -108,15 +119,19 @@ export async function POST(request: Request) {
 
     const message =
       foundLeadsCount > 0
-        ? `✦ Đã quét ${targetSources.length} Group, phát hiện ${foundLeadsCount} bài đăng tiềm năng mới và soạn sẵn bình luận duyệt tay!`
-        : privateGroupNames.length > 0
-          ? `Đã kiểm tra ${targetSources.length} Group (${privateGroupNames.join(', ')} đang ở chế độ Group kín yêu cầu đăng nhập Facebook). Bạn có thể bấm "+ Dán nhanh 1 bài trong Group kín" ở cuối cột trái để AI phân tích ngay!`
-          : `Đã quét ${targetSources.length} Group công khai — hiện chưa có bài đăng tìm dịch vụ cưới mới nào (hoặc các bài đã được đưa vào danh sách).`;
+        ? `✦ Đã quét ${targetSources.length} Group${hasCookie ? ' (bằng phiên đọc Group)' : ''}, phát hiện ${foundLeadsCount} bài đăng tiềm năng mới và soạn sẵn bình luận duyệt tay!`
+        : anyCookieExpired
+          ? 'Phiên Cookie đọc Group đã hết hạn, vui lòng cập nhật lại Cookie mới hoặc dùng nút Bookmarklet trên trình duyệt.'
+          : privateGroupNames.length > 0
+            ? `Đã kiểm tra ${targetSources.length} Group (${privateGroupNames.join(', ')} yêu cầu đăng nhập Facebook). Hãy bấm "🔑 Kết Nối Phiên Đọc Group" hoặc dùng "⚡ Bookmarklet 1-Chạm" để lấy bài đăng ngay!`
+            : `Đã quét ${targetSources.length} Group${hasCookie ? ' (đã kết nối phiên đọc)' : ' công khai'} — hiện chưa có bài đăng tìm dịch vụ cưới mới nào (hoặc các bài đã được đưa vào danh sách).`;
 
     return NextResponse.json({
       success: true,
       scannedGroups: targetSources.length,
       foundLeadsCount,
+      cookieExpired: anyCookieExpired,
+      hasCookie,
       privateGroupNames,
       savedOpportunities,
       message,

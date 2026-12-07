@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getFreshAdminSession } from '@/lib/auth';
@@ -7,6 +8,7 @@ import {
   analyzeCommentsWithGemini,
   analyzeDirectPostLeadWithGemini,
   fetchPublicFacebookPostSnippets,
+  getGroupReaderCookieConfig,
   parseRawCommentsBlock,
   regenerateReplyForOpportunity,
   sendFacebookCommentReplyAndPrivateMessage,
@@ -52,7 +54,7 @@ export async function GET() {
     const auth = await requireCommentCopilotAccess();
     if (!auth.authorized) return auth.response;
 
-    const [sources, opportunities, config, pendingCount] = await Promise.all([
+    const [sources, opportunities, config, pendingCount, readerConfig] = await Promise.all([
       prisma.monitoredSocialSource.findMany({
         orderBy: { createdAt: 'desc' },
       }),
@@ -64,6 +66,7 @@ export async function GET() {
       prisma.socialCommentOpportunity.count({
         where: { status: 'PENDING', intentScore: { gte: 6 } },
       }),
+      getGroupReaderCookieConfig(),
     ]);
 
     const creds = resolveFacebookCredentials(config);
@@ -82,6 +85,9 @@ export async function GET() {
           'plusmoments_fb_webhook_2026',
         fbConnected: Boolean(creds.pageId && creds.accessToken),
         fbPageId: creds.pageId || null,
+        hasGroupReaderCookie: readerConfig.hasCookie,
+        groupReaderCookieHint: readerConfig.cookieHint,
+        browserIngestKey: readerConfig.ingestKey,
       },
     });
   } catch (error: any) {
@@ -508,6 +514,75 @@ export async function POST(request: Request) {
           webhookVerifyToken: updated.webhookVerifyToken,
         },
         message: 'Đã lưu cấu hình Tự động trả lời & Inbox Fanpage!',
+      });
+    }
+
+    // 7. Save or Clear Read-Only Facebook Group Reader Cookie (FACEBOOK_GROUP_READER_COOKIE)
+    if (action === 'save_group_cookie') {
+      const clear = Boolean(body.clear);
+      const rawCookie = clear ? '' : String(body.cookie || '').replace(/[\r\n]+/g, ' ').trim();
+
+      if (!clear) {
+        if (!rawCookie || rawCookie.length < 15) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Vui lòng dán chuỗi Cookie Facebook hợp lệ (chứa c_user và xs).',
+            },
+            { status: 400 }
+          );
+        }
+        if (!/c_user=/i.test(rawCookie) || !/xs=/i.test(rawCookie)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Chuỗi Cookie thiếu khóa bắt buộc "c_user" hoặc "xs". Vui lòng kiểm tra lại theo hướng dẫn 3 bước.',
+            },
+            { status: 400 }
+          );
+        }
+      }
+
+      await prisma.socialAutoConfig.upsert({
+        where: { id: 'default' },
+        create: {
+          id: 'default',
+          fbGroupReaderCookie: rawCookie || null,
+        },
+        update: {
+          fbGroupReaderCookie: rawCookie || null,
+        },
+      });
+
+      const readerConfig = await getGroupReaderCookieConfig();
+      return NextResponse.json({
+        success: true,
+        hasGroupReaderCookie: readerConfig.hasCookie,
+        groupReaderCookieHint: readerConfig.cookieHint,
+        message: clear
+          ? 'Đã ngắt kết nối phiên Cookie đọc Group (chuyển về chế độ quét công khai).'
+          : '✦ Đã lưu bảo mật phiên Cookie đọc Group (chỉ đọc bài đăng, không tự động đăng bình luận)!',
+      });
+    }
+
+    // 8. Regenerate Browser Bookmarklet Ingest Key
+    if (action === 'regenerate_ingest_key') {
+      const newKey = `pm_ing_${crypto.randomBytes(16).toString('hex')}`;
+      await prisma.socialAutoConfig.upsert({
+        where: { id: 'default' },
+        create: {
+          id: 'default',
+          browserIngestKey: newKey,
+        },
+        update: {
+          browserIngestKey: newKey,
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        browserIngestKey: newKey,
+        message: '✦ Đã tạo mã khóa Bookmarklet mới. Hãy kéo lại nút Bookmarklet hoặc copy mã mới!',
       });
     }
 

@@ -63,10 +63,24 @@ Luôn phối hợp đồng bộ với:
 
 ---
 
+## 3.5. Hai Cơ Chế Bóc Tách Bài Đăng Thực Tế Từ Group Kín (Chống Tường Đăng Nhập Facebook)
+
+Vì Facebook chặn request ẩn danh từ VPS đối với phần lớn Group kín, hệ thống hỗ trợ đồng thời **2 cơ chế đọc bài an toàn (Read-Only, tuyệt đối không tự động đăng bình luận)**:
+
+1. **Cấu Hình Phiên Đọc Group (`FACEBOOK_GROUP_READER_COOKIE` lưu bảo mật trong `SocialAutoConfig.fbGroupReaderCookie`):**
+   - Giao diện `/admin/comment-copilot` hiển thị badge trạng thái (**`● Đã kết nối phiên đọc Group`** / **`○ Chưa gắn phiên đọc (Chỉ quét công khai)`**) kèm nút **`🔑 Kết Nối Phiên Đọc Group`** mở thẻ nhập Cookie (`c_user=...; xs=...`) của tài khoản phụ đã tham gia các Group cưới hỏi (không bao giờ trả raw cookie về client trong GET).
+   - `POST /api/admin/comment-copilot/scan-groups` đính kèm `Cookie` + Desktop Chrome `User-Agent` khi quét `mbasic.facebook.com` và `www.facebook.com`, bóc tách `<article>`, `div[data-ft]`, `[role="article"]` (tên người đăng, nội dung, permalink). Nếu Cookie hết hạn (Facebook vẫn trả trang login), báo rõ: *"Phiên Cookie đọc Group đã hết hạn, vui lòng cập nhật lại Cookie mới hoặc dùng nút Bookmarklet trên trình duyệt."*
+2. **Bookmarklet 1-Chạm Bắt Bài Trên Trình Duyệt (`POST /api/admin/comment-copilot/ingest-browser`):**
+   - Hoạt động **100% không cần Cookie/Token Facebook**, xác thực bằng mã khóa riêng `SocialAutoConfig.browserIngestKey` (`x-ingest-key` / `ingestKey`) và bật CORS cho `https://www.facebook.com` (`m.facebook.com`, `mbasic.facebook.com`, `web.facebook.com`).
+   - Trên `/admin/comment-copilot` có thẻ **`⚡ Bắt Bài Nhanh Khi Đang Lướt Group (Bookmarklet 1-Chạm)`** gồm nút kéo-thả lên Bookmarks Bar và nút **`Copy Mã`**: khi bấm trên tab Facebook Group đang mở, script tự quét `[role="article"]` đang hiển thị, gửi `{ authorName, postText, postUrl, groupName }` về `/api/admin/comment-copilot/ingest-browser`, chạy qua Gemini AI lọc bài tiềm năng và hiển thị thông báo nổi ngay góc màn hình Facebook.
+
+---
+
 ## 4. Checklist Kiểm Duyệt Bắt Buộc (Definition of Done)
 
-- [ ] **Không còn form dán bài đăng / comment thủ công:** Tab 1 chỉ gồm đúng 2 cột 35:65 (Cột trái: quản lý & quét Group Facebook đã lưu; Cột phải: luồng bài đăng của User trong Group).
+- [ ] **Không còn form dán bài đăng / comment thủ công:** Tab 1 chỉ gồm đúng 2 cột 35:65 (Cột trái: quản lý & quét Group Facebook đã lưu + thẻ Bookmarklet 1-Chạm; Cột phải: luồng bài đăng của User trong Group).
 - [ ] **1 ô dán link Group duy nhất ở cột trái:** Tự động nhận diện tên Group qua `/api/admin/comment-copilot/resolve-url`, có nút `Quét Bài Mới` trên từng Group và nút tổng `✦ Quét Tất Cả Group`.
-- [ ] **Đủ 3 nút duyệt thủ công trên mỗi thẻ bài ở cột phải:** `📋 Copy Bình Luận & Mở Bài Facebook ↗`, `✨ Tạo Lại Câu Trả Lời Khác`, và `Bỏ Qua`.
+- [ ] **Hỗ trợ cả Read-Only Cookie (`FACEBOOK_GROUP_READER_COOKIE`) lẫn Bookmarklet 1-Chạm (`/ingest-browser`):** Không để raw cookie lộ ở API GET; thông báo rõ khi Cookie hết hạn.
+- [ ] **Đủ 3 nút duyệt thủ công trên mỗi thẻ bài ở cột phải:** `📋 Copy Bình Luận & Mở Bài Facebook ↗`, `↻ Viết Lại`, và `Bỏ Qua`.
 - [ ] **Zero Auto-Spam trên Group ngoài:** 100% bài đăng từ Group ngoài do Admin duyệt và dán thủ công; Auto-Reply/Private Reply chỉ áp dụng cho Fanpage chính chủ.
 - [ ] **100% URL thật & giọng văn chuyên gia:** Không bịa URL, không rao vặt, không bịa giá số, có tích hợp tra cứu Lịch Đỏ–Xanh khi user nhắc tới ngày cưới.

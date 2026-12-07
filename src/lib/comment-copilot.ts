@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import {
   getOrCreateSocialAutoConfig,
@@ -863,12 +864,86 @@ const LEAD_SEEKER_REGEX =
 const SPAM_SELLER_REGEX =
   /(nhận chụp|tuyển mẫu|tuyển dụng|thanh lý váy|thanh ly|giảm giá sốc|chỉ từ \d|ib nhận ưu đãi)/i;
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      try {
+        return String.fromCodePoint(parseInt(hex, 16));
+      } catch {
+        return '';
+      }
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      try {
+        return String.fromCodePoint(parseInt(dec, 10));
+      } catch {
+        return '';
+      }
+    });
+}
+
+function maskFacebookCookieHint(cookie: string): string {
+  const cUserMatch = cookie.match(/(?:^|;\s*)c_user=([^;\s]+)/i);
+  if (cUserMatch?.[1]) {
+    const uid = cUserMatch[1];
+    const maskedUid = uid.length > 6 ? `${uid.slice(0, 4)}***${uid.slice(-3)}` : uid;
+    return `c_user=${maskedUid} • Đã lưu bảo mật`;
+  }
+  return `Cookie dài ${cookie.length} ký tự • Đã lưu bảo mật`;
+}
+
 /**
- * Fetches public HTML from a Facebook Group/Post URL (trying both www and mbasic endpoints)
- * and extracts candidate member posts seeking wedding photography/services.
+ * Loads read-only FACEBOOK_GROUP_READER_COOKIE and ensures a persistent browserIngestKey
+ * exists in SocialAutoConfig for the 1-click Browser Bookmarklet.
  */
-export async function fetchPublicFacebookPostSnippets(targetUrl: string): Promise<{
+export async function getGroupReaderCookieConfig(): Promise<{
+  cookie: string;
+  hasCookie: boolean;
+  cookieHint: string | null;
+  ingestKey: string;
+}> {
+  let config = await getOrCreateSocialAutoConfig();
+  let ingestKey = (config.browserIngestKey || '').trim();
+
+  if (!ingestKey) {
+    ingestKey = `pm_ing_${crypto.randomBytes(16).toString('hex')}`;
+    config = await prisma.socialAutoConfig.update({
+      where: { id: config.id },
+      data: { browserIngestKey: ingestKey },
+    });
+  }
+
+  const cookie = (
+    config.fbGroupReaderCookie ||
+    process.env.FACEBOOK_GROUP_READER_COOKIE ||
+    ''
+  ).trim();
+
+  return {
+    cookie,
+    hasCookie: cookie.length > 0,
+    cookieHint: cookie ? maskFacebookCookieHint(cookie) : null,
+    ingestKey,
+  };
+}
+
+/**
+ * Fetches HTML from a Facebook Group/Post URL (trying both mbasic and www endpoints),
+ * optionally attaching the read-only FACEBOOK_GROUP_READER_COOKIE, and extracts candidate
+ * member posts ([role="article"], div[data-ft], <article>, og:description) seeking wedding services.
+ */
+export async function fetchPublicFacebookPostSnippets(
+  targetUrl: string,
+  options?: { cookie?: string | null }
+): Promise<{
   requiresLogin: boolean;
+  cookieExpired: boolean;
   resolvedUrl: string;
   snippets: Array<{ text: string; url: string; authorName?: string }>;
 }> {
@@ -876,71 +951,144 @@ export async function fetchPublicFacebookPostSnippets(targetUrl: string): Promis
   const snippets: Array<{ text: string; url: string; authorName?: string }> = [];
   const seen = new Set<string>();
   let anyLoginWall = false;
+  const activeCookie = (options?.cookie || '').trim();
 
-  const candidateUrls: string[] = [targetUrl];
+  const candidateUrls: string[] = [];
   try {
     const u = new URL(targetUrl);
-    if (u.hostname.includes('facebook.com') && u.hostname !== 'mbasic.facebook.com') {
+    if (u.hostname.includes('facebook.com')) {
       const mbasic = new URL(targetUrl);
       mbasic.hostname = 'mbasic.facebook.com';
-      candidateUrls.push(mbasic.toString());
+      const www = new URL(targetUrl);
+      www.hostname = 'www.facebook.com';
+      // When authenticated via read-only cookie, mbasic renders clean server-side HTML articles first
+      if (activeCookie) {
+        candidateUrls.push(mbasic.toString(), www.toString());
+      } else {
+        candidateUrls.push(www.toString(), mbasic.toString());
+      }
+    } else {
+      candidateUrls.push(targetUrl);
     }
-  } catch {}
+  } catch {
+    candidateUrls.push(targetUrl);
+  }
 
   for (const urlToTry of candidateUrls) {
     try {
+      const isMbasic = urlToTry.includes('mbasic.');
+      const headers: Record<string, string> = {
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+        Accept:
+          'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+        'Upgrade-Insecure-Requests': '1',
+      };
+      if (activeCookie) {
+        headers.Cookie = activeCookie;
+      }
+
       const res = await fetch(urlToTry, {
         method: 'GET',
         redirect: 'follow',
-        headers: {
-          'User-Agent': urlToTry.includes('mbasic.')
-            ? 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
-            : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-          'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8',
-        },
-        signal: AbortSignal.timeout(6000),
+        headers,
+        signal: AbortSignal.timeout(9000),
       });
 
-      if (res.url && !res.url.includes('/login')) {
+      if (res.url && !res.url.includes('/login') && !res.url.includes('/checkpoint')) {
         resolvedUrl = res.url.replace('mbasic.facebook.com', 'www.facebook.com');
       }
 
-      const html = (await res.text()).slice(0, 260000);
+      const html = (await res.text()).slice(0, 420000);
       const isLoginWall =
         res.url.includes('/login') ||
-        /log in to facebook|đăng nhập vào facebook|you must log in to continue/i.test(html);
+        res.url.includes('/checkpoint') ||
+        /id=["']login_form["']|log in to facebook|đăng nhập vào facebook|you must log in to continue|bạn phải đăng nhập để tiếp tục/i.test(
+          html
+        );
       if (isLoginWall) anyLoginWall = true;
 
-      // 1. Check og:description
+      const pushCandidate = (rawText: string, postHref?: string | null, authorName?: string) => {
+        const clean = decodeHtmlEntities(rawText).replace(/\s+/g, ' ').trim();
+        if (clean.length < 22 || clean.length > 1800) return;
+        const dedupKey = clean.slice(0, 90).toLowerCase();
+        if (seen.has(dedupKey)) return;
+        if (!LEAD_SEEKER_REGEX.test(clean) || SPAM_SELLER_REGEX.test(clean)) return;
+
+        let finalUrl = resolvedUrl;
+        if (postHref) {
+          const decodedHref = decodeHtmlEntities(postHref);
+          if (decodedHref.startsWith('http')) {
+            finalUrl = decodedHref.replace('mbasic.facebook.com', 'www.facebook.com');
+          } else if (decodedHref.startsWith('/')) {
+            finalUrl = `https://www.facebook.com${decodedHref}`;
+          }
+        }
+
+        seen.add(dedupKey);
+        snippets.push({
+          text: clean,
+          url: finalUrl,
+          authorName: authorName ? decodeHtmlEntities(authorName).trim() : 'Thành viên Group',
+        });
+      };
+
+      // 1. Parse <article> or <div data-ft="..."> or [role="article"] blocks (mbasic & www)
+      const articleRegex =
+        /<(?:article\b[^>]*|div\b[^>]*(?:data-ft|role=["']article["'])[^>]*)>([\s\S]{40,8000}?)<\/(?:article|div)>/gi;
+      let match: RegExpExecArray | null;
+      while ((match = articleRegex.exec(html)) !== null && snippets.length < 8) {
+        const block = match[1];
+        const authorMatch =
+          block.match(/<h3[^>]*>[\s\S]*?<a[^>]*>([^<]{2,60})<\/a>/i) ||
+          block.match(/<strong[^>]*><a[^>]*>([^<]{2,60})<\/a><\/strong>/i);
+        const permalinkMatch =
+          block.match(/href=["']([^"']*(?:\/groups\/[^"']*(?:permalink|posts)\/\d+[^"']*))["']/i) ||
+          block.match(/href=["']([^"']*\/story\.php\?[^"']+)["']/i);
+        const paragraphs = block.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) || [];
+        const joinedText =
+          paragraphs.length > 0
+            ? paragraphs
+                .map((p) => p.replace(/<[^>]+>/g, ' '))
+                .join(' ')
+            : block.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ');
+
+        pushCandidate(joinedText, permalinkMatch?.[1], authorMatch?.[1]);
+      }
+
+      // 2. Check og:description
       const ogDesc =
         html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
         html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i)?.[1] ||
         '';
-      if (
-        ogDesc &&
-        ogDesc.length >= 20 &&
-        LEAD_SEEKER_REGEX.test(ogDesc) &&
-        !SPAM_SELLER_REGEX.test(ogDesc)
-      ) {
-        const clean = ogDesc.replace(/\s+/g, ' ').trim();
-        if (!seen.has(clean)) {
-          seen.add(clean);
-          snippets.push({ text: clean, url: resolvedUrl, authorName: 'Thành viên Group' });
+      if (ogDesc) {
+        pushCandidate(ogDesc, resolvedUrl, 'Thành viên Group');
+      }
+
+      // 3. Scan embedded JSON message texts in www.facebook.com payload ("message":{"text":"..."})
+      if (!isMbasic && snippets.length < 6) {
+        const jsonMsgRegex = /"message"\s*:\s*\{\s*"text"\s*:\s*"((?:\\.|[^"\\]){25,1200})"/g;
+        let jm: RegExpExecArray | null;
+        while ((jm = jsonMsgRegex.exec(html)) !== null && snippets.length < 8) {
+          try {
+            const decodedText = JSON.parse(`"${jm[1]}"`);
+            if (typeof decodedText === 'string') {
+              pushCandidate(decodedText, resolvedUrl, 'Thành viên Group');
+            }
+          } catch {}
         }
       }
 
-      // 2. Scan visible <p> and <div> story blocks inside public HTML
-      const textBlocks = html.match(/<(?:p|span)[^>]*>([^<]{25,450})<\/(?:p|span)>/gi) || [];
-      for (const block of textBlocks) {
-        const plain = block.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-        if (
-          plain.length >= 25 &&
-          !seen.has(plain) &&
-          LEAD_SEEKER_REGEX.test(plain) &&
-          !SPAM_SELLER_REGEX.test(plain)
-        ) {
-          seen.add(plain);
-          snippets.push({ text: plain, url: resolvedUrl, authorName: 'Thành viên Group' });
+      // 4. Fallback scan visible <p> and <span> story blocks
+      if (snippets.length < 6) {
+        const textBlocks = html.match(/<(?:p|span)[^>]*>([^<]{25,500})<\/(?:p|span)>/gi) || [];
+        for (const block of textBlocks) {
+          const plain = block.replace(/<[^>]+>/g, '');
+          pushCandidate(plain, resolvedUrl, 'Thành viên Group');
           if (snippets.length >= 6) break;
         }
       }
@@ -953,8 +1101,115 @@ export async function fetchPublicFacebookPostSnippets(targetUrl: string): Promis
 
   return {
     requiresLogin: anyLoginWall && snippets.length === 0,
+    cookieExpired: Boolean(activeCookie && anyLoginWall && snippets.length === 0),
     resolvedUrl,
     snippets,
+  };
+}
+
+export interface BrowserIngestPostItem {
+  authorName?: string;
+  postText: string;
+  postUrl?: string;
+  groupName?: string;
+}
+
+/**
+ * Processes posts extracted directly from the user's open Facebook Group tab via
+ * the 1-Click Browser Bookmarklet: deduplicates, filters spam, runs Gemini AI intent
+ * analysis + real plusmoments.vn URL matching, and saves qualified leads.
+ */
+export async function ingestBrowserGroupPosts(params: {
+  posts: BrowserIngestPostItem[];
+  defaultGroupName?: string;
+  defaultGroupUrl?: string;
+}): Promise<{
+  receivedCount: number;
+  savedCount: number;
+  skippedDuplicates: number;
+  filteredOutCount: number;
+  savedOpportunities: any[];
+}> {
+  const { posts, defaultGroupName, defaultGroupUrl } = params;
+  const savedOpportunities: any[] = [];
+  let skippedDuplicates = 0;
+  let filteredOutCount = 0;
+
+  const limitedPosts = posts.slice(0, 15);
+
+  for (const item of limitedPosts) {
+    const cleanText = String(item.postText || '').replace(/\s+/g, ' ').trim();
+    if (cleanText.length < 20) {
+      filteredOutCount += 1;
+      continue;
+    }
+
+    if (SPAM_SELLER_REGEX.test(cleanText) && !LEAD_SEEKER_REGEX.test(cleanText)) {
+      filteredOutCount += 1;
+      continue;
+    }
+
+    const postUrl = String(item.postUrl || defaultGroupUrl || '').trim() || null;
+    const sourceName =
+      String(item.groupName || defaultGroupName || 'Facebook Group (Bookmarklet)').trim() ||
+      'Facebook Group (Bookmarklet)';
+    const authorName = String(item.authorName || 'Thành viên Group Facebook').trim();
+
+    // Anti-duplicate check
+    const existing = await prisma.socialCommentOpportunity.findFirst({
+      where: {
+        OR: [
+          { commentText: { startsWith: cleanText.slice(0, 80) } },
+          ...(postUrl && /\/(posts|permalink)\/\d+/i.test(postUrl) ? [{ postUrl }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+
+    if (existing) {
+      skippedDuplicates += 1;
+      continue;
+    }
+
+    const analysis = await analyzeDirectPostLeadWithGemini({
+      postContext: cleanText,
+      postUrl,
+      sourceName,
+    });
+
+    if (!analysis.isPhotographerRequest || analysis.intentScore < 6) {
+      filteredOutCount += 1;
+      continue;
+    }
+
+    const created = await prisma.socialCommentOpportunity.create({
+      data: {
+        sourceType: 'EXTERNAL_PAGE_SCAN',
+        sourceName,
+        postTitle: analysis.needSummary,
+        postUrl,
+        commenterName: authorName,
+        commentText: analysis.calendarInsight
+          ? `${cleanText}\n📅 ${analysis.calendarInsight}`
+          : cleanText,
+        intentCategory: analysis.intentCategory,
+        intentScore: analysis.intentScore,
+        matchedContentTitle: analysis.matchedContentTitle,
+        matchedContentUrl: analysis.matchedContentUrl,
+        suggestedReply: analysis.studioPitchReply,
+        privateReplyText: analysis.softShareReply,
+        status: 'PENDING',
+      },
+    });
+    savedOpportunities.push(created);
+  }
+
+  return {
+    receivedCount: limitedPosts.length,
+    savedCount: savedOpportunities.length,
+    skippedDuplicates,
+    filteredOutCount,
+    savedOpportunities,
   };
 }
 

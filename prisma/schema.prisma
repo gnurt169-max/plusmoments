@@ -750,17 +750,19 @@ model InvitationRsvp {
 // 17. DAILY FACEBOOK FANPAGE AUTO-POSTING ENGINE (AUTOPILOT)
 // -----------------------------------------------------------------------------
 model SocialAutoConfig {
-  id                 String   @id @default("default")
-  isEnabled          Boolean  @default(true)
-  postsPerDay        Int      @default(3)
-  scheduleTimes      String[] @default(["08:30", "13:30", "20:00"])
-  autoPublishToFb    Boolean  @default(false)
-  fbPageId           String?
-  fbAccessToken      String?  @db.Text
-  autoReplyComments  Boolean  @default(false)
-  autoPrivateReply   Boolean  @default(false)
-  webhookVerifyToken String?
-  updatedAt          DateTime @updatedAt
+  id                  String   @id @default("default")
+  isEnabled           Boolean  @default(true)
+  postsPerDay         Int      @default(3)
+  scheduleTimes       String[] @default(["08:30", "13:30", "20:00"])
+  autoPublishToFb     Boolean  @default(false)
+  fbPageId            String?
+  fbAccessToken       String?  @db.Text
+  autoReplyComments   Boolean  @default(false)
+  autoPrivateReply    Boolean  @default(false)
+  webhookVerifyToken  String?
+  fbGroupReaderCookie String?  @db.Text // Read-only Facebook session cookie (FACEBOOK_GROUP_READER_COOKIE)
+  browserIngestKey    String?           // Secret key for 1-click Browser Bookmarklet ingestion
+  updatedAt           DateTime @updatedAt
 }
 
 model ScheduledSocialPost {
