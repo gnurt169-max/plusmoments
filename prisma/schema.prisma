@@ -750,14 +750,17 @@ model InvitationRsvp {
 // 17. DAILY FACEBOOK FANPAGE AUTO-POSTING ENGINE (AUTOPILOT)
 // -----------------------------------------------------------------------------
 model SocialAutoConfig {
-  id              String   @id @default("default")
-  isEnabled       Boolean  @default(true)
-  postsPerDay     Int      @default(3)
-  scheduleTimes   String[] @default(["08:30", "13:30", "20:00"])
-  autoPublishToFb Boolean  @default(false)
-  fbPageId        String?
-  fbAccessToken   String?  @db.Text
-  updatedAt       DateTime @updatedAt
+  id                 String   @id @default("default")
+  isEnabled          Boolean  @default(true)
+  postsPerDay        Int      @default(3)
+  scheduleTimes      String[] @default(["08:30", "13:30", "20:00"])
+  autoPublishToFb    Boolean  @default(false)
+  fbPageId           String?
+  fbAccessToken      String?  @db.Text
+  autoReplyComments  Boolean  @default(false)
+  autoPrivateReply   Boolean  @default(false)
+  webhookVerifyToken String?
+  updatedAt          DateTime @updatedAt
 }
 
 model ScheduledSocialPost {
@@ -851,6 +854,46 @@ model LoginLog {
 
   @@index([username])
   @@index([status])
+  @@index([createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// 22. AI SOCIAL COMMENT COPILOT (MONITORED SOURCES & COMMENT OPPORTUNITIES)
+// -----------------------------------------------------------------------------
+model MonitoredSocialSource {
+  id        String   @id @default(cuid())
+  name      String   // Tên Fanpage / Hội nhóm cưới hỏi theo dõi
+  pageUrl   String
+  pageId    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([isActive])
+}
+
+model SocialCommentOpportunity {
+  id                  String   @id @default(cuid())
+  sourceType          String   // "OWN_PAGE_WEBHOOK" | "EXTERNAL_PAGE_SCAN"
+  sourceName          String
+  postTitle           String?
+  postUrl             String?
+  commentId           String?
+  commenterName       String
+  commentText         String   @db.Text
+  intentCategory      String   // "PRICING" | "CONCEPT_LOCATION" | "AUSPICIOUS_DATE" | "GENERAL"
+  intentScore         Int      // 1-10
+  matchedContentTitle String?
+  matchedContentUrl   String?
+  suggestedReply      String   @db.Text
+  privateReplyText    String?  @db.Text
+  privateReplySent    Boolean  @default(false)
+  status              String   @default("PENDING") // "PENDING" | "REPLIED" | "IGNORED"
+  createdAt           DateTime @default(now())
+
+  @@index([sourceType])
+  @@index([status])
+  @@index([intentScore])
+  @@index([commentId])
   @@index([createdAt])
 }
 

@@ -112,7 +112,7 @@ export const MODULE_PRESETS: ModulePresetConfig[] = [
     defaultDisplayLabel: 'Phụ trách Leads, Lịch Đỏ–Xanh & Chi Nhánh',
     description: 'Khách Hàng Leads (/admin/leads), Lịch Đỏ–Xanh (/admin/calendar) & Chi Nhánh (/admin/locations)',
     defaultRoute: '/admin/leads',
-    adminPrefixes: ['/admin/leads', '/admin/calendar', '/admin/locations', '/admin/studios'],
+    adminPrefixes: ['/admin/leads', '/admin/calendar', '/admin/locations', '/admin/studios', '/admin/comment-copilot'],
     colorClass: 'bg-teal-50 text-teal-800 border-teal-200',
   },
 ];
@@ -222,6 +222,14 @@ export function canAccessAdminPath(
   user: RbacUserLike | null | undefined,
   pathname: string
 ): boolean {
+  const clean = (pathname || '').split('?')[0].replace(/\/+$/, '') || '/admin';
+  if (clean === '/admin/comment-copilot' || clean.startsWith('/admin/comment-copilot/')) {
+    return (
+      hasModulePermission(user, 'CONTACT') ||
+      hasModulePermission(user, 'BLOG') ||
+      hasModulePermission(user, 'ADMIN_ONLY')
+    );
+  }
   const scope = getRequiredScopeForAdminPath(pathname);
   return hasModulePermission(user, scope);
 }

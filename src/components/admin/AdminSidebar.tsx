@@ -27,6 +27,7 @@ import {
   CalendarClock,
   CalendarDays,
   SearchCheck,
+  MessageSquarePlus,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
 import {
@@ -66,6 +67,7 @@ const navItems: NavItem[] = [
 
   // Module 6: CONTACT & CALENDAR
   { name: 'Khách Hàng (Leads)', href: '/admin/leads', icon: Users, scope: 'CONTACT' },
+  { name: 'Kéo Khách Từ Comment', href: '/admin/comment-copilot', icon: MessageSquarePlus, scope: 'CONTACT', badge: 'AI' },
   { name: 'Lịch Đỏ - Xanh', href: '/admin/calendar', icon: CalendarDays, scope: 'CONTACT', badge: 'EKIP' },
   { name: 'Studio & Chi Nhánh', href: '/admin/locations', icon: MapPin, scope: 'CONTACT' },
 
@@ -99,6 +101,7 @@ export function AdminSidebar() {
     permissions?: string[];
     displayLabel?: string | null;
   } | null>(null);
+  const [commentPendingCount, setCommentPendingCount] = useState<number>(0);
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -106,6 +109,20 @@ export function AdminSidebar() {
       .then((data) => {
         if (data?.user) {
           setCurrentUser(data.user);
+          const canSeeCopilot =
+            hasModulePermission(data.user, 'CONTACT') ||
+            hasModulePermission(data.user, 'BLOG') ||
+            hasModulePermission(data.user, 'ADMIN_ONLY');
+          if (canSeeCopilot) {
+            fetch('/api/admin/comment-copilot', { cache: 'no-store' })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((d) => {
+                if (typeof d?.pendingCount === 'number') {
+                  setCommentPendingCount(d.pendingCount);
+                }
+              })
+              .catch(() => {});
+          }
         }
       })
       .catch(() => {});
@@ -127,12 +144,25 @@ export function AdminSidebar() {
     }
   };
 
-  const visibleNavItems = navItems.filter((item) => {
-    if (!currentUser) {
-      return item.scope === 'SHARED';
-    }
-    return hasModulePermission(currentUser, item.scope);
-  });
+  const visibleNavItems = navItems
+    .filter((item) => {
+      if (!currentUser) {
+        return item.scope === 'SHARED';
+      }
+      if (item.href === '/admin/comment-copilot') {
+        return (
+          hasModulePermission(currentUser, 'CONTACT') ||
+          hasModulePermission(currentUser, 'BLOG') ||
+          hasModulePermission(currentUser, 'ADMIN_ONLY')
+        );
+      }
+      return hasModulePermission(currentUser, item.scope);
+    })
+    .map((item) =>
+      item.href === '/admin/comment-copilot' && commentPendingCount > 0
+        ? { ...item, badge: `${commentPendingCount} MỚI` }
+        : item
+    );
 
   const sidebarContent = (
     <div className="flex flex-col justify-between h-full w-full bg-[#1C1917] text-stone-300 select-none">

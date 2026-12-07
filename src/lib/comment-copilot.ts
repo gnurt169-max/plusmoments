@@ -1,0 +1,554 @@
+import { prisma } from '@/lib/prisma';
+import {
+  getOrCreateSocialAutoConfig,
+  resolveFacebookCredentials,
+  resolvePageAccessToken,
+} from '@/lib/social-autopilot';
+
+export type CopilotIntentCategory =
+  | 'PRICING'
+  | 'CONCEPT_LOCATION'
+  | 'AUSPICIOUS_DATE'
+  | 'GENERAL';
+
+export interface RawCommentInput {
+  commentId?: string | null;
+  commenterName: string;
+  commentText: string;
+}
+
+export interface SiteContentEntry {
+  type: 'blog' | 'album' | 'page';
+  title: string;
+  url: string;
+  summary: string;
+  keywords: string;
+}
+
+export interface AnalyzedCommentResult {
+  commentId?: string | null;
+  commenterName: string;
+  commentText: string;
+  intentCategory: CopilotIntentCategory;
+  intentScore: number; // 1..10
+  shouldEngage: boolean;
+  matchedContentTitle: string | null;
+  matchedContentUrl: string | null;
+  suggestedReply: string;
+  privateReplyText: string | null;
+}
+
+const DEFAULT_BASE_URL = 'https://plusmoments.vn';
+
+function stripVietnamese(input: string): string {
+  return (input || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd');
+}
+
+/**
+ * Parses pasted raw text copied from Facebook groups/pages into structured { commenterName, commentText } rows.
+ * Supports:
+ * - "Nguyễn Lan: Cho mình hỏi địa điểm này ở đâu ạ?"
+ * - "Nguyễn Lan - Xin giá gói phóng sự cưới"
+ * - Plain lines (auto-labeled "Khách hàng #N")
+ */
+export function parseRawCommentsBlock(rawText: string): RawCommentInput[] {
+  const lines = (rawText || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 3);
+
+  const results: RawCommentInput[] = [];
+  let anonymousIdx = 1;
+
+  for (const line of lines) {
+    // Skip common Facebook UI noise lines if someone pasted a full thread
+    if (
+      /^(thích|trả lời|phản hồi|chia sẻ|\d+\s*(phút|giờ|ngày|tuần)|xem thêm bình luận)$/i.test(
+        line
+      )
+    ) {
+      continue;
+    }
+
+    const colonMatch = line.match(/^([^:]{2,45}):\s+(.{3,})$/);
+    if (colonMatch) {
+      results.push({
+        commenterName: colonMatch[1].trim(),
+        commentText: colonMatch[2].trim(),
+      });
+      continue;
+    }
+
+    const dashMatch = line.match(/^([^-–—]{2,40})\s+[-–—]\s+(.{3,})$/);
+    if (dashMatch) {
+      results.push({
+        commenterName: dashMatch[1].trim(),
+        commentText: dashMatch[2].trim(),
+      });
+      continue;
+    }
+
+    results.push({
+      commenterName: `Dâu rể #${anonymousIdx++}`,
+      commentText: line,
+    });
+  }
+
+  return results.slice(0, 30);
+}
+
+/**
+ * Loads the real catalog of published BlogPosts, Albums, and core conversion pages from PostgreSQL
+ * so AI ONLY ever matches 100% real URLs on plusmoments.vn (Zero-Hallucination URL Policy).
+ */
+export async function loadRealSiteContentCatalog(): Promise<{
+  baseUrl: string;
+  catalog: SiteContentEntry[];
+  apiKey: string;
+  preferredModel: string;
+}> {
+  const [setting, blogs, albums] = await Promise.all([
+    prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+    prisma.blogPost.findMany({
+      where: { published: true },
+      orderBy: { publishedAt: 'desc' },
+      take: 40,
+      select: {
+        title: true,
+        slug: true,
+        summary: true,
+        category: true,
+        keywords: true,
+      },
+    }),
+    prisma.album.findMany({
+      where: { published: true },
+      orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
+      take: 30,
+      select: {
+        title: true,
+        slug: true,
+        concept: true,
+        location: true,
+        coupleNames: true,
+        description: true,
+      },
+    }),
+  ]);
+
+  const baseUrl = (
+    setting?.canonicalBaseUrl ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    DEFAULT_BASE_URL
+  ).replace(/\/+$/, '');
+
+  const catalog: SiteContentEntry[] = [
+    {
+      type: 'page',
+      title: 'Chi Tiết Các Gói Dịch Vụ Chụp Ảnh Cưới Bespoke — PlusMoments',
+      url: `${baseUrl}/bang-gia`,
+      summary:
+        'Thông tin chi tiết 5 hạng gói dịch vụ Pre-Wedding & Phóng sự cưới thiết kế riêng tại PlusMoments.',
+      keywords: 'báo giá gói chụp ảnh cưới phóng sự pre-wedding chi phí ekip',
+    },
+    {
+      type: 'page',
+      title: 'Tra Cứu Lịch Đỏ – Lịch Xanh Ngày Cưới Đẹp & Nhu Cầu Chụp Ảnh',
+      url: `${baseUrl}/lich-cuoi`,
+      summary:
+        'Công cụ tra cứu ngày Hoàng Đạo, Âm lịch Việt Nam và mức độ cao điểm đặt ekip chụp ảnh cưới.',
+      keywords: 'ngày đẹp lịch cưới âm lịch hoàng đạo đặt lịch sớm cao điểm',
+    },
+    {
+      type: 'page',
+      title: 'Bộ Sưu Tập Ảnh Cưới Thực Tế — PlusMoments Studio',
+      url: `${baseUrl}/bo-suu-tap`,
+      summary: 'Thư viện các bộ ảnh cưới thực tế Pre-Wedding, Studio, Lễ Gia Tiên & Phóng sự cưới.',
+      keywords: 'bộ sưu tập album ảnh cưới concept thực tế phóng sự studio',
+    },
+    {
+      type: 'page',
+      title: 'Tạo Thiệp Cưới Online Cao Cấp — PlusMoments',
+      url: `${baseUrl}/thiep-cuoi`,
+      summary: 'Trải nghiệm thiệp cưới điện tử mở phong bì niêm phong sáp 3D và quản lý RSVP.',
+      keywords: 'thiệp cưới online điện tử rsvp mời cưới',
+    },
+    ...blogs.map((b) => ({
+      type: 'blog' as const,
+      title: b.title,
+      url: `${baseUrl}/blog/${b.slug}`,
+      summary: (b.summary || '').slice(0, 180),
+      keywords: [b.category, ...(b.keywords || [])].join(' '),
+    })),
+    ...albums.map((a) => ({
+      type: 'album' as const,
+      title: `${a.title} (${a.concept} — ${a.location})`,
+      url: `${baseUrl}/bo-suu-tap/${a.slug}`,
+      summary: (a.description || `Bộ ảnh cưới của ${a.coupleNames} tại ${a.location}`).slice(0, 160),
+      keywords: `${a.concept} ${a.location} ${a.coupleNames}`,
+    })),
+  ];
+
+  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
+    .replace(/^models\//, '')
+    .trim();
+
+  return { baseUrl, catalog, apiKey, preferredModel };
+}
+
+/**
+ * Deterministic fallback scorer when Gemini API is unavailable or fails
+ */
+function fallbackAnalyzeSingleComment(
+  comment: RawCommentInput,
+  postContext: string,
+  catalog: SiteContentEntry[]
+): AnalyzedCommentResult {
+  const norm = stripVietnamese(`${postContext} ${comment.commentText}`);
+  const textOnlyNorm = stripVietnamese(comment.commentText);
+
+  let intentCategory: CopilotIntentCategory = 'GENERAL';
+  let intentScore = 3;
+
+  if (
+    /(gia|bao gia|chi phi|goi chup|bao nhieu|ib gia|xin gia|ekip|chup phong su)/i.test(
+      textOnlyNorm
+    )
+  ) {
+    intentCategory = 'PRICING';
+    intentScore = 9;
+  } else if (
+    /(ngay dep|ngay cuoi|thang \d|lich chup|dat lich|mua mua|hoang dao|khi nao chup)/i.test(
+      textOnlyNorm
+    )
+  ) {
+    intentCategory = 'AUSPICIOUS_DATE';
+    intentScore = 8;
+  } else if (
+    /(o dau|dia diem|phim truong|studio|concept|ao dai|gia tien|vay cuoi|da lat|sai gon|tphcm|phong cach|chup o)/i.test(
+      textOnlyNorm
+    )
+  ) {
+    intentCategory = 'CONCEPT_LOCATION';
+    intentScore = 8;
+  } else if (/(dep qua|xin info|tu van|tham khao|sap cuoi|chuan bi cuoi)/i.test(textOnlyNorm)) {
+    intentCategory = 'CONCEPT_LOCATION';
+    intentScore = 6;
+  }
+
+  // Pick best matching catalog item
+  let bestEntry = catalog[0];
+  let bestScore = -1;
+  for (const item of catalog) {
+    let score = 0;
+    const itemNorm = stripVietnamese(`${item.title} ${item.summary} ${item.keywords}`);
+    if (intentCategory === 'PRICING' && item.url.endsWith('/bang-gia')) score += 50;
+    if (intentCategory === 'AUSPICIOUS_DATE' && item.url.endsWith('/lich-cuoi')) score += 50;
+
+    const tokens = norm.split(/\s+/).filter((t) => t.length >= 3);
+    for (const tok of tokens) {
+      if (itemNorm.includes(tok)) score += 3;
+    }
+    if (item.type === 'blog' && intentCategory === 'CONCEPT_LOCATION') score += 5;
+    if (score > bestScore) {
+      bestScore = score;
+      bestEntry = item;
+    }
+  }
+
+  const shouldEngage = intentScore >= 6;
+  const replyTemplates: Record<CopilotIntentCategory, string> = {
+    PRICING: `Chào ${comment.commenterName}, tùy vào số lượng bối cảnh và hình thức chụp phóng sự hay Pre-wedding mà ekip sẽ bố trí nhân sự phù hợp để hai bạn thoải mái nhất. Bạn có thể tham khảo chi tiết các hạng gói thiết kế riêng tại đây nhé: ${bestEntry.url}`,
+    CONCEPT_LOCATION: `Chào ${comment.commenterName}, với phong cách này điều quan trọng nhất là chọn đúng khung giờ ánh sáng tự nhiên (sáng sớm hoặc cuối chiều) và chất liệu trang phục đồng điệu với không gian. Mình gửi bạn bài chia sẻ & bộ ảnh thực tế để hai bạn dễ hình dung thêm nhé: ${bestEntry.url}`,
+    AUSPICIOUS_DATE: `Chào ${comment.commenterName}, mùa cưới cuối năm và các ngày Hoàng Đạo thường kín lịch ekip khá sớm nên hai bạn nên kiểm tra trước khoảng 1–2 tháng để chủ động chọn khung giờ đẹp. Bạn có thể tra cứu nhanh ngày đẹp & mật độ lịch chụp tại đây nhé: ${bestEntry.url}`,
+    GENERAL: `Cảm ơn ${comment.commenterName} đã quan tâm đến chia sẻ này. Nếu hai bạn đang chuẩn bị cho ngày trọng đại, có thể xem thêm cảm hứng thực tế tại ${bestEntry.url} nhé.`,
+  };
+
+  const privateReplyText =
+    intentScore >= 7
+      ? `Chào ${comment.commenterName}, cảm ơn bạn đã quan tâm trên Fanpage PlusMoments. Mình gửi riêng thông tin tham khảo chi tiết tại ${bestEntry.url} — nếu hai bạn đã có ngày dự kiến hoặc phong cách yêu thích, cứ nhắn cho ekip tư vấn nhẹ nhàng nhé.`
+      : null;
+
+  return {
+    commentId: comment.commentId || null,
+    commenterName: comment.commenterName,
+    commentText: comment.commentText,
+    intentCategory,
+    intentScore,
+    shouldEngage,
+    matchedContentTitle: shouldEngage ? bestEntry.title : null,
+    matchedContentUrl: shouldEngage ? bestEntry.url : null,
+    suggestedReply: replyTemplates[intentCategory],
+    privateReplyText,
+  };
+}
+
+/**
+ * Core 3-Step Gemini AI Context-to-Content Engine:
+ * 1. Scores real wedding intent (1–10) into PRICING | CONCEPT_LOCATION | AUSPICIOUS_DATE | GENERAL
+ * 2. Matches exactly 1 REAL URL from published BlogPosts / Albums / core pages on plusmoments.vn
+ * 3. Drafts a 2–3 sentence empathetic, non-spammy expert reply naturally weaving in the matched URL
+ */
+export async function analyzeCommentsWithGemini(params: {
+  postContext: string;
+  comments: RawCommentInput[];
+  sourceName?: string;
+}): Promise<AnalyzedCommentResult[]> {
+  const { postContext, comments } = params;
+  if (!comments || comments.length === 0) return [];
+
+  const { catalog, apiKey, preferredModel } = await loadRealSiteContentCatalog();
+  const validUrlMap = new Map(catalog.map((c) => [c.url, c]));
+
+  if (!apiKey) {
+    return comments.map((c) => fallbackAnalyzeSingleComment(c, postContext, catalog));
+  }
+
+  const catalogBlock = catalog
+    .map(
+      (item, idx) =>
+        `${idx + 1}. [${item.type.toUpperCase()}] "${item.title}" | URL: ${item.url} | Tóm tắt: ${item.summary}`
+    )
+    .join('\n');
+
+  const commentsBlock = comments
+    .map((c, idx) => `${idx + 1}. Người bình luận: "${c.commenterName}" | Nội dung: "${c.commentText}"`)
+    .join('\n');
+
+  const systemInstruction = `Bạn là Chuyên gia Tư vấn Cưới & Nhiếp ảnh gia của PlusMoments Wedding Studio (plusmoments.vn).
+Nhiệm vụ của bạn là đọc ngữ cảnh bài đăng mạng xã hội và từng bình luận của người dùng theo đúng quy trình 3 bước:
+
+BƯỚC 1 — CHẤM ĐIỂM NHU CẦU THẬT (intentScore 1–10) & PHÂN LOẠI (intentCategory):
+- "PRICING": Hỏi báo giá, chi phí, gói chụp, số lượng ekip.
+- "CONCEPT_LOCATION": Hỏi địa điểm chụp, phim trường, studio, concept, áo dài, váy cưới, lễ gia tiên, phong cách ảnh.
+- "AUSPICIOUS_DATE": Hỏi ngày đẹp, lịch cưới, mùa mưa/nắng, đặt lịch chụp trước bao lâu.
+- "GENERAL": Bình luận xã giao, khen chung chung, tag đùa không có nhu cầu rõ ràng (intentScore <= 4).
+
+BƯỚC 2 — CHỌN ĐÚNG 1 URL THỰC TẾ KHỚP NHẤT TỪ DANH SÁCH ĐƯỢC CUNG CẤP:
+- BẮT BUỘC chỉ chọn URL có sẵn nguyên văn trong DANH MỤC NỘI DUNG PLUSMOMENTS bên dưới. TUYỆT ĐỐI KHÔNG tự bịa URL.
+
+BƯỚC 3 — SOẠN CÂU PHẢN HỒI TỰ NHIÊN (NON-SPAMMY EXPERT TONE):
+- Viết 2–3 câu ngắn gọn, giọng văn đồng cảm, tinh tế như một nhiếp ảnh gia chia sẻ kinh nghiệm thật.
+- Giải đáp thẳng điều người bình luận đang băn khoăn TRƯỚC, rồi mới gợi ý nhẹ nhàng 1 link tham khảo ở cuối.
+- CẤM TUYỆT ĐỐI văn phong rao vặt/spam ("Inbox shop báo giá ngay ạ!", "Ib em tư vấn nhé!", "Chấm bài nhận ưu đãi sốc!") và CẤM tự bịa con số bảng giá (VNĐ, triệu đồng).
+- Nếu intentScore >= 7, viết thêm 1 câu "privateReplyText" lịch sự (2 câu) dùng để gửi tin nhắn riêng qua Messenger (cho Fanpage chính chủ).
+
+CHỈ TRẢ VỀ JSON HỢP LỆ theo mảng:
+{
+  "results": [
+    {
+      "index": 1,
+      "intentCategory": "PRICING" | "CONCEPT_LOCATION" | "AUSPICIOUS_DATE" | "GENERAL",
+      "intentScore": 8,
+      "matchedContentUrl": "https://plusmoments.vn/...",
+      "suggestedReply": "2–3 câu chia sẻ tinh tế kèm link...",
+      "privateReplyText": "2 câu tin nhắn riêng tinh tế hoặc null"
+    }
+  ]
+}`;
+
+  const userPrompt = `=== NGỮ CẢNH BÀI ĐĂNG GỐC ===
+${postContext?.trim() || '(Bài đăng chia sẻ về chụp ảnh cưới & chuẩn bị ngày cưới)'}
+
+=== DANH MỤC NỘI DUNG THẬT TRÊN PLUSMOMENTS.VN (CHỈ ĐƯỢC CHỌN URL TRONG ĐÂY) ===
+${catalogBlock}
+
+=== DANH SÁCH BÌNH LUẬN CẦN PHÂN TÍCH (${comments.length} BÌNH LUẬN) ===
+${commentsBlock}`;
+
+  const candidateModels = [
+    preferredModel,
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.8-flash',
+  ].filter(
+    (m, idx, arr) =>
+      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
+  );
+
+  for (const modelName of candidateModels) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.45,
+            maxOutputTokens: 4096,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+
+      const raw = await res.json().catch(() => null);
+      const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      if (!res.ok || !textOut) continue;
+
+      const cleaned = textOut
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleaned);
+      const list = Array.isArray(parsed?.results) ? parsed.results : [];
+      if (list.length === 0) continue;
+
+      const byIdx = new Map<number, any>();
+      for (const item of list) {
+        if (typeof item?.index === 'number') {
+          byIdx.set(item.index, item);
+        }
+      }
+
+      return comments.map((comment, idx) => {
+        const aiItem = byIdx.get(idx + 1);
+        if (!aiItem) {
+          return fallbackAnalyzeSingleComment(comment, postContext, catalog);
+        }
+
+        const score = Math.max(1, Math.min(10, Math.round(Number(aiItem.intentScore) || 5)));
+        const validCats: CopilotIntentCategory[] = [
+          'PRICING',
+          'CONCEPT_LOCATION',
+          'AUSPICIOUS_DATE',
+          'GENERAL',
+        ];
+        const category: CopilotIntentCategory = validCats.includes(aiItem.intentCategory)
+          ? aiItem.intentCategory
+          : 'GENERAL';
+
+        const rawUrl = typeof aiItem.matchedContentUrl === 'string' ? aiItem.matchedContentUrl.trim() : '';
+        const matchedEntry = validUrlMap.get(rawUrl) || catalog[0];
+
+        const shouldEngage = score >= 6;
+        const reply =
+          typeof aiItem.suggestedReply === 'string' && aiItem.suggestedReply.trim()
+            ? aiItem.suggestedReply.trim()
+            : fallbackAnalyzeSingleComment(comment, postContext, catalog).suggestedReply;
+
+        return {
+          commentId: comment.commentId || null,
+          commenterName: comment.commenterName,
+          commentText: comment.commentText,
+          intentCategory: category,
+          intentScore: score,
+          shouldEngage,
+          matchedContentTitle: matchedEntry?.title || null,
+          matchedContentUrl: matchedEntry?.url || null,
+          suggestedReply: reply,
+          privateReplyText:
+            typeof aiItem.privateReplyText === 'string' && aiItem.privateReplyText.trim()
+              ? aiItem.privateReplyText.trim()
+              : null,
+        };
+      });
+    } catch (err: any) {
+      console.warn(`[COMMENT_COPILOT_GEMINI] Model ${modelName} failed:`, err?.message);
+    }
+  }
+
+  return comments.map((c) => fallbackAnalyzeSingleComment(c, postContext, catalog));
+}
+
+/**
+ * Replies publicly to a comment on PlusMoments' OWN Facebook Page and optionally sends a
+ * Messenger Private Reply via Graph API v21.0.
+ */
+export async function sendFacebookCommentReplyAndPrivateMessage(params: {
+  commentId: string;
+  publicReplyText?: string | null;
+  privateReplyText?: string | null;
+}): Promise<{
+  publicReplyOk: boolean;
+  privateReplyOk: boolean;
+  error?: string;
+}> {
+  const config = await getOrCreateSocialAutoConfig();
+  const { pageId, accessToken } = resolveFacebookCredentials(config);
+  if (!pageId || !accessToken) {
+    return {
+      publicReplyOk: false,
+      privateReplyOk: false,
+      error: 'Chưa cấu hình Facebook Page ID hoặc Page Access Token.',
+    };
+  }
+
+  const resolved = await resolvePageAccessToken(pageId, accessToken);
+  if (!resolved.ok || !resolved.effectiveToken) {
+    return {
+      publicReplyOk: false,
+      privateReplyOk: false,
+      error: resolved.error || 'Không thể xác thực Page Access Token.',
+    };
+  }
+
+  const token = resolved.effectiveToken;
+  let publicReplyOk = false;
+  let privateReplyOk = false;
+  let lastError: string | undefined;
+
+  if (params.publicReplyText?.trim()) {
+    try {
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(params.commentId)}/comments`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: params.publicReplyText.trim(),
+            access_token: token,
+          }),
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.id) {
+        publicReplyOk = true;
+      } else {
+        lastError = data?.error?.message || `HTTP ${res.status}`;
+      }
+    } catch (err: any) {
+      lastError = err?.message;
+    }
+  }
+
+  if (params.privateReplyText?.trim()) {
+    try {
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/messages`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recipient: { comment_id: params.commentId },
+            message: { text: params.privateReplyText.trim() },
+            access_token: token,
+          }),
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && (data?.message_id || data?.recipient_id)) {
+        privateReplyOk = true;
+      } else if (!lastError) {
+        lastError = data?.error?.message || `Private Reply HTTP ${res.status}`;
+      }
+    } catch (err: any) {
+      if (!lastError) lastError = err?.message;
+    }
+  }
+
+  return { publicReplyOk, privateReplyOk, error: lastError };
+}
