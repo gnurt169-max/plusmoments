@@ -39,7 +39,7 @@ export async function WeddingInvitationShowcasePage() {
           slug: { startsWith: 'mau-thiep-' },
         },
         orderBy: { updatedAt: 'desc' },
-        take: 8,
+        take: 24,
         select: {
           id: true,
           slug: true,
@@ -274,10 +274,16 @@ export async function WeddingInvitationShowcasePage() {
                 : `/thiep-cuoi/tao-moi?template=${tpl.id}`;
               const createWithThemeHref = `/thiep-cuoi/tao-moi?template=${tpl.id}`;
 
+              const isNoirPhotobooth = tpl.id === 'noir-photobooth';
+
               return (
                 <article
                   key={item.id}
-                  className="group flex flex-col h-full rounded-2xl overflow-hidden bg-[#FDFBF7] border border-[#A68256]/25 hover:border-[#A68256]/60 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  className={`group flex flex-col h-full rounded-2xl overflow-hidden bg-[#FDFBF7] border transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    isNoirPhotobooth
+                      ? 'border-[#A68256] ring-1 ring-[#A68256]/45 shadow-[0_14px_38px_rgba(166,130,86,0.16)]'
+                      : 'border-[#A68256]/25 hover:border-[#A68256]/60'
+                  }`}
                 >
                   {/* Envelope-Inspired Portrait Showcase */}
                   <div
@@ -287,8 +293,8 @@ export async function WeddingInvitationShowcasePage() {
                       borderBottom: `1px solid ${palette.border}`,
                     }}
                   >
-                    {/* Fine-Art Theme Pill */}
-                    <div className="flex items-center justify-between gap-2 mb-3">
+                    {/* Fine-Art Theme Pill + Highlight Badge for Noir Photobooth */}
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 mb-3">
                       <span
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] uppercase tracking-[0.16em] font-medium"
                         style={{
@@ -303,6 +309,12 @@ export async function WeddingInvitationShowcasePage() {
                         />
                         <span>{tpl.name}</span>
                       </span>
+
+                      {isNoirPhotobooth && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#A68256] text-[#FAF7F2] text-[9px] uppercase tracking-[0.14em] font-semibold shadow-sm">
+                          <span>✦ MẪU MỚI • TƯƠNG TÁC ĐỘC BẢN</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Portrait-Safe Couple Photo (object-[50%_18%]) */}

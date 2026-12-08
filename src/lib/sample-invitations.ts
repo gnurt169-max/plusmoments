@@ -789,28 +789,177 @@ export async function createSampleInvitationFromSingleAlbum(
 let autoSeedInFlight: Promise<void> | null = null;
 
 /**
- * Ensures the 4 canonical sample invitations exist on production when someone
- * opens /thiep-cuoi-online before Admin has clicked the sync button.
+ * Ensures the live demo record for "Noir Photobooth & Silver Tray" (mau-thiep-noir-photobooth)
+ * always exists in PostgreSQL, preferring real published CMS Album images and falling back
+ * cleanly to real local PlusMoments photography if the Album table is empty.
+ */
+export async function ensureNoirPhotoboothDemoRecord(): Promise<void> {
+  const slug = SAMPLE_INVITATION_SLUGS['noir-photobooth'];
+  const existing = await prisma.weddingInvitation.findUnique({
+    where: { slug },
+    select: { id: true, isPublished: true, templateId: true },
+  });
+
+  if (existing && existing.isPublished && existing.templateId === 'noir-photobooth') {
+    return;
+  }
+
+  // Try picking a real published Album with at least 3 photos first
+  const albums = await prisma.album.findMany({
+    where: { published: true },
+    include: {
+      media: {
+        orderBy: { orderIndex: 'asc' },
+        select: {
+          id: true,
+          url: true,
+          altText: true,
+          caption: true,
+          width: true,
+          height: true,
+        },
+      },
+    },
+    orderBy: [{ featured: 'desc' }, { orderIndex: 'asc' }, { createdAt: 'desc' }],
+    take: 10,
+  });
+
+  const bestAlbum =
+    albums.find((a) => a.media.length >= 3) ||
+    albums.find((a) => a.coverImage && a.coverImage.trim().length > 0) ||
+    null;
+
+  if (bestAlbum) {
+    await upsertSampleInvitationForAlbum({
+      album: bestAlbum,
+      themeId: 'noir-photobooth',
+      customSlug: slug,
+    });
+    return;
+  }
+
+  // Fallback when DB has zero albums yet: use real PlusMoments local wedding photography
+  const profile = THEME_PROFILES['noir-photobooth'];
+  const tpl = INVITATION_TEMPLATES['noir-photobooth'];
+  const fallbackCover = '/uploads/albums/pre-wedding/phim-truong-da-lat-01.webp';
+  const fallbackGallery: InvitationGalleryImage[] = [
+    {
+      id: 'noir-pb-1',
+      url: '/uploads/albums/pre-wedding/phim-truong-da-lat-01.webp',
+      width: 1200,
+      height: 1600,
+      orientation: 'portrait',
+      caption: `${profile.defaultGroom} & ${profile.defaultBride} — Photobooth #01`,
+    },
+    {
+      id: 'noir-pb-2',
+      url: '/uploads/albums/pre-wedding/phim-truong-da-lat-02.webp',
+      width: 1200,
+      height: 1600,
+      orientation: 'portrait',
+      caption: `${profile.defaultGroom} & ${profile.defaultBride} — Photobooth #02`,
+    },
+    {
+      id: 'noir-pb-3',
+      url: '/uploads/albums/pre-wedding/phim-truong-da-lat-03.webp',
+      width: 1200,
+      height: 1600,
+      orientation: 'portrait',
+      caption: `${profile.defaultGroom} & ${profile.defaultBride} — Photobooth #03`,
+    },
+    {
+      id: 'noir-pb-4',
+      url: '/uploads/albums/pre-wedding/phim-truong-da-lat-04.webp',
+      width: 1600,
+      height: 1067,
+      orientation: 'landscape',
+      caption: `${profile.defaultGroom} & ${profile.defaultBride} — Backdrop`,
+    },
+  ];
+
+  const ceremonyDate = new Date(Date.now() + profile.daysAhead * 24 * 60 * 60 * 1000);
+  ceremonyDate.setHours(profile.ceremonyHour, profile.ceremonyMinute, 0, 0);
+
+  const created = await prisma.weddingInvitation.upsert({
+    where: { slug },
+    update: {
+      templateId: 'noir-photobooth',
+      themeColor: tpl.defaultThemeColor,
+      isPublished: true,
+    },
+    create: {
+      slug,
+      templateId: 'noir-photobooth',
+      themeColor: tpl.defaultThemeColor,
+      fontFamily: profile.fontFamily,
+      groomName: profile.defaultGroom,
+      brideName: profile.defaultBride,
+      groomParents: profile.groomParents,
+      brideParents: profile.brideParents,
+      groomBio: profile.groomBio,
+      brideBio: profile.brideBio,
+      ceremonyDate,
+      ceremonyTimeText: '18:30 • Lễ Vu Quy & Tiệc Cưới',
+      venueName: profile.venueName,
+      venueAddress: profile.venueAddress,
+      googleMapsUrl: profile.googleMapsUrl,
+      storyTitle: profile.storyTitle,
+      storyText: profile.storyText,
+      coverImage: fallbackCover,
+      galleryImages: fallbackGallery as any,
+      musicPreset: profile.musicPreset,
+      isPublished: true,
+      editPasscode: '2026',
+    },
+  });
+
+  const existingRsvps = await prisma.invitationRsvp.count({
+    where: { invitationId: created.id },
+  });
+  if (existingRsvps === 0 && profile.sampleWishes.length > 0) {
+    await prisma.invitationRsvp.createMany({
+      data: profile.sampleWishes.map((w) => ({
+        invitationId: created.id,
+        guestName: w.guestName,
+        attendance: w.attendance,
+        guestCount: w.guestCount,
+        side: w.side,
+        wishMessage: w.wishMessage,
+      })),
+    });
+  }
+}
+
+/**
+ * Ensures ALL canonical sample invitations (including noir-photobooth) exist on production
+ * whenever someone opens /thiep-cuoi or /thiep-cuoi-online before Admin runs sync.
  */
 export async function ensureSampleInvitationsSeeded(): Promise<void> {
   try {
-    const existingCount = await prisma.weddingInvitation.count({
+    const canonicalSlugs = Object.values(SAMPLE_INVITATION_SLUGS);
+    const existingCanonical = await prisma.weddingInvitation.findMany({
       where: {
-        slug: { startsWith: 'mau-thiep-' },
+        slug: { in: canonicalSlugs },
         isPublished: true,
       },
+      select: { slug: true },
     });
-    if (existingCount >= CANONICAL_THEME_ORDER.length) return;
+
+    const existingSet = new Set(existingCanonical.map((r) => r.slug));
+    const hasAllCanonical = canonicalSlugs.every((s) => existingSet.has(s));
+    if (hasAllCanonical) return;
 
     if (!autoSeedInFlight) {
-      autoSeedInFlight = seedSampleInvitationsFromAlbums()
-        .then(() => undefined)
-        .catch((err) => {
-          console.warn('[sample-invitations] Auto-seed skipped:', err);
-        })
-        .finally(() => {
-          autoSeedInFlight = null;
+      autoSeedInFlight = (async () => {
+        await seedSampleInvitationsFromAlbums().catch((err) => {
+          console.warn('[sample-invitations] Album-based seed skipped:', err);
         });
+        await ensureNoirPhotoboothDemoRecord().catch((err) => {
+          console.warn('[sample-invitations] Noir photobooth demo seed warning:', err);
+        });
+      })().finally(() => {
+        autoSeedInFlight = null;
+      });
     }
     await autoSeedInFlight;
   } catch (err) {
