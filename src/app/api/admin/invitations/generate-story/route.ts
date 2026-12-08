@@ -111,6 +111,7 @@ export async function POST(req: Request) {
       'silk-champagne': 'Phong cách Silk & Champagne: Quiet Luxury, cổ điển vĩnh cửu, tone kem lụa vàng đồng thanh lịch và trang trọng.',
       'imperial-crimson': 'Phong cách Imperial Crimson: Đỏ son truyền thống hoàng gia, trang nghiêm sâu sắc, phù hợp Lễ Vu Quy & Gia Tiên.',
       'noir-velvet': 'Phong cách Noir Velvet: Điện ảnh Black-Tie sâu lắng, cảm xúc thăng hoa, giàu chất thơ kiểu tạp chí Vogue.',
+      'noir-photobooth': 'Phong cách Noir Photobooth & Silver Tray: Phim đen trắng cổ điển, đĩa than lãng mạn và tinh thần điện ảnh châu Âu vượt thời gian.',
       'botanical-sage': 'Phong cách Botanical Sage: Tự nhiên trong trẻo, hòa mình cùng hoa lá thiên nhiên, ngọt ngào và lãng mạn.',
       'timeless-ivory': 'Phong cách Timeless Ivory: Cổ điển, vĩnh cửu, thanh lịch, tone màu ngà ấm áp, câu từ trang trọng và tinh khôi.',
       'cinematic-noir': 'Phong cách Cinematic Noir: Điện ảnh sâu lắng, cảm xúc thăng hoa, ngôn từ sắc nét, giàu chất thơ và chiều sâu nội tâm.',

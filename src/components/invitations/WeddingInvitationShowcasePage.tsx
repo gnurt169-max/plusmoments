@@ -103,7 +103,7 @@ export async function WeddingInvitationShowcasePage() {
     }
   }
   const bespokeSamples =
-    uniqueThemeSamples.length > 0 ? uniqueThemeSamples : sortedSamples.slice(0, 4);
+    uniqueThemeSamples.length > 0 ? uniqueThemeSamples : sortedSamples.slice(0, 5);
 
   const fallbackCoverImage =
     bespokeSamples[0]?.coverImage ||
@@ -136,20 +136,24 @@ export async function WeddingInvitationShowcasePage() {
             templateId: themeId,
             groomName:
               index === 0
-                ? 'Hoàng Minh'
+                ? 'Tuấn Kiệt'
                 : index === 1
-                  ? 'Gia Huy'
+                  ? 'Hoàng Minh'
                   : index === 2
-                    ? 'Đức Anh'
-                    : 'Minh Quân',
+                    ? 'Gia Huy'
+                    : index === 3
+                      ? 'Đức Anh'
+                      : 'Minh Quân',
             brideName:
               index === 0
-                ? 'Khánh Phương'
+                ? 'Minh Anh'
                 : index === 1
-                  ? 'Ngọc Trân'
+                  ? 'Khánh Phương'
                   : index === 2
-                    ? 'Thảo Vy'
-                    : 'Lan Chi',
+                    ? 'Ngọc Trân'
+                    : index === 3
+                      ? 'Thảo Vy'
+                      : 'Lan Chi',
             coverImage: sampleAlbums[index]?.coverImage || fallbackCoverImage,
             tpl,
           };

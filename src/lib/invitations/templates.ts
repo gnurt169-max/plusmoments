@@ -11,7 +11,8 @@ export type FineArtThemeId =
   | 'silk-champagne'
   | 'imperial-crimson'
   | 'noir-velvet'
-  | 'botanical-sage';
+  | 'botanical-sage'
+  | 'noir-photobooth';
 
 export interface FineArtPalette {
   canvas: string;
@@ -239,6 +240,52 @@ export const INVITATION_TEMPLATES: Record<FineArtThemeId, InvitationTemplateConf
       textPrimary: 'text-[#232B24]',
       textSecondary: 'text-[#535E54]',
       goldAccent: 'text-[#6E7F68]',
+    },
+  },
+  'noir-photobooth': {
+    id: 'noir-photobooth',
+    name: 'Noir Photobooth & Silver Tray',
+    vietnameseName: 'Máy Ảnh Cổ Điển & Khay Bạc Đĩa Than',
+    subtitle: 'Interactive Atelier • Photobooth 2 Màn Điện Ảnh',
+    description:
+      'Trải nghiệm tương tác 2 màn độc bản: máy ảnh lấy liền kim loại phay xước tự động nhả dải phim 3 khung hình B&W, mở ra khay bạc hoàng gia với phong bì lụa trắng & đĩa than phát nhạc.',
+    badge: 'New Interactive ✦',
+    occasion: 'Tiệc hiện đại • Luxury Black-Tie • Độc Bản',
+    previewCover: '/images/templates/cinematic-noir.jpg',
+    defaultThemeColor: '#D4B996',
+    accentColors: [
+      { label: 'Champagne Gold', hex: '#D4B996' },
+      { label: 'Brushed Silver', hex: '#C8C6C2' },
+      { label: 'Antique Bronze', hex: '#A68256' },
+      { label: 'Ivory Silk', hex: '#FAF7F2' },
+    ],
+    palette: {
+      canvas: '#0B0A0A',
+      surface: '#161514',
+      card: '#1C1917',
+      ink: '#FAF7F2',
+      muted: '#D6D3D1',
+      accent: '#D4B996',
+      accentSoft: '#A68256',
+      border: 'rgba(212, 185, 150, 0.28)',
+      envelopeTop: '#FAF7F2',
+      envelopeBottom: '#EFE7DB',
+      flapFill: '#F5EFE6',
+      flapStroke: '#D4B996',
+      waxSealFrom: '#E8CC93',
+      waxSealMid: '#A68256',
+      waxSealTo: '#6E522E',
+      waxSealInk: '#FAF7F2',
+      isDark: true,
+    },
+    styleClasses: {
+      fontSerif: 'font-serif',
+      bgWrapper: 'bg-[#0B0A0A]',
+      cardBg: 'bg-[#161514]',
+      borderAccent: 'border-[#D4B996]/30',
+      textPrimary: 'text-[#FAF7F2]',
+      textSecondary: 'text-[#D6D3D1]',
+      goldAccent: 'text-[#D4B996]',
     },
   },
 };

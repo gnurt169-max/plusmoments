@@ -10,9 +10,11 @@ export const SAMPLE_INVITATION_SLUGS: Record<FineArtThemeId, string> = {
   'imperial-crimson': 'mau-thiep-imperial-crimson',
   'noir-velvet': 'mau-thiep-noir-velvet',
   'botanical-sage': 'mau-thiep-botanical-sage',
+  'noir-photobooth': 'mau-thiep-noir-photobooth',
 };
 
 export const CANONICAL_THEME_ORDER: FineArtThemeId[] = [
+  'noir-photobooth',
   'silk-champagne',
   'imperial-crimson',
   'noir-velvet',
@@ -49,6 +51,63 @@ interface ThemeProfile {
 }
 
 const THEME_PROFILES: Record<FineArtThemeId, ThemeProfile> = {
+  'noir-photobooth': {
+    id: 'noir-photobooth',
+    slug: SAMPLE_INVITATION_SLUGS['noir-photobooth'],
+    keywords: [
+      'noir',
+      'black',
+      'đêm',
+      'dem',
+      'tối',
+      'toi',
+      'studio',
+      'editorial',
+      'luxury',
+      'ballroom',
+      'phóng sự',
+      'phong su',
+      'cinematic',
+    ],
+    defaultGroom: 'Tuấn Kiệt',
+    defaultBride: 'Minh Anh',
+    groomParents: 'Ông Trần Tuấn Hùng\nBà Lê Thị Kim Anh',
+    brideParents: 'Ông Phạm Minh Đức\nBà Nguyễn Ngọc Mai',
+    groomBio:
+      'Người luôn giữ trọn ánh nhìn ấm áp và những khung hình điện ảnh đẹp nhất dành cho em.',
+    brideBio:
+      'Cô gái yêu vẻ đẹp cổ điển vượt thời gian và những khoảnh khắc chân thật của tình yêu.',
+    venueName: 'Park Hyatt Saigon — The Ballroom',
+    venueAddress: '02 Công Trường Lam Sơn, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
+    googleMapsUrl:
+      'https://www.google.com/maps/search/?api=1&query=Park+Hyatt+Saigon+2+Lam+Son+Square+District+1+HCMC',
+    storyTitle: 'Our Forever Begins In Black & White',
+    storyText:
+      'Giữa nhịp sống rực rỡ sắc màu, chúng mình chọn lưu giữ khoảnh khắc trọng đại nhất bằng nét tinh khôi vĩnh cửu của phim đen trắng, tiếng đĩa than dịu êm và vòng tay ấm áp của những người thương yêu.',
+    musicPreset: 'romantic-piano',
+    fontFamily: 'cormorant',
+    daysAhead: 52,
+    ceremonyHour: 18,
+    ceremonyMinute: 30,
+    sampleWishes: [
+      {
+        guestName: 'Hoàng Nam & Bảo Châu',
+        attendance: 'ATTENDING',
+        guestCount: 2,
+        side: 'BOTH',
+        wishMessage:
+          'Mẫu thiệp photobooth + đĩa than quá đỉnh luôn! Chúc Tuấn Kiệt & Minh Anh trăm năm hạnh phúc viên mãn!',
+      },
+      {
+        guestName: 'Khánh Linh',
+        attendance: 'ATTENDING',
+        guestCount: 1,
+        side: 'BRIDE',
+        wishMessage:
+          'Mở thiệp ra mà bất ngờ thật sự, đậm chất điện ảnh! Hẹn gặp hai bạn tại Park Hyatt nhé.',
+      },
+    ],
+  },
   'silk-champagne': {
     id: 'silk-champagne',
     slug: SAMPLE_INVITATION_SLUGS['silk-champagne'],
@@ -628,9 +687,9 @@ export async function seedSampleInvitationsFromAlbums() {
     };
   }
 
-  // Assign best matching distinct Album to each of the 4 Fine-Art Themes
-  // Match specific thematic themes first (imperial-crimson, botanical-sage, noir-velvet, silk-champagne)
+  // Assign best matching distinct Album to each Fine-Art Theme
   const matchingPriority: FineArtThemeId[] = [
+    'noir-photobooth',
     'imperial-crimson',
     'botanical-sage',
     'noir-velvet',
@@ -741,7 +800,7 @@ export async function ensureSampleInvitationsSeeded(): Promise<void> {
         isPublished: true,
       },
     });
-    if (existingCount >= 4) return;
+    if (existingCount >= CANONICAL_THEME_ORDER.length) return;
 
     if (!autoSeedInFlight) {
       autoSeedInFlight = seedSampleInvitationsFromAlbums()

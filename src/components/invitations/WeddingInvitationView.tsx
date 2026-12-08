@@ -27,8 +27,10 @@ import {
   downloadWeddingIcs,
   formatEditorialWeddingDate,
   resolveInvitationTemplate,
+  resolveInvitationThemeId,
   InvitationGalleryImage,
 } from '@/lib/invitations/templates';
+import { PhotoboothSilverTrayTemplate } from './templates/PhotoboothSilverTrayTemplate';
 import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import { AmbientParticles } from './AmbientParticles';
 import { InvitationSectionReveal } from './InvitationSectionReveal';
@@ -188,7 +190,21 @@ function buildEditorialGalleryRows(images: InvitationGalleryImage[]): GalleryRow
   return rows;
 }
 
-export function WeddingInvitationView({
+export function WeddingInvitationView(props: WeddingInvitationViewProps) {
+  const resolvedThemeId = resolveInvitationThemeId(props.data.templateId);
+  if (resolvedThemeId === 'noir-photobooth') {
+    return (
+      <PhotoboothSilverTrayTemplate
+        data={props.data}
+        recipientName={props.recipientName}
+        isPreview={props.isPreview}
+      />
+    );
+  }
+  return <ClassicFineArtInvitationView {...props} />;
+}
+
+function ClassicFineArtInvitationView({
   data,
   recipientName = null,
   isPreview = false,

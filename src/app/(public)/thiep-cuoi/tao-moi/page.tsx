@@ -609,6 +609,13 @@ export default function CreateWeddingInvitationPage() {
                   ))}
                 </div>
 
+                {templateId === 'noir-photobooth' && (
+                  <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#A68256]/35 text-[11px] text-[#57534E] leading-relaxed">
+                    <strong className="text-[#8C6D46]">✦ Gợi ý cho mẫu Noir Photobooth &amp; Silver Tray:</strong>{' '}
+                    Ảnh bìa sẽ hiện trên màn hình máy ảnh cổ điển, 3 ảnh đầu tiên trong Bộ Sưu Tập sẽ tự động tạo thành <strong>Dải Phim Photobooth 3 khung hình đen trắng</strong>, và ảnh thứ 4 (hoặc ảnh bìa) làm nền Khay Bạc Đĩa Than ở Màn 2.
+                  </div>
+                )}
+
                 {/* Color Accents */}
                 <div className="pt-4 border-t border-stone-100">
                   <label className="block text-xs font-medium text-stone-700 mb-2">
