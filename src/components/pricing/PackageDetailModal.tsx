@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useId } from 'react';
+import React, { useState, useEffect, useMemo, useId, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
   Sparkles,
   Maximize2,
-  ChevronLeft,
-  ChevronRight,
   X,
   Loader2,
   ArrowRight,
@@ -26,6 +24,7 @@ import {
 } from 'lucide-react';
 import { GoogleDriveVideoPlayer, GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import { Modal } from '@/components/ui/Modal';
+import { CouturePackageLightbox } from './CouturePackageLightbox';
 import { getStoredTrafficSource, trackEvent, trackBeginCheckout, trackPackageView, trackConsultationSubmit } from '@/lib/tracking';
 import {
   parseArrayOrLines,
@@ -266,27 +265,43 @@ export function PackageDetailModal({
     return extractPackageInclusions(packageData);
   }, [packageData]);
 
-  // Keyboard navigation & ESC close for Fullscreen Lightbox & Cinema Video Modal
+  // Keyboard ESC close for Cinema Video Modal (Lightbox handles its own ArrowLeft/ArrowRight/ESC)
   useEffect(() => {
-    if (!isLightboxOpen && !cinemaVideoModalOpen) return;
+    if (!cinemaVideoModalOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (cinemaVideoModalOpen) {
-          setCinemaVideoModalOpen(false);
-        } else if (isLightboxOpen) {
-          setIsLightboxOpen(false);
-        }
-      } else if (isLightboxOpen) {
-        if (e.key === 'ArrowLeft') {
-          setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : demoImagesList.length - 1));
-        } else if (e.key === 'ArrowRight') {
-          setActiveImageIndex((prev) => (prev < demoImagesList.length - 1 ? prev + 1 : 0));
-        }
+        setCinemaVideoModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLightboxOpen, cinemaVideoModalOpen, demoImagesList.length]);
+  }, [cinemaVideoModalOpen]);
+
+  // Sync activeImageIndex AND activeMediaIndex whenever user navigates inside Fullscreen Lightbox
+  const handleLightboxIndexChange = useCallback(
+    (newImageIdx: number) => {
+      setActiveImageIndex(newImageIdx);
+      const matchedMediaIdx = mediaItems.findIndex(
+        (m) => m.type === 'image' && m.indexInImages === newImageIdx
+      );
+      if (matchedMediaIdx !== -1) {
+        setActiveMediaIndex(matchedMediaIdx);
+      }
+    },
+    [mediaItems]
+  );
+
+  // Focus consultation form inside PackageDetailModal when user clicks "Tư Vấn Gói Này ✦" in Lightbox
+  const handleLightboxConsult = useCallback(() => {
+    setIsLightboxOpen(false);
+    setTimeout(() => {
+      const nameInput = document.getElementById(`${idPrefix}-customerName`);
+      if (nameInput) {
+        nameInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        nameInput.focus();
+      }
+    }, 120);
+  }, [idPrefix]);
 
   if (!packageData) return null;
 
@@ -1032,117 +1047,16 @@ export function PackageDetailModal({
         </div>
       </Modal>
 
-      {/* REACT PORTAL FULLSCREEN LIGHTBOX VIEWER (Directly into document.body) */}
-      {mounted &&
-        isLightboxOpen &&
-        currentActiveImage &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[99999] bg-black/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 select-none animate-fadeIn"
-            onClick={() => setIsLightboxOpen(false)}
-          >
-            {/* Top Bar: Title, Counter & Close Button */}
-            <div
-              className="w-full flex items-center justify-between text-white/90 z-[100000] px-2 sm:px-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-xs uppercase tracking-wider font-semibold px-2.5 py-1 bg-white/10 rounded-full text-amber-200 font-mono">
-                  {activeImageIndex + 1} / {demoImagesList.length}
-                </span>
-                <p className="font-serif text-sm sm:text-base font-light text-white truncate max-w-[200px] sm:max-w-md">
-                  {packageData.name}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsLightboxOpen(false)}
-                className="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-all cursor-pointer flex items-center gap-2 text-xs font-medium border border-white/20"
-                aria-label="Đóng xem toàn màn hình (ESC)"
-              >
-                <span className="hidden sm:inline text-stone-300">Đóng (ESC)</span>
-                <X className="w-4 h-4 text-white" />
-              </button>
-            </div>
-
-            {/* Center: Fullscreen High-Res Image with Navigation */}
-            <div
-              className="relative flex-1 w-full max-w-6xl mx-auto flex items-center justify-center my-auto p-2"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Prev Button */}
-              {demoImagesList.length > 1 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : demoImagesList.length - 1));
-                  }}
-                  className="absolute left-1 sm:left-4 z-[100001] p-3 sm:p-3.5 rounded-full bg-black/60 hover:bg-black/90 text-white border border-white/20 backdrop-blur-sm transition-all hover:scale-110 cursor-pointer shadow-2xl active:scale-95"
-                  aria-label="Ảnh trước (Mũi tên trái)"
-                >
-                  <ChevronLeft className="w-6 h-6 sm:w-7 sm:h-7" />
-                </button>
-              )}
-
-              {/* Main Image with zero lag */}
-              <img
-                src={currentActiveImage}
-                alt={`${packageData.name} - Full Preview`}
-                className="max-w-full max-h-[80vh] object-contain drop-shadow-2xl transition-all duration-150 select-none rounded-md"
-                onClick={(e) => e.stopPropagation()}
-                loading="eager"
-              />
-
-              {/* Next Button */}
-              {demoImagesList.length > 1 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveImageIndex((prev) => (prev < demoImagesList.length - 1 ? prev + 1 : 0));
-                  }}
-                  className="absolute right-1 sm:right-4 z-[100001] p-3 sm:p-3.5 rounded-full bg-black/60 hover:bg-black/90 text-white border border-white/20 backdrop-blur-sm transition-all hover:scale-110 cursor-pointer shadow-2xl active:scale-95"
-                  aria-label="Ảnh tiếp theo (Mũi tên phải)"
-                >
-                  <ChevronRight className="w-6 h-6 sm:w-7 sm:h-7" />
-                </button>
-              )}
-            </div>
-
-            {/* Bottom Thumbnails Strip */}
-            {demoImagesList.length > 1 && (
-              <div
-                className="w-full max-w-3xl mx-auto flex items-center justify-center gap-2 sm:gap-2.5 overflow-x-auto py-2 z-[100000] px-4 no-scrollbar"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {demoImagesList.map((imgUrl, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setActiveImageIndex(i)}
-                    aria-label={`Chuyển đến ảnh phóng to ${i + 1}`}
-                    className={`relative w-12 h-12 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                      activeImageIndex === i
-                        ? 'border-amber-400 ring-2 ring-amber-300 scale-105 shadow-xl'
-                        : 'border-white/20 opacity-50 hover:opacity-100 hover:border-white/60'
-                    }`}
-                  >
-                    <img
-                      src={imgUrl}
-                      alt={`Thumbnail ${i + 1}`}
-                      className="w-full h-full object-cover object-[50%_18%]"
-                      loading="lazy"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>,
-          document.body
-        )}
+      {/* HAUTE COUTURE FULLSCREEN GALLERY LIGHTBOX */}
+      <CouturePackageLightbox
+        isOpen={isLightboxOpen}
+        onClose={() => setIsLightboxOpen(false)}
+        images={demoImagesList}
+        initialIndex={activeImageIndex}
+        packageName={packageData.name}
+        onIndexChange={handleLightboxIndexChange}
+        onConsult={handleLightboxConsult}
+      />
 
       {/* CINEMA VIDEO LIGHTBOX MODAL */}
       {cinemaVideoModalOpen && activeMedia?.type === 'video' && mounted &&

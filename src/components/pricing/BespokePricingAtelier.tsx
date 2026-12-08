@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   CalendarClock,
   SlidersHorizontal,
+  Maximize2,
 } from 'lucide-react';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import { ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
@@ -30,6 +31,49 @@ const ConsultationModal = dynamic(
   () => import('@/components/common/ConsultationModal'),
   { ssr: false }
 );
+
+const CouturePackageLightbox = dynamic(
+  () => import('@/components/pricing/CouturePackageLightbox'),
+  { ssr: false }
+);
+
+function extractPackageGalleryImages(pkg: PricingPackageData): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+
+  const push = (url?: string | null) => {
+    if (!url || typeof url !== 'string') return;
+    const clean = url.trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      result.push(clean);
+    }
+  };
+
+  if (pkg.demoImages) {
+    try {
+      const parsed = Array.isArray(pkg.demoImages)
+        ? pkg.demoImages
+        : JSON.parse(pkg.demoImages);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((u) => {
+          if (typeof u === 'string') push(u);
+        });
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+
+  // Ensure coverImage is included if demoImages didn't already contain it
+  if (result.length === 0) {
+    push(pkg.coverImage);
+  } else if (pkg.coverImage && !seen.has(pkg.coverImage.trim())) {
+    result.unshift(pkg.coverImage.trim());
+  }
+
+  return result;
+}
 
 export interface AtelierFaqItem {
   question: string;
@@ -165,6 +209,19 @@ export function BespokePricingAtelier({
 }: BespokePricingAtelierProps) {
   const [consultPackageName, setConsultPackageName] = useState<string | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [lightboxState, setLightboxState] = useState<{
+    packageName: string;
+    images: string[];
+    initialIndex: number;
+  } | null>(null);
+
+  const packageGalleryMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    packages.forEach((pkg) => {
+      map.set(pkg.id, extractPackageGalleryImages(pkg));
+    });
+    return map;
+  }, [packages]);
 
   const packageDeliverablesMap = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -368,51 +425,84 @@ export function BespokePricingAtelier({
               >
                 <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
                   {/* ARTISTIC PORTRAIT COLUMN (aspect-[4/5], object-[50%_18%]) */}
-                  <div
-                    className={`lg:col-span-5 relative aspect-[4/5] lg:aspect-auto lg:min-h-[480px] overflow-hidden bg-[#1E1C1A] ${
-                      isReversed ? 'lg:order-2' : 'lg:order-1'
-                    }`}
-                  >
-                    {pkg.coverImage ? (
-                      <ProgressiveImage
-                        src={pkg.coverImage}
-                        alt={`Gói dịch vụ cưới ${pkg.name} — PlusMoments`}
-                        priority={idx === 0}
-                        aspectRatio="4/5"
-                        objectPosition="object-[50%_18%]"
-                        sizes="(max-width: 1024px) 96vw, 480px"
-                        className="w-full h-full"
-                        imageClassName="w-full h-full object-cover object-[50%_18%] hover:scale-[1.03] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-serif italic text-[#A8A29E]">
-                        PlusMoments Atelier
-                      </div>
-                    )}
+                  {(() => {
+                    const galleryImages = packageGalleryMap.get(pkg.id) || [];
+                    const canOpenLightbox = galleryImages.length > 0;
+                    const openPkgLightbox = () => {
+                      if (!canOpenLightbox) return;
+                      setLightboxState({
+                        packageName: pkg.name,
+                        images: galleryImages,
+                        initialIndex: 0,
+                      });
+                    };
 
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100E]/45 via-transparent to-transparent"
-                    />
-
-                    {/* Tier Stamp Top-Left */}
-                    <span className="absolute top-4 left-4 z-10 px-3 py-1 rounded-full bg-[#12100E]/75 backdrop-blur-md border border-[#D4B996]/35 text-[10px] font-mono uppercase tracking-[0.22em] text-[#FAF7F2]">
-                      {tierCode}
-                    </span>
-
-                    {/* Flagship Badge Top-Right */}
-                    {badge.type && (
-                      <span
-                        className={`absolute top-4 right-4 z-10 px-3.5 py-1 rounded-full text-[10px] uppercase tracking-[0.2em] font-semibold backdrop-blur-md ${
-                          badge.type === 'signature'
-                            ? 'bg-[#A68256] text-[#FAF7F2] border border-[#E5C99B]/60 shadow-md'
-                            : 'bg-[#1C1917]/90 text-[#E5C99B] border border-[#A68256]/55'
+                    return (
+                      <div
+                        className={`lg:col-span-5 relative aspect-[4/5] lg:aspect-auto lg:min-h-[480px] overflow-hidden bg-[#1E1C1A] group ${
+                          isReversed ? 'lg:order-2' : 'lg:order-1'
                         }`}
                       >
-                        {badge.label}
-                      </span>
-                    )}
-                  </div>
+                        {pkg.coverImage ? (
+                          <ProgressiveImage
+                            src={pkg.coverImage}
+                            alt={`Gói dịch vụ cưới ${pkg.name} — PlusMoments`}
+                            priority={idx === 0}
+                            aspectRatio="4/5"
+                            objectPosition="object-[50%_18%]"
+                            sizes="(max-width: 1024px) 96vw, 480px"
+                            onClick={canOpenLightbox ? openPkgLightbox : undefined}
+                            className={`w-full h-full ${canOpenLightbox ? 'cursor-zoom-in' : ''}`}
+                            imageClassName="w-full h-full object-cover object-[50%_18%] group-hover:scale-[1.03] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center font-serif italic text-[#A8A29E]">
+                            PlusMoments Atelier
+                          </div>
+                        )}
+
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100E]/50 via-transparent to-transparent"
+                        />
+
+                        {/* Tier Stamp Top-Left */}
+                        <span className="absolute top-4 left-4 z-10 px-3 py-1 rounded-full bg-[#12100E]/75 backdrop-blur-md border border-[#D4B996]/35 text-[10px] font-mono uppercase tracking-[0.22em] text-[#FAF7F2] pointer-events-none">
+                          {tierCode}
+                        </span>
+
+                        {/* Flagship Badge Top-Right */}
+                        {badge.type && (
+                          <span
+                            className={`absolute top-4 right-4 z-10 px-3.5 py-1 rounded-full text-[10px] uppercase tracking-[0.2em] font-semibold backdrop-blur-md pointer-events-none ${
+                              badge.type === 'signature'
+                                ? 'bg-[#A68256] text-[#FAF7F2] border border-[#E5C99B]/60 shadow-md'
+                                : 'bg-[#1C1917]/90 text-[#E5C99B] border border-[#A68256]/55'
+                            }`}
+                          >
+                            {badge.label}
+                          </span>
+                        )}
+
+                        {/* Fullscreen Gallery Trigger Pill Bottom-Right */}
+                        {canOpenLightbox && (
+                          <button
+                            type="button"
+                            onClick={openPkgLightbox}
+                            aria-label={`Xem toàn màn hình ${galleryImages.length} ảnh mẫu gói ${pkg.name}`}
+                            className="absolute bottom-4 right-4 z-20 px-3.5 py-2 rounded-full bg-[#141210]/78 hover:bg-[#A68256] border border-[#D4B996]/45 hover:border-[#E5C99B] backdrop-blur-md text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-medium inline-flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-lg"
+                          >
+                            <Maximize2 className="w-3.5 h-3.5 text-[#D4B996] group-hover:text-[#FAF7F2]" />
+                            <span>
+                              {galleryImages.length > 1
+                                ? `Xem ${galleryImages.length} Ảnh Mẫu`
+                                : 'Xem Toàn Màn Hình'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* EDITORIAL DOSSIER CONTENT COLUMN */}
                   <div
@@ -726,6 +816,22 @@ export function BespokePricingAtelier({
           title={`Nhận Báo Giá Gói ${consultPackageName}`}
           subtitle={`Để lại thông tin để chuyên viên PlusMoments gửi báo giá chi tiết và lịch trình đề xuất cho gói "${consultPackageName}".`}
           defaultPackage={consultPackageName}
+        />
+      )}
+
+      {/* HAUTE COUTURE FULLSCREEN GALLERY LIGHTBOX */}
+      {lightboxState && (
+        <CouturePackageLightbox
+          isOpen={Boolean(lightboxState)}
+          onClose={() => setLightboxState(null)}
+          images={lightboxState.images}
+          initialIndex={lightboxState.initialIndex}
+          packageName={lightboxState.packageName}
+          onConsult={() => {
+            const targetName = lightboxState.packageName;
+            setLightboxState(null);
+            setConsultPackageName(targetName);
+          }}
         />
       )}
     </div>
