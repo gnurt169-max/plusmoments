@@ -5,7 +5,73 @@ import { useRouter } from 'next/navigation';
 import { trackConsultationSubmit, getStoredTrafficSource, TrafficSourceData } from '@/lib/tracking';
 import { useContact } from '@/context/ContactContext';
 import { formatVietnamesePhone } from '@/lib/utils';
-import { CheckCircle2, Sparkles, Loader2, ArrowRight } from 'lucide-react';
+import { CheckCircle2, Loader2, ArrowRight, ChevronDown } from 'lucide-react';
+
+interface PackageOptionItem {
+  id: string;
+  name: string;
+  slug: string;
+  price: number;
+}
+
+const BESPOKE_OPTION_LABEL = 'Tư vấn thiết kế Concept riêng (Bespoke)';
+
+// Lightweight module-level cache so multiple forms on the same page don't duplicate /api/packages fetches
+let cachedPackageOptions: PackageOptionItem[] | null = null;
+let pendingPackagesPromise: Promise<PackageOptionItem[]> | null = null;
+
+function formatPackageOptionLabel(pkg: PackageOptionItem): string {
+  if (pkg.price && pkg.price > 0) {
+    const formattedPrice = `${new Intl.NumberFormat('vi-VN').format(Math.round(pkg.price))}đ`;
+    return `${pkg.name} — ${formattedPrice}`;
+  }
+  return pkg.name;
+}
+
+function resolveMatchingOptionValue(
+  rawDefault: string,
+  options: PackageOptionItem[]
+): string {
+  const clean = (rawDefault || '').trim();
+  if (!clean) return BESPOKE_OPTION_LABEL;
+  if (clean === BESPOKE_OPTION_LABEL) return BESPOKE_OPTION_LABEL;
+
+  const lower = clean.toLowerCase();
+  const exactMatch = options.find((pkg) => {
+    const label = formatPackageOptionLabel(pkg).toLowerCase();
+    return (
+      label === lower ||
+      pkg.name.toLowerCase() === lower ||
+      pkg.slug.toLowerCase() === lower ||
+      lower.includes(pkg.name.toLowerCase())
+    );
+  });
+
+  if (exactMatch) {
+    return formatPackageOptionLabel(exactMatch);
+  }
+  return clean;
+}
+
+async function loadActivePackages(): Promise<PackageOptionItem[]> {
+  if (cachedPackageOptions) return cachedPackageOptions;
+  if (!pendingPackagesPromise) {
+    pendingPackagesPromise = fetch('/api/packages')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list: PackageOptionItem[] = Array.isArray(data?.packages)
+          ? data.packages
+          : [];
+        cachedPackageOptions = list;
+        return list;
+      })
+      .catch(() => [])
+      .finally(() => {
+        pendingPackagesPromise = null;
+      });
+  }
+  return pendingPackagesPromise;
+}
 
 interface ConsultationFormProps {
   defaultPackage?: string;
@@ -38,13 +104,19 @@ export function ConsultationForm({
   const notesId = useId();
   const honeypotId = useId();
 
+  const [packageOptions, setPackageOptions] = useState<PackageOptionItem[]>(
+    () => cachedPackageOptions || []
+  );
+
   const [formData, setFormData] = useState({
     fullName: '',
     phone: '',
     zalo: '',
     customerEmail: '',
     weddingDate: defaultWeddingDate,
-    expectedPackage: defaultPackage,
+    expectedPackage: defaultPackage
+      ? resolveMatchingOptionValue(defaultPackage, cachedPackageOptions || [])
+      : BESPOKE_OPTION_LABEL,
     estimatedBudget: 'Từ 15 - 25 triệu',
     notes: '',
   });
@@ -62,6 +134,30 @@ export function ConsultationForm({
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [honeypot, setHoneypot] = useState('');
+
+  // Load active ServicePackage list from PostgreSQL via /api/packages
+  useEffect(() => {
+    let active = true;
+    loadActivePackages().then((list) => {
+      if (!active) return;
+      setPackageOptions(list);
+      if (defaultPackage) {
+        const matched = resolveMatchingOptionValue(defaultPackage, list);
+        setFormData((prev) => ({ ...prev, expectedPackage: matched }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [defaultPackage]);
+
+  // Sync expectedPackage whenever defaultPackage prop changes (e.g. opened from /bang-gia or Lightbox)
+  useEffect(() => {
+    if (defaultPackage) {
+      const matched = resolveMatchingOptionValue(defaultPackage, packageOptions);
+      setFormData((prev) => ({ ...prev, expectedPackage: matched }));
+    }
+  }, [defaultPackage, packageOptions]);
 
   // Sync weddingDate when user picks a date from Lịch Đỏ - Lịch Xanh
   useEffect(() => {
@@ -139,7 +235,9 @@ export function ConsultationForm({
         zalo: '',
         customerEmail: '',
         weddingDate: '',
-        expectedPackage: defaultPackage,
+        expectedPackage: defaultPackage
+          ? resolveMatchingOptionValue(defaultPackage, packageOptions)
+          : BESPOKE_OPTION_LABEL,
         estimatedBudget: 'Từ 15 - 25 triệu',
         notes: '',
       });
@@ -173,10 +271,10 @@ export function ConsultationForm({
           <CheckCircle2 className="w-9 h-9 text-emerald-600" />
         </div>
         <h3 className="font-serif text-2xl text-charcoal-900 font-medium mb-2">
-          Đăng Ký Thành Công!
+          Đã Tiếp Nhận Yêu Cầu Tư Vấn!
         </h3>
         <p className="text-sm text-charcoal-600 max-w-md mx-auto leading-relaxed">
-          PlusMoments đã bảo lưu ưu đãi <strong className="text-luxury-700">2.000.000đ</strong> và gửi thông tin chi tiết vào email của bạn. Chuyên viên sẽ liên hệ trong ít phút.
+          PlusMoments đã ghi nhận thông tin và gửi bản xác nhận vào email của hai bạn. Chuyên viên Atelier sẽ liên hệ qua Zalo/điện thoại trong vòng 30 phút (giờ hành chính).
         </p>
         <div className="mt-5 inline-flex items-center gap-2 px-4 py-1.5 bg-stone-100/90 rounded-full text-xs text-stone-500">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -315,15 +413,39 @@ export function ConsultationForm({
         <label htmlFor={packageId} className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1.5 font-medium">
           Gói Dịch Vụ / Concept Bạn Đang Quan Tâm
         </label>
-        <input
-          id={packageId}
-          name="expectedPackage"
-          type="text"
-          aria-label="Gói dịch vụ hoặc concept cưới bạn đang quan tâm"
-          value={formData.expectedPackage}
-          onChange={(e) => setFormData({ ...formData, expectedPackage: e.target.value })}
-          className="w-full px-4 py-3 text-xs bg-white/90 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 focus:border-transparent transition-all"
-        />
+        <div className="relative">
+          <select
+            id={packageId}
+            name="expectedPackage"
+            aria-label="Gói dịch vụ hoặc concept cưới bạn đang quan tâm"
+            value={formData.expectedPackage}
+            onChange={(e) => setFormData({ ...formData, expectedPackage: e.target.value })}
+            className="w-full appearance-none px-4 py-3 pr-10 text-xs bg-white/90 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 focus:border-transparent transition-all text-charcoal-700 cursor-pointer"
+          >
+            {packageOptions.map((pkg) => {
+              const optionLabel = formatPackageOptionLabel(pkg);
+              return (
+                <option key={pkg.id} value={optionLabel}>
+                  {optionLabel}
+                </option>
+              );
+            })}
+            {formData.expectedPackage &&
+              formData.expectedPackage !== BESPOKE_OPTION_LABEL &&
+              !packageOptions.some(
+                (pkg) => formatPackageOptionLabel(pkg) === formData.expectedPackage
+              ) && (
+                <option value={formData.expectedPackage}>
+                  {formData.expectedPackage}
+                </option>
+              )}
+            <option value={BESPOKE_OPTION_LABEL}>{BESPOKE_OPTION_LABEL}</option>
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="pointer-events-none w-4 h-4 text-[#A68256] absolute right-3.5 top-1/2 -translate-y-1/2"
+          />
+        </div>
       </div>
 
       <div>
@@ -355,8 +477,7 @@ export function ConsultationForm({
             </>
           ) : (
             <>
-              <Sparkles className="w-4 h-4 text-champagne-light" />
-              <span>Nhận Báo Giá Trọn Gói & Ưu Đãi 2.000.000đ</span>
+              <span>✦ GỬI YÊU CẦU TƯ VẤN &amp; NHẬN CATALOG</span>
               <ArrowRight className="w-4 h-4" />
             </>
           )}

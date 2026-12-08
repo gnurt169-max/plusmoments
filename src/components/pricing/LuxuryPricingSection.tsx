@@ -308,7 +308,7 @@ export function LuxuryPricingSection({
           isOpen={!!consultPackageName}
           onClose={() => setConsultPackageName(null)}
           title="Nhận Ưu Đãi Gói Cưới"
-          subtitle={`Để lại thông tin để PlusMoments giữ ưu đãi 2.000.000đ cho "${consultPackageName}".`}
+          subtitle={`Để lại thông tin để chuyên viên PlusMoments gửi trọn bộ catalog và đề xuất lịch trình cho "${consultPackageName}".`}
           defaultPackage={consultPackageName}
         />
       )}

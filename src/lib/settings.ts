@@ -52,8 +52,8 @@ async function fetchSystemSettingsFromDb() {
       thankYouPageUrl: '/cam-on',
       thankYouTitle: 'Đặt Lịch Tư Vấn Thành Công!',
       thankYouMessage:
-        'Cảm ơn bạn đã tin tưởng PlusMoments. Ekip tư vấn sẽ liên hệ lại trong vòng 15 phút để gửi bảng báo giá chi tiết và bảo lưu ưu đãi 2.000.000đ.',
-      thankYouVoucherCode: 'PLUSMOMENTS-2TR',
+        'Cảm ơn hai bạn đã tin tưởng PlusMoments. Chuyên viên Atelier sẽ liên hệ lại trong vòng 30 phút (giờ hành chính) để gửi trọn bộ catalog ảnh cưới và đề xuất lịch trình riêng.',
+      thankYouVoucherCode: '',
 
       // Google Ads Promotional Landing Page (/uu-dai)
       landingPageEnabled: true,
@@ -69,7 +69,7 @@ async function fetchSystemSettingsFromDb() {
       zaloNumber: '0903768871',
       zaloUrl: 'https://zalo.me/0903768871',
       messengerUrl: 'https://m.me/plusmoments.vn',
-      promoText: 'Nhận Báo Giá Ưu Đãi 2Tr',
+      promoText: 'Đặt Lịch Tư Vấn Concept Riêng',
       email: 'hello@plusmoments.vn',
       studioAddress: '31 Hùng Vương, Phường An Đông',
       googleMapsUrl: 'https://maps.google.com',
@@ -97,8 +97,8 @@ async function fetchSystemSettingsFromDb() {
       smtpPass: process.env.SMTP_PASS || '',
       emailFrom: 'PlusMoments Wedding Studio <booking@plusmoments.vn>',
       adminNotifyEmail: 'booking@plusmoments.vn',
-      consultLeadEmailSubject: '[PlusMoments] Xác nhận đăng ký tư vấn & Nhận ưu đãi 2.000.000đ',
-      consultLeadEmailBody: 'Kính gửi {customerName},\n\nPlusMoments rất vinh hạnh được tiếp nhận thông tin đăng ký tư vấn từ hai bạn. Chúng tôi đã kích hoạt bảo lưu gói Ưu đãi 2.000.000đ cho phiên tư vấn này.\n\nTHÔNG TIN TIẾP NHẬN:\n• Số điện thoại: {customerPhone}\n• Dịch vụ quan tâm: {concept}\n• Ngân sách dự kiến: {budget}\n\nChuyên viên tư vấn của studio sẽ chủ động liên hệ qua điện thoại hoặc Zalo trong ít phút để gửi trọn bộ catalog ảnh mẫu và trao đổi lịch trình chu đáo nhất.\n\nHotline: 0903.768.871 | Địa chỉ: 31 Hùng Vương, Phường An Đông',
+      consultLeadEmailSubject: '[PlusMoments] Xác nhận yêu cầu tư vấn riêng — {customerName}',
+      consultLeadEmailBody: 'Kính gửi {customerName},\n\nCảm ơn hai bạn đã tin tưởng gửi yêu cầu Đặt Lịch Tư Vấn Concept Riêng đến PlusMoments.\n\nTHÔNG TIN ĐĂNG KÝ:\n• Số điện thoại: {customerPhone}\n• Dịch vụ quan tâm: {concept}\n• Ngân sách dự kiến: {budget}\n\nChuyên viên tư vấn của Atelier sẽ chủ động liên hệ qua điện thoại hoặc Zalo trong vòng 30 phút (giờ hành chính) để gửi trọn bộ catalog ảnh mẫu và trao đổi lịch trình chu đáo nhất.\n\nHotline / Zalo: 0901 577 993 | Địa chỉ: 32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP.HCM',
       packageOrderEmailSubject: '[PlusMoments] Xác nhận đăng ký gói dịch vụ & Hướng dẫn thanh toán',
       packageOrderEmailBody: 'Kính gửi {customerName},\n\nPlusMoments xin chân thành cảm ơn bạn đã tin tưởng lựa chọn dịch vụ chụp ảnh cưới của chúng tôi. Đơn đặt gói của bạn đã được khởi tạo thành công trên hệ thống.\n\nTHÔNG TIN ĐƠN HÀNG:\n• Mã đơn hàng: #{orderCode}\n• Gói dịch vụ: {packageName}\n• Số tiền thanh toán: {packagePrice}\n• Số điện thoại: {customerPhone}\n\nHƯỚNG DẪN THANH TOÁN VIETQR:\nQuý khách vui lòng hoàn tất thanh toán cọc bằng cách quét mã VietQR tự động trên hệ thống hoặc chuyển khoản chính xác với nội dung chuyển khoản là mã đơn hàng: {orderCode}.\n\nHệ thống sẽ tự động xác nhận ngay khi nhận được thanh toán. Chuyên viên PlusMoments sẽ liên hệ để xếp lịch thử váy cưới và chốt kịch bản chụp.\n\nHotline hỗ trợ 24/7: 0903.768.871',
       brandName: 'PlusMoments Wedding Pictures & Films',

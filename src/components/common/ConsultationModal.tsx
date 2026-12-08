@@ -20,8 +20,8 @@ export function ConsultationModal({
   onClose,
   defaultPackage = '',
   defaultWeddingDate = '',
-  promoText = 'Bảo lưu ưu đãi 2.000.000đ khi đăng ký tư vấn hôm nay',
-  title = 'Đăng Ký Tư Vấn & Nhận Báo Giá Trọn Gói',
+  promoText = 'trọn bộ catalog ảnh cưới độc quyền & đề xuất lịch trình riêng cho ngày trọng đại',
+  title = 'Đặt Lịch Tư Vấn Concept Riêng',
   subtitle,
   source,
 }: ConsultationModalProps) {
@@ -30,7 +30,7 @@ export function ConsultationModal({
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      subtitle={subtitle || `Để lại thông tin để PlusMoments gửi trọn bộ catalog ảnh cưới và ${promoText}.`}
+      subtitle={subtitle || `Để lại thông tin để chuyên viên PlusMoments gửi ${promoText}.`}
     >
       <ConsultationForm
         defaultPackage={defaultPackage}

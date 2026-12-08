@@ -135,10 +135,11 @@ export async function POST(request: Request) {
       }
     }
 
-    let finalNotes = rawNotes;
-    if (fbclid && !finalNotes.includes(fbclid)) {
-      finalNotes = finalNotes ? `${finalNotes} | [FBCLID: ${fbclid}]` : `[FBCLID: ${fbclid}]`;
-    }
+    // Keep customer notes 100% clean — NEVER append [FBCLID], [GCLID], or [UTM] tracking strings into notes!
+    const finalNotes = rawNotes
+      .replace(/\|?\s*\[(?:FBCLID|GCLID|UTM)[^\]]*\]/gi, '')
+      .replace(/^\s*\|\s*|\s*\|\s*$/g, '')
+      .trim();
 
     const effectiveSourceUrl = sourceUrl || landingPageUrl || null;
 
@@ -211,6 +212,9 @@ export async function POST(request: Request) {
           notes: lead.notes,
           sourceUrl: lead.sourceUrl,
           utmSource: lead.utmSource,
+          utmCampaign: lead.utmCampaign,
+          gclid: gclid || null,
+          fbclid: fbclid || null,
           createdAt: lead.createdAt,
         },
       }),

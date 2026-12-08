@@ -49,8 +49,8 @@ export default async function ThankYouPage({
         thankYouTitle: settings.thankYouTitle || 'Đặt Lịch Tư Vấn Thành Công!',
         thankYouMessage:
           settings.thankYouMessage ||
-          'Cảm ơn bạn đã tin tưởng PlusMoments. Ekip tư vấn sẽ liên hệ lại trong vòng 15 phút để gửi bảng báo giá chi tiết và bảo lưu ưu đãi 2.000.000đ.',
-        thankYouVoucherCode: settings.thankYouVoucherCode || 'PLUSMOMENTS-2TR',
+          'Cảm ơn hai bạn đã tin tưởng PlusMoments. Chuyên viên Atelier sẽ liên hệ lại trong vòng 30 phút (giờ hành chính) để gửi trọn bộ catalog ảnh cưới và đề xuất lịch trình riêng.',
+        thankYouVoucherCode: settings.thankYouVoucherCode || '',
       }}
       featuredAlbums={featuredAlbums}
     />

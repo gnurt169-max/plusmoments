@@ -13,7 +13,7 @@ export async function GET() {
       zaloPhone: settings.zaloNumber || '',
       zaloUrl: settings.zaloUrl || '',
       messengerUrl: settings.messengerUrl || '',
-      promoText: settings.promoText || 'Nhận Báo Giá Ưu Đãi 2Tr',
+      promoText: settings.promoText || 'Đặt Lịch Tư Vấn Concept Riêng',
       address: settings.studioAddress || '',
       email: settings.email || '',
       googleMapsUrl: settings.googleMapsUrl || '',

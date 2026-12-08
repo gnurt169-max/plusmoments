@@ -48,15 +48,15 @@ export default function LeadCustomerConfirmationEmail({
   return (
     <Html lang="vi">
       <Head />
-      <Preview>[PlusMoments] Đã tiếp nhận đăng ký nhận ưu đãi & catalog ảnh cưới của bạn</Preview>
+      <Preview>[PlusMoments] Xác nhận yêu cầu tư vấn riêng — {customerName}</Preview>
       <Body style={main}>
         <Container style={container}>
           {/* HEADER BRANDING */}
           <Section style={headerSection}>
-            <Text style={brandSubtitle}>LUXURY WEDDING STUDIO</Text>
+            <Text style={brandSubtitle}>BESPOKE WEDDING ATELIER</Text>
             <Heading style={brandTitle}>PLUSMOMENTS</Heading>
             <div style={badgeContainer}>
-              <span style={badge}>✓ BẢO LƯU ƯU ĐÃI 2.000.000Đ THÀNH CÔNG</span>
+              <span style={badge}>✦ ĐÃ TIẾP NHẬN YÊU CẦU TƯ VẤN</span>
             </div>
           </Section>
 
@@ -66,7 +66,7 @@ export default function LeadCustomerConfirmationEmail({
               Kính gửi <strong>{customerName}</strong>,
             </Text>
             <Text style={paragraph}>
-              PlusMoments đã ghi nhận thông tin đăng ký tư vấn gói chụp của hai bạn và đã <strong>kích hoạt mã bảo lưu ưu đãi 2.000.000đ</strong>. Chuyên viên tư vấn của studio sẽ chủ động liên hệ qua SĐT/Zalo trong ít phút để gửi trọn bộ catalog ảnh cưới và tư vấn chi tiết concept.
+              Cảm ơn hai bạn đã tin tưởng gửi yêu cầu <strong>Đặt Lịch Tư Vấn Concept Riêng</strong> đến <strong>PlusMoments</strong>. Chuyên viên tư vấn của Atelier sẽ chủ động liên hệ qua Zalo/điện thoại trong vòng 30 phút (giờ hành chính) để gửi trọn bộ Catalog độc quyền và trao đổi lịch trình riêng.
             </Text>
 
             {/* REQUEST SUMMARY CARD */}
@@ -129,7 +129,7 @@ export default function LeadCustomerConfirmationEmail({
               <Text style={promiseTitle}>CAM KẾT DỊCH VỤ TẠI PLUSMOMENTS</Text>
               <Text style={promiseItem}>• <strong>Không phát sinh chi phí:</strong> Toàn bộ trang phục cưới cao cấp, makeup stylist và xe đưa đón nội ô đều trọn gói.</Text>
               <Text style={promiseItem}>• <strong>Chất lượng Cinematic:</strong> Mỗi album là một tác phẩm mang hơi thở điện ảnh, màu sắc trường tồn cùng thời gian.</Text>
-              <Text style={promiseItem}>• <strong>Bảo lưu voucher 2.000.000đ:</strong> Áp dụng trực tiếp vào hợp đồng khi bạn chốt lịch chụp trong tháng này.</Text>
+              <Text style={promiseItem}>• <strong>Tư vấn cá nhân hóa:</strong> Lên kịch bản concept, trang phục và lịch trình riêng phù hợp nhất với câu chuyện của hai bạn.</Text>
             </Section>
 
             {/* CALL TO ACTION BUTTON */}

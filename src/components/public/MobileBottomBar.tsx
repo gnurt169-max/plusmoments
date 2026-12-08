@@ -113,7 +113,7 @@ export function MobileBottomBar() {
           <button
             type="button"
             onClick={() => setIsBottomSheetOpen(true)}
-            aria-label="Nhận ưu đãi 2 triệu và đặt lịch chụp ảnh cưới"
+            aria-label="Đặt lịch tư vấn concept riêng và nhận catalog"
             className="flex-[2.4] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gradient-to-r from-charcoal-900 via-stone-900 to-luxury-900 text-white shadow-luxury active:scale-[0.98] border border-champagne-gold/40 transition-all cursor-pointer relative overflow-hidden group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] focus-visible:ring-offset-2"
           >
             {/* Shimmer light sweep animation */}
@@ -125,7 +125,7 @@ export function MobileBottomBar() {
 
             <div className="flex flex-col text-left">
               <span className="text-[11px] font-semibold text-amber-200 tracking-tight leading-tight flex items-center gap-1">
-                <span>Ưu Đãi 2Tr & Đặt Lịch</span>
+                <span>Đặt Lịch Tư Vấn</span>
                 <Sparkles className="w-2.5 h-2.5 text-amber-300" />
               </span>
               <span className="text-[9px] text-stone-300 font-light leading-none">
@@ -164,7 +164,7 @@ export function MobileBottomBar() {
                   PlusMoments Wedding Studio
                 </span>
                 <h3 className="font-serif text-base font-medium text-charcoal-900 leading-tight">
-                  Nhận Ưu Đãi 2.000.000đ & Báo Giá
+                  Đặt Lịch Tư Vấn Concept Riêng
                 </h3>
               </div>
 
@@ -181,7 +181,7 @@ export function MobileBottomBar() {
             {/* Scrollable Content inside Bottom Sheet */}
             <div className="overflow-y-auto p-5 pb-8 space-y-4">
               <p className="text-xs text-charcoal-600 font-light leading-relaxed">
-                Để lại thông tin, chuyên viên tư vấn PlusMoments sẽ gửi trọn bộ catalog ảnh cưới mới nhất và giữ voucher giảm 2.000.000đ cho bạn.
+                Để lại thông tin, chuyên viên tư vấn PlusMoments sẽ gửi trọn bộ catalog ảnh cưới độc quyền và gợi ý lịch trình riêng cho hai bạn.
               </p>
 
               <ConsultationForm

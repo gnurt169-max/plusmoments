@@ -53,7 +53,7 @@ const defaultContactConfig: ContactConfig = {
   zaloPhone: '0903768871',
   zaloUrl: 'https://zalo.me/0903768871',
   messengerUrl: 'https://m.me/plusmoments.vn',
-  promoText: 'Nhận Báo Giá Ưu Đãi 2Tr',
+  promoText: 'Đặt Lịch Tư Vấn Concept Riêng',
   address: '31 Hùng Vương, Phường An Đông',
   email: 'contact@plusmoments.vn',
   googleMapsUrl: 'https://maps.google.com',

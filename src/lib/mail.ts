@@ -152,7 +152,10 @@ export async function resolveEmailRuntimeConfig(
     resendApiKey,
     adminNotifyEmail,
     hotlineDisplay: settings?.hotlineDisplay || '0901 577 993',
-    studioAddress: settings?.studioAddress || settings?.address || '31 Hùng Vương, Phường An Đông, TP.HCM',
+    studioAddress:
+      settings?.studioAddress ||
+      settings?.address ||
+      '32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP.HCM',
     zaloUrl: settings?.zaloUrl || 'https://zalo.me/0901577993',
     siteUrl: (settings?.canonicalBaseUrl || process.env.NEXT_PUBLIC_SITE_URL || 'https://plusmoments.vn').replace(/\/+$/, ''),
   };
@@ -560,7 +563,19 @@ export interface EmailSendResult {
 }
 
 /**
- * Xây dựng template HTML chuẩn Haute Couture Editorial (#FAF7F2, #A68256) gửi xác nhận cho Khách hàng
+ * Loại bỏ hoàn toàn mọi chuỗi kỹ thuật quảng cáo ([FBCLID:...], [GCLID:...], [UTM:...]) khỏi ghi chú khách hàng
+ */
+export function sanitizeCustomerNotes(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .replace(/\|?\s*\[(?:FBCLID|GCLID|UTM)[^\]]*\]/gi, '')
+    .replace(/^\s*\|\s*|\s*\|\s*$/g, '')
+    .trim();
+}
+
+/**
+ * Xây dựng template HTML chuẩn Bespoke Wedding Atelier (#FAF7F2, #A68256) gửi xác nhận cho Khách hàng
+ * Tuyệt đối không chứa nội dung giảm giá / voucher tiền mặt hay chuỗi tracking kỹ thuật.
  */
 function buildHauteCoutureCustomerConfirmationHtml(params: {
   clientName: string;
@@ -582,26 +597,26 @@ function buildHauteCoutureCustomerConfirmationHtml(params: {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
 
+  const cleanNotes = sanitizeCustomerNotes(params.clientNotes);
+
   const rows: Array<[string, string]> = [
     ['Họ tên Dâu & Rể', params.clientName],
     ['Số điện thoại', params.clientPhone],
-    ['Số Zalo nhận Catalog', params.clientZalo || params.clientPhone],
+    ['Zalo nhận Catalog', params.clientZalo || params.clientPhone],
     ['Ngày dự kiến cưới / chụp', params.clientWeddingDate || 'Đang trao đổi'],
-    ['Gói dịch vụ / Concept quan tâm', params.clientConcept || 'Thiết kế riêng (Bespoke)'],
+    ['Gói dịch vụ / Concept quan tâm', params.clientConcept || 'Tư vấn thiết kế Concept riêng (Bespoke)'],
     ['Ngân sách dự kiến', params.clientBudget || 'Tư vấn theo nhu cầu'],
+    ['Ghi chú riêng', cleanNotes || 'Không có ghi chú thêm'],
   ];
-  if (params.clientNotes) {
-    rows.push(['Ghi chú riêng', params.clientNotes]);
-  }
 
   const rowsHtml = rows
     .map(
-      ([label, val]) => `
+      ([label, val], idx) => `
         <tr>
-          <td style="padding: 10px 14px; border-bottom: 1px solid #EFE7DB; font-size: 12px; color: #8C8275; text-transform: uppercase; letter-spacing: 0.08em; width: 42%; vertical-align: top;">
+          <td style="padding: 11px 16px; ${idx < rows.length - 1 ? 'border-bottom: 1px solid #EFE7DB;' : ''} font-size: 11px; color: #8C8275; text-transform: uppercase; letter-spacing: 0.1em; width: 42%; vertical-align: top;">
             ${esc(label)}
           </td>
-          <td style="padding: 10px 14px; border-bottom: 1px solid #EFE7DB; font-size: 13px; color: #1C1917; font-weight: 500; vertical-align: top;">
+          <td style="padding: 11px 16px; ${idx < rows.length - 1 ? 'border-bottom: 1px solid #EFE7DB;' : ''} font-size: 13px; color: ${label === 'Ghi chú riêng' && !cleanNotes ? '#8C8275' : '#1C1917'}; font-style: ${label === 'Ghi chú riêng' && !cleanNotes ? 'italic' : 'normal'}; font-weight: ${label === 'Ghi chú riêng' && !cleanNotes ? '400' : '500'}; vertical-align: top;">
             ${esc(val)}
           </td>
         </tr>`
@@ -613,67 +628,62 @@ function buildHauteCoutureCustomerConfirmationHtml(params: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Xác nhận đặt lịch tư vấn — PlusMoments</title>
+  <title>Xác nhận yêu cầu tư vấn riêng — PlusMoments</title>
 </head>
-<body style="margin: 0; padding: 24px 12px; background-color: #FAF7F2; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1C1917;">
-  <div style="max-width: 600px; margin: 0 auto; background-color: #FDFBF7; border: 1px solid #D4B996; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(28, 25, 23, 0.06);">
-    <!-- Header -->
-    <div style="background-color: #1C1917; padding: 30px 24px; text-align: center; border-bottom: 2px solid #A68256;">
-      <p style="margin: 0 0 6px 0; font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: #D4B996;">
+<body style="margin: 0; padding: 28px 12px; background-color: #FAF7F2; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1C1917;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #FDFBF7; border: 1px solid #A68256; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 34px rgba(28, 25, 23, 0.06);">
+    <!-- Minimalist Bespoke Atelier Header -->
+    <div style="background-color: #1C1917; padding: 32px 24px; text-align: center; border-bottom: 2px solid #A68256;">
+      <p style="margin: 0 0 8px 0; font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: #D4B996;">
         ✦ BESPOKE WEDDING ATELIER
       </p>
-      <h1 style="margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 24px; font-weight: 400; letter-spacing: 0.16em; color: #FAF7F2;">
+      <h1 style="margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 26px; font-weight: 400; letter-spacing: 0.18em; color: #FAF7F2;">
         PLUSMOMENTS
       </h1>
-      <p style="margin: 6px 0 0 0; font-size: 11px; letter-spacing: 0.14em; color: #D6D3D1; text-transform: uppercase;">
-        Wedding Pictures &amp; Films
+      <p style="margin: 8px 0 0 0; font-size: 11px; letter-spacing: 0.2em; color: #D6D3D1; text-transform: uppercase;">
+        WEDDING PICTURES &amp; FILMS
       </p>
     </div>
 
-    <!-- Body -->
-    <div style="padding: 32px 26px;">
-      <p style="margin: 0 0 12px 0; font-family: Georgia, 'Times New Roman', serif; font-size: 20px; color: #1C1917;">
+    <!-- Editorial Body -->
+    <div style="padding: 34px 28px 28px 28px;">
+      <p style="margin: 0 0 14px 0; font-family: Georgia, 'Times New Roman', serif; font-size: 21px; font-weight: 400; color: #1C1917;">
         Kính gửi ${esc(params.clientName)},
       </p>
-      <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.75; color: #57534E;">
-        Cảm ơn hai bạn đã tin tưởng gửi yêu cầu <strong>Đặt Lịch Tư Vấn Concept Riêng</strong> tới <strong>PlusMoments</strong>.
-        Chuyên viên tư vấn của chúng tôi đã tiếp nhận hồ sơ và sẽ liên hệ trong thời gian sớm nhất để gửi trọn bộ catalog ảnh cưới cùng lịch trình gợi ý riêng cho ngày trọng đại.
+      <p style="margin: 0 0 22px 0; font-size: 14px; line-height: 1.8; color: #57534E;">
+        Cảm ơn hai bạn đã tin tưởng gửi yêu cầu <strong>Đặt Lịch Tư Vấn Concept Riêng</strong> đến <strong>PlusMoments</strong>.
+        Chuyên viên tư vấn của Atelier đã tiếp nhận hồ sơ và sẽ liên hệ trực tiếp qua <strong>Zalo / điện thoại trong vòng 30 phút (giờ hành chính)</strong> để gửi trọn bộ Catalog độc quyền cùng lịch trình gợi ý dành riêng cho ngày trọng đại.
       </p>
 
-      <!-- Privilege Callout -->
-      <div style="margin: 0 0 22px 0; padding: 14px 18px; background-color: #F3EDE4; border-left: 3px solid #A68256; border-radius: 8px;">
-        <p style="margin: 0; font-size: 13px; line-height: 1.6; color: #1C1917;">
-          <strong style="color: #8C6D46;">✦ Đặc quyền đã được bảo lưu:</strong>
-          Ưu đãi <strong>2.000.000đ</strong> dành riêng cho đăng ký tư vấn hôm nay của hai bạn.
-        </p>
-      </div>
-
-      <!-- Summary Table -->
-      <p style="margin: 0 0 10px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.2em; color: #A68256; font-weight: 600;">
-        Thông Tin Đăng Ký Tư Vấn
+      <!-- Clean Registration Summary -->
+      <p style="margin: 0 0 10px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.22em; color: #A68256; font-weight: 600;">
+        ✦ Thông Tin Đăng Ký Tư Vấn
       </p>
-      <table style="width: 100%; border-collapse: collapse; background-color: #FAF7F2; border: 1px solid #E8DFD1; border-radius: 10px; overflow: hidden; margin-bottom: 26px;">
+      <table style="width: 100%; border-collapse: collapse; background-color: #FAF7F2; border: 1px solid #E5D9C5; border-radius: 10px; overflow: hidden; margin-bottom: 28px;">
         ${rowsHtml}
       </table>
 
-      <!-- Action Buttons -->
-      <div style="text-align: center; margin-bottom: 12px;">
-        <a href="${esc(params.zaloUrl)}" target="_blank" style="display: inline-block; padding: 13px 24px; margin: 6px; background-color: #A68256; color: #FAF7F2; text-decoration: none; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;">
-          ✦ Nhắn Zalo Nhanh: 0901 577 993
+      <!-- Dual Action Buttons -->
+      <div style="text-align: center; margin-bottom: 8px;">
+        <a href="${esc(params.zaloUrl)}" target="_blank" style="display: inline-block; padding: 13px 24px; margin: 6px; background-color: #A68256; color: #FAF7F2; text-decoration: none; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;">
+          ✦ NHẮN ZALO NHANH
         </a>
-        <a href="${esc(params.siteUrl)}/bo-suu-tap" target="_blank" style="display: inline-block; padding: 12px 22px; margin: 6px; background-color: #1C1917; color: #FAF7F2; text-decoration: none; border-radius: 999px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase;">
-          Xem Bộ Sưu Tập
+        <a href="${esc(params.siteUrl)}/bo-suu-tap" target="_blank" style="display: inline-block; padding: 12px 24px; margin: 6px; background-color: #1C1917; color: #FAF7F2; text-decoration: none; border-radius: 999px; font-size: 11px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase;">
+          XEM BỘ SƯU TẬP
         </a>
       </div>
     </div>
 
-    <!-- Footer -->
-    <div style="background-color: #F3EDE4; padding: 18px 24px; text-align: center; border-top: 1px solid #E5D9C5; font-size: 12px; color: #57534E; line-height: 1.6;">
-      <p style="margin: 0;">
-        <strong>PlusMoments Studio</strong> • Hotline/Zalo: <strong>${esc(params.hotlineDisplay)}</strong>
+    <!-- Atelier Footer -->
+    <div style="background-color: #F3EDE4; padding: 20px 24px; text-align: center; border-top: 1px solid #E5D9C5; font-size: 12px; color: #57534E; line-height: 1.7;">
+      <p style="margin: 0; font-weight: 500; color: #1C1917;">
+        PlusMoments — Wedding Pictures &amp; Films
+      </p>
+      <p style="margin: 4px 0 0 0; font-size: 11px; color: #57534E;">
+        ${esc(params.studioAddress)} &bull; Hotline / Zalo: <strong>${esc(params.hotlineDisplay)}</strong>
       </p>
       <p style="margin: 4px 0 0 0; font-size: 11px; color: #8C8275;">
-        ${esc(params.studioAddress)} • <a href="${esc(params.siteUrl)}" style="color: #8C6D46; text-decoration: none;">plusmoments.vn</a>
+        <a href="${esc(params.siteUrl)}" style="color: #8C6D46; text-decoration: none;">plusmoments.vn</a>
       </p>
     </div>
   </div>
@@ -682,7 +692,7 @@ function buildHauteCoutureCustomerConfirmationHtml(params: {
 }
 
 /**
- * Gửi email xác nhận tiếp nhận thông tin và bảo lưu ưu đãi 2.000.000đ cho khách hàng
+ * Gửi email xác nhận yêu cầu tư vấn riêng chuẩn Bespoke Wedding Atelier cho khách hàng.
  * Hỗ trợ đầy đủ SMTP (Nodemailer) + Resend Fallback.
  */
 export async function sendCustomerLeadConfirmationEmail({
@@ -715,28 +725,34 @@ export async function sendCustomerLeadConfirmationEmail({
     const clientName = (customerName || lead?.fullName || lead?.customerName || 'Quý Khách').trim();
     const clientPhone = (phone || lead?.phone || lead?.customerPhone || '').trim();
     const clientZalo = (zalo || lead?.zalo || clientPhone).trim();
-    const clientConcept = (concept || lead?.packageInterested || lead?.expectedPackage || 'Thiết kế riêng (Bespoke)').trim();
+    const clientConcept = (
+      concept ||
+      lead?.packageInterested ||
+      lead?.expectedPackage ||
+      'Tư vấn thiết kế Concept riêng (Bespoke)'
+    ).trim();
     const clientWeddingDate = (weddingDate || lead?.weddingDate || 'Đang trao đổi').trim();
     const clientBudget = (estimatedBudget || lead?.estimatedBudget || 'Tư vấn theo nhu cầu').trim();
-    const clientNotes = (notes || lead?.notes || '').trim();
+    const clientNotes = sanitizeCustomerNotes(notes || lead?.notes || '');
 
-    const compiledSubject = `[PlusMoments] Xác nhận đặt lịch tư vấn & Bảo lưu ưu đãi 2.000.000đ — ${clientName}`;
+    const compiledSubject = `[PlusMoments] Xác nhận yêu cầu tư vấn riêng — ${clientName}`;
     const textContent = [
       `Kính gửi ${clientName},`,
       '',
-      'PlusMoments chân thành cảm ơn hai bạn đã gửi yêu cầu Đặt Lịch Tư Vấn Concept Riêng.',
-      'Chúng tôi đã bảo lưu ưu đãi 2.000.000đ cho phiên tư vấn này.',
+      'Cảm ơn hai bạn đã gửi yêu cầu Đặt Lịch Tư Vấn Concept Riêng đến PlusMoments.',
+      'Chuyên viên Atelier sẽ liên hệ qua Zalo / điện thoại trong vòng 30 phút (giờ hành chính) để gửi trọn bộ Catalog độc quyền.',
       '',
-      'THÔNG TIN ĐĂNG KÝ:',
+      'THÔNG TIN ĐĂNG KÝ TƯ VẤN:',
       `• Số điện thoại: ${clientPhone}`,
-      `• Zalo: ${clientZalo}`,
+      `• Zalo nhận Catalog: ${clientZalo}`,
       `• Ngày dự kiến cưới / chụp: ${clientWeddingDate}`,
       `• Gói dịch vụ / Concept: ${clientConcept}`,
       `• Ngân sách dự kiến: ${clientBudget}`,
-      ...(clientNotes ? [`• Ghi chú: ${clientNotes}`] : []),
+      `• Ghi chú riêng: ${clientNotes || 'Không có ghi chú thêm'}`,
       '',
-      `Liên hệ nhanh Zalo: ${cfg.zaloUrl} (0901 577 993)`,
+      `Nhắn Zalo nhanh: ${cfg.zaloUrl} (0901 577 993)`,
       `Xem Bộ Sưu Tập: ${cfg.siteUrl}/bo-suu-tap`,
+      `Địa chỉ Studio: ${cfg.studioAddress}`,
     ].join('\n');
 
     const html = buildHauteCoutureCustomerConfirmationHtml({
@@ -866,6 +882,9 @@ export interface AdminLeadAlertEmailParams {
     notes?: string | null;
     sourceUrl?: string | null;
     utmSource?: string | null;
+    utmCampaign?: string | null;
+    gclid?: string | null;
+    fbclid?: string | null;
     createdAt?: Date | string;
   };
 }
@@ -902,6 +921,14 @@ export async function sendAdminLeadAlertEmail(
     const customerEmailClean = (params.lead.customerEmail || params.lead.email || '').trim();
     const adminDashboardUrl = `${cfg.siteUrl}/admin/leads`;
 
+    const campaignParts = [
+      params.lead.utmSource ? `Nguồn: ${params.lead.utmSource}` : '',
+      params.lead.utmCampaign ? `Campaign: ${params.lead.utmCampaign}` : '',
+      params.lead.gclid ? `GCLID: ${params.lead.gclid}` : '',
+      params.lead.fbclid ? `FBCLID: ${params.lead.fbclid}` : '',
+    ].filter(Boolean);
+    const adminCampaignMeta = campaignParts.length > 0 ? campaignParts.join(' | ') : undefined;
+
     const emailElement = React.createElement(AdminNewLeadAlertEmail, {
       leadId: params.lead.id,
       customerName: params.lead.fullName,
@@ -911,9 +938,9 @@ export async function sendAdminLeadAlertEmail(
       conceptOfInterest: params.lead.packageInterested || params.lead.expectedPackage,
       eventDate: params.lead.weddingDate,
       budgetRange: params.lead.estimatedBudget,
-      notes: params.lead.notes,
+      notes: sanitizeCustomerNotes(params.lead.notes) || null,
       sourceUrl: params.lead.sourceUrl,
-      utmSource: params.lead.utmSource,
+      utmSource: adminCampaignMeta || params.lead.utmSource,
       createdAt:
         params.lead.createdAt instanceof Date
           ? params.lead.createdAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -934,8 +961,9 @@ export async function sendAdminLeadAlertEmail(
       `• Ngày dự kiến cưới / chụp: ${params.lead.weddingDate || 'Chưa xác định'}`,
       `• Gói dịch vụ / Concept: ${params.lead.packageInterested || params.lead.expectedPackage || 'Chưa chọn'}`,
       `• Ngân sách dự kiến: ${params.lead.estimatedBudget || 'Chưa chọn'}`,
-      `• Ghi chú: ${params.lead.notes || 'Không có'}`,
+      `• Ghi chú: ${sanitizeCustomerNotes(params.lead.notes) || 'Không có'}`,
       `• Nguồn trang: ${params.lead.sourceUrl || 'Website'}`,
+      ...(adminCampaignMeta ? [`• Thông tin chiến dịch nội bộ: ${adminCampaignMeta}`] : []),
       `• Mở quản trị Lead: ${adminDashboardUrl}`,
     ].join('\n');
 
