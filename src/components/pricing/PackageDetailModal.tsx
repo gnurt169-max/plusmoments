@@ -373,15 +373,25 @@ export function PackageDetailModal({
           <div className="lg:col-span-6 space-y-4">
             {activeMedia?.type === 'video' ? (
               <div className="w-full space-y-0 group">
-                {/* 1. Khung phát video chuẩn aspect-video */}
-                <GoogleDriveVideoPlayer
-                  video={activeMedia.video}
-                  autoMountOnScroll={false}
-                  autoPlay={true}
-                  coverImage={packageData.coverImage}
-                  roundedClass="rounded-t-2xl"
-                  className="w-full border-b-0"
-                />
+                {/* 1. Khung phát video chuẩn aspect-video (tạm dừng/ẩn iframe khi mở rạp chiếu phim phóng to để tránh chạy song song 2 luồng video & âm thanh) */}
+                {cinemaVideoModalOpen ? (
+                  <div className="relative aspect-video w-full rounded-t-2xl bg-[#141210] border border-stone-800/80 border-b-0 flex flex-col items-center justify-center gap-2 text-[#D4B996]">
+                    <Film className="w-7 h-7 opacity-80" />
+                    <span className="text-xs font-serif tracking-wide">
+                      Đang phát ở chế độ rạp chiếu phim toàn màn hình…
+                    </span>
+                  </div>
+                ) : (
+                  <GoogleDriveVideoPlayer
+                    video={activeMedia.video}
+                    autoMountOnScroll={false}
+                    autoPlay={true}
+                    coverImage={packageData.coverImage}
+                    hideWatermarkBadge={true}
+                    roundedClass="rounded-t-2xl"
+                    className="w-full border-b-0"
+                  />
+                )}
 
                 {/* 2. Cinema Action Bar gắn liền sát đáy video */}
                 <div className="rounded-b-2xl bg-[#1C1917] border border-t border-[#C5A059]/25 border-stone-800/80 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-md">

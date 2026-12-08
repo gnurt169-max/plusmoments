@@ -1,11 +1,11 @@
 ---
 name: cinematic-video-modal-mobile
-description: Quy chuẩn thiết kế và kỹ thuật cho trình phát video rạp chiếu phim toàn màn hình tối ưu Mobile-First (Cinematic Video Modal) trong khu vực Gói Dịch Vụ & Thước Phim Kỷ Niệm của plusmoments.vn. Sử dụng khi xây dựng, nâng cấp hoặc kiểm duyệt modal xem video cưới (PREMIUM — Thước Phim Kỷ Niệm, Google Drive/YouTube/Vimeo iframe hoặc HTML5 video): nền rạp chiếu tối sâu bg-[#0F0E0D]/96 backdrop-blur-2xl (cấm nền mờ xuyên sáng), chiều cao chuẩn di động h-[100dvh] kèm khóa cuộn nền, thanh Header trên z-30 với huy hiệu chấm vàng đồng + tiêu đề Serif #FAF7F2 + nút đóng tròn tương phản cao w-10 h-10 bg-white/15 border-white/25, khung video aspect-video rounded-xl border-white/15 không bị badge đè lên thanh điều khiển play/pause/volume/fullscreen, cùng thanh chú thích #D6D3D1 và nút CTA vàng đồng ✦ Tư Vấn Gói Phim Này. Luôn phối hợp đồng bộ với editorial-luxury-ui, mobile-luxury-ux và couture-package-lightbox.
+description: Quy chuẩn thiết kế và kỹ thuật cho trình phát video rạp chiếu phim toàn màn hình tối ưu Mobile-First (Cinematic Video Modal & Adaptive Cinema Player) trên toàn bộ plusmoments.vn. Sử dụng khi xây dựng, nâng cấp hoặc kiểm duyệt modal xem video cưới (PREMIUM — Thước Phim Kỷ Niệm, HTML5 video trực tiếp .mp4/.webm/Cloudinary/S3/R2 hoặc Google Drive/YouTube/Vimeo iframe): nền rạp chiếu tối sâu bg-[#0F0E0D]/[0.96] backdrop-blur-2xl (cấm nền mờ xuyên sáng), chiều cao chuẩn di động h-[100dvh] kèm khóa cuộn nền, cấm tuyệt đối kỹ thuật zoom/crop lệch khung (scale-[1.x], -top-12, h-[130%]) lên iframe, kiến trúc trình phát 2 chế độ (HTML5 <video playsInline preload="metadata"> kèm Custom Luxury Cinema HUD với thanh tua vàng đồng & auto-hide 2.5s vs iframe nguyên vẹn w-full h-full border-0 với autoplay=1&rel=0&modestbranding=1&playsinline=1), không bị badge đè lên thanh điều khiển, thanh Header z-30 (PLUSMOMENTS FILM + tên gói + nút đóng tròn w-10 h-10), và Footer z-30 kèm chú thích #D6D3D1 cùng nút CTA ✦ TƯ VẤN GÓI DỊCH VỤ NÀY. Luôn phối hợp đồng bộ với editorial-luxury-ui, mobile-luxury-ux và couture-package-lightbox.
 ---
 
-# Cinematic Video Modal Mobile — Mobile-First Cinema Player Standard (`plusmoments.vn`)
+# Cinematic Video Modal Mobile — Zero-Crop & Adaptive Haute Couture Cinema Player (`plusmoments.vn`)
 
-Skill này chuẩn hóa trải nghiệm trình chiếu video toàn màn hình (**Cinematic Video Modal** — VD: *PREMIUM — Thước Phim Kỷ Niệm* và các gói phim phóng sự cưới) trên cả **Mobile** lẫn **Desktop** cho **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**.
+Skill này chuẩn hóa trải nghiệm trình chiếu video phóng to toàn màn hình (**Cinematic Video Modal & Adaptive Cinema Player** — VD: *PREMIUM — Thước Phim Kỷ Niệm* và toàn bộ phim phóng sự cưới) trên cả **Mobile** lẫn **Desktop** cho **PlusMoments Wedding Pictures & Films (`plusmoments.vn`)**.
 
 Luôn phối hợp đồng bộ với:
 - Kiến trúc thị giác Quiet Luxury: **[.agent/skills/editorial-luxury-ui/SKILL.md](../editorial-luxury-ui/SKILL.md)**
@@ -17,155 +17,82 @@ Luôn phối hợp đồng bộ với:
 
 ## 1. Nền Rạp Chiếu Tối Sâu & Độ Tương Phản Tuyệt Đối (Cinema-Grade Dark Backdrop)
 
-- **Cấm tuyệt đối nền mờ xuyên sáng:** Không sử dụng `bg-white/20`, `bg-black/40` quá trong suốt hoặc lớp nền để lộ trang sáng bên dưới, gây chìm chữ tiêu đề, chìm chú thích và khó nhìn nút đóng trên điện thoại ngoài trời.
-- **Nền chuẩn rạp chiếu phim:** Bắt buộc dùng nền tối sâu trầm ấm kết hợp kính mờ cường độ cao: **`bg-[#0F0E0D]/96 backdrop-blur-2xl`**.
-- **Hiển thị chuẩn Viewport di động & Portal:**
-  - Render qua React Portal (`createPortal(..., document.body)`) với `z-[99999]` để không bao giờ bị cắt bởi `overflow-hidden` hay stacking context của modal cha.
-  - Khung bao ngoài dùng **`fixed inset-0 h-[100dvh] w-full`** (tránh lỗi thanh địa chỉ trình duyệt Mobile che mất nút CTA ở đáy màn hình).
+- **Cấm tuyệt đối nền mờ xuyên sáng:** Không sử dụng `bg-white/20`, `bg-black/40` hoặc các opacity không hợp lệ trong Tailwind v3 (như `bg-black/92` không có ngoặc vuông) làm nền trở nên trong suốt, khiến chữ chú thích và nút đóng bị chìm trên trang sáng.
+- **Nền chuẩn rạp chiếu phim (Tailwind v3 Safe):** Bắt buộc dùng **`bg-[#0F0E0D]/[0.96] backdrop-blur-2xl`** (kèm `style={{ backgroundColor: 'rgba(15, 14, 13, 0.96)' }}` để bảo đảm độ tối sâu tuyệt đối trên mọi trình duyệt).
+- **Hiển thị chuẩn Viewport di động (`100dvh`) & Portal:**
+  - Render qua React Portal (`createPortal(..., document.body)`) với `z-[100000]` để không bao giờ bị cắt bởi `overflow-hidden` hay stacking context của modal cha.
+  - Khung bao ngoài dùng **`fixed inset-0 h-[100dvh] w-full flex flex-col justify-between p-4 sm:p-8`**.
   - Khóa cuộn trang nền khi mở (`document.body.style.overflow = 'hidden'` và gắn `data-lenis-prevent`), khôi phục nguyên trạng khi đóng.
-  - Tách bạch lớp `backdrop` (`z-0`, bấm ra ngoài để đóng) với các thanh điều khiển & khung video (`z-30`, kèm `e.stopPropagation()`). Hỗ trợ phím `Escape` để đóng mượt mà (dùng `capture: true` + `e.stopPropagation()` để không đóng nhầm modal cha bên dưới).
+  - Tách bạch lớp `backdrop` (`z-0`, bấm ra ngoài để đóng) với các thanh điều khiển & khung video (`z-20`/`z-30`, kèm `e.stopPropagation()`). Phím `Escape` bắt ở giai đoạn `capture: true` để đóng gọn Video Modal mà không đóng nhầm modal cha.
 
 ---
 
-## 2. Bố Cục Player Chuẩn Tỷ Lệ `16:9` & Không Bị Cắt Thanh Công Cụ Trên Mobile
+## 2. Kỷ Luật Zero-Crop Full-Frame Video Rendering (Cấm Zoom/Crop `iframe`)
 
-### 2.1. Thanh Header Trên (`z-30`)
-- Bố trí gọn gàng theo vùng an toàn tai thỏ / Dynamic Island:
-  `flex items-center justify-between gap-3 px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-3`
-- **Bên trái (Title & Brand Signature):**
-  - Huy hiệu chấm vàng đồng (`w-2 h-2 rounded-full bg-[#A68256] shadow-[0_0_10px_rgba(166,130,86,0.8)] shrink-0`).
-  - Tiêu đề gói & thước phim (VD: `PREMIUM — Thước Phim Kỷ Niệm`) bằng font **Serif** màu kem sáng **`#FAF7F2`** rõ nét, xử lý `min-w-0 truncate` (hoặc `line-clamp-1`) để không tràn chữ hay ép nút đóng trên màn hình 360px–390px.
-  - Nhãn thương hiệu **`PLUSMOMENTS FILM`** (nếu hiển thị) bắt buộc đặt ngay trên thanh Header này thay vì dán đè lên khung mặt video.
-- **Bên phải (High-Contrast Thumb-Friendly Close Button):**
-  - Nút đóng hình tròn tương phản cao, dễ chạm bằng ngón cái trên điện thoại:
-    `w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer`
-  - Bắt buộc khai báo `type="button"` và `aria-label="Đóng trình phát video (ESC)"`.
-
-### 2.2. Khung Video Trung Tâm (`aspect-video w-full`)
-- Đặt căn giữa theo cả chiều ngang và chiều dọc trong vùng `flex-1 flex items-center justify-center px-3 sm:px-6 lg:px-10`.
-- Khung bọc chuẩn tỷ lệ `16:9` (với video ngang; giữ `max-w-5xl w-full` trên Desktop):
-  `relative aspect-video w-full max-w-5xl rounded-xl overflow-hidden bg-black shadow-2xl border border-white/15`
-- **Trình phát bên trong:**
-  - Với `iframe` (YouTube / Vimeo / Google Drive preview): luôn chiếm trọn `w-full h-full border-0` kèm `allow="autoplay; fullscreen; picture-in-picture"` và `allowFullScreen`.
-  - Với thẻ `<video>`: luôn gắn `playsInline controls` và `w-full h-full object-contain`.
-- **Kỷ luật Zero-Obstruction Controls:**
-  - **TUYỆT ĐỐI KHÔNG** đặt bất kỳ badge, watermark, nhãn `PLUSMOMENTS FILM` hay lớp gradient có nhận sự kiện chuột đè lên thanh điều khiển play/pause/timeline/volume/fullscreen ở cạnh dưới hoặc góc trên của trình phát video.
-  - Nếu buộc phải có lớp trang trí mờ trên khung hình, bắt buộc gắn `pointer-events-none` và tránh hoàn toàn vùng 56px đáy & 48px đỉnh của player; khuyến nghị chuyển toàn bộ nhãn trang trí lên Header bar.
-
-### 2.3. Thanh Chú Thích & CTA Chuyển Đổi Phía Dưới (`z-30`)
-- Đặt gọn trong vùng an toàn đáy màn hình:
-  `px-4 sm:px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-3.5`
-- **Văn bản hướng dẫn / chú thích:**
-  - Màu kem nhạt độ tương phản cao trên nền tối: `text-xs sm:text-sm text-[#D6D3D1] text-center leading-relaxed max-w-xl`.
-  - Ví dụ: *"Xoay ngang điện thoại hoặc bấm biểu tượng toàn màn hình để thưởng thức trọn vẹn chất lượng điện ảnh 4K."*
-- **Nút CTA Chuyển Đổi Vàng Đồng Tinh Tế:**
-  - Nhãn chuẩn: **`✦ Tư Vấn Gói Phim Này`**
-  - Phong cách Quiet Luxury Champagne: `luxury-cta-shimmer min-h-[44px] px-6 py-2.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] border border-[#E5C99B]/55 text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer`.
-  - Hành động: đóng Video Modal và mở thẳng form tư vấn (`ConsultationModal` hoặc cuộn tới form tư vấn trong `PackageDetailModal`) với đúng gói phim đang xem được chọn sẵn.
+- **CẤM TUYỆT ĐỐI kỹ thuật zoom/crop lệch khung lên `iframe` trong modal phóng to:**
+  - Không bao giờ dùng `scale-[1.x]`, offset âm (`-top-12`, `-bottom-12`), chiều cao vượt khung (`h-[130%]`) hay cắt xén khung hình lên `iframe` Google Drive / YouTube / Vimeo.
+  - Lý do: Các mẹo crop đó làm **mất thanh tua (seekbar)**, **cắt nửa dưới nút âm lượng / cài đặt HD / toàn màn hình**, và giữ nguyên lớp phủ tối mờ khi pause của trình nhúng mặc định.
+- **Hiển thị 100% khung hình gốc trọn vẹn:**
+  - Khung bọc trung tâm chuẩn: **`relative w-full max-w-4xl mx-auto aspect-video rounded-xl overflow-hidden bg-black border border-white/15 shadow-2xl`**.
+  - Bên trong khung `aspect-video`, trình phát (`<video>` hoặc `<iframe>`) bắt buộc chiếm đúng **`w-full h-full`** — không biến dạng, không lồng `aspect-[9/16]` xung đột gây cắt cạnh dưới.
+- **Kỷ luật Zero-Obstruction:**
+  - Tuyệt đối không đặt badge `PLUSMOMENTS FILM` hay lớp trang trí `pointer-events-auto` đè lên mặt video. Nhãn `PLUSMOMENTS FILM` phải đặt gọn gàng trên thanh Header phía trên.
 
 ---
 
-## 3. Mẫu Cấu Trúc Chuẩn (Reference Pattern)
+## 3. Kiến Trúc Trình Phát Cao Cấp 2 Chế Độ (Adaptive Cinema Player)
 
-```tsx
-<AnimatePresence>
-  {isOpen && (
-    <motion.div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${packageName} — Thước Phim Kỷ Niệm`}
-      data-lenis-prevent
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed inset-0 z-[99999] h-[100dvh] w-full flex flex-col justify-between select-none"
-    >
-      {/* z-0: Cinema-Grade Dark Backdrop */}
-      <div
-        aria-hidden="true"
-        onClick={onClose}
-        className="fixed inset-0 z-0 bg-[#0F0E0D]/96 backdrop-blur-2xl"
-      />
+Tự động phân nhánh nguồn video để mang lại trải nghiệm rạp chiếu mượt mà nhất trên cả Mobile và Desktop:
 
-      {/* z-30: Top Header Bar */}
-      <header
-        onClick={(e) => e.stopPropagation()}
-        className="relative z-30 flex items-center justify-between gap-3 px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-3 border-b border-white/10"
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            aria-hidden="true"
-            className="w-2 h-2 rounded-full bg-[#A68256] shadow-[0_0_10px_rgba(166,130,86,0.8)] shrink-0"
-          />
-          <div className="min-w-0">
-            <span className="block text-[10px] uppercase tracking-[0.22em] text-[#D4B996] font-medium">
-              PLUSMOMENTS FILM
-            </span>
-            <h3 className="font-serif text-sm sm:text-lg font-normal text-[#FAF7F2] truncate">
-              {packageName} — {videoTitle || 'Thước Phim Kỷ Niệm'}
-            </h3>
-          </div>
-        </div>
+### 3.1. Chế Độ A — Nguồn Video Trực Tiếp (`.mp4`, `.webm`, `.mov`, Cloudinary, S3, R2)
+Sử dụng thẻ HTML5 **`<video playsInline preload="metadata">`** kết hợp **Bộ Điều Khiển Điện Ảnh Độc Quyền của PlusMoments (Custom Luxury Cinema HUD)**:
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Đóng trình phát video (ESC)"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
-      </header>
+1. **Khung hình trong trẻo khi tạm dừng (`brightness-100`):**
+   - Tuyệt đối không phủ màn đen đục che toàn bộ khung hình khi Pause để dâu rể có thể ngắm trọn màu da, ánh sáng và khung hình cưới.
+2. **Nút Play / Pause kính mờ vàng đồng ở trung tâm:**
+   - Vòng tròn kính mờ `bg-[#141210]/65 border border-[#D4B996]/50 backdrop-blur-md text-[#FAF7F2]` cỡ `w-16 h-16`, **tự ẩn mượt (`opacity-0 pointer-events-none`) sau 2.5 giây** khi video đang phát và hiện lại khi chạm màn hình / di chuột.
+3. **Thanh Tua Vàng Đồng Mượt Mà (Interactive Gold Seekbar):**
+   - Hỗ trợ đồng thời kéo chuột (`pointer` / `mouse`) lẫn chạm vuốt ngón tay (`touch`) trên điện thoại.
+   - Track nền `bg-white/20`, phần đã phát màu vàng đồng Champagne **`bg-[#A68256]`** kèm đầu tròn phát sáng `#E5C99B`.
+   - Hiển thị thời gian thực dạng Monospace chuẩn: **`00:42 / 02:15`**.
+4. **Cụm công cụ đầy đủ, gọn gàng nằm trọn trong khung:**
+   - **Bật / Tắt tiếng (`Mute / Unmute`)** kèm thanh chỉnh âm lượng tinh gọn trên Desktop.
+   - **Tốc độ phát (`0.75x` / `1x` / `1.25x` / `1.5x`)** hoặc nhãn chất lượng `HD`.
+   - **Phóng to toàn màn hình ngang (`Fullscreen Landscape`):** Gọi `requestFullscreen()` (kèm fallback `webkitEnterFullscreen()` cho iOS Safari) và ưu tiên khóa hướng ngang `screen.orientation?.lock('landscape')` nếu trình duyệt hỗ trợ.
 
-      {/* z-20: Centered 16:9 Unobstructed Video Stage */}
-      <div
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
-        className="relative z-20 flex-1 w-full flex items-center justify-center px-3 sm:px-6 lg:px-10 py-3"
-      >
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="relative aspect-video w-full max-w-5xl rounded-xl overflow-hidden bg-black shadow-2xl border border-white/15"
-        >
-          {/* iframe hoặc <video playsInline controls className="w-full h-full" /> */}
-        </div>
-      </div>
-
-      {/* z-30: Footer Caption & Conversion CTA */}
-      <footer
-        onClick={(e) => e.stopPropagation()}
-        className="relative z-30 flex flex-col items-center gap-3.5 px-4 sm:px-6 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-      >
-        <p className="text-xs sm:text-sm text-[#D6D3D1] text-center leading-relaxed max-w-xl">
-          Xoay ngang điện thoại hoặc chạm nút toàn màn hình trên trình phát để thưởng thức trọn vẹn chất lượng điện ảnh.
-        </p>
-
-        {onConsult && (
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onConsult();
-            }}
-            className="luxury-cta-shimmer min-h-[44px] px-6 py-2.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] border border-[#E5C99B]/55 text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
-          >
-            <span>✦ Tư Vấn Gói Phim Này</span>
-          </button>
-        )}
-      </footer>
-    </motion.div>
-  )}
-</AnimatePresence>
-```
+### 3.2. Chế Độ B — Nguồn Link Nhúng (`Google Drive /preview`, `YouTube`, `Vimeo`)
+- Hiển thị `iframe` ở đúng tỷ lệ chuẩn **`w-full h-full border-0 block`** (tuyệt đối không scale, không crop, không dán badge che góc).
+- **Tham số tối ưu từng nền tảng:**
+  - **YouTube:** `https://www.youtube.com/embed/{id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`
+  - **Vimeo:** `https://player.vimeo.com/video/{id}?autoplay=1&playsinline=1&title=0&byline=0&portrait=0`
+  - **Google Drive:** `https://drive.google.com/file/d/{fileId}/preview?vq=hd1080&autoplay=1`
+- Đảm bảo thuộc tính `allow="autoplay; fullscreen; picture-in-picture; encrypted-media"` và `allowFullScreen` để toàn bộ thanh tua, nút âm lượng, bánh răng HD và nút toàn màn hình hoạt động 100%, sáng rõ, tua được ngay lập tức trên mobile.
 
 ---
 
-## 4. Checklist Kiểm Duyệt Bắt Buộc (Definition of Done)
+## 4. Tối Ưu Không Gian Thị Giác Trên Mobile (`100dvh`)
 
-- [ ] **Nền rạp chiếu tối sâu:** Dùng `bg-[#0F0E0D]/96 backdrop-blur-2xl` (tuyệt đối không nền mờ xuyên sáng), chiều cao `h-[100dvh] w-full`, khóa scroll body (`overflow: hidden` + `data-lenis-prevent`), render qua React Portal (`z-[99999]`).
-- [ ] **Header `z-30` chuẩn Mobile Safe-Area:** Có `pt-[max(1rem,env(safe-area-inset-top))]`, bên trái chấm vàng đồng + tiêu đề Serif `#FAF7F2` chống tràn (`truncate`), nhãn `PLUSMOMENTS FILM` nằm trên Header (không đè mặt video), bên phải nút đóng tròn `w-10 h-10 bg-white/15 border-white/25 text-white`.
-- [ ] **Khung `aspect-video` sạch 100%:** `rounded-xl overflow-hidden shadow-2xl border border-white/15`, `iframe` hoặc `<video playsInline controls>` chiếm trọn `w-full h-full`, không bị bất kỳ badge/overlay nào chặn thanh play/pause/volume/fullscreen.
-- [ ] **Footer chú thích & CTA chuyển đổi:** Văn bản hướng dẫn `text-sm text-[#D6D3D1] text-center leading-relaxed`, padding đáy `pb-[max(1.25rem,env(safe-area-inset-bottom))]`, kèm nút CTA **`✦ Tư Vấn Gói Phim Này`** mở đúng luồng tư vấn cho gói đang xem.
-- [ ] **Tương tác an toàn:** Mọi nút gắn `type="button"` và `aria-label`, tách bạch `backdrop` (`z-0`) với `controls` (`z-30` + `e.stopPropagation()`), phím `Escape` đóng modal gọn không ảnh hưởng modal cha.
+Trên màn hình dọc điện thoại (`< 640px`), bố cục 3 tầng cân đối theo chiều dọc không bao giờ bị tràn hay che nút:
+
+1. **Tầng Trên — Header Tinh Gọn (`z-30`):**
+   - Vùng an toàn đỉnh: `pt-[max(0.25rem,env(safe-area-inset-top))] pb-3 border-b border-white/15`.
+   - Bên trái: Chấm vàng đồng `w-2.5 h-2.5 rounded-full bg-[#A68256]` + nhãn `PLUSMOMENTS FILM` (`text-[10px] font-mono uppercase tracking-[0.22em] text-[#D4B996]`) + tên gói & tiêu đề Serif `#FAF7F2` (`truncate`).
+   - Bên phải: Nút đóng tròn tương phản cao `w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center shrink-0`.
+2. **Tầng Giữa — Trung Tâm Thị Giác (`z-20`, `flex-1 flex items-center justify-center`):**
+   - Khung `aspect-video w-full max-w-4xl mx-auto rounded-xl overflow-hidden bg-black border border-white/15 shadow-2xl`.
+3. **Tầng Dưới — Mô Tả & CTA Chuyển Đổi (`z-30`):**
+   - Vùng an toàn đáy: `pb-[max(0.5rem,env(safe-area-inset-bottom))]`.
+   - Mô tả ngắn rõ nét: `text-xs sm:text-sm text-[#D6D3D1] text-center max-w-md mx-auto leading-relaxed`.
+   - Nút CTA vàng đồng sang trọng: **`✦ TƯ VẤN GÓI DỊCH VỤ NÀY`** (`min-h-[44px] px-6 py-2.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] border border-[#E5C99B]/55 text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-medium luxury-cta-shimmer`). Khi bấm: đóng modal video và mở ngay form/modal tư vấn với đúng gói dịch vụ đang xem được chọn sẵn.
+
+---
+
+## 5. Checklist Kiểm Duyệt Bắt Buộc (Definition of Done)
+
+- [ ] **Nền rạp chiếu tối sâu Tailwind v3 Safe:** Dùng `bg-[#0F0E0D]/[0.96] backdrop-blur-2xl` (kèm inline `rgba(15,14,13,0.96)`), `h-[100dvh] w-full`, khóa scroll body (`overflow: hidden` + `data-lenis-prevent`), render qua React Portal.
+- [ ] **Zero-Crop 100% Full-Frame:** Tuyệt đối không dùng `scale-[1.x]`, `-top-*`, `h-[130%]` hay badge đè lên `iframe` / `<video>`; khung `aspect-video w-full max-w-4xl` hiển thị trọn vẹn 100% thanh điều khiển.
+- [ ] **Adaptive Cinema Player 2 chế độ:**
+  - File trực tiếp (`.mp4`/`.webm`/Cloudinary/S3/R2): HTML5 `<video playsInline preload="metadata">` kèm Custom Luxury Cinema HUD (không làm tối khung hình khi pause `brightness-100`, nút Play/Pause giữa tự ẩn sau 2.5s, Interactive Gold Seekbar hỗ trợ touch/mouse kèm `00:42 / 02:15`, Mute/Unmute, Speed, Fullscreen Landscape).
+  - Link nhúng (`Google Drive /preview`, `YouTube`, `Vimeo`): `iframe` chuẩn `w-full h-full border-0` kèm `autoplay=1&rel=0&modestbranding=1&playsinline=1` (YouTube) hoặc `vq=hd1080&autoplay=1` (Drive).
+- [ ] **Mobile `100dvh` 3 tầng cân đối:** Header (`PLUSMOMENTS FILM` + tên gói + nút `✕` `40x40px`), Video `aspect-video` căn giữa, Footer (mô tả `#D6D3D1` + nút CTA **`✦ TƯ VẤN GÓI DỊCH VỤ NÀY`**).
+- [ ] **Tương tác an toàn:** Mọi nút gắn `type="button"` và `aria-label`, phím `Escape` bắt ở `capture: true`, tách bạch `backdrop` (`z-0`) và `controls` (`z-30` + `e.stopPropagation()`).
