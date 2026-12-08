@@ -44,29 +44,34 @@ Luôn phối hợp đồng bộ với:
 
 Tự động phân nhánh nguồn video để mang lại trải nghiệm rạp chiếu mượt mà nhất trên cả Mobile và Desktop:
 
-### 3.1. Chế Độ A — Nguồn Video Trực Tiếp (`.mp4`, `.webm`, `.mov`, Cloudinary, S3, R2)
-Sử dụng thẻ HTML5 **`<video playsInline preload="metadata">`** kết hợp **Bộ Điều Khiển Điện Ảnh Độc Quyền của PlusMoments (Custom Luxury Cinema HUD)**:
+### 3.1. Chế Độ A (Ưu Tiên Cao Nhất) — Luồng Video Trực Tiếp (`.mp4`, `.webm`, Cloudinary, S3, R2 & Google Drive Direct Stream)
+Sử dụng thẻ HTML5 **`<video playsInline preload="metadata" crossOrigin="anonymous">`** kết hợp **Bộ Điều Khiển Điện Ảnh Độc Quyền của PlusMoments (Custom Luxury Cinema HUD)**:
+
+- **Tự động chuyển đổi Google Drive sang luồng phát trực tiếp (`src/lib/video-url.ts`):**
+  - Khi nhận link Google Drive (`/file/d/{FILE_ID}/view` hoặc `/preview`), trích xuất `{FILE_ID}` và ưu tiên thử phát qua `<video>` với 2 nguồn trực tiếp lần lượt:
+    1. `https://drive.usercontent.google.com/download?id={FILE_ID}&export=download&confirm=t`
+    2. `https://drive.google.com/uc?export=download&id={FILE_ID}`
+  - Chỉ khi toàn bộ luồng `<video>` báo lỗi (`onError`, VD: file >100MB bị Google chặn quét virus) mới tự động chuyển mượt sang Chế Độ B (`iframe` fallback).
 
 1. **Khung hình trong trẻo khi tạm dừng (`brightness-100`):**
    - Tuyệt đối không phủ màn đen đục che toàn bộ khung hình khi Pause để dâu rể có thể ngắm trọn màu da, ánh sáng và khung hình cưới.
 2. **Nút Play / Pause kính mờ vàng đồng ở trung tâm:**
-   - Vòng tròn kính mờ `bg-[#141210]/65 border border-[#D4B996]/50 backdrop-blur-md text-[#FAF7F2]` cỡ `w-16 h-16`, **tự ẩn mượt (`opacity-0 pointer-events-none`) sau 2.5 giây** khi video đang phát và hiện lại khi chạm màn hình / di chuột.
+   - Vòng tròn kính mờ `bg-[#141210]/65 border border-[#D4B996]/50 backdrop-blur-md text-[#FAF7F2]` cỡ `w-16 h-16`, **tự ẩn mượt (`opacity-0 pointer-events-none`) sau 2 giây** khi video đang phát và hiện lại khi chạm màn hình / di chuột.
 3. **Thanh Tua Vàng Đồng Mượt Mà (Interactive Gold Seekbar):**
    - Hỗ trợ đồng thời kéo chuột (`pointer` / `mouse`) lẫn chạm vuốt ngón tay (`touch`) trên điện thoại.
    - Track nền `bg-white/20`, phần đã phát màu vàng đồng Champagne **`bg-[#A68256]`** kèm đầu tròn phát sáng `#E5C99B`.
-   - Hiển thị thời gian thực dạng Monospace chuẩn: **`00:42 / 02:15`**.
+   - Hiển thị thời gian thực dạng Monospace chuẩn: **`00:15 / 01:45`**.
 4. **Cụm công cụ đầy đủ, gọn gàng nằm trọn trong khung:**
-   - **Bật / Tắt tiếng (`Mute / Unmute`)** kèm thanh chỉnh âm lượng tinh gọn trên Desktop.
-   - **Tốc độ phát (`0.75x` / `1x` / `1.25x` / `1.5x`)** hoặc nhãn chất lượng `HD`.
-   - **Phóng to toàn màn hình ngang (`Fullscreen Landscape`):** Gọi `requestFullscreen()` (kèm fallback `webkitEnterFullscreen()` cho iOS Safari) và ưu tiên khóa hướng ngang `screen.orientation?.lock('landscape')` nếu trình duyệt hỗ trợ.
+   - **Bật / Tắt tiếng (`Mute / Unmute`)**, **Tốc độ phát (`1x`/`1.25x`/`1.5x`/`0.75x`)**, và **Phóng to toàn màn hình ngang (`Fullscreen Landscape`)** — tuyệt đối không có bất kỳ nút hay logo nào dẫn ra Google Drive.
 
-### 3.2. Chế Độ B — Nguồn Link Nhúng (`Google Drive /preview`, `YouTube`, `Vimeo`)
-- Hiển thị `iframe` ở đúng tỷ lệ chuẩn **`w-full h-full border-0 block`** (tuyệt đối không scale, không crop, không dán badge che góc).
+### 3.2. Chế Độ B (Fallback) — Nguồn Link Nhúng (`Google Drive /preview`, `YouTube`, `Vimeo`)
+- Hiển thị `iframe` ở đúng tỷ lệ chuẩn **`w-full h-full border-0 block`** bên trong khung **`aspect-video min-h-[240px] w-full`** trên mobile (tuyệt đối không scale, không crop).
+- **Chặn tuyệt đối nút mở sang Google Drive (`[↗]`) khi fallback Google Drive `iframe`:**
+  - Đặt lớp phủ bảo vệ đồng màu nền tối **`absolute top-0 right-0 z-20 w-14 h-14 bg-[#0F0E0D] pointer-events-auto cursor-default`** (chặn `onClick`/`onMouseDown` bằng `stopPropagation` & `preventDefault`) ngay góc trên bên phải khung `iframe` để **che và vô hiệu hóa hoàn toàn nút `[↗]` mở sang trang Google Drive gốc**.
 - **Tham số tối ưu từng nền tảng:**
   - **YouTube:** `https://www.youtube.com/embed/{id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`
   - **Vimeo:** `https://player.vimeo.com/video/{id}?autoplay=1&playsinline=1&title=0&byline=0&portrait=0`
   - **Google Drive:** `https://drive.google.com/file/d/{fileId}/preview?vq=hd1080&autoplay=1`
-- Đảm bảo thuộc tính `allow="autoplay; fullscreen; picture-in-picture; encrypted-media"` và `allowFullScreen` để toàn bộ thanh tua, nút âm lượng, bánh răng HD và nút toàn màn hình hoạt động 100%, sáng rõ, tua được ngay lập tức trên mobile.
 
 ---
 

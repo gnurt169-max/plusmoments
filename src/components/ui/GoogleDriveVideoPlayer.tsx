@@ -157,8 +157,8 @@ export function GoogleDriveVideoPlayer({
       ref={containerRef}
       className={`relative ${roundedClass} overflow-hidden border border-stone-800/80 shadow-md bg-black transition-all ${aspectClass} ${className}`}
     >
-      {/* Luxury Editorial Watermark & Drive Pop-out Blocker (Hidden in Cinema Modal to avoid obscuring mobile touch targets) */}
-      {!hideWatermarkBadge && (
+      {/* Luxury Editorial Watermark & Drive Pop-out Blocker (Or discreet solid top-right shield when watermark is hidden) */}
+      {!hideWatermarkBadge ? (
         <div
           className="absolute top-2.5 right-2.5 z-20 pointer-events-auto select-none min-w-[138px] h-9 sm:h-10 px-3.5 rounded-full bg-[#1C1917]/95 border border-[#C5A059]/40 backdrop-blur-md flex items-center justify-center gap-2 shadow-md cursor-default"
           onClick={(e) => {
@@ -177,6 +177,19 @@ export function GoogleDriveVideoPlayer({
             PLUSMOMENTS FILM
           </span>
         </div>
+      ) : (
+        <div
+          aria-hidden="true"
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+          className="absolute top-0 right-0 z-20 w-14 h-14 bg-[#0F0E0D] pointer-events-auto cursor-default"
+        />
       )}
 
       {shouldRenderIframe ? (

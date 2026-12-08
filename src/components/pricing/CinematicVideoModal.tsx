@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -12,11 +12,8 @@ import {
   Maximize,
   Minimize,
 } from 'lucide-react';
-import {
-  extractGoogleDriveFileId,
-  getGoogleDriveEmbedUrl,
-  type GoogleDriveVideoItem,
-} from '@/components/ui/GoogleDriveVideoPlayer';
+import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
+import { resolvePackageVideoSources } from '@/lib/video-url';
 import { LUXURY_EASE } from '@/lib/motion-tokens';
 
 export interface CinematicVideoModalProps {
@@ -26,54 +23,6 @@ export interface CinematicVideoModalProps {
   packageName: string;
   coverImage?: string;
   onConsult?: () => void;
-}
-
-type ResolvedVideoSource =
-  | { type: 'video'; url: string }
-  | { type: 'iframe'; url: string };
-
-function resolveVideoSource(rawUrl: string): ResolvedVideoSource | null {
-  const url = (rawUrl || '').trim();
-  if (!url) return null;
-
-  // 1. Direct HTML5 video streams (.mp4, .webm, .mov, Cloudinary/S3/R2 video URLs)
-  if (
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url) ||
-    /res\.cloudinary\.com\/.+\/video\/upload\//i.test(url)
-  ) {
-    return { type: 'video', url };
-  }
-
-  // 2. YouTube watch / share / embed / shorts URL
-  const ytMatch = url.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
-  );
-  if (ytMatch?.[1]) {
-    return {
-      type: 'iframe',
-      url: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1&rel=0&modestbranding=1&playsinline=1`,
-    };
-  }
-
-  // 3. Vimeo URL
-  const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
-  if (vimeoMatch?.[1]) {
-    return {
-      type: 'iframe',
-      url: `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1&playsinline=1&title=0&byline=0&portrait=0`,
-    };
-  }
-
-  // 4. Google Drive URL or File ID -> exact full-frame /preview embed (zero-crop)
-  const driveId = extractGoogleDriveFileId(url);
-  if (driveId) {
-    const embedUrl = getGoogleDriveEmbedUrl(driveId, { autoPlay: true, hd: true });
-    if (embedUrl) {
-      return { type: 'iframe', url: embedUrl };
-    }
-  }
-
-  return { type: 'iframe', url };
 }
 
 function formatTimecode(seconds: number): string {
@@ -88,16 +37,23 @@ interface LuxuryHtml5VideoPlayerProps {
   src: string;
   poster?: string;
   title: string;
+  onStreamError?: () => void;
 }
 
 /**
- * PlusMoments Custom Luxury Cinema HUD for direct HTML5 video streams (.mp4/.webm/Cloudinary/S3/R2):
+ * PlusMoments Haute Couture Cinema HUD for direct HTML5 <video> streams
+ * (Google Drive direct download stream, .mp4, .webm, Cloudinary, S3, R2):
  * - Zero dark dimming overlay when paused (brightness-100)
- * - Auto-hiding frosted Champagne Gold Play/Pause center button (2.5s)
- * - Interactive Gold Seekbar supporting both mouse drag & mobile touch scrubbing + real-time timecode
- * - Mute/Unmute, Playback Speed, and Fullscreen Landscape controls cleanly inside the 16:9 frame
+ * - Auto-hiding frosted Champagne Gold Play/Pause center button (2s while playing)
+ * - Interactive Gold Seekbar (#A68256) with mouse & mobile touch scrubbing + timecode
+ * - Mute/Unmute + Fullscreen Landscape neatly inside the 16:9 frame (zero external Drive links)
  */
-function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerProps) {
+function LuxuryHtml5VideoPlayer({
+  src,
+  poster,
+  title,
+  onStreamError,
+}: LuxuryHtml5VideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -106,7 +62,6 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
   const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hudVisible, setHudVisible] = useState(true);
 
@@ -123,7 +78,7 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
       if (videoRef.current && !videoRef.current.paused) {
         setHudVisible(false);
       }
-    }, 2500);
+    }, 2000);
   }, [clearHideTimer]);
 
   const revealHud = useCallback(() => {
@@ -156,6 +111,14 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
     }
   }, [revealHud, clearHideTimer]);
 
+  const handleSurfaceClick = useCallback(() => {
+    if (!hudVisible && isPlaying) {
+      revealHud();
+    } else {
+      togglePlay();
+    }
+  }, [hudVisible, isPlaying, revealHud, togglePlay]);
+
   const toggleMute = useCallback(() => {
     const el = videoRef.current;
     if (!el) return;
@@ -163,16 +126,6 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
     setIsMuted(el.muted);
     revealHud();
   }, [revealHud]);
-
-  const cyclePlaybackRate = useCallback(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    const rates = [1, 1.25, 1.5, 0.75];
-    const next = rates[(rates.indexOf(playbackRate) + 1) % rates.length];
-    el.playbackRate = next;
-    setPlaybackRate(next);
-    revealHud();
-  }, [playbackRate, revealHud]);
 
   const handleSeek = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -188,7 +141,9 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
 
   const toggleFullscreen = useCallback(async () => {
     const container = containerRef.current;
-    const videoEl = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    const videoEl = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
     if (!container) return;
 
     try {
@@ -204,7 +159,7 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
             await orientation.lock('landscape');
           }
         } catch {
-          // Orientation lock is optional and may be unsupported on desktop/iOS
+          // Orientation lock is optional
         }
       } else if (videoEl?.webkitEnterFullscreen) {
         videoEl.webkitEnterFullscreen();
@@ -224,18 +179,23 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
       ref={containerRef}
       onMouseMove={revealHud}
       onTouchStart={revealHud}
-      className="relative w-full h-full bg-black select-none group"
+      className="relative w-full h-full bg-black select-none"
     >
-      {/* Pure, Un-dimmed HTML5 Video (brightness-100 even when paused) */}
+      {/* Pure, Un-dimmed HTML5 Video (brightness-100) */}
       <video
+        key={src}
         ref={videoRef}
         src={src}
         poster={poster}
         aria-label={title}
         playsInline
         preload="metadata"
+        crossOrigin="anonymous"
         autoPlay
-        onClick={togglePlay}
+        onClick={handleSurfaceClick}
+        onError={() => {
+          onStreamError?.();
+        }}
         onPlay={() => {
           setIsPlaying(true);
           scheduleHudHide();
@@ -259,7 +219,7 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
         className="w-full h-full object-contain bg-black block brightness-100 cursor-pointer"
       />
 
-      {/* Center Frosted Champagne Gold Play / Pause Button (Auto-hides after 2.5s while playing) */}
+      {/* Center Frosted Champagne Gold Play / Pause Button (Auto-hides after 2s while playing) */}
       <div
         className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${
           hudVisible || !isPlaying ? 'opacity-100' : 'opacity-0'
@@ -284,7 +244,7 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
         </button>
       </div>
 
-      {/* Bottom Interactive Gold Seekbar & Compact Controls Bar (Always inside 16:9 frame) */}
+      {/* Bottom Interactive Gold Seekbar & Compact Controls Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
         className={`absolute inset-x-0 bottom-0 z-20 px-3 sm:px-4 pt-8 pb-2.5 sm:pb-3 bg-gradient-to-t from-[#0F0E0D]/90 via-[#0F0E0D]/45 to-transparent transition-opacity duration-300 ${
@@ -316,7 +276,7 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
           />
         </div>
 
-        {/* Bottom Tool Row */}
+        {/* Bottom Tool Row: Play/Pause + Timecode | Mute/Unmute + Fullscreen */}
         <div className="flex items-center justify-between gap-2 text-[#FAF7F2]">
           <div className="flex items-center gap-2 sm:gap-3">
             <button
@@ -354,15 +314,6 @@ function LuxuryHtml5VideoPlayer({ src, poster, title }: LuxuryHtml5VideoPlayerPr
 
             <button
               type="button"
-              onClick={cyclePlaybackRate}
-              aria-label={`Tốc độ phát hiện tại ${playbackRate}x`}
-              className="h-8 px-2.5 rounded-full bg-white/10 hover:bg-white/20 font-mono text-[11px] text-[#E5C99B] transition-colors cursor-pointer"
-            >
-              {playbackRate}x
-            </button>
-
-            <button
-              type="button"
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Phóng to toàn màn hình ngang'}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-[#A68256] flex items-center justify-center transition-colors cursor-pointer"
@@ -389,10 +340,25 @@ export function CinematicVideoModal({
   onConsult,
 }: CinematicVideoModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [streamAttemptIndex, setStreamAttemptIndex] = useState(0);
+  const [forceIframeFallback, setForceIframeFallback] = useState(false);
+
+  const resolved = useMemo(
+    () => (video?.driveUrl ? resolvePackageVideoSources(video.driveUrl) : null),
+    [video?.driveUrl]
+  );
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Reset stream attempt state whenever modal opens or video source changes
+  useEffect(() => {
+    if (isOpen) {
+      setStreamAttemptIndex(0);
+      setForceIframeFallback(false);
+    }
+  }, [isOpen, video?.driveUrl]);
 
   // Lock body scroll cleanly while Cinema Video Modal is open
   useEffect(() => {
@@ -418,6 +384,15 @@ export function CinematicVideoModal({
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, onClose]);
 
+  const handleDirectStreamError = useCallback(() => {
+    if (!resolved) return;
+    if (streamAttemptIndex + 1 < resolved.videoUrls.length) {
+      setStreamAttemptIndex((prev) => prev + 1);
+    } else if (resolved.fallbackIframeUrl) {
+      setForceIframeFallback(true);
+    }
+  }, [resolved, streamAttemptIndex]);
+
   if (!mounted || typeof document === 'undefined') {
     return null;
   }
@@ -426,11 +401,20 @@ export function CinematicVideoModal({
   const displayTitle = video?.title?.trim()
     ? `${cleanPackageName} — ${video.title.trim()}`
     : `${cleanPackageName} — Thước Phim Kỷ Niệm`;
-  const source = video?.driveUrl ? resolveVideoSource(video.driveUrl) : null;
+
+  const activeHtml5Url =
+    !forceIframeFallback && resolved && resolved.videoUrls.length > 0
+      ? resolved.videoUrls[streamAttemptIndex] || null
+      : null;
+
+  const activeIframeUrl =
+    !activeHtml5Url && resolved?.fallbackIframeUrl ? resolved.fallbackIframeUrl : null;
+
+  const isDriveIframeFallback = Boolean(activeIframeUrl && resolved?.isGoogleDrive);
 
   return createPortal(
     <AnimatePresence>
-      {isOpen && video && source && (
+      {isOpen && video && (activeHtml5Url || activeIframeUrl) && (
         <motion.div
           key="cinematic-video-modal"
           role="dialog"
@@ -493,7 +477,7 @@ export function CinematicVideoModal({
           </header>
 
           {/* ============================================================== */}
-          {/* z-20: CENTERED 16:9 ZERO-CROP FULL-FRAME VIDEO STAGE           */}
+          {/* z-20: CENTERED 16:9 NATIVE STREAM / SAFE FALLBACK STAGE        */}
           {/* ============================================================== */}
           <div
             onClick={(e) => {
@@ -507,23 +491,47 @@ export function CinematicVideoModal({
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.32, ease: LUXURY_EASE }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-4xl mx-auto aspect-video rounded-2xl overflow-hidden border border-[#A68256]/30 shadow-[0_24px_80px_rgba(0,0,0,0.85)] bg-black"
+              className={`relative w-full max-w-4xl mx-auto aspect-video rounded-2xl overflow-hidden border border-[#A68256]/30 shadow-[0_24px_80px_rgba(0,0,0,0.85)] bg-black ${
+                isDriveIframeFallback ? 'min-h-[240px]' : ''
+              }`}
             >
-              {source.type === 'video' ? (
+              {activeHtml5Url ? (
                 <LuxuryHtml5VideoPlayer
-                  src={source.url}
+                  src={activeHtml5Url}
                   poster={coverImage}
                   title={displayTitle}
+                  onStreamError={handleDirectStreamError}
                 />
-              ) : (
-                <iframe
-                  src={source.url}
-                  title={displayTitle}
-                  allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-                  allowFullScreen
-                  className="w-full h-full border-0 bg-black block"
-                />
-              )}
+              ) : activeIframeUrl ? (
+                <>
+                  {/* External Google Drive Pop-Out Button ([↗]) Blocker Shield */}
+                  {isDriveIframeFallback && (
+                    <div
+                      aria-hidden="true"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                      }}
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                      }}
+                      onTouchStart={(e) => {
+                        e.stopPropagation();
+                      }}
+                      className="absolute top-0 right-0 z-20 w-14 h-14 bg-[#0F0E0D] pointer-events-auto cursor-default"
+                    />
+                  )}
+
+                  <iframe
+                    src={activeIframeUrl}
+                    title={displayTitle}
+                    allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                    allowFullScreen
+                    className="w-full h-full border-0 bg-black block"
+                  />
+                </>
+              ) : null}
             </motion.div>
           </div>
 
@@ -535,7 +543,7 @@ export function CinematicVideoModal({
             className="relative z-30 w-full max-w-4xl mx-auto flex flex-col items-center gap-3.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           >
             <p className="text-xs sm:text-sm text-[#D6D3D1] text-center max-w-md mx-auto leading-relaxed font-light">
-              Chạm thanh tua bên dưới video để chọn nhanh khoảnh khắc yêu thích, bật HD hoặc xoay ngang toàn màn hình.
+              Chạm thanh tua bên dưới video để chọn nhanh khoảnh khắc yêu thích, bật âm thanh hoặc xoay ngang toàn màn hình.
             </p>
 
             {onConsult && (
