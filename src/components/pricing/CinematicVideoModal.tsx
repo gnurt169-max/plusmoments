@@ -11,6 +11,8 @@ import {
   VolumeX,
   Maximize,
   Minimize,
+  RotateCcw,
+  RotateCw,
 } from 'lucide-react';
 import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import { resolvePackageVideoSources } from '@/lib/video-url';
@@ -57,11 +59,16 @@ function LuxuryHtml5VideoPlayer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isScrubbingRef = useRef(false);
+  const scrubTimeRef = useRef(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [bufferedPercent, setBufferedPercent] = useState(0);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const [scrubTime, setScrubTime] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hudVisible, setHudVisible] = useState(true);
 
@@ -127,17 +134,71 @@ function LuxuryHtml5VideoPlayer({
     revealHud();
   }, [revealHud]);
 
-  const handleSeek = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
+  const updateBufferedProgress = useCallback((el: HTMLVideoElement) => {
+    const dur = el.duration;
+    if (!dur || !Number.isFinite(dur) || el.buffered.length === 0) return;
+    let maxEnd = 0;
+    for (let i = 0; i < el.buffered.length; i++) {
+      const end = el.buffered.end(i);
+      if (end > maxEnd) maxEnd = end;
+    }
+    setBufferedPercent(Math.min(100, (maxEnd / dur) * 100));
+  }, []);
+
+  const handleSkipBy = useCallback(
+    (deltaSeconds: number) => {
       const el = videoRef.current;
       if (!el) return;
-      const nextTime = Number(e.target.value);
-      el.currentTime = nextTime;
-      setCurrentTime(nextTime);
+      const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
+      const target = Math.max(0, Math.min(dur || el.currentTime + deltaSeconds, el.currentTime + deltaSeconds));
+      el.currentTime = target;
+      setCurrentTime(target);
+      setScrubTime(target);
+      scrubTimeRef.current = target;
       revealHud();
+    },
+    [duration, revealHud]
+  );
+
+  const handleScrubStart = useCallback(() => {
+    isScrubbingRef.current = true;
+    setIsScrubbing(true);
+    clearHideTimer();
+    setHudVisible(true);
+  }, [clearHideTimer]);
+
+  const handleScrubChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const nextTime = Number(e.target.value);
+      scrubTimeRef.current = nextTime;
+      setScrubTime(nextTime);
+
+      // Keyboard-only interaction (not pointer dragging): commit immediately
+      if (!isScrubbingRef.current) {
+        const el = videoRef.current;
+        if (el) {
+          el.currentTime = nextTime;
+          setCurrentTime(nextTime);
+        }
+        revealHud();
+      }
     },
     [revealHud]
   );
+
+  const handleScrubCommit = useCallback(() => {
+    if (!isScrubbingRef.current) return;
+    isScrubbingRef.current = false;
+    setIsScrubbing(false);
+
+    const el = videoRef.current;
+    const targetTime = scrubTimeRef.current;
+    if (el && Number.isFinite(targetTime)) {
+      el.currentTime = targetTime;
+      setCurrentTime(targetTime);
+    }
+    revealHud();
+  }, [revealHud]);
 
   const toggleFullscreen = useCallback(async () => {
     const container = containerRef.current;
@@ -172,7 +233,8 @@ function LuxuryHtml5VideoPlayer({
     revealHud();
   }, [revealHud]);
 
-  const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const displayedTime = isScrubbing ? scrubTime : currentTime;
+  const progressPercent = duration > 0 ? Math.min(100, (displayedTime / duration) * 100) : 0;
 
   return (
     <div
@@ -211,19 +273,41 @@ function LuxuryHtml5VideoPlayer({
         }}
         onLoadedMetadata={(e) => {
           setDuration(e.currentTarget.duration || 0);
+          updateBufferedProgress(e.currentTarget);
+        }}
+        onProgress={(e) => {
+          updateBufferedProgress(e.currentTarget);
         }}
         onTimeUpdate={(e) => {
-          setCurrentTime(e.currentTarget.currentTime || 0);
+          if (!isScrubbingRef.current) {
+            setCurrentTime(e.currentTarget.currentTime || 0);
+          }
+          updateBufferedProgress(e.currentTarget);
         }}
         className="w-full h-full object-contain bg-black block brightness-100 cursor-pointer"
       />
 
-      {/* Center Frosted Champagne Gold Play / Pause Button (Auto-hides after 2s while playing) */}
+      {/* Center Frosted Champagne Gold Controls: -5s | Play / Pause | +5s (Auto-hides after 2s while playing) */}
       <div
-        className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${
+        className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-5 sm:gap-8 transition-opacity duration-300 ${
           hudVisible || !isPlaying ? 'opacity-100' : 'opacity-0'
         }`}
       >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleSkipBy(-5);
+          }}
+          aria-label="Tua lùi 5 giây"
+          className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#141210]/60 hover:bg-[#A68256] border border-white/20 backdrop-blur-md text-[#FAF7F2] flex flex-col items-center justify-center shadow-lg transition-all duration-200 cursor-pointer active:scale-95 ${
+            hudVisible || !isPlaying ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
+        >
+          <RotateCcw className="w-4 h-4" />
+          <span className="text-[9px] font-mono leading-none mt-0.5">-5s</span>
+        </button>
+
         <button
           type="button"
           onClick={(e) => {
@@ -241,20 +325,41 @@ function LuxuryHtml5VideoPlayer({
             <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-current translate-x-0.5" />
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleSkipBy(5);
+          }}
+          aria-label="Tua tới 5 giây"
+          className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#141210]/60 hover:bg-[#A68256] border border-white/20 backdrop-blur-md text-[#FAF7F2] flex flex-col items-center justify-center shadow-lg transition-all duration-200 cursor-pointer active:scale-95 ${
+            hudVisible || !isPlaying ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
+        >
+          <RotateCw className="w-4 h-4" />
+          <span className="text-[9px] font-mono leading-none mt-0.5">+5s</span>
+        </button>
       </div>
 
-      {/* Bottom Interactive Gold Seekbar & Compact Controls Bar */}
+      {/* Bottom Interactive Gold Seekbar (Pointer-Release Scrubbing + Buffered Track) */}
       <div
         onClick={(e) => e.stopPropagation()}
         className={`absolute inset-x-0 bottom-0 z-20 px-3 sm:px-4 pt-8 pb-2.5 sm:pb-3 bg-gradient-to-t from-[#0F0E0D]/90 via-[#0F0E0D]/45 to-transparent transition-opacity duration-300 ${
-          hudVisible || !isPlaying ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          hudVisible || !isPlaying || isScrubbing ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
-        {/* Interactive Gold Seekbar */}
+        {/* Interactive Gold Seekbar with Buffered Indicator */}
         <div className="relative w-full h-5 flex items-center mb-1">
-          <div className="w-full h-1.5 rounded-full bg-white/25 overflow-hidden">
+          <div className="relative w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+            {/* Buffered video segment */}
             <div
-              className="h-full bg-[#A68256] rounded-full transition-[width] duration-75"
+              className="absolute inset-y-0 left-0 bg-white/25 rounded-full transition-[width] duration-200"
+              style={{ width: `${bufferedPercent}%` }}
+            />
+            {/* Played / Scrubbed Gold Progress */}
+            <div
+              className="absolute inset-y-0 left-0 bg-[#A68256] rounded-full"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -263,14 +368,22 @@ function LuxuryHtml5VideoPlayer({
             min={0}
             max={duration || 0}
             step={0.1}
-            value={currentTime}
-            onChange={handleSeek}
+            value={displayedTime}
+            onPointerDown={handleScrubStart}
+            onTouchStart={handleScrubStart}
+            onMouseDown={handleScrubStart}
+            onChange={handleScrubChange}
+            onPointerUp={handleScrubCommit}
+            onTouchEnd={handleScrubCommit}
+            onMouseUp={handleScrubCommit}
             aria-label="Tua tiến trình video"
-            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer touch-none"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#E5C99B] border-2 border-[#141210] shadow-[0_0_10px_rgba(229,201,155,0.85)]"
+            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-[#E5C99B] border-2 border-[#141210] shadow-[0_0_10px_rgba(229,201,155,0.85)] transition-transform ${
+              isScrubbing ? 'w-4 h-4 scale-110' : 'w-3.5 h-3.5'
+            }`}
             style={{ left: `${progressPercent}%` }}
           />
         </div>
@@ -292,7 +405,7 @@ function LuxuryHtml5VideoPlayer({
             </button>
 
             <span className="font-mono text-[11px] sm:text-xs tracking-wider text-[#FAF7F2]/90 tabular-nums">
-              {formatTimecode(currentTime)} <span className="text-white/40">/</span>{' '}
+              {formatTimecode(displayedTime)} <span className="text-white/40">/</span>{' '}
               <span className="text-[#D4B996]">{formatTimecode(duration)}</span>
             </span>
           </div>
