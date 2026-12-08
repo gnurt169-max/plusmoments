@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getNotificationSettings } from '@/lib/notifications';
+import { getEmailDiagnosticStatus } from '@/lib/mail';
 import { syncNotificationEmailToSeeds } from '@/lib/seed-sync';
 import { getAdminSession } from '@/lib/auth';
 
@@ -13,8 +14,11 @@ export async function GET() {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const settings = await getNotificationSettings();
-    return NextResponse.json({ success: true, settings });
+    const [settings, emailDiagnostics] = await Promise.all([
+      getNotificationSettings(),
+      getEmailDiagnosticStatus(),
+    ]);
+    return NextResponse.json({ success: true, settings, emailDiagnostics });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message },

@@ -2,10 +2,10 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { dispatchAllLeadNotifications } from '@/lib/notifications';
 import {
-  sendOrderConfirmationEmail,
-  sendAdminBookingNotificationEmail,
   sendCustomerLeadConfirmationEmail,
   sendAdminLeadAlertEmail,
+  isValidEmailAddress,
+  resolveEmailRuntimeConfig,
 } from '@/lib/mail';
 import { getAdminSession, assertRole } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
@@ -46,18 +46,44 @@ export async function POST(request: Request) {
       });
     }
 
-    const clientEmail = (body.customerEmail || body.email || '').trim();
-    console.log('>>> [LEAD API] Nhận yêu cầu tạo lead với email khách:', clientEmail);
+    // Normalize all frontend payload field aliases cleanly
+    const rawEmail = String(
+      body.email || body.customerEmail || body.contactEmail || ''
+    ).trim();
+    const rawFullName = String(
+      body.fullName || body.customerName || body.name || body.coupleName || ''
+    ).trim();
+    const rawPhone = String(
+      body.phone || body.customerPhone || body.phoneNumber || ''
+    ).trim();
+    const rawZalo = String(
+      body.zalo || body.zaloPhone || ''
+    ).trim();
+    const rawWeddingDate = String(
+      body.weddingDate || body.eventDate || body.shootingDate || ''
+    ).trim();
+    const rawBudget = String(
+      body.estimatedBudget || body.budget || body.budgetRange || ''
+    ).trim();
+    const selectedPackage = String(
+      body.packageInterested ||
+        body.expectedPackage ||
+        body.packageName ||
+        body.concept ||
+        ''
+    ).trim();
+    const rawNotes = String(
+      body.notes || body.message || body.note || ''
+    ).trim();
+
+    console.log('>>> [LEAD API] Nhận yêu cầu tạo lead:', {
+      fullName: rawFullName,
+      phone: rawPhone,
+      email: rawEmail || '(không có)',
+      package: selectedPackage || '(chưa chọn)',
+    });
 
     const {
-      fullName,
-      phone,
-      zalo,
-      weddingDate,
-      packageInterested,
-      expectedPackage,
-      estimatedBudget,
-      notes,
       sourceUrl,
       landingPageUrl,
       utmSource,
@@ -69,9 +95,6 @@ export async function POST(request: Request) {
       fbclid,
       conversionValue,
     } = body;
-
-    const rawFullName = (body.fullName || body.customerName || '').trim();
-    const rawPhone = (body.phone || body.customerPhone || '').trim();
 
     // 1. Validation
     if (!rawFullName || rawFullName.length < 2) {
@@ -96,9 +119,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const customerEmail = clientEmail;
-    const cleanEmail = customerEmail && customerEmail.includes('@') ? customerEmail : null;
-    const selectedPackage = (packageInterested || expectedPackage || '').trim();
+    const cleanEmail = isValidEmailAddress(rawEmail) ? rawEmail : null;
+    const cleanZalo = rawZalo ? sanitizePhone(rawZalo) || rawZalo : cleanPhone;
 
     // Tự động nhận diện nguồn quảng cáo (Google Ads / Facebook Ads) nếu thiếu utmSource
     let finalUtmSource = utmSource;
@@ -113,7 +135,7 @@ export async function POST(request: Request) {
       }
     }
 
-    let finalNotes = notes ? notes.trim() : '';
+    let finalNotes = rawNotes;
     if (fbclid && !finalNotes.includes(fbclid)) {
       finalNotes = finalNotes ? `${finalNotes} | [FBCLID: ${fbclid}]` : `[FBCLID: ${fbclid}]`;
     }
@@ -125,13 +147,13 @@ export async function POST(request: Request) {
       data: {
         fullName: rawFullName,
         phone: cleanPhone,
-        zalo: zalo ? zalo.trim() : cleanPhone,
+        zalo: cleanZalo,
         email: cleanEmail,
         customerEmail: cleanEmail,
-        weddingDate: weddingDate ? weddingDate.trim() : null,
+        weddingDate: rawWeddingDate || null,
         packageInterested: selectedPackage || null,
         expectedPackage: selectedPackage || null,
-        estimatedBudget: estimatedBudget ? estimatedBudget.trim() : null,
+        estimatedBudget: rawBudget || null,
         notes: finalNotes || null,
         sourceUrl: effectiveSourceUrl,
         utmSource: finalUtmSource || null,
@@ -146,87 +168,85 @@ export async function POST(request: Request) {
       },
     });
 
-    console.log('[LEAD SUBMITTED] Data:', {
+    console.log('[LEAD SUBMITTED] Saved:', {
+      id: lead.id,
       name: lead.fullName,
       phone: lead.phone,
-      email: customerEmail || '(không có)',
+      email: cleanEmail || '(không có)',
     });
 
-    // 3. Dispatch Instant Notifications (Telegram, Zalo Webhook)
-    // Run asynchronously without blocking the user response
-    dispatchAllLeadNotifications({
-      leadId: lead.id,
-      fullName: lead.fullName,
-      phone: lead.phone,
-      zalo: lead.zalo,
-      email: cleanEmail,
-      weddingDate: lead.weddingDate,
-      packageInterested: lead.packageInterested,
-      estimatedBudget: lead.estimatedBudget,
-      notes: lead.notes,
-      sourceUrl: lead.sourceUrl,
-      utmSource: lead.utmSource,
-      createdAt: lead.createdAt,
-    }).catch((err) => {
-      console.error('[Notification Dispatch Error]:', err);
-    });
+    // 3. Dispatch Instant Notifications (Telegram, Zalo Webhook) & Dual Emails in parallel with Promise.allSettled
+    // Awaited cleanly before returning HTTP response so serverless/worker teardown never drops SMTP/Resend sockets!
+    const emailCfg = await resolveEmailRuntimeConfig();
+    const adminRecipient = emailCfg.adminNotifyEmail;
 
-    // 4. Automated Dual Email Notifications via SMTP (Nodemailer) - Non-Blocking Background Queue
-    // Chạy hoàn toàn bất đồng bộ (Non-blocking) để API phản hồi tức thì cho người dùng trong < 200ms
-    (async () => {
-      try {
-        const settings = await prisma.systemSetting.findFirst().catch(() => null);
-        const adminEmail =
-          settings?.adminNotifyEmail ||
-          process.env.ADMIN_NOTIFICATION_EMAIL ||
-          settings?.email ||
-          'director.wedding@plusmoments.vn';
-
-        // 4.1 Gửi email thông báo cho Admin
-        if (adminEmail) {
-          sendAdminLeadAlertEmail({
-            to: adminEmail,
-            lead: {
-              id: lead.id,
-              fullName: lead.fullName,
-              phone: lead.phone,
-              zalo: lead.zalo,
-              customerEmail: cleanEmail,
-              packageInterested: lead.packageInterested,
-              expectedPackage: lead.expectedPackage,
-              weddingDate: lead.weddingDate,
-              estimatedBudget: lead.estimatedBudget,
-              notes: lead.notes,
-              sourceUrl: lead.sourceUrl,
-              utmSource: lead.utmSource,
-              createdAt: lead.createdAt,
-            },
-          })
-            .then(() => console.log('>>> [LEAD] Đã gửi thông báo Admin thành công (Background)'))
-            .catch((adminErr) => {
-              console.error('>>> [LEAD ERROR] Gửi mail Admin thất bại:', adminErr?.message || adminErr);
-            });
-        }
-
-        // 4.2 Gửi email xác nhận cho Khách hàng
-        if (clientEmail && cleanEmail) {
-          sendCustomerLeadConfirmationEmail({
+    const [notifResult, adminMailResult, customerMailResult] = await Promise.allSettled([
+      dispatchAllLeadNotifications({
+        leadId: lead.id,
+        fullName: lead.fullName,
+        phone: lead.phone,
+        zalo: lead.zalo,
+        email: cleanEmail,
+        weddingDate: lead.weddingDate,
+        packageInterested: lead.packageInterested,
+        estimatedBudget: lead.estimatedBudget,
+        notes: lead.notes,
+        sourceUrl: lead.sourceUrl,
+        utmSource: lead.utmSource,
+        createdAt: lead.createdAt,
+      }),
+      sendAdminLeadAlertEmail({
+        to: adminRecipient,
+        lead: {
+          id: lead.id,
+          fullName: lead.fullName,
+          phone: lead.phone,
+          zalo: lead.zalo,
+          customerEmail: cleanEmail,
+          email: cleanEmail,
+          packageInterested: lead.packageInterested,
+          expectedPackage: lead.expectedPackage,
+          weddingDate: lead.weddingDate,
+          estimatedBudget: lead.estimatedBudget,
+          notes: lead.notes,
+          sourceUrl: lead.sourceUrl,
+          utmSource: lead.utmSource,
+          createdAt: lead.createdAt,
+        },
+      }),
+      cleanEmail
+        ? sendCustomerLeadConfirmationEmail({
             to: cleanEmail,
             customerName: lead.fullName,
             phone: lead.phone,
+            zalo: lead.zalo,
             concept: lead.packageInterested || lead.expectedPackage || undefined,
+            weddingDate: lead.weddingDate,
+            estimatedBudget: lead.estimatedBudget,
+            notes: lead.notes,
           })
-            .then(() => console.log('>>> [LEAD] Đã gửi xác nhận cho Khách hàng thành công (Background)'))
-            .catch((clientErr) => {
-              console.error('>>> [LEAD ERROR] Gửi mail Khách hàng thất bại:', clientErr?.message || clientErr);
-            });
-        } else {
-          console.log('>>> [LEAD SKIP] Không có email khách hàng, bỏ qua gửi khách.');
-        }
-      } catch (emailErr: any) {
-        console.error('>>> [LEAD EMAIL DISPATCH OVERALL ERROR]:', emailErr?.message || emailErr);
-      }
-    })().catch((bgErr) => console.error('[BACKGROUND_EMAIL_FATAL]:', bgErr));
+        : Promise.resolve({ success: false, skipped: true } as any),
+    ]);
+
+    if (notifResult.status === 'rejected') {
+      console.error('[Notification Dispatch Error]:', notifResult.reason);
+    }
+
+    const adminEmailOutcome =
+      adminMailResult.status === 'fulfilled'
+        ? adminMailResult.value
+        : { success: false, error: String(adminMailResult.reason) };
+
+    const customerEmailOutcome =
+      customerMailResult.status === 'fulfilled'
+        ? customerMailResult.value
+        : { success: false, error: String(customerMailResult.reason) };
+
+    console.log('>>> [LEAD EMAIL DELIVERY SUMMARY]', {
+      leadId: lead.id,
+      admin: adminEmailOutcome,
+      customer: cleanEmail ? customerEmailOutcome : 'skipped (no customer email)',
+    });
 
     return NextResponse.json(
       {
@@ -235,6 +255,10 @@ export async function POST(request: Request) {
         lead: {
           id: lead.id,
           fullName: lead.fullName,
+        },
+        emailStatus: {
+          adminSent: Boolean(adminEmailOutcome?.success),
+          customerSent: Boolean(cleanEmail && customerEmailOutcome?.success),
         },
       },
       { status: 201 }

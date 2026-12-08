@@ -16,6 +16,167 @@ export interface SmtpConfigParams {
   pass?: string | null;
 }
 
+export interface EmailRuntimeConfig {
+  provider: 'SMTP' | 'RESEND' | 'NONE';
+  smtpEnabled: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  smtpPass: string;
+  smtpFrom: string;
+  senderEmail: string;
+  resendApiKey: string;
+  adminNotifyEmail: string;
+  hotlineDisplay: string;
+  studioAddress: string;
+  zaloUrl: string;
+  siteUrl: string;
+}
+
+export interface EmailDiagnosticStatus {
+  provider: 'SMTP' | 'RESEND' | 'NONE';
+  smtpEnabled: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  senderEmail: string;
+  smtpFrom: string;
+  adminNotifyEmail: string;
+  hasSmtpPassword: boolean;
+  hasResendKey: boolean;
+}
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidEmailAddress(email?: string | null): boolean {
+  if (!email || typeof email !== 'string') return false;
+  return EMAIL_REGEX.test(email.trim());
+}
+
+function extractRawEmailAddress(fromOrEmail: string): string {
+  const match = fromOrEmail.match(/<([^>]+)>/);
+  return (match?.[1] || fromOrEmail).trim();
+}
+
+/**
+ * Hợp nhất cấu hình Email từ Database (SystemSetting + NotificationSetting) và Fallback biến môi trường (.env).
+ * Bảo đảm luôn có thông số SMTP/Resend và địa chỉ Admin hợp lệ ngay cả khi DB chưa khởi tạo đủ.
+ */
+export async function resolveEmailRuntimeConfig(
+  customConfig?: SmtpConfigParams
+): Promise<EmailRuntimeConfig> {
+  const [settings, notifSettings] = await Promise.all([
+    prisma.systemSetting.findFirst().catch(() => null),
+    prisma.notificationSetting.findUnique({ where: { id: 'default' } }).catch(() => null),
+  ]);
+
+  const smtpHost = (
+    customConfig?.host ||
+    settings?.smtpHost ||
+    process.env.SMTP_HOST ||
+    ''
+  ).trim();
+
+  const rawPort =
+    customConfig?.port !== undefined && customConfig?.port !== null && customConfig?.port !== ''
+      ? Number(customConfig.port)
+      : Number(settings?.smtpPort || process.env.SMTP_PORT || 465);
+  const smtpPort = Number.isFinite(rawPort) && rawPort > 0 ? rawPort : 465;
+
+  const smtpSecure =
+    customConfig?.secure !== undefined && customConfig?.secure !== null
+      ? Boolean(customConfig.secure)
+      : settings?.smtpSecure ?? (process.env.SMTP_SECURE === 'true' || smtpPort === 465);
+
+  const smtpUser = (
+    customConfig?.user ||
+    settings?.smtpUser ||
+    process.env.SMTP_USER ||
+    ''
+  ).trim();
+
+  const smtpPass = (
+    customConfig?.pass ||
+    settings?.smtpPass ||
+    process.env.SMTP_PASS ||
+    ''
+  ).trim();
+
+  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+  const smtpEnabled = settings ? settings.smtpEnabled !== false : true;
+
+  const rawFrom = (
+    settings?.emailFrom ||
+    process.env.SMTP_FROM ||
+    ''
+  ).trim();
+
+  const senderEmail = (
+    smtpUser ||
+    (rawFrom ? extractRawEmailAddress(rawFrom) : '') ||
+    'booking@plusmoments.vn'
+  ).trim();
+
+  const smtpFrom = rawFrom.includes('<')
+    ? rawFrom
+    : `"PlusMoments Wedding Studio" <${senderEmail}>`;
+
+  const adminNotifyEmail = (
+    settings?.adminNotifyEmail?.trim() ||
+    notifSettings?.adminReceiverEmail?.trim() ||
+    process.env.ADMIN_NOTIFY_EMAIL?.trim() ||
+    process.env.ADMIN_NOTIFICATION_EMAIL?.trim() ||
+    smtpUser ||
+    settings?.email?.trim() ||
+    'director.wedding@plusmoments.vn'
+  ).trim();
+
+  const hasSmtp = Boolean(smtpHost && smtpUser && smtpPass);
+  const provider: 'SMTP' | 'RESEND' | 'NONE' = hasSmtp
+    ? 'SMTP'
+    : resendApiKey
+      ? 'RESEND'
+      : 'NONE';
+
+  return {
+    provider,
+    smtpEnabled,
+    smtpHost,
+    smtpPort,
+    smtpSecure,
+    smtpUser,
+    smtpPass,
+    smtpFrom,
+    senderEmail,
+    resendApiKey,
+    adminNotifyEmail,
+    hotlineDisplay: settings?.hotlineDisplay || '0901 577 993',
+    studioAddress: settings?.studioAddress || settings?.address || '31 Hùng Vương, Phường An Đông, TP.HCM',
+    zaloUrl: settings?.zaloUrl || 'https://zalo.me/0901577993',
+    siteUrl: (settings?.canonicalBaseUrl || process.env.NEXT_PUBLIC_SITE_URL || 'https://plusmoments.vn').replace(/\/+$/, ''),
+  };
+}
+
+/**
+ * Trả về trạng thái cấu hình Email an toàn cho giao diện Admin (tuyệt đối không lộ mật khẩu / API key)
+ */
+export async function getEmailDiagnosticStatus(): Promise<EmailDiagnosticStatus> {
+  const cfg = await resolveEmailRuntimeConfig();
+  return {
+    provider: cfg.provider,
+    smtpEnabled: cfg.smtpEnabled,
+    smtpHost: cfg.smtpHost,
+    smtpPort: cfg.smtpPort,
+    smtpSecure: cfg.smtpSecure,
+    senderEmail: cfg.senderEmail,
+    smtpFrom: cfg.smtpFrom,
+    adminNotifyEmail: cfg.adminNotifyEmail,
+    hasSmtpPassword: Boolean(cfg.smtpPass),
+    hasResendKey: Boolean(cfg.resendApiKey),
+  };
+}
+
 /**
  * Hàm biên dịch template email thay thế linh hoạt các thẻ biến số {key}
  */
@@ -368,13 +529,18 @@ export interface CustomerLeadEmailParams {
   to: string;
   customerName?: string;
   phone?: string;
+  zalo?: string | null;
   concept?: string;
+  weddingDate?: string | null;
+  estimatedBudget?: string | null;
+  notes?: string | null;
   lead?: {
     id?: string;
     fullName?: string;
     customerName?: string;
     phone?: string;
     customerPhone?: string;
+    zalo?: string | null;
     customerEmail?: string | null;
     email?: string | null;
     packageInterested?: string | null;
@@ -385,103 +551,303 @@ export interface CustomerLeadEmailParams {
   };
 }
 
+export interface EmailSendResult {
+  success: boolean;
+  provider?: 'SMTP' | 'RESEND';
+  messageId?: string;
+  recipient?: string;
+  error?: string;
+}
+
+/**
+ * Xây dựng template HTML chuẩn Haute Couture Editorial (#FAF7F2, #A68256) gửi xác nhận cho Khách hàng
+ */
+function buildHauteCoutureCustomerConfirmationHtml(params: {
+  clientName: string;
+  clientPhone: string;
+  clientZalo: string;
+  clientConcept: string;
+  clientWeddingDate: string;
+  clientBudget: string;
+  clientNotes: string;
+  zaloUrl: string;
+  siteUrl: string;
+  hotlineDisplay: string;
+  studioAddress: string;
+}): string {
+  const esc = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const rows: Array<[string, string]> = [
+    ['Họ tên Dâu & Rể', params.clientName],
+    ['Số điện thoại', params.clientPhone],
+    ['Số Zalo nhận Catalog', params.clientZalo || params.clientPhone],
+    ['Ngày dự kiến cưới / chụp', params.clientWeddingDate || 'Đang trao đổi'],
+    ['Gói dịch vụ / Concept quan tâm', params.clientConcept || 'Thiết kế riêng (Bespoke)'],
+    ['Ngân sách dự kiến', params.clientBudget || 'Tư vấn theo nhu cầu'],
+  ];
+  if (params.clientNotes) {
+    rows.push(['Ghi chú riêng', params.clientNotes]);
+  }
+
+  const rowsHtml = rows
+    .map(
+      ([label, val]) => `
+        <tr>
+          <td style="padding: 10px 14px; border-bottom: 1px solid #EFE7DB; font-size: 12px; color: #8C8275; text-transform: uppercase; letter-spacing: 0.08em; width: 42%; vertical-align: top;">
+            ${esc(label)}
+          </td>
+          <td style="padding: 10px 14px; border-bottom: 1px solid #EFE7DB; font-size: 13px; color: #1C1917; font-weight: 500; vertical-align: top;">
+            ${esc(val)}
+          </td>
+        </tr>`
+    )
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xác nhận đặt lịch tư vấn — PlusMoments</title>
+</head>
+<body style="margin: 0; padding: 24px 12px; background-color: #FAF7F2; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1C1917;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #FDFBF7; border: 1px solid #D4B996; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(28, 25, 23, 0.06);">
+    <!-- Header -->
+    <div style="background-color: #1C1917; padding: 30px 24px; text-align: center; border-bottom: 2px solid #A68256;">
+      <p style="margin: 0 0 6px 0; font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: #D4B996;">
+        ✦ BESPOKE WEDDING ATELIER
+      </p>
+      <h1 style="margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 24px; font-weight: 400; letter-spacing: 0.16em; color: #FAF7F2;">
+        PLUSMOMENTS
+      </h1>
+      <p style="margin: 6px 0 0 0; font-size: 11px; letter-spacing: 0.14em; color: #D6D3D1; text-transform: uppercase;">
+        Wedding Pictures &amp; Films
+      </p>
+    </div>
+
+    <!-- Body -->
+    <div style="padding: 32px 26px;">
+      <p style="margin: 0 0 12px 0; font-family: Georgia, 'Times New Roman', serif; font-size: 20px; color: #1C1917;">
+        Kính gửi ${esc(params.clientName)},
+      </p>
+      <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.75; color: #57534E;">
+        Cảm ơn hai bạn đã tin tưởng gửi yêu cầu <strong>Đặt Lịch Tư Vấn Concept Riêng</strong> tới <strong>PlusMoments</strong>.
+        Chuyên viên tư vấn của chúng tôi đã tiếp nhận hồ sơ và sẽ liên hệ trong thời gian sớm nhất để gửi trọn bộ catalog ảnh cưới cùng lịch trình gợi ý riêng cho ngày trọng đại.
+      </p>
+
+      <!-- Privilege Callout -->
+      <div style="margin: 0 0 22px 0; padding: 14px 18px; background-color: #F3EDE4; border-left: 3px solid #A68256; border-radius: 8px;">
+        <p style="margin: 0; font-size: 13px; line-height: 1.6; color: #1C1917;">
+          <strong style="color: #8C6D46;">✦ Đặc quyền đã được bảo lưu:</strong>
+          Ưu đãi <strong>2.000.000đ</strong> dành riêng cho đăng ký tư vấn hôm nay của hai bạn.
+        </p>
+      </div>
+
+      <!-- Summary Table -->
+      <p style="margin: 0 0 10px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.2em; color: #A68256; font-weight: 600;">
+        Thông Tin Đăng Ký Tư Vấn
+      </p>
+      <table style="width: 100%; border-collapse: collapse; background-color: #FAF7F2; border: 1px solid #E8DFD1; border-radius: 10px; overflow: hidden; margin-bottom: 26px;">
+        ${rowsHtml}
+      </table>
+
+      <!-- Action Buttons -->
+      <div style="text-align: center; margin-bottom: 12px;">
+        <a href="${esc(params.zaloUrl)}" target="_blank" style="display: inline-block; padding: 13px 24px; margin: 6px; background-color: #A68256; color: #FAF7F2; text-decoration: none; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;">
+          ✦ Nhắn Zalo Nhanh: 0901 577 993
+        </a>
+        <a href="${esc(params.siteUrl)}/bo-suu-tap" target="_blank" style="display: inline-block; padding: 12px 22px; margin: 6px; background-color: #1C1917; color: #FAF7F2; text-decoration: none; border-radius: 999px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase;">
+          Xem Bộ Sưu Tập
+        </a>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div style="background-color: #F3EDE4; padding: 18px 24px; text-align: center; border-top: 1px solid #E5D9C5; font-size: 12px; color: #57534E; line-height: 1.6;">
+      <p style="margin: 0;">
+        <strong>PlusMoments Studio</strong> • Hotline/Zalo: <strong>${esc(params.hotlineDisplay)}</strong>
+      </p>
+      <p style="margin: 4px 0 0 0; font-size: 11px; color: #8C8275;">
+        ${esc(params.studioAddress)} • <a href="${esc(params.siteUrl)}" style="color: #8C6D46; text-decoration: none;">plusmoments.vn</a>
+      </p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 /**
  * Gửi email xác nhận tiếp nhận thông tin và bảo lưu ưu đãi 2.000.000đ cho khách hàng
+ * Hỗ trợ đầy đủ SMTP (Nodemailer) + Resend Fallback.
  */
 export async function sendCustomerLeadConfirmationEmail({
   to,
   customerName,
   phone,
+  zalo,
   concept,
+  weddingDate,
+  estimatedBudget,
+  notes,
   lead,
-}: CustomerLeadEmailParams) {
-  const recipient = to.trim();
-  if (!recipient || !recipient.includes('@')) {
-    throw new Error(`Địa chỉ email người nhận không hợp lệ: "${to}"`);
+}: CustomerLeadEmailParams): Promise<EmailSendResult> {
+  const recipient = (to || '').trim();
+  if (!isValidEmailAddress(recipient)) {
+    return {
+      success: false,
+      recipient,
+      error: `Địa chỉ email khách hàng không hợp lệ: "${to}"`,
+    };
   }
 
-  const settings = await prisma.systemSetting.findFirst().catch(() => null);
-  if (settings && settings.smtpEnabled === false) {
-    console.log('[MAIL SKIP] Dịch vụ email đang ở trạng thái Tắt.');
-    return { success: false, error: 'Dịch vụ email đang tắt' };
+  try {
+    const cfg = await resolveEmailRuntimeConfig();
+    if (!cfg.smtpEnabled) {
+      console.log('[MAIL SKIP] Dịch vụ email đang ở trạng thái Tắt trong SystemSetting.');
+      return { success: false, recipient, error: 'Dịch vụ email đang tắt trong Cài đặt' };
+    }
+
+    const clientName = (customerName || lead?.fullName || lead?.customerName || 'Quý Khách').trim();
+    const clientPhone = (phone || lead?.phone || lead?.customerPhone || '').trim();
+    const clientZalo = (zalo || lead?.zalo || clientPhone).trim();
+    const clientConcept = (concept || lead?.packageInterested || lead?.expectedPackage || 'Thiết kế riêng (Bespoke)').trim();
+    const clientWeddingDate = (weddingDate || lead?.weddingDate || 'Đang trao đổi').trim();
+    const clientBudget = (estimatedBudget || lead?.estimatedBudget || 'Tư vấn theo nhu cầu').trim();
+    const clientNotes = (notes || lead?.notes || '').trim();
+
+    const compiledSubject = `[PlusMoments] Xác nhận đặt lịch tư vấn & Bảo lưu ưu đãi 2.000.000đ — ${clientName}`;
+    const textContent = [
+      `Kính gửi ${clientName},`,
+      '',
+      'PlusMoments chân thành cảm ơn hai bạn đã gửi yêu cầu Đặt Lịch Tư Vấn Concept Riêng.',
+      'Chúng tôi đã bảo lưu ưu đãi 2.000.000đ cho phiên tư vấn này.',
+      '',
+      'THÔNG TIN ĐĂNG KÝ:',
+      `• Số điện thoại: ${clientPhone}`,
+      `• Zalo: ${clientZalo}`,
+      `• Ngày dự kiến cưới / chụp: ${clientWeddingDate}`,
+      `• Gói dịch vụ / Concept: ${clientConcept}`,
+      `• Ngân sách dự kiến: ${clientBudget}`,
+      ...(clientNotes ? [`• Ghi chú: ${clientNotes}`] : []),
+      '',
+      `Liên hệ nhanh Zalo: ${cfg.zaloUrl} (0901 577 993)`,
+      `Xem Bộ Sưu Tập: ${cfg.siteUrl}/bo-suu-tap`,
+    ].join('\n');
+
+    const html = buildHauteCoutureCustomerConfirmationHtml({
+      clientName,
+      clientPhone,
+      clientZalo,
+      clientConcept,
+      clientWeddingDate,
+      clientBudget,
+      clientNotes,
+      zaloUrl: cfg.zaloUrl,
+      siteUrl: cfg.siteUrl,
+      hotlineDisplay: cfg.hotlineDisplay,
+      studioAddress: cfg.studioAddress,
+    });
+
+    // 1. Primary: Nodemailer SMTP
+    if (cfg.smtpHost && cfg.smtpUser && cfg.smtpPass) {
+      try {
+        const transporter = nodemailer.createTransport({
+          host: cfg.smtpHost,
+          port: cfg.smtpPort,
+          secure: cfg.smtpSecure,
+          auth: {
+            user: cfg.smtpUser,
+            pass: cfg.smtpPass,
+          },
+          tls: { rejectUnauthorized: false },
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 15000,
+        });
+
+        console.log(`>>> [SMTP SENDING CUSTOMER] Tới: ${recipient}`);
+        const result = await transporter.sendMail({
+          from: cfg.smtpFrom,
+          to: recipient,
+          envelope: {
+            from: cfg.senderEmail,
+            to: recipient,
+          },
+          replyTo: cfg.senderEmail,
+          subject: compiledSubject,
+          text: textContent,
+          html,
+        });
+
+        console.log(`>>> [SMTP CUSTOMER SUCCESS] MessageId: ${result.messageId}`);
+        return {
+          success: true,
+          provider: 'SMTP',
+          messageId: result.messageId,
+          recipient,
+        };
+      } catch (smtpErr: any) {
+        console.error('>>> [SMTP CUSTOMER ERROR]:', smtpErr?.message || smtpErr);
+        if (!cfg.resendApiKey) {
+          return {
+            success: false,
+            provider: 'SMTP',
+            recipient,
+            error: smtpErr?.response || smtpErr?.message || String(smtpErr),
+          };
+        }
+      }
+    }
+
+    // 2. Fallback: Resend API
+    if (cfg.resendApiKey) {
+      const { Resend } = await import('resend');
+      const resend = new Resend(cfg.resendApiKey);
+      const { data, error } = await resend.emails.send({
+        from: cfg.smtpFrom,
+        to: [recipient],
+        subject: compiledSubject,
+        text: textContent,
+        html,
+      });
+
+      if (error) {
+        console.error('>>> [RESEND CUSTOMER ERROR]:', error);
+        return {
+          success: false,
+          provider: 'RESEND',
+          recipient,
+          error: error.message || String(error),
+        };
+      }
+
+      console.log(`>>> [RESEND CUSTOMER SUCCESS] Tới: ${recipient} (ID: ${data?.id})`);
+      return {
+        success: true,
+        provider: 'RESEND',
+        messageId: data?.id,
+        recipient,
+      };
+    }
+
+    return {
+      success: false,
+      recipient,
+      error: 'Chưa cấu hình máy chủ SMTP hoặc RESEND_API_KEY trong Cài đặt / .env',
+    };
+  } catch (err: any) {
+    console.error('>>> [CUSTOMER CONFIRMATION EMAIL EXCEPTION]:', err);
+    return {
+      success: false,
+      recipient,
+      error: err?.message || String(err),
+    };
   }
-
-  const smtpUser = (settings?.smtpUser || process.env.SMTP_USER || '').trim();
-  const smtpPass = (settings?.smtpPass || process.env.SMTP_PASS || '').trim();
-  const smtpHost = (settings?.smtpHost || process.env.SMTP_HOST || '').trim();
-  const smtpPort = Number(settings?.smtpPort || process.env.SMTP_PORT || 465);
-  const smtpSecure = settings?.smtpSecure ?? (smtpPort === 465);
-
-  if (!smtpUser || !smtpPass || !smtpHost) {
-    throw new Error('Chưa cấu hình đầy đủ tài khoản SMTP (Host, User, Password)');
-  }
-
-  const transporter = nodemailer.createTransport({
-    host: smtpHost,
-    port: smtpPort,
-    secure: smtpSecure,
-    auth: {
-      user: smtpUser,
-      pass: smtpPass,
-    },
-    tls: {
-      rejectUnauthorized: false,
-    },
-    connectionTimeout: 10000, // 10 giây tối đa để kết nối, tránh treo request
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-  });
-
-  // Tên hiển thị kèm email gửi đi chuẩn RFC: "Tên Thương Hiệu" <email_xac_thuc>
-  const senderEmail = smtpUser.trim();
-  const fromHeader = `"PlusMoments Wedding Studio" <${senderEmail}>`;
-
-  const clientName = customerName || lead?.fullName || lead?.customerName || 'Quý Khách';
-  const clientPhone = phone || lead?.phone || lead?.customerPhone || '';
-  const clientConcept = concept || lead?.packageInterested || lead?.expectedPackage || '';
-  const clientBudget = lead?.estimatedBudget || 'Tiêu chuẩn Luxury';
-
-  // Dynamic Template Data
-  const templateData: Record<string, string> = {
-    customerName: clientName,
-    customerPhone: clientPhone,
-    concept: clientConcept || 'Tư vấn trọn gói',
-    budget: clientBudget,
-  };
-
-  const defaultLeadSubject = `[PlusMoments] Xác nhận đăng ký tư vấn & Nhận ưu đãi 2.000.000đ`;
-  const defaultLeadBody = `Kính gửi {customerName},\n\nPlusMoments rất vinh hạnh được tiếp nhận thông tin đăng ký tư vấn từ hai bạn. Chúng tôi đã kích hoạt bảo lưu gói Ưu đãi 2.000.000đ cho phiên tư vấn này.\n\nTHÔNG TIN TIẾP NHẬN:\n• Số điện thoại: {customerPhone}\n• Dịch vụ quan tâm: {concept}\n• Ngân sách dự kiến: {budget}\n\nChuyên viên tư vấn của studio sẽ chủ động liên hệ qua điện thoại hoặc Zalo trong ít phút để gửi trọn bộ catalog ảnh mẫu và trao đổi lịch trình chu đáo nhất.\n\nHotline: ${settings?.hotlineDisplay || '0903.768.871'} | Địa chỉ: ${settings?.studioAddress || '31 Hùng Vương, Phường An Đông'}`;
-
-  const rawSubject = (settings as any)?.consultLeadEmailSubject || defaultLeadSubject;
-  const rawBody = (settings as any)?.consultLeadEmailBody || defaultLeadBody;
-
-  const compiledSubject = compileTemplate(rawSubject, templateData);
-  const compiledBody = compileTemplate(rawBody, templateData);
-
-  const html = wrapLuxuryEmailHtml(
-    compiledBody,
-    settings?.hotlineDisplay || '0903.768.871',
-    settings?.studioAddress || '31 Hùng Vương, Phường An Đông'
-  );
-
-  // Bắt buộc thiết lập envelope để SMTP server chấp nhận chuyển phát ra ngoài domain
-  const mailOptions = {
-    from: fromHeader,
-    to: recipient,
-    envelope: {
-      from: senderEmail,
-      to: recipient,
-    },
-    replyTo: senderEmail,
-    subject: compiledSubject,
-    text: compiledBody,
-    html,
-  };
-
-  console.log(`>>> [SMTP SENDING] Bắt đầu gửi email cho khách: ${recipient}`);
-  const result = await transporter.sendMail(mailOptions);
-  console.log(`>>> [SMTP SUCCESS] Gửi thành công tới khách! MessageId: ${result.messageId}`);
-  return result;
 }
 
 export interface AdminLeadAlertEmailParams {
@@ -505,85 +871,170 @@ export interface AdminLeadAlertEmailParams {
 }
 
 /**
- * Gửi email cảnh báo Lead mới tức thì cho Ban Quản Trị Studio kèm nút gọi nhanh
+ * Gửi email cảnh báo Lead mới tức thì cho Ban Quản Trị Studio kèm đầy đủ thông tin & nút mở /admin/leads
  */
-export async function sendAdminLeadAlertEmail(params: AdminLeadAlertEmailParams) {
+export async function sendAdminLeadAlertEmail(
+  params: AdminLeadAlertEmailParams
+): Promise<EmailSendResult> {
   try {
-    const settings = await prisma.systemSetting.findFirst().catch(() => null);
-    if (settings && settings.smtpEnabled === false) {
-      console.log('[MAIL SKIP] Dịch vụ email đang ở trạng thái Tắt.');
-      return { success: false, error: 'Dịch vụ email đang tắt' };
+    const cfg = await resolveEmailRuntimeConfig();
+    if (!cfg.smtpEnabled) {
+      console.log('[MAIL SKIP] Dịch vụ email đang ở trạng thái Tắt trong SystemSetting.');
+      return { success: false, error: 'Dịch vụ email đang tắt trong Cài đặt' };
     }
 
-    const adminEmail =
-      params.to ||
-      settings?.adminNotifyEmail ||
-      process.env.ADMIN_NOTIFICATION_EMAIL ||
-      settings?.email ||
-      'director.wedding@plusmoments.vn';
+    const recipientEmail = (params.to || cfg.adminNotifyEmail || '').trim();
+    if (!isValidEmailAddress(recipientEmail)) {
+      return {
+        success: false,
+        recipient: recipientEmail,
+        error: `Địa chỉ email quản trị không hợp lệ: "${recipientEmail}"`,
+      };
+    }
 
-    const transporter = await getSmtpTransporter();
-    const senderEmail = (settings?.smtpUser || process.env.SMTP_USER || 'booking@plusmoments.vn').trim();
-    const studioBrandName = 'PlusMoments Wedding Studio';
-    const formattedFrom = `"${studioBrandName}" <${senderEmail}>`;
-    const recipientEmail = adminEmail.trim();
+    const pkgOrBudget =
+      params.lead.packageInterested ||
+      params.lead.expectedPackage ||
+      params.lead.estimatedBudget ||
+      'Tư Vấn Concept Riêng';
+
+    const subject = `[Lead Mới PlusMoments] ${params.lead.fullName} — ${params.lead.phone} (${pkgOrBudget})`;
+    const customerEmailClean = (params.lead.customerEmail || params.lead.email || '').trim();
+    const adminDashboardUrl = `${cfg.siteUrl}/admin/leads`;
 
     const emailElement = React.createElement(AdminNewLeadAlertEmail, {
       leadId: params.lead.id,
       customerName: params.lead.fullName,
       customerPhone: params.lead.phone,
-      zaloPhone: params.lead.zalo,
-      customerEmail: params.lead.customerEmail || params.lead.email,
+      zaloPhone: params.lead.zalo || params.lead.phone,
+      customerEmail: customerEmailClean || null,
       conceptOfInterest: params.lead.packageInterested || params.lead.expectedPackage,
       eventDate: params.lead.weddingDate,
       budgetRange: params.lead.estimatedBudget,
       notes: params.lead.notes,
       sourceUrl: params.lead.sourceUrl,
       utmSource: params.lead.utmSource,
-      createdAt: params.lead.createdAt instanceof Date ? params.lead.createdAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : String(params.lead.createdAt || new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })),
-      adminDashboardUrl: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://plusmoments.vn'}/admin/leads`,
+      createdAt:
+        params.lead.createdAt instanceof Date
+          ? params.lead.createdAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+          : String(
+              params.lead.createdAt ||
+                new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+            ),
+      adminDashboardUrl,
     });
 
     const html = await render(emailElement);
-    const textContent = `🔥 [LEAD MỚI] Có khách hàng vừa đăng ký tư vấn!\nHọ tên: ${params.lead.fullName}\nSố điện thoại: ${params.lead.phone}\nZalo: ${params.lead.zalo || params.lead.phone}\nConcept quan tâm: ${params.lead.packageInterested || params.lead.expectedPackage || 'Chưa chọn'}\nNgày dự kiến: ${params.lead.weddingDate || 'Chưa xác định'}\nNgân sách: ${params.lead.estimatedBudget || 'Chưa chọn'}\nXem chi tiết: ${process.env.NEXT_PUBLIC_SITE_URL || 'https://plusmoments.vn'}/admin/leads`;
+    const textContent = [
+      `[LEAD MỚI PLUSMOMENTS] Có khách hàng vừa đặt lịch tư vấn!`,
+      `• Họ tên dâu & rể: ${params.lead.fullName}`,
+      `• Số điện thoại: ${params.lead.phone}`,
+      `• Zalo: ${params.lead.zalo || params.lead.phone}`,
+      `• Email: ${customerEmailClean || 'Không cung cấp'}`,
+      `• Ngày dự kiến cưới / chụp: ${params.lead.weddingDate || 'Chưa xác định'}`,
+      `• Gói dịch vụ / Concept: ${params.lead.packageInterested || params.lead.expectedPackage || 'Chưa chọn'}`,
+      `• Ngân sách dự kiến: ${params.lead.estimatedBudget || 'Chưa chọn'}`,
+      `• Ghi chú: ${params.lead.notes || 'Không có'}`,
+      `• Nguồn trang: ${params.lead.sourceUrl || 'Website'}`,
+      `• Mở quản trị Lead: ${adminDashboardUrl}`,
+    ].join('\n');
 
-    if (transporter) {
-      const info = await transporter.sendMail({
-        from: formattedFrom,
-        to: recipientEmail,
-        replyTo: senderEmail,
-        envelope: {
-          from: senderEmail,
+    // 1. Primary: Nodemailer SMTP
+    if (cfg.smtpHost && cfg.smtpUser && cfg.smtpPass) {
+      try {
+        const transporter = nodemailer.createTransport({
+          host: cfg.smtpHost,
+          port: cfg.smtpPort,
+          secure: cfg.smtpSecure,
+          auth: {
+            user: cfg.smtpUser,
+            pass: cfg.smtpPass,
+          },
+          tls: { rejectUnauthorized: false },
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 15000,
+        });
+
+        const info = await transporter.sendMail({
+          from: cfg.smtpFrom,
           to: recipientEmail,
-        },
-        subject: `🔥 [LEAD MỚI] Dâu rể ${params.lead.fullName} vừa đăng ký nhận báo giá!`,
+          replyTo: isValidEmailAddress(customerEmailClean) ? customerEmailClean : cfg.senderEmail,
+          envelope: {
+            from: cfg.senderEmail,
+            to: recipientEmail,
+          },
+          subject,
+          text: textContent,
+          html,
+        });
+
+        console.log(
+          `[SMTP ADMIN ALERT SUCCESS] Đã gửi thông báo Lead mới tới ${recipientEmail} (ID: ${info.messageId})`
+        );
+        return {
+          success: true,
+          provider: 'SMTP',
+          messageId: info.messageId,
+          recipient: recipientEmail,
+        };
+      } catch (smtpErr: any) {
+        console.error('[SMTP ADMIN ALERT ERROR]:', smtpErr?.message || smtpErr);
+        if (!cfg.resendApiKey) {
+          return {
+            success: false,
+            provider: 'SMTP',
+            recipient: recipientEmail,
+            error: smtpErr?.response || smtpErr?.message || String(smtpErr),
+          };
+        }
+      }
+    }
+
+    // 2. Fallback: Resend API
+    if (cfg.resendApiKey) {
+      const { Resend } = await import('resend');
+      const resend = new Resend(cfg.resendApiKey);
+      const { data, error } = await resend.emails.send({
+        from: cfg.smtpFrom,
+        to: [recipientEmail],
+        subject,
         text: textContent,
         html,
       });
 
-      console.log(`[SMTP ADMIN ALERT SUCCESS] Đã gửi thông báo Lead mới tới ${adminEmail} (ID: ${info.messageId})`);
-      return { success: true, messageId: info.messageId };
+      if (error) {
+        console.error('[RESEND ADMIN ALERT ERROR]:', error);
+        return {
+          success: false,
+          provider: 'RESEND',
+          recipient: recipientEmail,
+          error: error.message || String(error),
+        };
+      }
+
+      console.log(
+        `[RESEND ADMIN ALERT SUCCESS] Đã gửi thông báo Lead mới tới ${recipientEmail} (ID: ${data?.id})`
+      );
+      return {
+        success: true,
+        provider: 'RESEND',
+        messageId: data?.id,
+        recipient: recipientEmail,
+      };
     }
 
-    // Resend fallback
-    if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) {
-      const { Resend } = await import('resend');
-      const resend = new Resend(process.env.RESEND_API_KEY.trim());
-      const { data, error } = await resend.emails.send({
-        from: formattedFrom,
-        to: [recipientEmail],
-        subject: `🔥 [LEAD MỚI] Dâu rể ${params.lead.fullName} vừa đăng ký nhận báo giá!`,
-        text: textContent,
-        react: emailElement,
-      });
-      if (error) return { success: false, error: error.message };
-      return { success: true, data };
-    }
-
-    return { success: false, error: 'Chưa cấu hình dịch vụ email' };
+    return {
+      success: false,
+      recipient: recipientEmail,
+      error: 'Chưa cấu hình máy chủ SMTP hoặc RESEND_API_KEY trong Cài đặt / .env',
+    };
   } catch (err: any) {
     console.error('[ADMIN LEAD ALERT EXCEPTION]:', err);
-    return { success: false, error: err?.message || err };
+    return {
+      success: false,
+      error: err?.message || String(err),
+    };
   }
 }
 
