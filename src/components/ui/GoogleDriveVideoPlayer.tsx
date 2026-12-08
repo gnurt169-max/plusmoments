@@ -71,6 +71,8 @@ interface GoogleDriveVideoPlayerProps {
   autoMountOnScroll?: boolean;
   autoPlay?: boolean;
   roundedClass?: string;
+  hideWatermarkBadge?: boolean;
+  fillContainer?: boolean;
 }
 
 /**
@@ -83,6 +85,8 @@ export function GoogleDriveVideoPlayer({
   autoMountOnScroll = true,
   autoPlay = false,
   roundedClass = 'rounded-2xl',
+  hideWatermarkBadge = false,
+  fillContainer = false,
 }: GoogleDriveVideoPlayerProps) {
   const [isVisible, setIsVisible] = useState(!autoMountOnScroll || autoPlay);
   const [isPlaying, setIsPlaying] = useState(autoPlay);
@@ -96,7 +100,11 @@ export function GoogleDriveVideoPlayer({
   );
 
   const isPortrait = video.aspectRatio === '9:16';
-  const aspectClass = isPortrait ? 'aspect-[9/16] max-w-[340px] mx-auto' : 'aspect-video w-full';
+  const aspectClass = fillContainer
+    ? 'w-full h-full'
+    : isPortrait
+      ? 'aspect-[9/16] max-w-[340px] mx-auto'
+      : 'aspect-video w-full';
 
   useEffect(() => {
     if (!autoMountOnScroll || isVisible) return;
@@ -149,25 +157,27 @@ export function GoogleDriveVideoPlayer({
       ref={containerRef}
       className={`relative ${roundedClass} overflow-hidden border border-stone-800/80 shadow-md bg-black transition-all ${aspectClass} ${className}`}
     >
-      {/* Luxury Editorial Watermark & Drive Pop-out Blocker */}
-      <div
-        className="absolute top-2.5 right-2.5 z-20 pointer-events-auto select-none min-w-[138px] h-9 sm:h-10 px-3.5 rounded-full bg-[#1C1917]/95 border border-[#C5A059]/40 backdrop-blur-md flex items-center justify-center gap-2 shadow-md cursor-default"
-        onClick={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-        }}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-        }}
-        title="PlusMoments Wedding Film"
-        aria-label="PlusMoments Wedding Film"
-      >
-        <span className="w-1.5 h-1.5 rounded-full bg-[#E5C585] shadow-[0_0_8px_#E5C585] shrink-0 animate-pulse" />
-        <span className="text-[10px] tracking-[0.22em] uppercase text-[#E5C585] font-medium font-mono whitespace-nowrap">
-          PLUSMOMENTS FILM
-        </span>
-      </div>
+      {/* Luxury Editorial Watermark & Drive Pop-out Blocker (Hidden in Cinema Modal to avoid obscuring mobile touch targets) */}
+      {!hideWatermarkBadge && (
+        <div
+          className="absolute top-2.5 right-2.5 z-20 pointer-events-auto select-none min-w-[138px] h-9 sm:h-10 px-3.5 rounded-full bg-[#1C1917]/95 border border-[#C5A059]/40 backdrop-blur-md flex items-center justify-center gap-2 shadow-md cursor-default"
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+          title="PlusMoments Wedding Film"
+          aria-label="PlusMoments Wedding Film"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-[#E5C585] shadow-[0_0_8px_#E5C585] shrink-0 animate-pulse" />
+          <span className="text-[10px] tracking-[0.22em] uppercase text-[#E5C585] font-medium font-mono whitespace-nowrap">
+            PLUSMOMENTS FILM
+          </span>
+        </div>
+      )}
 
       {shouldRenderIframe ? (
         <iframe

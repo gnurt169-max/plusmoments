@@ -1,12 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useId, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
   Sparkles,
   Maximize2,
-  X,
   Loader2,
   ArrowRight,
   CreditCard,
@@ -25,6 +23,7 @@ import {
 import { GoogleDriveVideoPlayer, GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import { Modal } from '@/components/ui/Modal';
 import { CouturePackageLightbox } from './CouturePackageLightbox';
+import { CinematicVideoModal } from './CinematicVideoModal';
 import { getStoredTrafficSource, trackEvent, trackBeginCheckout, trackPackageView, trackConsultationSubmit } from '@/lib/tracking';
 import {
   parseArrayOrLines,
@@ -264,18 +263,6 @@ export function PackageDetailModal({
     if (!packageData) return [];
     return extractPackageInclusions(packageData);
   }, [packageData]);
-
-  // Keyboard ESC close for Cinema Video Modal (Lightbox handles its own ArrowLeft/ArrowRight/ESC)
-  useEffect(() => {
-    if (!cinemaVideoModalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setCinemaVideoModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [cinemaVideoModalOpen]);
 
   // Sync activeImageIndex AND activeMediaIndex whenever user navigates inside Fullscreen Lightbox
   const handleLightboxIndexChange = useCallback(
@@ -1058,64 +1045,18 @@ export function PackageDetailModal({
         onConsult={handleLightboxConsult}
       />
 
-      {/* CINEMA VIDEO LIGHTBOX MODAL */}
-      {cinemaVideoModalOpen && activeMedia?.type === 'video' && mounted &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100000] bg-black/92 backdrop-blur-md flex flex-col items-center justify-center p-3 sm:p-6 md:p-8 animate-fade-in"
-            onClick={() => setCinemaVideoModalOpen(false)}
-          >
-            {/* Header Bar */}
-            <div
-              className="w-full max-w-5xl flex items-center justify-between pb-3 sm:pb-4 text-white z-[100002]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                <span className="w-2 h-2 rounded-full bg-[#E5C585] shadow-[0_0_8px_#E5C585] shrink-0 animate-pulse" />
-                <span className="font-serif text-sm sm:text-base text-stone-100 font-medium truncate">
-                  {activeMedia.video.title || `${packageData.name} — Thước Phim Kỷ Niệm`}
-                </span>
-                <span className="hidden sm:inline-block shrink-0 text-[10px] font-mono font-bold text-[#E5C585] bg-[#C5A059]/20 border border-[#C5A059]/40 px-2 py-0.5 rounded-full">
-                  HD 1080P Cinema
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setCinemaVideoModalOpen(false)}
-                className="p-2 sm:p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-stone-300 hover:text-white transition-all cursor-pointer backdrop-blur-md border border-white/20 flex items-center gap-1.5 text-xs select-none shrink-0"
-                title="Đóng chế độ rạp chiếu phim (Esc)"
-                aria-label="Đóng rạp chiếu phim"
-              >
-                <X className="w-4 h-4 sm:w-5 sm:h-5" />
-                <span className="hidden sm:inline font-mono text-[11px]">Đóng (Esc)</span>
-              </button>
-            </div>
-
-            {/* Cinema Player Container */}
-            <div
-              className="w-full max-w-5xl aspect-video rounded-2xl overflow-hidden shadow-2xl border border-stone-800 bg-black relative"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <GoogleDriveVideoPlayer
-                video={activeMedia.video}
-                autoMountOnScroll={false}
-                autoPlay={true}
-                coverImage={packageData.coverImage}
-                className="w-full h-full rounded-2xl"
-              />
-            </div>
-
-            {/* Bottom Hint */}
-            <p
-              className="text-[11px] text-stone-400 mt-3 font-light text-center select-none"
-              onClick={(e) => e.stopPropagation()}
-            >
-              Ở chế độ toàn cảnh, bạn có thể dễ dàng tua video, đổi chất lượng HD và chỉnh âm lượng trên thanh công cụ phía dưới.
-            </p>
-          </div>,
-          document.body
-        )}
+      {/* CINEMA VIDEO LIGHTBOX MODAL (Mobile-First High Contrast) */}
+      <CinematicVideoModal
+        isOpen={Boolean(cinemaVideoModalOpen && activeMedia?.type === 'video')}
+        onClose={() => setCinemaVideoModalOpen(false)}
+        video={activeMedia?.type === 'video' ? activeMedia.video : null}
+        packageName={packageData.name}
+        coverImage={packageData.coverImage}
+        onConsult={() => {
+          setCinemaVideoModalOpen(false);
+          handleLightboxConsult();
+        }}
+      />
     </>
   );
 }
