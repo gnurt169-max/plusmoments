@@ -35,6 +35,121 @@ function formatTimecode(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const VIRTUAL_DESKTOP_WIDTH = 560;
+const VIRTUAL_DESKTOP_HEIGHT = 315; // Exact 16:9 ratio for 560px width
+
+/**
+ * Forces Google Drive's /preview iframe to render its clean Desktop bottom control bar
+ * on narrow mobile screens (< 560px) by rendering inside a virtual 560x315 box scaled down
+ * to fit the actual container width (transform-origin: top left), while preserving the
+ * top-right pop-out blocker shield over Google Drive's external [↗] button.
+ */
+function ScaledDriveFallbackIframe({
+  src,
+  title,
+  isGoogleDrive,
+}: {
+  src: string;
+  title: string;
+  isGoogleDrive: boolean;
+}) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(VIRTUAL_DESKTOP_WIDTH);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setContainerWidth(w);
+    };
+
+    measure();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => measure());
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  const shouldVirtualScale = isGoogleDrive && containerWidth > 0 && containerWidth < VIRTUAL_DESKTOP_WIDTH;
+  const scale = shouldVirtualScale ? containerWidth / VIRTUAL_DESKTOP_WIDTH : 1;
+
+  return (
+    <div ref={wrapperRef} className="relative w-full h-full overflow-hidden bg-black">
+      {shouldVirtualScale ? (
+        <div
+          style={{
+            width: `${VIRTUAL_DESKTOP_WIDTH}px`,
+            height: `${VIRTUAL_DESKTOP_HEIGHT}px`,
+            transform: `scale(${scale})`,
+            transformOrigin: 'top left',
+          }}
+          className="relative bg-black"
+        >
+          {/* External Google Drive Pop-Out Button ([↗]) Blocker Shield inside 560x315 space */}
+          <div
+            aria-hidden="true"
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+            }}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+            }}
+            onTouchStart={(e) => {
+              e.stopPropagation();
+            }}
+            className="absolute top-0 right-0 z-20 w-14 h-14 bg-[#0F0E0D] pointer-events-auto cursor-default"
+          />
+
+          <iframe
+            src={src}
+            title={title}
+            allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+            allowFullScreen
+            className="w-full h-full border-0 bg-black block"
+          />
+        </div>
+      ) : (
+        <>
+          {isGoogleDrive && (
+            <div
+              aria-hidden="true"
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+              }}
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+              }}
+              onTouchStart={(e) => {
+                e.stopPropagation();
+              }}
+              className="absolute top-0 right-0 z-20 w-14 h-14 bg-[#0F0E0D] pointer-events-auto cursor-default"
+            />
+          )}
+
+          <iframe
+            src={src}
+            title={title}
+            allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+            allowFullScreen
+            className="w-full h-full border-0 bg-black block"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 interface LuxuryHtml5VideoPlayerProps {
   src: string;
   poster?: string;
@@ -603,9 +718,7 @@ export function CinematicVideoModal({
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.32, ease: LUXURY_EASE }}
               onClick={(e) => e.stopPropagation()}
-              className={`relative w-full max-w-4xl mx-auto aspect-video rounded-2xl overflow-hidden border border-[#A68256]/30 shadow-[0_24px_80px_rgba(0,0,0,0.85)] bg-black ${
-                isDriveIframeFallback ? 'min-h-[280px]' : ''
-              }`}
+              className="relative w-full max-w-4xl mx-auto aspect-video rounded-2xl overflow-hidden border border-[#A68256]/30 shadow-[0_24px_80px_rgba(0,0,0,0.85)] bg-black"
             >
               {activeHtml5Url ? (
                 <LuxuryHtml5VideoPlayer
@@ -615,34 +728,11 @@ export function CinematicVideoModal({
                   onStreamError={handleDirectStreamError}
                 />
               ) : activeIframeUrl ? (
-                <>
-                  {/* External Google Drive Pop-Out Button ([↗]) Blocker Shield */}
-                  {isDriveIframeFallback && (
-                    <div
-                      aria-hidden="true"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                      }}
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                      }}
-                      onTouchStart={(e) => {
-                        e.stopPropagation();
-                      }}
-                      className="absolute top-0 right-0 z-20 w-14 h-14 bg-[#0F0E0D] pointer-events-auto cursor-default"
-                    />
-                  )}
-
-                  <iframe
-                    src={activeIframeUrl}
-                    title={displayTitle}
-                    allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-                    allowFullScreen
-                    className="w-full h-full border-0 bg-black block"
-                  />
-                </>
+                <ScaledDriveFallbackIframe
+                  src={activeIframeUrl}
+                  title={displayTitle}
+                  isGoogleDrive={isDriveIframeFallback}
+                />
               ) : null}
             </motion.div>
           </div>
