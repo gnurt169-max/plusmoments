@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Play, Film, ExternalLink, AlertCircle, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { Play, Pause, Volume2, VolumeX, Film, AlertCircle } from 'lucide-react';
+import { resolvePackageVideoSources } from '@/lib/video-url';
 
 export interface GoogleDriveVideoItem {
   id: string;
@@ -89,15 +90,18 @@ export function GoogleDriveVideoPlayer({
   fillContainer = false,
 }: GoogleDriveVideoPlayerProps) {
   const [isVisible, setIsVisible] = useState(!autoMountOnScroll || autoPlay);
-  const [isPlaying, setIsPlaying] = useState(autoPlay);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [hasStarted, setHasStarted] = useState(autoPlay);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [useIframeFallback, setUseIframeFallback] = useState(false);
 
-  const fileId = useMemo(() => extractGoogleDriveFileId(video.driveUrl), [video.driveUrl]);
-  const shouldAutoPlay = autoPlay || isPlaying;
-  const embedUrl = useMemo(
-    () => (fileId ? getGoogleDriveEmbedUrl(fileId, { autoPlay: shouldAutoPlay, hd: true }) : null),
-    [fileId, shouldAutoPlay]
-  );
+  const containerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const resolved = useMemo(() => resolvePackageVideoSources(video.driveUrl), [video.driveUrl]);
+  const nativeStreamUrl = resolved?.videoUrls?.[0] || null;
+  const fallbackIframeUrl = resolved?.fallbackIframeUrl || null;
+  const isGoogleDrive = Boolean(resolved?.isGoogleDrive);
 
   const isPortrait = video.aspectRatio === '9:16';
   const aspectClass = fillContainer
@@ -105,6 +109,13 @@ export function GoogleDriveVideoPlayer({
     : isPortrait
       ? 'aspect-[9/16] max-w-[340px] mx-auto'
       : 'aspect-video w-full';
+
+  // Reset playback state when video source changes
+  useEffect(() => {
+    setUseIframeFallback(false);
+    setHasStarted(autoPlay);
+    setIsPlaying(false);
+  }, [video.driveUrl, autoPlay]);
 
   useEffect(() => {
     if (!autoMountOnScroll || isVisible) return;
@@ -136,111 +147,211 @@ export function GoogleDriveVideoPlayer({
     };
   }, [autoMountOnScroll, isVisible]);
 
-  if (!embedUrl) {
+  const handleTogglePlay = useCallback(() => {
+    if (!hasStarted) {
+      setHasStarted(true);
+      // Let React mount/play video
+      setTimeout(() => {
+        videoRef.current?.play().catch(() => {});
+      }, 30);
+      return;
+    }
+
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.paused) {
+      el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  }, [hasStarted]);
+
+  const handleToggleMute = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    const el = videoRef.current;
+    if (!el) return;
+    el.muted = !el.muted;
+    setIsMuted(el.muted);
+  }, []);
+
+  if (!nativeStreamUrl && !fallbackIframeUrl) {
     return (
       <div
         className={`relative ${aspectClass} rounded-2xl bg-[#1C1917] border border-amber-900/30 flex flex-col items-center justify-center p-6 text-center text-stone-400 ${className}`}
       >
         <AlertCircle className="w-8 h-8 text-amber-500/80 mb-2" />
-        <p className="text-xs font-medium text-stone-300">Đường dẫn Google Drive không hợp lệ</p>
+        <p className="text-xs font-medium text-stone-300">Đường dẫn video không hợp lệ</p>
         <p className="text-[11px] text-stone-500 mt-1 max-w-sm">
-          Vui lòng kiểm tra lại đường dẫn video trên Google Drive và đảm bảo đã bật chia sẻ công khai.
+          Vui lòng kiểm tra lại đường dẫn video và đảm bảo đã bật chia sẻ công khai.
         </p>
       </div>
     );
   }
 
-  const shouldRenderIframe = isVisible || isPlaying || autoPlay;
+  const shouldRenderNativeVideo = Boolean(nativeStreamUrl && !useIframeFallback);
+  const shouldRenderIframe = Boolean(!shouldRenderNativeVideo && fallbackIframeUrl && (isVisible || hasStarted || autoPlay));
 
   return (
     <div
       ref={containerRef}
-      className={`relative ${roundedClass} overflow-hidden border border-stone-800/80 shadow-md bg-black transition-all ${aspectClass} ${className}`}
+      className={`relative ${roundedClass} overflow-hidden border border-stone-800/80 shadow-md bg-[#141210] transition-all ${aspectClass} ${
+        shouldRenderIframe && isGoogleDrive ? 'min-h-[280px]' : ''
+      } ${className}`}
     >
-      {/* Luxury Editorial Watermark & Drive Pop-out Blocker (Or discreet solid top-right shield when watermark is hidden) */}
-      {!hideWatermarkBadge ? (
-        <div
-          className="absolute top-2.5 right-2.5 z-20 pointer-events-auto select-none min-w-[138px] h-9 sm:h-10 px-3.5 rounded-full bg-[#1C1917]/95 border border-[#C5A059]/40 backdrop-blur-md flex items-center justify-center gap-2 shadow-md cursor-default"
-          onClick={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          onMouseDown={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          title="PlusMoments Wedding Film"
-          aria-label="PlusMoments Wedding Film"
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#E5C585] shadow-[0_0_8px_#E5C585] shrink-0 animate-pulse" />
-          <span className="text-[10px] tracking-[0.22em] uppercase text-[#E5C585] font-medium font-mono whitespace-nowrap">
-            PLUSMOMENTS FILM
-          </span>
-        </div>
-      ) : (
-        <div
-          aria-hidden="true"
-          onClick={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          onMouseDown={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          className="absolute top-0 right-0 z-20 w-14 h-14 bg-[#0F0E0D] pointer-events-auto cursor-default"
-        />
-      )}
+      {shouldRenderNativeVideo ? (
+        <div className="relative w-full h-full bg-[#141210] select-none group">
+          {/* Native HTTP Range-Streamed HTML5 Video (Bright poster from frame 0, never black) */}
+          <video
+            ref={videoRef}
+            src={isVisible || hasStarted || autoPlay ? nativeStreamUrl || undefined : undefined}
+            poster={coverImage || undefined}
+            aria-label={video.title || 'Thước Phim Kỷ Niệm — PlusMoments'}
+            playsInline
+            preload="metadata"
+            autoPlay={autoPlay}
+            onClick={handleTogglePlay}
+            onPlay={() => {
+              setHasStarted(true);
+              setIsPlaying(true);
+            }}
+            onPause={() => setIsPlaying(false)}
+            onEnded={() => setIsPlaying(false)}
+            onError={() => {
+              if (fallbackIframeUrl) {
+                setUseIframeFallback(true);
+              }
+            }}
+            className="w-full h-full object-cover bg-[#141210] block brightness-100 cursor-pointer"
+          />
 
-      {shouldRenderIframe ? (
-        <iframe
-          src={embedUrl}
-          title={video.title || 'Video Google Drive - PlusMoments Film'}
-          allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-          allowFullScreen
-          loading="lazy"
-          className={`w-full h-full border-0 ${roundedClass} bg-black block`}
-        />
-      ) : (
-        <div
-          onClick={() => setIsPlaying(true)}
-          className="w-full h-full group cursor-pointer relative flex flex-col items-center justify-center p-6 text-center overflow-hidden"
-        >
-          {/* Optional Poster / Cover Background */}
-          {coverImage && (
-            <img
-              src={coverImage}
-              alt={video.title || 'Video Thumbnail'}
-              className="absolute inset-0 w-full h-full object-cover opacity-30 group-hover:opacity-40 transition-opacity duration-500 filter blur-xs"
-              loading="lazy"
-            />
+          {/* Bright Cover Poster & Center Champagne Gold Play Button before playback starts */}
+          {!isPlaying && (
+            <button
+              type="button"
+              onClick={handleTogglePlay}
+              aria-label={`Phát video ${video.title || 'Thước Phim Kỷ Niệm'}`}
+              className="absolute inset-0 z-10 w-full h-full flex flex-col items-center justify-center cursor-pointer bg-black/15 hover:bg-black/25 transition-colors"
+            >
+              {coverImage && !hasStarted && (
+                <img
+                  src={coverImage}
+                  alt={video.title || 'Thước Phim Kỷ Niệm'}
+                  className="absolute inset-0 w-full h-full object-cover object-[50%_18%] pointer-events-none"
+                  loading="eager"
+                />
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100E]/55 via-transparent to-transparent"
+              />
+              <span className="relative z-10 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#A68256]/95 hover:bg-[#8E6D45] border border-[#E5C99B]/70 backdrop-blur-md flex items-center justify-center text-[#FAF7F2] shadow-[0_12px_36px_rgba(0,0,0,0.45)] group-hover:scale-105 transition-transform duration-300">
+                <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-current translate-x-0.5" />
+              </span>
+            </button>
           )}
 
-          {/* Luxury Film Gradient */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none" />
+          {/* Compact Inline Playback Controls (Play/Pause + Mute) when started */}
+          {hasStarted && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none"
+            >
+              <button
+                type="button"
+                onClick={handleTogglePlay}
+                aria-label={isPlaying ? 'Tạm dừng video' : 'Tiếp tục phát video'}
+                className="pointer-events-auto w-9 h-9 rounded-full bg-[#141210]/75 hover:bg-[#A68256] border border-white/20 backdrop-blur-md text-[#FAF7F2] flex items-center justify-center transition-colors cursor-pointer shadow-md"
+              >
+                {isPlaying ? (
+                  <Pause className="w-4 h-4 fill-current" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+                )}
+              </button>
 
-          {/* Center Play Icon */}
-          <div className="relative z-10 w-16 h-16 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white shadow-2xl group-hover:scale-110 group-hover:bg-[#8C6D46] group-hover:border-[#8C6D46] transition-all duration-300">
-            <Play className="w-7 h-7 fill-white translate-x-0.5" />
-          </div>
-
-          {/* Title & Badge */}
-          <div className="relative z-10 mt-4 max-w-md">
-            {video.title ? (
-              <h4 className="font-serif text-sm sm:text-base font-medium text-white line-clamp-1 drop-shadow-md">
-                {video.title}
-              </h4>
-            ) : (
-              <span className="font-mono text-[11px] uppercase tracking-wider text-stone-300">
-                Thước Phim Kỷ Niệm
-              </span>
-            )}
-            <p className="text-[11px] text-stone-400 mt-1 flex items-center justify-center gap-1.5 font-sans">
-              <Film className="w-3 h-3 text-[#C5A880]" />
-              <span>Bấm để phát video Google Drive</span>
-            </p>
-          </div>
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+                className="pointer-events-auto w-9 h-9 rounded-full bg-[#141210]/75 hover:bg-[#A68256] border border-white/20 backdrop-blur-md text-[#FAF7F2] flex items-center justify-center transition-colors cursor-pointer shadow-md"
+              >
+                {isMuted ? (
+                  <VolumeX className="w-4 h-4 text-[#D6D3D1]" />
+                ) : (
+                  <Volume2 className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+          )}
         </div>
+      ) : (
+        <>
+          {/* Fallback Iframe Mode (Only used when Drive direct stream returns HTTP 422 or for YouTube/Vimeo) */}
+          {isGoogleDrive && (
+            !hideWatermarkBadge ? (
+              <div
+                className="absolute top-2.5 right-2.5 z-20 pointer-events-auto select-none min-w-[138px] h-9 sm:h-10 px-3.5 rounded-full bg-[#1C1917]/95 border border-[#C5A059]/40 backdrop-blur-md flex items-center justify-center gap-2 shadow-md cursor-default"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                }}
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                }}
+                title="PlusMoments Wedding Film"
+                aria-label="PlusMoments Wedding Film"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#E5C585] shadow-[0_0_8px_#E5C585] shrink-0 animate-pulse" />
+                <span className="text-[10px] tracking-[0.22em] uppercase text-[#E5C585] font-medium font-mono whitespace-nowrap">
+                  PLUSMOMENTS FILM
+                </span>
+              </div>
+            ) : (
+              <div
+                aria-hidden="true"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                }}
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                }}
+                className="absolute top-0 right-0 z-20 w-14 h-14 bg-[#0F0E0D] pointer-events-auto cursor-default"
+              />
+            )
+          )}
+
+          {shouldRenderIframe && fallbackIframeUrl ? (
+            <iframe
+              src={fallbackIframeUrl}
+              title={video.title || 'Video - PlusMoments Film'}
+              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+              allowFullScreen
+              className={`w-full h-full border-0 ${roundedClass} bg-black block`}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setHasStarted(true)}
+              className="w-full h-full group cursor-pointer relative flex flex-col items-center justify-center p-6 text-center overflow-hidden"
+            >
+              {coverImage && (
+                <img
+                  src={coverImage}
+                  alt={video.title || 'Video Thumbnail'}
+                  className="absolute inset-0 w-full h-full object-cover object-[50%_18%] opacity-70 group-hover:opacity-85 transition-opacity duration-500"
+                  loading="lazy"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent pointer-events-none" />
+              <div className="relative z-10 w-14 h-14 rounded-full bg-[#A68256]/95 border border-[#E5C99B]/60 flex items-center justify-center text-white shadow-2xl group-hover:scale-105 transition-transform duration-300">
+                <Play className="w-6 h-6 fill-white translate-x-0.5" />
+              </div>
+            </button>
+          )}
+        </>
       )}
     </div>
   );

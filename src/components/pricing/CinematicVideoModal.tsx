@@ -181,7 +181,7 @@ function LuxuryHtml5VideoPlayer({
       onTouchStart={revealHud}
       className="relative w-full h-full bg-black select-none"
     >
-      {/* Pure, Un-dimmed HTML5 Video (brightness-100) */}
+      {/* Pure, Un-dimmed HTML5 Video (brightness-100, same-origin Range proxy safe) */}
       <video
         key={src}
         ref={videoRef}
@@ -190,7 +190,6 @@ function LuxuryHtml5VideoPlayer({
         aria-label={title}
         playsInline
         preload="metadata"
-        crossOrigin="anonymous"
         autoPlay
         onClick={handleSurfaceClick}
         onError={() => {
@@ -492,7 +491,7 @@ export function CinematicVideoModal({
               transition={{ duration: 0.32, ease: LUXURY_EASE }}
               onClick={(e) => e.stopPropagation()}
               className={`relative w-full max-w-4xl mx-auto aspect-video rounded-2xl overflow-hidden border border-[#A68256]/30 shadow-[0_24px_80px_rgba(0,0,0,0.85)] bg-black ${
-                isDriveIframeFallback ? 'min-h-[240px]' : ''
+                isDriveIframeFallback ? 'min-h-[280px]' : ''
               }`}
             >
               {activeHtml5Url ? (

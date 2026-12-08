@@ -76,14 +76,12 @@ export function resolvePackageVideoSources(rawUrl: string): ResolvedPackageVideo
   }
 
   // 4. Google Drive URL or File ID:
-  // Prioritize native HTML5 direct download streams, then gracefully fall back to /preview iframe
+  // Route through our same-origin HTTP Range-streaming proxy so HTML5 <video> plays & seeks natively on iOS Safari & Chrome Mobile,
+  // with graceful fallback to /preview iframe if the Drive file is private or exceeds direct-stream limits (HTTP 422).
   const driveFileId = extractGoogleDriveFileId(url);
   if (driveFileId) {
     return {
-      videoUrls: [
-        `https://drive.usercontent.google.com/download?id=${driveFileId}&export=download&confirm=t`,
-        `https://drive.google.com/uc?export=download&id=${driveFileId}`,
-      ],
+      videoUrls: [`/api/media/drive-stream/${encodeURIComponent(driveFileId)}`],
       fallbackIframeUrl: `https://drive.google.com/file/d/${driveFileId}/preview?vq=hd1080&autoplay=1`,
       isGoogleDrive: true,
     };

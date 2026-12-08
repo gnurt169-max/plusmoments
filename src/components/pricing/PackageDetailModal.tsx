@@ -385,7 +385,7 @@ export function PackageDetailModal({
                   <GoogleDriveVideoPlayer
                     video={activeMedia.video}
                     autoMountOnScroll={false}
-                    autoPlay={true}
+                    autoPlay={false}
                     coverImage={packageData.coverImage}
                     hideWatermarkBadge={true}
                     roundedClass="rounded-t-2xl"
