@@ -54,6 +54,20 @@ export async function PATCH(request: Request, { params }: Props) {
     }
 
     const body = await request.json();
+
+    // Support Reset All Selections (when gallery is OPEN)
+    if (body.resetAll === true) {
+      await prisma.clientGallery.update({
+        where: { id: gallery.id },
+        data: { selectionsJson: '{}' },
+      });
+      return NextResponse.json({
+        success: true,
+        selections: {},
+        counts: { retouch: 0, photobook: 0 },
+      });
+    }
+
     const fileName = String(body.fileName || '').trim();
 
     if (!fileName) {
