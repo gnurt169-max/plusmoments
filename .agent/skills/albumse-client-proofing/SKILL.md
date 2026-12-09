@@ -1,11 +1,11 @@
 ---
 name: albumse-client-proofing
-description: Quy chuẩn thiết kế và triển khai hệ thống Quản Lý & Trả Ảnh Khách Hàng (/admin/proofing và cổng khách hàng /tra-anh/[slug] hoặc /proofing/[code]) chuẩn phòng triển lãm nghệ thuật cho plusmoments.vn: nguồn ảnh kép (Media Library nội bộ + Google Drive Folder), 2 hạn mức Chỉnh Ảnh (Retouch) trước In Photobook (không dùng Ngày cưới / Ảnh cổng), nút Admin Mở Khóa Cho Khách Chọn Lại, ẩn hoàn toàn tên file kỹ thuật & ô tìm kiếm tên file trên UI khách (chỉ giữ số thứ tự tạp chí #01, #02), bộ 3 nút tinh tế Yêu thích — In — Ghi chú, nút Đặt lại lựa chọn có xác nhận và Haute Couture Lightbox. Luôn phối hợp đồng bộ với editorial-luxury-ui, mobile-luxury-ux và couture-package-lightbox.
+description: Quy chuẩn thiết kế và triển khai hệ thống Quản Lý & Trả Ảnh Khách Hàng (/admin/proofing và cổng khách hàng /tra-anh/[slug] hoặc /proofing/[code]) chuẩn Haute Couture Private Lookbook cho plusmoments.vn: nguồn ảnh kép (Media Library nội bộ + Google Drive Folder), 2 hạn mức Chỉnh Ảnh (Retouch) trước In Photobook (không dùng Ngày cưới / Ảnh cổng), nút Admin Mở Khóa Cho Khách Chọn Lại, ẩn hoàn toàn tên file kỹ thuật & ô tìm kiếm, lưới Masonry bảo toàn tỷ lệ ảnh tự nhiên trên nền lụa ấm #FBF9F5, thanh lọc chữ tối giản gạch chân vàng đồng #A68256, thanh kính mờ nổi Icon-Only (Heart — BookOpen — PenLine, zero text labels), nút Đặt lại lựa chọn, xuất tải file .JPG chất lượng cao và Haute Couture Lightbox. Luôn phối hợp đồng bộ với editorial-luxury-ui, mobile-luxury-ux và couture-package-lightbox.
 ---
 
-# Gallery-Grade Client Photo Proofing Standard (`albumse-client-proofing`)
+# Haute Couture Private Lookbook Proofing Standard (`albumse-client-proofing`)
 
-Quy chuẩn kiến trúc, giao diện và nghiệp vụ hậu kỳ Studio cho hệ thống **Trả Ảnh & Chọn Ảnh Khách Hàng** của `plusmoments.vn` (`/admin/proofing` và cổng khách hàng `/tra-anh/[slug]` / `/proofing/[code]`), kết hợp quy trình chọn ảnh thông minh với thẩm mỹ **Quiet Luxury Phòng Triển Lãm** (`editorial-luxury-ui`, `mobile-luxury-ux`, `couture-package-lightbox`).
+Quy chuẩn kiến trúc, giao diện và nghiệp vụ hậu kỳ Studio cho hệ thống **Trả Ảnh & Chọn Ảnh Khách Hàng** của `plusmoments.vn` (`/admin/proofing` và cổng khách hàng `/tra-anh/[slug]` / `/proofing/[code]`), đạt chuẩn **Haute Couture Private Lookbook** (`editorial-luxury-ui`, `mobile-luxury-ux`, `couture-package-lightbox`).
 
 ---
 
@@ -20,7 +20,7 @@ Quy chuẩn kiến trúc, giao diện và nghiệp vụ hậu kỳ Studio cho h�
 
 ### 1.2. Kiến Trúc Nguồn Ảnh Kép (Dual Media Source)
 1. **Kho Lưu Trữ Media Nội Bộ (`MEDIA_FOLDER`):** Chọn thư mục từ `MediaFolder`, hiển thị chính xác `{count} ảnh • {formattedSize}`.
-2. **Link Thư Mục Google Drive (`GOOGLE_DRIVE`):** Dán URL thư mục Google Drive công khai, bấm **`Quét Thư Mục`** (`POST /api/admin/proofing/scan-drive`) hiển thị số lượng ảnh hợp lệ + thumbnail xem trước; phục vụ ảnh qua proxy cache `/api/media/drive-image/[fileId]`.
+2. **Link Thư Mục Google Drive (`GOOGLE_DRIVE`):** Dán URL thư mục Google Drive công khai, bấm **`Quét Thư Mục`** (`POST /api/admin/proofing/scan-drive`) hiển thị số lượng ảnh hợp lệ + thumbnail xem trước; phục vụ ảnh duyệt nhanh qua proxy cache `/api/media/drive-image/[fileId]`.
 
 ### 1.3. Luồng Admin Mở Khóa Cho Khách Chọn Lại (Re-Open Status)
 - Khi khách đã bấm chốt (`SUBMITTED` / `COMPLETED`), Admin có nút trực tiếp **`🔓 Mở Khóa Cho Khách Chọn Lại`** gọi `PATCH /api/admin/proofing/[id]` với `{ status: "OPEN" }`.
@@ -28,38 +28,26 @@ Quy chuẩn kiến trúc, giao diện và nghiệp vụ hậu kỳ Studio cho h�
 
 ---
 
-## 2. Trải Nghiệm Cổng Khách Hàng `/tra-anh/[slug]` Chuẩn Phòng Triển Lãm (Zero Technical Noise)
+## 2. Trải Nghiệm Cổng Khách Hàng `/tra-anh/[slug]` Chuẩn Haute Couture Private Lookbook
 
-### 2.1. Thẩm Mỹ Phòng Triển Lãm Nghệ Thuật (Ẩn Tên File Kỹ Thuật & Bỏ Ô Tìm Kiếm)
-- **Ẩn hoàn toàn chuỗi tên file kỹ thuật** (VD: `-022-thu-nhan-1794585255872-6n1p.webp`, `IMG_8492.JPG`...) khỏi lưới ảnh và giao diện của khách hàng; tên file gốc chỉ được lưu ngầm trong dữ liệu để Admin xuất danh sách lọc Lightroom/Finder.
-- Khi cần đánh số định vị nhẹ nhàng khi hover hoặc trong Lightbox, chỉ hiển thị **số thứ tự tạp chí thanh mảnh** (`#01`, `#02`, `#03`...).
-- **Loại bỏ hoàn toàn ô tìm kiếm tên file** trên giao diện khách hàng để thanh điều hướng tập trung 100% vào trải nghiệm cảm xúc và bộ lọc trực quan.
+### 2.1. Zero Technical Noise & Thẩm Mỹ Triển Lãm
+- **Ẩn hoàn toàn chuỗi tên file kỹ thuật** (`.webp`, timestamp, `IMG_xxxx.JPG`...) khỏi lưới ảnh, modal Ghi chú và thanh tiêu đề Lightbox của khách hàng; tên file gốc chỉ lưu ngầm trong database để Admin xuất danh sách lọc Lightroom/Finder.
+- **Loại bỏ hoàn toàn ô tìm kiếm tên file** và các dòng hướng dẫn phím tắt thô cứng khỏi giao diện khách hàng.
+- **Bảng màu Quiet Luxury:** Nền lụa ấm `#FBF9F5`, thanh Header tinh xảo (`bg-[#161412]/[0.95] backdrop-blur-xl`) với typography Serif thanh mảnh.
+- **Thanh lọc dạng chữ tối giản gạch chân vàng đồng:** Thay các nút viên thuốc (pill) thô cứng bằng hệ tab chữ thanh lịch (`Tất Cả`, `Yêu Thích`, `In Photobook`, `Có Ghi Chú`, `Chưa Chọn`) có gạch chân vàng đồng `#A68256` (`border-b-2 border-[#A68256]`) cho tab đang chọn; đặt nút **`↺ Đặt lại tất cả`** gọn gàng ở bên phải (chỉ hiện khi có ≥ 1 lựa chọn và trạng thái `OPEN`, kèm hộp thoại xác nhận).
 
-### 2.2. Bảng Màu Quiet Luxury Editorial & Thanh Lọc Cảm Xúc
-- Nền chính kem lụa ấm `#FAF7F2`, thanh Header ghim trên cùng sang trọng `bg-[#161412]/[0.95] backdrop-blur-xl` hiển thị 2 bộ đếm tiến độ:
-  - **`♡ Yêu thích (Chỉnh Ảnh): X / {maxRetouch}`** (đứng trước)
-  - **`📖 In Photobook: Y / {maxPhotobook}`** (đứng sau)
-- Banner thông báo *Đã Chốt Danh Sách* dùng nền kem ấm `#F3ECE1`, viền vàng đồng `#A68256/40`, chữ nâu trầm `#2C241E` sắc nét.
-- Hệ thống nút lọc (`Tất Cả`, `♡ Yêu thích (X)`, `📖 In Photobook (Y)`, `✎ Có Ghi Chú (Z)`, `Chưa Chọn`): tab đang chọn nền nâu trầm `#1C1917` chữ kem `#FAF7F2`; tab chưa chọn nền trắng `#FFFFFF` viền mảnh `#E5DDD0` chữ `#44403C`.
+### 2.2. Lưới Ảnh Masonry / Editorial Lookbook Thoáng Đãng
+- **Không nhốt ảnh trong hộp thẻ trắng có viền dày nặng nề.**
+- Sử dụng bố cục **Masonry (`columns-2 sm:columns-3 lg:columns-4 gap-5 sm:gap-6`)** giữ nguyên tỷ lệ gốc tự nhiên (`w-full h-auto`) để ảnh đứng và ảnh ngang hòa quyện mềm mại như một ấn phẩm tạp chí cưới, bo góc nhẹ `rounded-lg`.
+- **Hiệu ứng chọn tinh tế:** Khi ảnh được chọn *Yêu thích* hoặc *In*, hiển thị đường viền ánh vàng đồng mảnh `ring-1 ring-[#A68256]` cùng chỉ báo tinh tế, không làm rối khung hình.
 
-### 2.3. Bộ 3 Nút Thao Tác Tinh Tế Trên Từng Khung Ảnh (`Yêu thích — In — Ghi chú`)
-Bố trí thanh tác vụ thanh lịch bên dưới (hoặc dạng kính mờ tinh tế ở chân ảnh) theo đúng thứ tự 3 nút cân đối với icon Lucide mảnh (`strokeWidth={1.6}`):
+### 2.3. Thanh Kính Mờ Nổi Icon-Only (`Floating Frosted Glass Pill` — Zero Text Labels)
+- **Tuyệt đối không hiển thị chữ chú thích** (`Yêu thích`, `In`, `Ghi chú`) bên dưới thẻ ảnh.
+- Đặt **thanh kính mờ nổi (`backdrop-blur-md bg-[#161412]/55 border border-white/15 rounded-full`)** gọn gàng ở góc dưới bên phải (hoặc căn giữa đáy) bên trong khung ảnh, gồm đúng **3 Icon Lucide nét mảnh (`strokeWidth={1.65}`)** theo thứ tự:
+  1. **`Heart`** (Yêu thích / Chọn chỉnh ảnh — `title="Yêu thích / Chọn chỉnh ảnh"`): khi active tô đặc sắc đỏ rượu vang trầm `#8B2635` hoặc vàng đồng `#E5C99B`.
+  2. **`BookOpen`** (Chọn in Photobook — `title="Chọn in Photobook"`): khi active nổi bật sắc vàng đồng `#A68256` / kem ngà `#FAF7F2`.
+  3. **`PenLine`** (Ghi chú Retouch riêng — `title="Ghi chú chỉnh sửa"`): hiển thị chấm tròn vàng đồng `#A68256` nhỏ ở góc icon khi ảnh đã có ghi chú.
 
-1. **`♡ Yêu thích`** (Icon `Heart` — tính vào hạn mức `Chỉnh Ảnh / Retouch`): Khi chọn chuyển sang nền/viền vàng đồng `#A68256` hoặc đỏ rượu vang trầm `#8B2635` với trái tim tô đặc sang trọng.
-2. **`📖 In`** (Icon `BookOpen` — tính vào hạn mức `In Photobook`): Khi chọn chuyển sang nền nâu trầm `#1C1917` viền vàng đồng `#A68256` chữ kem `#FAF7F2`.
-3. **`✎ Ghi chú`** (Icon `PenLine` / `MessageSquarePlus`): Mở popover nhập yêu cầu Retouch riêng cho ảnh; khi có ghi chú hiện chấm vàng đồng tinh tế (tự động tính vào hạn mức `Chỉnh Ảnh / Retouch`).
-
-### 2.4. Nút Đặt Lại Tất Cả Lựa Chọn (`Reset All Selections`)
-- Đặt nút **`↺ Đặt lại lựa chọn`** ở cuối thanh bộ lọc (chỉ hiển thị/kích hoạt khi khách đã chọn ít nhất 1 ảnh hoặc ghi chú và dự án đang ở trạng thái `OPEN`).
-- Luôn mở **hộp thoại xác nhận nhẹ nhàng** trước khi xóa sạch toàn bộ lựa chọn để tránh khách bấm nhầm.
-
-### 2.5. Luxury Fullscreen Proofing Lightbox
-- Nền than trầm sâu lắng `bg-[#12100E]/[0.97] backdrop-blur-2xl`, header hiển thị số thứ tự tạp chí (`#12` · `12 / 101`), tiến độ `♡ Yêu thích` & `📖 In Photobook`, nút **Zoom `1.8x`** và `ESC ✕`.
-- Hỗ trợ phím tắt `ArrowLeft`, `ArrowRight`, `Escape`, **`R`** (Yêu thích / Chỉnh Ảnh), **`P`** (In Photobook) và vuốt ngang cảm ứng trên mobile.
-- Floating Glass Dock ở cạnh dưới đồng bộ bộ 3 thao tác `♡ Yêu thích`, `📖 In`, và ô nhập/lưu trực tiếp `Ghi chú Retouch`.
-
----
-
-## 3. Xuất Danh Sách Tên File Gốc Cho Hậu Kỳ Tại `/admin/proofing`
-- Dù giao diện khách hàng ẩn hoàn toàn tên file kỹ thuật, dữ liệu vẫn lưu chuẩn theo tên file gốc (`selectionsJson`).
-- Nút Admin **`📋 Xuất Danh Sách Tên File Khách Đã Chọn`** copy sẵn 3 nhóm: `✦ FILE CHỈNH ẢNH / RETOUCH`, `📖 FILE IN PHOTOBOOK`, và `✎ GHI CHÚ RETOUCH CHI TIẾT` để dán thẳng vào Lightroom / Finder / Explorer trong 3 giây.
+### 2.4. Luxury Fullscreen Proofing Lightbox & Tải Ảnh `.JPG` Chất Lượng Cao
+- Lightbox nền than trầm `bg-[#12100E]/[0.97] backdrop-blur-2xl`, tiêu đề chỉ hiện số thứ tự (`Ảnh 01 / 101`), hỗ trợ Zoom `1.8x`, vuốt ngang cảm ứng và thanh Floating Glass Dock đồng bộ 3 thao tác (`Heart`, `BookOpen`, ô nhập ghi chú Retouch).
+- **Luôn xuất file `.jpg` chất lượng cao (`quality: 95, mozjpeg: true`)** cho cả tải lẻ từng ảnh lẫn tải `.zip` (`PlusMoments-{TenCapDoi}-{SoThuTu}.jpg`), tương thích hoàn hảo với iPhone Photos, Zalo và in ấn.

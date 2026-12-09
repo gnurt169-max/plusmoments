@@ -76,7 +76,7 @@ export default function ClientProofingPage({
     'all' | 'retouch' | 'photobook' | 'notes' | 'unselected'
   >('all');
 
-  // Note Modal (from grid)
+  // Note Modal (from Masonry grid)
   const [editingNoteCtx, setEditingNoteCtx] = useState<{
     photo: PhotoItem;
     editorialNumber: string;
@@ -98,6 +98,7 @@ export default function ClientProofingPage({
   // Luxury Fullscreen Lightbox State
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [isLightboxNoteOpen, setIsLightboxNoteOpen] = useState(false);
   const [lightboxNoteDraft, setLightboxNoteDraft] = useState('');
   const touchStartXRef = useRef<number | null>(null);
 
@@ -198,7 +199,6 @@ export default function ClientProofingPage({
 
   const totalSelectedUnique = Object.keys(selections).length;
 
-  // Map original index for editorial numbering (01, 02, 03...)
   const photoIndexMap = useMemo(() => {
     const map = new Map<string, number>();
     photos.forEach((p, i) => map.set(p.fileName, i + 1));
@@ -315,7 +315,7 @@ export default function ClientProofingPage({
           particleCount: 70,
           spread: 65,
           origin: { y: 0.6 },
-          colors: ['#A68256', '#D4B996', '#FAF7F2', '#8B2635'],
+          colors: ['#A68256', '#D4B996', '#FBF9F5', '#8B2635'],
         });
       } catch {}
       showToast('✦ Đã gửi danh sách chọn ảnh thành công tới PlusMoments!');
@@ -326,7 +326,6 @@ export default function ClientProofingPage({
     }
   };
 
-  // Sync Lightbox note input when photo changes
   const activeLightboxPhoto =
     lightboxIndex !== null && displayedPhotos[lightboxIndex]
       ? displayedPhotos[lightboxIndex]
@@ -336,6 +335,7 @@ export default function ClientProofingPage({
     if (activeLightboxPhoto) {
       setLightboxNoteDraft(selections[activeLightboxPhoto.fileName]?.note || '');
       setIsZoomed(false);
+      setIsLightboxNoteOpen(false);
     }
   }, [activeLightboxPhoto?.fileName]);
 
@@ -363,7 +363,11 @@ export default function ClientProofingPage({
         target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
 
       if (e.key === 'Escape') {
-        setLightboxIndex(null);
+        if (isLightboxNoteOpen) {
+          setIsLightboxNoteOpen(false);
+        } else {
+          setLightboxIndex(null);
+        }
         return;
       }
       if (isTyping) return;
@@ -386,14 +390,14 @@ export default function ClientProofingPage({
       document.body.style.overflow = '';
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [lightboxIndex, displayedPhotos.length]);
+  }, [lightboxIndex, displayedPhotos.length, isLightboxNoteOpen]);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center gap-3 text-[#57534E]">
+      <div className="min-h-screen bg-[#FBF9F5] flex flex-col items-center justify-center gap-3 text-[#57534E]">
         <Loader2 className="w-7 h-7 animate-spin text-[#A68256]" />
-        <p className="text-xs uppercase tracking-[0.22em] font-mono">
-          Đang mở phòng triển lãm ảnh riêng tư...
+        <p className="text-[11px] uppercase tracking-[0.26em] font-mono">
+          Đang mở Lookbook riêng tư...
         </p>
       </div>
     );
@@ -402,35 +406,35 @@ export default function ClientProofingPage({
   // PIN UNLOCK SCREEN
   if (!authenticated) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl bg-[#FDFBF7] border border-[#A68256]/30 shadow-[0_24px_64px_rgba(28,25,23,0.08)] overflow-hidden">
+      <div className="min-h-screen bg-[#FBF9F5] text-[#1C1917] flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white border border-[#EAE3D9] shadow-[0_24px_64px_rgba(28,25,23,0.06)] overflow-hidden">
           {gallery?.coverImage && (
-            <div className="h-52 relative overflow-hidden bg-[#1C1917]">
+            <div className="h-56 relative overflow-hidden bg-[#141210]">
               <img
                 src={gallery.coverImage}
                 alt={gallery.coupleName}
                 className="w-full h-full object-cover object-[50%_18%]"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#161412]/80 via-transparent to-transparent" />
-              <div className="absolute bottom-4 left-5 right-5 text-[#FAF7F2]">
-                <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#D4B996]">
+              <div className="absolute inset-0 bg-gradient-to-t from-[#141210]/80 via-transparent to-transparent" />
+              <div className="absolute bottom-5 left-6 right-6 text-[#FAF7F2]">
+                <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-[#D4B996]">
                   ✦ PLUSMOMENTS ATELIER
                 </p>
-                <h1 className="font-serif text-2xl font-normal mt-0.5">
+                <h1 className="font-serif text-3xl font-normal mt-0.5">
                   {gallery.coupleName}
                 </h1>
               </div>
             </div>
           )}
 
-          <form onSubmit={handleVerifyPin} className="p-6 sm:p-8 space-y-5">
+          <form onSubmit={handleVerifyPin} className="p-7 sm:p-8 space-y-5">
             {!gallery?.coverImage && (
               <div className="text-center space-y-1">
-                <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#A68256]">
+                <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-[#A68256]">
                   ✦ PLUSMOMENTS ATELIER
                 </p>
-                <h1 className="font-serif text-2xl text-[#1C1917]">
-                  {gallery?.coupleName || 'Phòng Triển Lãm Ảnh Riêng Tư'}
+                <h1 className="font-serif text-3xl text-[#1C1917]">
+                  {gallery?.coupleName || 'Private Wedding Lookbook'}
                 </h1>
               </div>
             )}
@@ -447,8 +451,8 @@ export default function ClientProofingPage({
             )}
 
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-[#57534E] font-medium mb-1.5 text-center">
-                Mã PIN Bảo Mật (6 Chữ Số)
+              <label className="block text-[11px] uppercase tracking-[0.2em] text-[#78716C] font-medium mb-2 text-center">
+                Mã PIN Bảo Mật
               </label>
               <input
                 type="password"
@@ -456,19 +460,19 @@ export default function ClientProofingPage({
                 maxLength={8}
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-                className="w-full py-3 px-4 rounded-xl bg-white border border-[#D4B996]/70 text-center font-mono text-xl tracking-[0.45em] text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                className="w-full py-3 px-4 rounded-xl bg-[#FBF9F5] border border-[#D4B996]/70 text-center font-mono text-xl tracking-[0.45em] text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
               />
             </div>
 
             <button
               type="submit"
               disabled={isVerifyingPin}
-              className="w-full py-3.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full py-3.5 rounded-full bg-[#141210] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.2em] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               {isVerifyingPin ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Lock className="w-4 h-4 text-[#D4B996]" />
+                <Lock className="w-3.5 h-3.5 text-[#D4B996]" strokeWidth={1.6} />
               )}
               <span>Mở Phòng Xem Ảnh</span>
             </button>
@@ -479,73 +483,89 @@ export default function ClientProofingPage({
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] flex flex-col">
+    <div className="min-h-screen bg-[#FBF9F5] text-[#1C1917] flex flex-col">
       {/* Floating Toast */}
       {toast && (
         <div
           className={`fixed bottom-6 right-4 sm:right-6 z-[80] max-w-sm px-4 py-3 rounded-2xl shadow-2xl border text-xs flex items-center gap-2.5 ${
             toast.type === 'warn'
               ? 'bg-[#2C241E] text-[#FDE68A] border-[#A68256]/60'
-              : 'bg-[#161412] text-[#FAF7F2] border-[#A68256]/50'
+              : 'bg-[#141210] text-[#FAF7F2] border-[#A68256]/50'
           }`}
         >
-          <Sparkles className="w-4 h-4 text-[#D4B996] shrink-0" />
+          <Sparkles className="w-4 h-4 text-[#D4B996] shrink-0" strokeWidth={1.6} />
           <span>{toast.text}</span>
         </div>
       )}
 
-      {/* STICKY EDITORIAL HEADER */}
-      <header className="sticky top-0 z-30 bg-[#161412]/[0.95] backdrop-blur-xl text-[#FAF7F2] border-b border-[#A68256]/25">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      {/* HAUTE COUTURE STICKY HEADER */}
+      <header className="sticky top-0 z-30 bg-[#141210]/[0.95] backdrop-blur-2xl text-[#FAF7F2] border-b border-[#A68256]/20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#D4B996]">
-              ✦ PLUSMOMENTS ATELIER
+            <p className="text-[10px] font-mono uppercase tracking-[0.28em] text-[#D4B996]">
+              PLUSMOMENTS ATELIER
             </p>
-            <h1 className="font-serif text-lg sm:text-2xl font-normal tracking-wide truncate">
+            <h1 className="font-serif text-xl sm:text-2xl lg:text-[26px] font-normal tracking-wide leading-tight truncate">
               {gallery?.coupleName}
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="px-3.5 py-1.5 rounded-full bg-white/10 border border-[#D4B996]/30 text-xs flex items-center gap-1.5">
-              <Heart className="w-3.5 h-3.5 text-[#E5C99B]" strokeWidth={1.6} />
-              <span className="text-stone-300 hidden sm:inline">Yêu thích (Chỉnh ảnh):</span>
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-4">
+            {/* Editorial Magazine Counters */}
+            <div className="flex items-center gap-3 text-xs font-mono text-stone-200 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-white/10">
               <span
-                className={`font-mono font-semibold ${
-                  favCount > (gallery?.maxRetouch || 60)
-                    ? 'text-amber-300'
-                    : favCount === (gallery?.maxRetouch || 60)
-                    ? 'text-emerald-400'
-                    : 'text-white'
-                }`}
+                className="inline-flex items-center gap-1.5"
+                title="Yêu thích (Chỉnh ảnh)"
               >
-                {favCount} / {gallery?.maxRetouch || 60}
+                <Heart
+                  className={`w-3.5 h-3.5 ${
+                    favCount > 0 ? 'text-[#E5C99B] fill-current' : 'text-stone-400'
+                  }`}
+                  strokeWidth={1.6}
+                />
+                <span
+                  className={
+                    favCount > (gallery?.maxRetouch || 60)
+                      ? 'text-amber-300 font-semibold'
+                      : 'text-[#FAF7F2]'
+                  }
+                >
+                  {favCount} / {gallery?.maxRetouch || 60}
+                </span>
               </span>
-            </div>
 
-            <div className="px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5 text-stone-200" strokeWidth={1.6} />
-              <span className="text-stone-300 hidden sm:inline">In Photobook:</span>
+              <span className="text-stone-600">·</span>
+
               <span
-                className={`font-mono font-semibold ${
-                  printCount > (gallery?.maxPhotobook || 40)
-                    ? 'text-amber-300'
-                    : printCount === (gallery?.maxPhotobook || 40)
-                    ? 'text-emerald-400'
-                    : 'text-white'
-                }`}
+                className="inline-flex items-center gap-1.5"
+                title="In Photobook"
               >
-                {printCount} / {gallery?.maxPhotobook || 40}
+                <BookOpen
+                  className={`w-3.5 h-3.5 ${
+                    printCount > 0 ? 'text-[#E5C99B]' : 'text-stone-400'
+                  }`}
+                  strokeWidth={1.6}
+                />
+                <span
+                  className={
+                    printCount > (gallery?.maxPhotobook || 40)
+                      ? 'text-amber-300 font-semibold'
+                      : 'text-[#FAF7F2]'
+                  }
+                >
+                  {printCount} / {gallery?.maxPhotobook || 40}
+                </span>
               </span>
             </div>
 
             {gallery?.allowDownload && (
               <a
                 href={`/api/proofing/${code}/download?type=selected`}
-                className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[#FAF7F2] text-xs inline-flex items-center gap-1.5 transition-colors"
+                title="Tải ảnh đã chọn dạng .JPG (.ZIP)"
+                className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-[#FAF7F2] text-xs inline-flex items-center gap-1.5 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
-                <span className="hidden md:inline">Tải Ảnh Đã Chọn (.ZIP)</span>
+                <span className="hidden md:inline">Tải Ảnh (.ZIP)</span>
               </a>
             )}
 
@@ -553,7 +573,7 @@ export default function ClientProofingPage({
               <button
                 type="button"
                 onClick={() => setIsSubmitModalOpen(true)}
-                className="px-4 py-1.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="px-4 sm:px-5 py-2 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-[11px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
               >
                 <Send className="w-3.5 h-3.5" strokeWidth={1.6} />
                 <span>✦ Gửi Chốt Danh Sách</span>
@@ -563,19 +583,19 @@ export default function ClientProofingPage({
         </div>
       </header>
 
-      {/* MAIN GALLERY AREA */}
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 flex-1">
+      {/* MAIN LOOKBOOK AREA */}
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 space-y-8 flex-1">
         {/* Submitted Notice */}
         {isLocked && (
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#F3ECE1] border border-[#A68256]/40 text-[#2C241E] flex items-start gap-3">
-            <CheckCircle2 className="w-5 h-5 text-[#8C6D46] shrink-0 mt-0.5" />
+          <div className="p-4 sm:p-5 rounded-xl bg-[#F3ECE1] border border-[#A68256]/35 text-[#2C241E] flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-[#8C6D46] shrink-0 mt-0.5" strokeWidth={1.6} />
             <div className="space-y-1 text-xs sm:text-sm">
-              <p className="font-semibold text-[#1C1917]">
-                Ekip hậu kỳ PlusMoments đã tiếp nhận danh sách chọn ảnh của hai bạn!
+              <p className="font-medium text-[#1C1917]">
+                Ekip hậu kỳ PlusMoments đã tiếp nhận danh sách chọn ảnh của hai bạn.
               </p>
-              <p className="text-[#44403C] leading-relaxed">
-                Danh sách đã chốt gồm <strong>{favCount} ảnh Yêu thích (Chỉnh ảnh)</strong> và{' '}
-                <strong>{printCount} ảnh In Photobook</strong> ({noteCount} ghi chú). Nếu muốn điều chỉnh thêm, hai bạn chỉ cần nhắn Studio để mở khóa chọn lại nhé.
+              <p className="text-[#44403C] leading-relaxed font-light">
+                Đã chốt <strong>{favCount} ảnh Yêu thích (Chỉnh ảnh)</strong> và{' '}
+                <strong>{printCount} ảnh In Photobook</strong> ({noteCount} ghi chú). Nếu cần điều chỉnh thêm, hai bạn chỉ cần nhắn Studio để mở khóa chọn lại.
               </p>
             </div>
           </div>
@@ -583,68 +603,82 @@ export default function ClientProofingPage({
 
         {/* Studio Welcome Message */}
         {gallery?.studioMessage && (
-          <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 text-xs sm:text-sm text-[#44403C] flex items-start gap-2.5">
-            <Sparkles className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5" />
+          <div className="p-4 rounded-xl bg-white/80 border border-[#EAE3D9] text-xs sm:text-sm text-[#44403C] font-light flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5" strokeWidth={1.6} />
             <span>{gallery.studioMessage}</span>
           </div>
         )}
 
-        {/* CLEAN EMOTIONAL FILTER BAR + RESET ALL BUTTON (NO SEARCH BAR, NO SHORTCUT TIP) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E5DDD0]">
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+        {/* MINIMALIST EDITORIAL UNDERLINE FILTER TABS + SLIM RESET ACTION */}
+        <nav
+          aria-label="Lọc ảnh"
+          className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E8E0D5]"
+        >
+          <div className="flex items-center gap-6 sm:gap-8 overflow-x-auto no-scrollbar">
             {[
-              { id: 'all', label: `Tất Cả (${photos.length})` },
-              { id: 'retouch', label: `♡ Yêu Thích (${favCount})` },
-              { id: 'photobook', label: `📖 In Photobook (${printCount})` },
-              { id: 'notes', label: `✎ Có Ghi Chú (${noteCount})` },
+              { id: 'all', label: 'Tất cả', count: photos.length },
+              { id: 'retouch', label: 'Yêu thích', count: favCount },
+              { id: 'photobook', label: 'In Photobook', count: printCount },
+              { id: 'notes', label: 'Có ghi chú', count: noteCount },
               {
                 id: 'unselected',
-                label: `Chưa Chọn (${Math.max(0, photos.length - totalSelectedUnique)})`,
+                label: 'Chưa chọn',
+                count: Math.max(0, photos.length - totalSelectedUnique),
               },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveFilter(tab.id as any)}
-                className={`px-4 py-2 rounded-full text-xs font-medium transition-all cursor-pointer shrink-0 ${
-                  activeFilter === tab.id
-                    ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs'
-                    : 'bg-white border border-[#E5DDD0] text-[#44403C] hover:border-[#A68256] hover:text-[#1C1917]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ].map((tab) => {
+              const isActive = activeFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveFilter(tab.id as any)}
+                  className={`pb-3.5 text-xs sm:text-[13px] tracking-wide transition-colors cursor-pointer shrink-0 relative ${
+                    isActive
+                      ? 'text-[#1C1917] font-medium border-b-2 border-[#A68256] -mb-px'
+                      : 'text-[#78716C] hover:text-[#1C1917] font-light'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`ml-1.5 font-mono text-[11px] ${
+                      isActive ? 'text-[#A68256]' : 'text-[#A8A29E]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {!isLocked && totalSelectedUnique > 0 && (
             <button
               type="button"
               onClick={() => setIsResetModalOpen(true)}
-              className="px-3.5 py-2 rounded-full bg-white border border-[#D6CEC2] text-[#57534E] hover:border-[#8B2635] hover:text-[#8B2635] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="pb-3.5 text-xs text-[#78716C] hover:text-[#8B2635] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.6} />
-              <span>Đặt lại tất cả</span>
+              <span>Đặt lại lựa chọn</span>
             </button>
           )}
-        </div>
+        </nav>
 
-        {/* EDITORIAL PHOTO GRID (ZERO RAW FILENAMES) */}
+        {/* HAUTE COUTURE EDITORIAL MASONRY LOOKBOOK (NATURAL ASPECT RATIO + ICON-ONLY FLOATING GLASS PILL) */}
         {displayedPhotos.length === 0 ? (
-          <div className="py-20 text-center rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/30 space-y-3">
-            <p className="font-serif text-xl text-[#1C1917]">
-              Chưa có khung hình nào trong mục này
+          <div className="py-24 text-center space-y-3">
+            <p className="font-serif text-2xl font-light text-[#1C1917]">
+              Chưa có khoảnh khắc nào trong mục này
             </p>
             <button
               type="button"
               onClick={() => setActiveFilter('all')}
-              className="px-5 py-2 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs cursor-pointer"
+              className="text-xs uppercase tracking-[0.2em] text-[#A68256] hover:text-[#1C1917] border-b border-[#A68256] pb-1 cursor-pointer transition-colors"
             >
-              Xem Tất Cả Ảnh
+              Xem tất cả khoảnh khắc
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+          <div className="columns-2 md:columns-3 lg:columns-4 gap-5 sm:gap-6">
             {displayedPhotos.map((photo, idx) => {
               const sel = selections[photo.fileName];
               const isFav = isRetouchSelected(sel);
@@ -656,109 +690,101 @@ export default function ClientProofingPage({
               );
 
               return (
-                <article
+                <figure
                   key={photo.fileName}
-                  className={`rounded-xl overflow-hidden bg-white border transition-all duration-300 flex flex-col shadow-[0_8px_30px_rgba(28,25,23,0.04)] group ${
+                  onClick={() => setLightboxIndex(idx)}
+                  className={`break-inside-avoid mb-5 sm:mb-6 relative rounded-lg overflow-hidden bg-[#EFE7DB] cursor-zoom-in group shadow-[0_12px_36px_rgba(24,20,16,0.06)] transition-all duration-500 ${
                     isFav || isPrint
-                      ? 'border-[#A68256] ring-1 ring-[#A68256]/25'
-                      : 'border-[#EAE3D9] hover:border-[#A68256]/60'
+                      ? 'ring-1 ring-[#A68256] shadow-[0_14px_40px_rgba(166,130,86,0.16)]'
+                      : ''
                   }`}
                 >
-                  {/* Clean Portrait Frame */}
+                  {/* Natural Aspect Ratio Wedding Photo */}
+                  <img
+                    src={photo.smallUrl || photo.thumbUrl || photo.url}
+                    alt={`Khoảnh khắc #${editorialNum}`}
+                    loading="lazy"
+                    className="w-full h-auto block transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+                  />
+
+                  {/* Subtle Editorial Index Number Top-Left on Hover */}
+                  <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#141210]/45 backdrop-blur-sm text-[#FAF7F2]/90 font-serif text-[11px] tracking-wider opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
+                    {editorialNum}
+                  </span>
+
+                  {/* Subtle Bottom Vignette for Glass Pill Contrast */}
                   <div
-                    onClick={() => setLightboxIndex(idx)}
-                    className="relative aspect-[4/5] bg-[#EFE7DB] overflow-hidden cursor-zoom-in"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#141210]/45 via-transparent to-transparent"
+                  />
+
+                  {/* ICON-ONLY FLOATING FROSTED GLASS CAPSULE (Heart — BookOpen — PenLine) */}
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute bottom-2.5 right-2.5 z-10 backdrop-blur-md bg-[#161412]/[0.55] border border-white/20 shadow-lg rounded-full px-1.5 py-1 flex items-center gap-1"
                   >
-                    <img
-                      src={photo.smallUrl || photo.thumbUrl || photo.url}
-                      alt={`Khoảnh khắc #${editorialNum}`}
-                      loading="lazy"
-                      className="w-full h-full object-cover object-[50%_18%] group-hover:scale-[1.02] transition-transform duration-500 ease-out"
-                    />
-
-                    {/* Subtle Editorial Index Number on Hover (Zero Technical Filename) */}
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#161412]/55 backdrop-blur-sm text-[#FAF7F2]/90 font-serif text-[11px] tracking-wider opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                      {editorialNum}
-                    </span>
-
-                    {/* Selected Refined Corner Badges Top-Right */}
-                    {(isFav || isPrint) && (
-                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1 pointer-events-none">
-                        {isFav && (
-                          <span className="w-6 h-6 rounded-full bg-[#8B2635]/95 text-white flex items-center justify-center shadow-sm">
-                            <Heart className="w-3 h-3 fill-current" strokeWidth={1.6} />
-                          </span>
-                        )}
-                        {isPrint && (
-                          <span className="w-6 h-6 rounded-full bg-[#1C1917]/95 text-[#E5C99B] border border-[#A68256]/60 flex items-center justify-center shadow-sm">
-                            <BookOpen className="w-3 h-3" strokeWidth={1.6} />
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Trio Action Bar: Yêu thích — In — Ghi chú */}
-                  <div className="grid grid-cols-3 gap-1.5 p-2.5 bg-[#FAF8F5] border-t border-[#EFE9E0]">
                     <button
                       type="button"
                       disabled={isLocked}
+                      title="Yêu thích"
+                      aria-label="Yêu thích"
                       onClick={() => updateSelection(photo.fileName, { retouch: !isFav })}
-                      className={`py-2 px-1 rounded-lg text-[10px] sm:text-[11px] font-medium border flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
                         isFav
-                          ? 'bg-[#8B2635] text-white border-[#8B2635]'
-                          : 'bg-white text-[#57534E] border-[#E7E0D6] hover:border-[#8B2635]/50 hover:text-[#8B2635]'
+                          ? 'bg-[#8B2635] text-white shadow-sm'
+                          : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:text-white'
                       }`}
                     >
                       <Heart
-                        className={`w-3.5 h-3.5 shrink-0 ${isFav ? 'fill-current' : ''}`}
+                        className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`}
                         strokeWidth={1.6}
                       />
-                      <span className="truncate">Yêu thích</span>
                     </button>
 
                     <button
                       type="button"
                       disabled={isLocked}
+                      title="In Photobook"
+                      aria-label="In Photobook"
                       onClick={() => updateSelection(photo.fileName, { photobook: !isPrint })}
-                      className={`py-2 px-1 rounded-lg text-[10px] sm:text-[11px] font-medium border flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
                         isPrint
-                          ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
-                          : 'bg-white text-[#57534E] border-[#E7E0D6] hover:border-[#1C1917]/50 hover:text-[#1C1917]'
+                          ? 'bg-[#A68256] text-white shadow-sm'
+                          : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:text-white'
                       }`}
                     >
-                      <BookOpen className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
-                      <span className="truncate">In</span>
+                      <BookOpen className="w-3.5 h-3.5" strokeWidth={1.6} />
                     </button>
 
                     <button
                       type="button"
                       disabled={isLocked}
+                      title="Ghi chú chỉnh sửa"
+                      aria-label="Ghi chú chỉnh sửa"
                       onClick={() => {
                         setEditingNoteCtx({ photo, editorialNumber: editorialNum });
                         setNoteDraft(sel?.note || '');
                       }}
-                      className={`relative py-2 px-1 rounded-lg text-[10px] sm:text-[11px] font-medium border flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+                      className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
                         hasNote
-                          ? 'bg-[#F5EFE6] text-[#785A32] border-[#A68256]'
-                          : 'bg-white text-[#57534E] border-[#E7E0D6] hover:border-[#A68256] hover:text-[#785A32]'
+                          ? 'bg-[#FAF7F2] text-[#1C1917] shadow-sm'
+                          : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:text-white'
                       }`}
                     >
-                      <PenLine className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
-                      <span className="truncate">Ghi chú</span>
+                      <PenLine className="w-3.5 h-3.5" strokeWidth={1.6} />
                       {hasNote && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#A68256] absolute top-1 right-1" />
+                        <span className="w-2 h-2 rounded-full bg-[#A68256] border border-[#161412] absolute -top-0.5 -right-0.5" />
                       )}
                     </button>
                   </div>
-                </article>
+                </figure>
               );
             })}
           </div>
         )}
       </main>
 
-      {/* LUXURY FULLSCREEN LIGHTBOX (NO RAW FILENAME — EDITORIAL INDEX ONLY) */}
+      {/* LUXURY FULLSCREEN LIGHTBOX (SYNCHRONIZED ICON-ONLY FLOATING GLASS DOCK) */}
       {lightboxIndex !== null && activeLightboxPhoto && (
         <div
           className="fixed inset-0 z-50 h-[100dvh] bg-[#12100E]/[0.97] backdrop-blur-2xl flex flex-col justify-between select-none"
@@ -786,33 +812,25 @@ export default function ClientProofingPage({
           }}
         >
           {/* Top Bar */}
-          <div className="z-30 px-4 sm:px-6 py-3.5 border-b border-[#A68256]/25 flex flex-wrap items-center justify-between gap-2 text-[#FAF7F2]">
+          <div className="z-30 px-4 sm:px-6 py-4 border-b border-white/10 flex items-center justify-between gap-2 text-[#FAF7F2]">
             <div className="flex items-center gap-2.5">
-              <span className="font-serif text-sm sm:text-base text-[#FAF7F2]">
+              <span className="font-serif text-sm sm:text-base tracking-wide text-[#FAF7F2]">
                 Ảnh {String(lightboxIndex + 1).padStart(2, '0')} /{' '}
                 {String(displayedPhotos.length).padStart(2, '0')}
               </span>
-              <span className="text-stone-600 hidden sm:inline">•</span>
+              <span className="text-stone-600 hidden sm:inline">·</span>
               <span className="text-xs text-[#D4B996] hidden sm:inline font-serif italic">
                 {gallery?.coupleName}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3 text-xs">
-              <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-[#FAF7F2] font-mono">
-                <Heart className="w-3 h-3 text-[#E5C99B] fill-current" />
-                {favCount}/{gallery?.maxRetouch || 60}
-              </span>
-              <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-stone-200 font-mono">
-                <BookOpen className="w-3 h-3" />
-                {printCount}/{gallery?.maxPhotobook || 40}
-              </span>
-
+            <div className="flex items-center gap-2 text-xs">
               {gallery?.allowDownload && (
                 <a
                   href={`/api/proofing/${code}/download?file=${encodeURIComponent(
                     activeLightboxPhoto.fileName
                   )}&idx=${photoIndexMap.get(activeLightboxPhoto.fileName) || lightboxIndex + 1}`}
+                  title="Tải ảnh chất lượng cao (.JPG)"
                   className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-[#A68256] border border-white/15 inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
@@ -823,6 +841,7 @@ export default function ClientProofingPage({
               <button
                 type="button"
                 onClick={() => setIsZoomed((z) => !z)}
+                title={isZoomed ? 'Thu nhỏ' : 'Phóng to 1.8x'}
                 className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {isZoomed ? (
@@ -830,22 +849,22 @@ export default function ClientProofingPage({
                 ) : (
                   <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.6} />
                 )}
-                <span className="hidden sm:inline">{isZoomed ? 'Thu nhỏ' : 'Zoom 1.8x'}</span>
+                <span className="hidden sm:inline">{isZoomed ? 'Thu nhỏ' : '1.8x'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setLightboxIndex(null)}
-                className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 inline-flex items-center gap-1 cursor-pointer"
+                aria-label="Đóng trình xem ảnh"
+                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center cursor-pointer"
               >
-                <span className="hidden sm:inline text-[11px] font-mono">ESC</span>
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
           {/* Main Image Canvas */}
-          <div className="relative flex-1 flex items-center justify-center overflow-hidden px-3 sm:px-16 py-3">
+          <div className="relative flex-1 flex items-center justify-center overflow-hidden px-3 sm:px-16 py-4">
             <button
               type="button"
               aria-label="Ảnh trước"
@@ -868,7 +887,7 @@ export default function ClientProofingPage({
               <img
                 src={activeLightboxPhoto.url}
                 alt={`Ảnh ${lightboxIndex + 1}`}
-                className={`max-h-[68dvh] max-w-full rounded-xl border border-white/10 shadow-2xl object-contain transition-transform duration-300 ${
+                className={`max-h-[72dvh] max-w-full rounded-lg border border-white/10 shadow-2xl object-contain transition-transform duration-300 ${
                   isZoomed ? 'scale-[1.8] cursor-zoom-out' : 'scale-100 cursor-zoom-in'
                 }`}
               />
@@ -888,64 +907,18 @@ export default function ClientProofingPage({
             </button>
           </div>
 
-          {/* Floating Glass Dock: Yêu thích — In Photobook — Ghi chú chỉnh sửa */}
-          <div className="z-30 px-4 py-3.5 border-t border-[#A68256]/25 bg-[#161412]/90 backdrop-blur-xl">
-            <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={isLocked}
-                  onClick={() => {
-                    const sel = selections[activeLightboxPhoto.fileName];
-                    updateSelection(activeLightboxPhoto.fileName, {
-                      retouch: !isRetouchSelected(sel),
-                    });
-                  }}
-                  className={`flex-1 sm:flex-none px-4 py-2.5 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer disabled:opacity-50 ${
-                    isRetouchSelected(selections[activeLightboxPhoto.fileName])
-                      ? 'bg-[#8B2635] text-white border-[#8B2635]'
-                      : 'bg-white/10 text-stone-200 border-white/20 hover:border-[#A68256]'
-                  }`}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 ${
-                      isRetouchSelected(selections[activeLightboxPhoto.fileName])
-                        ? 'fill-current'
-                        : ''
-                    }`}
-                    strokeWidth={1.6}
-                  />
-                  <span>Yêu thích</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isLocked}
-                  onClick={() => {
-                    const sel = selections[activeLightboxPhoto.fileName];
-                    updateSelection(activeLightboxPhoto.fileName, {
-                      photobook: !Boolean(sel?.photobook),
-                    });
-                  }}
-                  className={`flex-1 sm:flex-none px-4 py-2.5 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer disabled:opacity-50 ${
-                    selections[activeLightboxPhoto.fileName]?.photobook
-                      ? 'bg-[#FAF7F2] text-[#1C1917] border-[#FAF7F2]'
-                      : 'bg-white/10 text-stone-200 border-white/20 hover:border-[#A68256]'
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" strokeWidth={1.6} />
-                  <span>In Photobook</span>
-                </button>
-              </div>
-
-              <div className="flex-1 flex items-center gap-2">
+          {/* Bottom Icon-Only Floating Glass Capsule + Collapsible Retouch Note Drawer */}
+          <div className="z-30 px-4 pb-5 pt-2 flex flex-col items-center gap-3">
+            {isLightboxNoteOpen && (
+              <div className="w-full max-w-md p-2.5 rounded-2xl bg-[#1C1917]/95 border border-[#A68256]/40 backdrop-blur-xl shadow-2xl flex items-center gap-2">
                 <input
                   type="text"
+                  autoFocus
                   disabled={isLocked}
                   value={lightboxNoteDraft}
                   onChange={(e) => setLightboxNoteDraft(e.target.value)}
                   placeholder="Ghi chú chỉnh sửa riêng cho ảnh này..."
-                  className="flex-1 px-4 py-2 rounded-full bg-white/10 border border-white/20 text-xs text-white placeholder:text-stone-400 focus:outline-none focus:border-[#D4B996] disabled:opacity-50"
+                  className="flex-1 px-3.5 py-2 rounded-full bg-white/10 border border-white/15 text-xs text-white placeholder:text-stone-400 focus:outline-none focus:border-[#D4B996]"
                 />
                 {!isLocked && (
                   <button
@@ -954,21 +927,90 @@ export default function ClientProofingPage({
                       updateSelection(activeLightboxPhoto.fileName, {
                         note: lightboxNoteDraft,
                       });
-                      showToast('Đã lưu ghi chú chỉnh sửa cho ảnh này!');
+                      setIsLightboxNoteOpen(false);
+                      showToast('Đã lưu ghi chú chỉnh sửa!');
                     }}
-                    className="px-4 py-2 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    className="px-4 py-2 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Lưu</span>
                   </button>
                 )}
               </div>
+            )}
+
+            <div className="backdrop-blur-xl bg-[#161412]/75 border border-white/20 shadow-2xl rounded-full px-3 py-2 flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isLocked}
+                title="Yêu thích"
+                aria-label="Yêu thích"
+                onClick={() => {
+                  const sel = selections[activeLightboxPhoto.fileName];
+                  updateSelection(activeLightboxPhoto.fileName, {
+                    retouch: !isRetouchSelected(sel),
+                  });
+                }}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
+                  isRetouchSelected(selections[activeLightboxPhoto.fileName])
+                    ? 'bg-[#8B2635] text-white shadow-md'
+                    : 'text-[#FAF7F2]/90 hover:bg-white/15'
+                }`}
+              >
+                <Heart
+                  className={`w-4 h-4 ${
+                    isRetouchSelected(selections[activeLightboxPhoto.fileName])
+                      ? 'fill-current'
+                      : ''
+                  }`}
+                  strokeWidth={1.6}
+                />
+              </button>
+
+              <button
+                type="button"
+                disabled={isLocked}
+                title="In Photobook"
+                aria-label="In Photobook"
+                onClick={() => {
+                  const sel = selections[activeLightboxPhoto.fileName];
+                  updateSelection(activeLightboxPhoto.fileName, {
+                    photobook: !Boolean(sel?.photobook),
+                  });
+                }}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
+                  selections[activeLightboxPhoto.fileName]?.photobook
+                    ? 'bg-[#A68256] text-white shadow-md'
+                    : 'text-[#FAF7F2]/90 hover:bg-white/15'
+                }`}
+              >
+                <BookOpen className="w-4 h-4" strokeWidth={1.6} />
+              </button>
+
+              <button
+                type="button"
+                disabled={isLocked}
+                title="Ghi chú chỉnh sửa"
+                aria-label="Ghi chú chỉnh sửa"
+                onClick={() => setIsLightboxNoteOpen((open) => !open)}
+                className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
+                  Boolean(selections[activeLightboxPhoto.fileName]?.note?.trim()) ||
+                  isLightboxNoteOpen
+                    ? 'bg-[#FAF7F2] text-[#1C1917] shadow-md'
+                    : 'text-[#FAF7F2]/90 hover:bg-white/15'
+                }`}
+              >
+                <PenLine className="w-4 h-4" strokeWidth={1.6} />
+                {Boolean(selections[activeLightboxPhoto.fileName]?.note?.trim()) && (
+                  <span className="w-2 h-2 rounded-full bg-[#A68256] border border-[#161412] absolute top-1 right-1" />
+                )}
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* RETOUCH NOTE MODAL (FROM GRID — EDITORIAL NUMBER ONLY) */}
+      {/* RETOUCH NOTE MODAL (FROM MASONRY GRID) */}
       {editingNoteCtx && (
         <div
           className="fixed inset-0 z-50 bg-[#141210]/70 backdrop-blur-sm flex items-center justify-center p-4"
@@ -976,7 +1018,7 @@ export default function ClientProofingPage({
             if (e.target === e.currentTarget) setEditingNoteCtx(null);
           }}
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl bg-[#FBF9F5] border border-[#A68256]/35 p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="font-serif text-lg text-[#1C1917]">
                 Ghi Chú Chỉnh Sửa — Ảnh #{editingNoteCtx.editorialNumber}
@@ -1000,7 +1042,7 @@ export default function ClientProofingPage({
               <button
                 type="button"
                 onClick={() => setEditingNoteCtx(null)}
-                className="px-4 py-2 rounded-full border border-stone-200 text-xs text-[#57534E] cursor-pointer"
+                className="px-4 py-2 rounded-full border border-[#D6CEC2] text-xs text-[#57534E] cursor-pointer"
               >
                 Hủy
               </button>
@@ -1011,7 +1053,7 @@ export default function ClientProofingPage({
                   setEditingNoteCtx(null);
                   showToast('Đã lưu ghi chú chỉnh sửa!');
                 }}
-                className="px-5 py-2 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold cursor-pointer"
+                className="px-5 py-2 rounded-full bg-[#141210] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-medium cursor-pointer transition-colors"
               >
                 Lưu Ghi Chú
               </button>
@@ -1028,11 +1070,11 @@ export default function ClientProofingPage({
             if (e.target === e.currentTarget) setIsResetModalOpen(false);
           }}
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl bg-[#FBF9F5] border border-[#A68256]/35 p-6 space-y-4 shadow-2xl">
             <h3 className="font-serif text-xl text-[#1C1917]">
               Đặt Lại Tất Cả Lựa Chọn?
             </h3>
-            <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed font-light">
               Bạn có chắc muốn xóa toàn bộ ảnh <strong>Yêu thích</strong>,{' '}
               <strong>In Photobook</strong> và <strong>Ghi chú</strong> đã chọn để chọn lại từ đầu?
             </p>
@@ -1048,7 +1090,7 @@ export default function ClientProofingPage({
                 type="button"
                 disabled={isResetting}
                 onClick={handleResetAllSelections}
-                className="px-5 py-2 rounded-full bg-[#8B2635] hover:bg-[#701D2A] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="px-5 py-2 rounded-full bg-[#8B2635] hover:bg-[#701D2A] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {isResetting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Xác Nhận Đặt Lại</span>
@@ -1068,12 +1110,12 @@ export default function ClientProofingPage({
         >
           <form
             onSubmit={handleFinalSubmit}
-            className="w-full max-w-md rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-md rounded-2xl bg-[#FBF9F5] border border-[#A68256]/35 p-6 space-y-4 shadow-2xl"
           >
             <h3 className="font-serif text-xl text-[#1C1917]">
               Xác Nhận Gửi Danh Sách Chọn Ảnh
             </h3>
-            <div className="p-3.5 rounded-xl bg-[#F3ECE1] border border-[#A68256]/30 text-xs space-y-1.5 text-[#2C241E]">
+            <div className="p-4 rounded-xl bg-[#F3ECE1] border border-[#A68256]/30 text-xs space-y-1.5 text-[#2C241E]">
               <p>
                 ♡ Yêu thích (Chỉnh ảnh): <strong>{favCount} / {gallery?.maxRetouch || 60}</strong> ảnh
               </p>
@@ -1100,7 +1142,7 @@ export default function ClientProofingPage({
               <button
                 type="button"
                 onClick={() => setIsSubmitModalOpen(false)}
-                className="px-4 py-2 rounded-full border border-stone-200 text-xs text-[#57534E] cursor-pointer"
+                className="px-4 py-2 rounded-full border border-[#D6CEC2] text-xs text-[#57534E] cursor-pointer"
               >
                 Xem Lại
               </button>
