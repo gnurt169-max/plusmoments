@@ -44,6 +44,8 @@ interface PhotoItem {
   thumbUrl: string;
   smallUrl: string;
   sizeBytes?: number;
+  width?: number;
+  height?: number;
 }
 
 interface SelectionState {
@@ -101,6 +103,70 @@ export default function ClientProofingPage({
   const [isLightboxNoteOpen, setIsLightboxNoteOpen] = useState(false);
   const [lightboxNoteDraft, setLightboxNoteDraft] = useState('');
   const touchStartXRef = useRef<number | null>(null);
+
+  // Zero-CLS Deterministic Masonry State + Client Dimension Cache
+  const [colCount, setColCount] = useState(4);
+  const [dimCache, setDimCache] = useState<Record<string, { w: number; h: number }>>({});
+  const [loadedMap, setLoadedMap] = useState<Record<string, boolean>>({});
+  const dimPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Responsive column count (2 mobile, 3 tablet, 4 desktop)
+  useEffect(() => {
+    const syncCols = () => {
+      const w = window.innerWidth;
+      if (w < 768) setColCount(2);
+      else if (w < 1024) setColCount(3);
+      else setColCount(4);
+    };
+    syncCols();
+    window.addEventListener('resize', syncCols);
+    return () => window.removeEventListener('resize', syncCols);
+  }, []);
+
+  // Load cached photo dimensions from localStorage on project load
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const storageKey = `plusmoments_proofing_ratios_${gallery?.id || code}`;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          setDimCache((prev) => ({ ...parsed, ...prev }));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [gallery?.id, code]);
+
+  const handlePhotoLoaded = useCallback(
+    (fileName: string, imgEl: HTMLImageElement) => {
+      setLoadedMap((prev) => (prev[fileName] ? prev : { ...prev, [fileName]: true }));
+      const nw = imgEl.naturalWidth;
+      const nh = imgEl.naturalHeight;
+      if (!nw || !nh) return;
+
+      setDimCache((prev) => {
+        const existing = prev[fileName];
+        if (existing && existing.w === nw && existing.h === nh) return prev;
+        const next = { ...prev, [fileName]: { w: nw, h: nh } };
+
+        if (dimPersistTimerRef.current) clearTimeout(dimPersistTimerRef.current);
+        dimPersistTimerRef.current = setTimeout(() => {
+          try {
+            const storageKey = `plusmoments_proofing_ratios_${gallery?.id || code}`;
+            localStorage.setItem(storageKey, JSON.stringify(next));
+          } catch {
+            // ignore quota errors
+          }
+        }, 400);
+
+        return next;
+      });
+    },
+    [gallery?.id, code]
+  );
 
   const showToast = useCallback((text: string, type: 'info' | 'warn' = 'info') => {
     setToast({ text, type });
@@ -215,6 +281,32 @@ export default function ClientProofingPage({
       return true;
     });
   }, [photos, selections, activeFilter]);
+
+  // Deterministic Balanced Column Masonry (Zero CSS columns-* reflow)
+  const masonryColumns = useMemo(() => {
+    const cols: Array<Array<{ photo: PhotoItem; displayIdx: number; w: number; h: number }>> =
+      Array.from({ length: colCount }, () => []);
+    const heights = new Array(colCount).fill(0);
+
+    displayedPhotos.forEach((photo, displayIdx) => {
+      const cached = dimCache[photo.fileName];
+      const w = cached?.w || photo.width || 3;
+      const h = cached?.h || photo.height || 4;
+      const ratioHeight = h / Math.max(1, w);
+
+      // Find shortest column deterministically
+      let targetCol = 0;
+      for (let c = 1; c < colCount; c++) {
+        if (heights[c] < heights[targetCol]) {
+          targetCol = c;
+        }
+      }
+      cols[targetCol].push({ photo, displayIdx, w, h });
+      heights[targetCol] += ratioHeight;
+    });
+
+    return cols;
+  }, [displayedPhotos, colCount, dimCache]);
 
   const updateSelection = useCallback(
     async (
@@ -663,7 +755,7 @@ export default function ClientProofingPage({
           )}
         </nav>
 
-        {/* HAUTE COUTURE EDITORIAL MASONRY LOOKBOOK (NATURAL ASPECT RATIO + ICON-ONLY FLOATING GLASS PILL) */}
+        {/* HAUTE COUTURE DETERMINISTIC ZERO-CLS MASONRY LOOKBOOK */}
         {displayedPhotos.length === 0 ? (
           <div className="py-24 text-center space-y-3">
             <p className="font-serif text-2xl font-light text-[#1C1917]">
@@ -678,108 +770,124 @@ export default function ClientProofingPage({
             </button>
           </div>
         ) : (
-          <div className="columns-2 md:columns-3 lg:columns-4 gap-5 sm:gap-6">
-            {displayedPhotos.map((photo, idx) => {
-              const sel = selections[photo.fileName];
-              const isFav = isRetouchSelected(sel);
-              const isPrint = Boolean(sel?.photobook);
-              const hasNote = Boolean(sel?.note?.trim());
-              const editorialNum = String(photoIndexMap.get(photo.fileName) || idx + 1).padStart(
-                2,
-                '0'
-              );
+          <div className="flex items-start gap-4 sm:gap-5 lg:gap-6">
+            {masonryColumns.map((columnItems, colIdx) => (
+              <div key={colIdx} className="flex-1 min-w-0 flex flex-col gap-4 sm:gap-5 lg:gap-6">
+                {columnItems.map(({ photo, displayIdx, w, h }) => {
+                  const sel = selections[photo.fileName];
+                  const isFav = isRetouchSelected(sel);
+                  const isPrint = Boolean(sel?.photobook);
+                  const hasNote = Boolean(sel?.note?.trim());
+                  const editorialNum = String(
+                    photoIndexMap.get(photo.fileName) || displayIdx + 1
+                  ).padStart(2, '0');
+                  const isEager = displayIdx < 12;
+                  const isLoaded = Boolean(loadedMap[photo.fileName]);
 
-              return (
-                <figure
-                  key={photo.fileName}
-                  onClick={() => setLightboxIndex(idx)}
-                  className={`break-inside-avoid mb-5 sm:mb-6 relative rounded-lg overflow-hidden bg-[#EFE7DB] cursor-zoom-in group shadow-[0_12px_36px_rgba(24,20,16,0.06)] transition-all duration-500 ${
-                    isFav || isPrint
-                      ? 'ring-1 ring-[#A68256] shadow-[0_14px_40px_rgba(166,130,86,0.16)]'
-                      : ''
-                  }`}
-                >
-                  {/* Natural Aspect Ratio Wedding Photo */}
-                  <img
-                    src={photo.smallUrl || photo.thumbUrl || photo.url}
-                    alt={`Khoảnh khắc #${editorialNum}`}
-                    loading="lazy"
-                    className="w-full h-auto block transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-                  />
-
-                  {/* Subtle Editorial Index Number Top-Left on Hover */}
-                  <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#141210]/45 backdrop-blur-sm text-[#FAF7F2]/90 font-serif text-[11px] tracking-wider opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
-                    {editorialNum}
-                  </span>
-
-                  {/* Subtle Bottom Vignette for Glass Pill Contrast */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#141210]/45 via-transparent to-transparent"
-                  />
-
-                  {/* ICON-ONLY FLOATING FROSTED GLASS CAPSULE (Heart — BookOpen — PenLine) */}
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="absolute bottom-2.5 right-2.5 z-10 backdrop-blur-md bg-[#161412]/[0.55] border border-white/20 shadow-lg rounded-full px-1.5 py-1 flex items-center gap-1"
-                  >
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      title="Yêu thích"
-                      aria-label="Yêu thích"
-                      onClick={() => updateSelection(photo.fileName, { retouch: !isFav })}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
-                        isFav
-                          ? 'bg-[#8B2635] text-white shadow-sm'
-                          : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:text-white'
+                  return (
+                    <figure
+                      key={photo.fileName}
+                      onClick={() => setLightboxIndex(displayIdx)}
+                      style={{ aspectRatio: `${w} / ${h}` }}
+                      className={`relative w-full rounded-lg overflow-hidden bg-[#EFECE6] cursor-zoom-in group shadow-[0_12px_36px_rgba(24,20,16,0.06)] transition-shadow duration-300 ${
+                        isFav || isPrint
+                          ? 'ring-2 ring-[#A68256] shadow-[0_14px_40px_rgba(166,130,86,0.2)]'
+                          : ''
                       }`}
                     >
-                      <Heart
-                        className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`}
-                        strokeWidth={1.6}
+                      {/* Natural Aspect Ratio Wedding Photo — Zero Flicker */}
+                      <img
+                        src={photo.smallUrl || photo.thumbUrl || photo.url}
+                        alt={`Khoảnh khắc #${editorialNum}`}
+                        loading={isEager ? 'eager' : 'lazy'}
+                        decoding="async"
+                        fetchPriority={isEager ? 'high' : 'auto'}
+                        onLoad={(e) => handlePhotoLoaded(photo.fileName, e.currentTarget)}
+                        ref={(el) => {
+                          if (el && el.complete && el.naturalWidth > 0 && !loadedMap[photo.fileName]) {
+                            handlePhotoLoaded(photo.fileName, el);
+                          }
+                        }}
+                        className={`w-full h-full object-cover transition-[opacity,transform] duration-500 ease-out group-hover:scale-[1.02] ${
+                          isLoaded ? 'opacity-100' : 'opacity-0'
+                        }`}
                       />
-                    </button>
 
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      title="In Photobook"
-                      aria-label="In Photobook"
-                      onClick={() => updateSelection(photo.fileName, { photobook: !isPrint })}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
-                        isPrint
-                          ? 'bg-[#A68256] text-white shadow-sm'
-                          : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:text-white'
-                      }`}
-                    >
-                      <BookOpen className="w-3.5 h-3.5" strokeWidth={1.6} />
-                    </button>
+                      {/* Subtle Editorial Index Number Top-Left on Hover */}
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#141210]/45 backdrop-blur-sm text-[#FAF7F2]/90 font-serif text-[11px] tracking-wider opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
+                        {editorialNum}
+                      </span>
 
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      title="Ghi chú chỉnh sửa"
-                      aria-label="Ghi chú chỉnh sửa"
-                      onClick={() => {
-                        setEditingNoteCtx({ photo, editorialNumber: editorialNum });
-                        setNoteDraft(sel?.note || '');
-                      }}
-                      className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
-                        hasNote
-                          ? 'bg-[#FAF7F2] text-[#1C1917] shadow-sm'
-                          : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:text-white'
-                      }`}
-                    >
-                      <PenLine className="w-3.5 h-3.5" strokeWidth={1.6} />
-                      {hasNote && (
-                        <span className="w-2 h-2 rounded-full bg-[#A68256] border border-[#161412] absolute -top-0.5 -right-0.5" />
-                      )}
-                    </button>
-                  </div>
-                </figure>
-              );
-            })}
+                      {/* Subtle Bottom Gradient (25% height) for White Wedding Dress Contrast */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/40 via-black/10 to-transparent"
+                      />
+
+                      {/* CENTER-ALIGNED ATELIER FLOATING GLASS DOCK (Heart — BookOpen — PenLine) */}
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 bg-[#161412]/[0.65] backdrop-blur-xl border border-white/20 shadow-[0_10px_28px_rgba(0,0,0,0.3)] rounded-full px-2.5 py-1.5 flex items-center gap-2"
+                      >
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          title="Yêu thích"
+                          aria-label="Yêu thích"
+                          onClick={() => updateSelection(photo.fileName, { retouch: !isFav })}
+                          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
+                            isFav
+                              ? 'bg-[#8B2635] text-white shadow-sm'
+                              : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
+                          }`}
+                        >
+                          <Heart
+                            className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFav ? 'fill-current' : ''}`}
+                            strokeWidth={1.6}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          title="In Photobook"
+                          aria-label="In Photobook"
+                          onClick={() => updateSelection(photo.fileName, { photobook: !isPrint })}
+                          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
+                            isPrint
+                              ? 'bg-[#A68256] text-white shadow-sm'
+                              : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
+                          }`}
+                        >
+                          <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          title="Ghi chú chỉnh sửa"
+                          aria-label="Ghi chú chỉnh sửa"
+                          onClick={() => {
+                            setEditingNoteCtx({ photo, editorialNumber: editorialNum });
+                            setNoteDraft(sel?.note || '');
+                          }}
+                          className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
+                            hasNote
+                              ? 'bg-[#FAF7F2] text-[#1C1917] shadow-sm'
+                              : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
+                          }`}
+                        >
+                          <PenLine className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
+                          {hasNote && (
+                            <span className="w-2 h-2 rounded-full bg-[#A68256] border border-[#161412] absolute -top-0.5 -right-0.5" />
+                          )}
+                        </button>
+                      </div>
+                    </figure>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         )}
       </main>

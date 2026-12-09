@@ -1,11 +1,11 @@
 ---
 name: albumse-client-proofing
-description: Quy chuẩn thiết kế và triển khai hệ thống Quản Lý & Trả Ảnh Khách Hàng (/admin/proofing và cổng khách hàng /tra-anh/[slug] hoặc /proofing/[code]) chuẩn Haute Couture Private Lookbook cho plusmoments.vn: nguồn ảnh kép (Media Library nội bộ + Google Drive Folder), 2 hạn mức Chỉnh Ảnh (Retouch) trước In Photobook (không dùng Ngày cưới / Ảnh cổng), nút Admin Mở Khóa Cho Khách Chọn Lại, ẩn hoàn toàn tên file kỹ thuật & ô tìm kiếm, lưới Masonry bảo toàn tỷ lệ ảnh tự nhiên trên nền lụa ấm #FBF9F5, thanh lọc chữ tối giản gạch chân vàng đồng #A68256, thanh kính mờ nổi Icon-Only (Heart — BookOpen — PenLine, zero text labels), nút Đặt lại lựa chọn, xuất tải file .JPG chất lượng cao và Haute Couture Lightbox. Luôn phối hợp đồng bộ với editorial-luxury-ui, mobile-luxury-ux và couture-package-lightbox.
+description: Quy chuẩn thiết kế và triển khai hệ thống Quản Lý & Trả Ảnh Khách Hàng (/admin/proofing và cổng khách hàng /tra-anh/[slug] hoặc /proofing/[code]) chuẩn Haute Couture Private Lookbook cho plusmoments.vn: nguồn ảnh kép (Media Library nội bộ + Google Drive Folder), 2 hạn mức Chỉnh Ảnh (Retouch) trước In Photobook (không dùng Ngày cưới / Ảnh cổng), nút Admin Mở Khóa Cho Khách Chọn Lại, ẩn hoàn toàn tên file kỹ thuật & ô tìm kiếm, lưới Deterministic Zero-CLS Balanced Column Masonry (cấm CSS columns-*, dùng aspectRatio cố định + cache kích thước localStorage proofing_dims_{projectId} + immutable cache), thanh lọc chữ tối giản gạch chân vàng đồng #A68256, cụm 3 icon kính mờ căn giữa đáy ảnh (Center-Aligned Atelier Glass Dock: Heart — BookOpen — PenLine), nút Đặt lại lựa chọn, xuất tải .JPG chất lượng cao và Haute Couture Lightbox. Luôn phối hợp đồng bộ với editorial-luxury-ui, mobile-luxury-ux và couture-package-lightbox.
 ---
 
-# Haute Couture Private Lookbook Proofing Standard (`albumse-client-proofing`)
+# Haute Couture Zero-CLS Client Photo Proofing Standard (`albumse-client-proofing`)
 
-Quy chuẩn kiến trúc, giao diện và nghiệp vụ hậu kỳ Studio cho hệ thống **Trả Ảnh & Chọn Ảnh Khách Hàng** của `plusmoments.vn` (`/admin/proofing` và cổng khách hàng `/tra-anh/[slug]` / `/proofing/[code]`), đạt chuẩn **Haute Couture Private Lookbook** (`editorial-luxury-ui`, `mobile-luxury-ux`, `couture-package-lightbox`).
+Quy chuẩn kiến trúc, hiệu năng hiển thị và thẩm mỹ phòng triển lãm cho hệ thống **Trả Ảnh & Chọn Ảnh Khách Hàng** của `plusmoments.vn` (`/admin/proofing` và cổng khách hàng `/tra-anh/[slug]` / `/proofing/[code]`), đạt chuẩn **Haute Couture Private Lookbook** (`editorial-luxury-ui`, `mobile-luxury-ux`, `couture-package-lightbox`).
 
 ---
 
@@ -20,7 +20,7 @@ Quy chuẩn kiến trúc, giao diện và nghiệp vụ hậu kỳ Studio cho h�
 
 ### 1.2. Kiến Trúc Nguồn Ảnh Kép (Dual Media Source)
 1. **Kho Lưu Trữ Media Nội Bộ (`MEDIA_FOLDER`):** Chọn thư mục từ `MediaFolder`, hiển thị chính xác `{count} ảnh • {formattedSize}`.
-2. **Link Thư Mục Google Drive (`GOOGLE_DRIVE`):** Dán URL thư mục Google Drive công khai, bấm **`Quét Thư Mục`** (`POST /api/admin/proofing/scan-drive`) hiển thị số lượng ảnh hợp lệ + thumbnail xem trước; phục vụ ảnh duyệt nhanh qua proxy cache `/api/media/drive-image/[fileId]`.
+2. **Link Thư Mục Google Drive (`GOOGLE_DRIVE`):** Dán URL thư mục Google Drive công khai, bấm **`Quét Thư Mục`** (`POST /api/admin/proofing/scan-drive`) hiển thị số lượng ảnh hợp lệ + thumbnail xem trước; phục vụ ảnh duyệt nhanh qua proxy `/api/media/drive-image/[fileId]` kèm header `Cache-Control: public, max-age=31536000, immutable`.
 
 ### 1.3. Luồng Admin Mở Khóa Cho Khách Chọn Lại (Re-Open Status)
 - Khi khách đã bấm chốt (`SUBMITTED` / `COMPLETED`), Admin có nút trực tiếp **`🔓 Mở Khóa Cho Khách Chọn Lại`** gọi `PATCH /api/admin/proofing/[id]` với `{ status: "OPEN" }`.
@@ -28,26 +28,29 @@ Quy chuẩn kiến trúc, giao diện và nghiệp vụ hậu kỳ Studio cho h�
 
 ---
 
-## 2. Trải Nghiệm Cổng Khách Hàng `/tra-anh/[slug]` Chuẩn Haute Couture Private Lookbook
+## 2. Kiến Trúc Lưới Ảnh Cố Định Zero-CLS & Căn Giữa Kính Mờ (Client Lookbook)
 
-### 2.1. Zero Technical Noise & Thẩm Mỹ Triển Lãm
-- **Ẩn hoàn toàn chuỗi tên file kỹ thuật** (`.webp`, timestamp, `IMG_xxxx.JPG`...) khỏi lưới ảnh, modal Ghi chú và thanh tiêu đề Lightbox của khách hàng; tên file gốc chỉ lưu ngầm trong database để Admin xuất danh sách lọc Lightroom/Finder.
-- **Loại bỏ hoàn toàn ô tìm kiếm tên file** và các dòng hướng dẫn phím tắt thô cứng khỏi giao diện khách hàng.
-- **Bảng màu Quiet Luxury:** Nền lụa ấm `#FBF9F5`, thanh Header tinh xảo (`bg-[#161412]/[0.95] backdrop-blur-xl`) với typography Serif thanh mảnh.
-- **Thanh lọc dạng chữ tối giản gạch chân vàng đồng:** Thay các nút viên thuốc (pill) thô cứng bằng hệ tab chữ thanh lịch (`Tất Cả`, `Yêu Thích`, `In Photobook`, `Có Ghi Chú`, `Chưa Chọn`) có gạch chân vàng đồng `#A68256` (`border-b-2 border-[#A68256]`) cho tab đang chọn; đặt nút **`↺ Đặt lại tất cả`** gọn gàng ở bên phải (chỉ hiện khi có ≥ 1 lựa chọn và trạng thái `OPEN`, kèm hộp thoại xác nhận).
+### 2.1. Zero-CLS Deterministic Balanced Column Masonry + Client Dimension Cache
+- **Cấm tuyệt đối dùng CSS `columns-*` thuần túy** (vì trình duyệt tự phân bổ lại ảnh giữa các cột khi ảnh load xong gây nhảy cột và chớp giật mạnh mỗi lần reload).
+- **Thuật toán Chia Cột Cố Định (Deterministic Balanced Column Masonry):**
+  - Chia ảnh vào mảng cột tường minh (`2` cột trên Mobile `< 768px`, `3` cột trên Tablet `768–1023px`, `4` cột trên Desktop `≥ 1024px`) theo chiều cao tích lũy ngắn nhất (`shortest-column-first`) dựa trên tỷ lệ `width / height` từ DB hoặc cache kích thước trong `localStorage` (`proofing_dims_{projectId}`).
+  - Mỗi khung ảnh bắt buộc khai báo sẵn `style={{ aspectRatio: \`${w} / ${h}\` }}` (mặc định `3 / 4` cho ảnh đứng, `4 / 3` cho ảnh ngang nếu chưa có dữ liệu lần đầu; ngay khi `onLoad` lấy `naturalWidth` / `naturalHeight`, lưu vĩnh viễn vào `localStorage` `proofing_dims_{projectId}`).
+  - Đặt nền placeholder màu lụa ấm `#EFECE6` để **bố cục giữ nguyên 100% qua mọi lần reload trang và không bao giờ bị nhảy hay chớp hình**.
+- **Tối ưu tốc độ tải ảnh:**
+  - Bật `loading="eager"` cho **12 ảnh đầu tiên** (above-the-fold), `loading="lazy"` cho các ảnh sau, kèm `decoding="async"`.
+  - Proxy ảnh Google Drive (`/api/media/drive-image/[fileId]`) trả về `Cache-Control: public, max-age=31536000, immutable`.
 
-### 2.2. Lưới Ảnh Masonry / Editorial Lookbook Thoáng Đãng
-- **Không nhốt ảnh trong hộp thẻ trắng có viền dày nặng nề.**
-- Sử dụng bố cục **Masonry (`columns-2 sm:columns-3 lg:columns-4 gap-5 sm:gap-6`)** giữ nguyên tỷ lệ gốc tự nhiên (`w-full h-auto`) để ảnh đứng và ảnh ngang hòa quyện mềm mại như một ấn phẩm tạp chí cưới, bo góc nhẹ `rounded-lg`.
-- **Hiệu ứng chọn tinh tế:** Khi ảnh được chọn *Yêu thích* hoặc *In*, hiển thị đường viền ánh vàng đồng mảnh `ring-1 ring-[#A68256]` cùng chỉ báo tinh tế, không làm rối khung hình.
+### 2.2. Cụm 3 Icon Căn Giữa Đáy Ảnh (`Center-Aligned Atelier Glass Dock`)
+- **Tuyệt đối không hiển thị chữ chú thích** (`Yêu thích`, `In`, `Ghi chú`) và **ẩn hoàn toàn tên file kỹ thuật** (`.webp`, `IMG_...`) cùng ô tìm kiếm trên giao diện khách hàng.
+- Đặt cụm **3 Icon (`Heart` — `BookOpen` — `PenLine`)** ở **chính giữa cạnh dưới bên trong khung ảnh** (`bottom-3.5 left-1/2 -translate-x-1/2 z-20`):
+  - **Lớp dải gradient mờ siêu nhẹ ở 25% đáy ảnh:** `bg-gradient-to-t from-black/35 via-black/10 to-transparent pointer-events-none` để 3 icon luôn rõ nét ngay cả trên nền váy cưới trắng tinh.
+  - **Viên nang kính mờ sang trọng:** `bg-[#161412]/60 backdrop-blur-xl border border-white/20 shadow-[0_8px_24px_rgba(0,0,0,0.28)] rounded-full px-2.5 py-1.5 flex items-center gap-2`.
+  - **Kích thước & phản hồi từng nút icon (`strokeWidth={1.6}`):** `w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90`, có thuộc tính `title` (`Yêu thích`, `In Photobook`, `Ghi chú chỉnh sửa`):
+    1. **`Heart` active:** Nền đỏ rượu vang trầm `#8B2635`, trái tim tô đặc trắng sáng.
+    2. **`BookOpen` active:** Nền vàng đồng `#A68256`, icon sách trắng sắc nét.
+    3. **`PenLine` active (có ghi chú):** Nền kem `#FAF7F2`, icon `#1C1917` kèm chấm vàng đồng `#A68256` nhỏ ở góc.
 
-### 2.3. Thanh Kính Mờ Nổi Icon-Only (`Floating Frosted Glass Pill` — Zero Text Labels)
-- **Tuyệt đối không hiển thị chữ chú thích** (`Yêu thích`, `In`, `Ghi chú`) bên dưới thẻ ảnh.
-- Đặt **thanh kính mờ nổi (`backdrop-blur-md bg-[#161412]/55 border border-white/15 rounded-full`)** gọn gàng ở góc dưới bên phải (hoặc căn giữa đáy) bên trong khung ảnh, gồm đúng **3 Icon Lucide nét mảnh (`strokeWidth={1.65}`)** theo thứ tự:
-  1. **`Heart`** (Yêu thích / Chọn chỉnh ảnh — `title="Yêu thích / Chọn chỉnh ảnh"`): khi active tô đặc sắc đỏ rượu vang trầm `#8B2635` hoặc vàng đồng `#E5C99B`.
-  2. **`BookOpen`** (Chọn in Photobook — `title="Chọn in Photobook"`): khi active nổi bật sắc vàng đồng `#A68256` / kem ngà `#FAF7F2`.
-  3. **`PenLine`** (Ghi chú Retouch riêng — `title="Ghi chú chỉnh sửa"`): hiển thị chấm tròn vàng đồng `#A68256` nhỏ ở góc icon khi ảnh đã có ghi chú.
-
-### 2.4. Luxury Fullscreen Proofing Lightbox & Tải Ảnh `.JPG` Chất Lượng Cao
-- Lightbox nền than trầm `bg-[#12100E]/[0.97] backdrop-blur-2xl`, tiêu đề chỉ hiện số thứ tự (`Ảnh 01 / 101`), hỗ trợ Zoom `1.8x`, vuốt ngang cảm ứng và thanh Floating Glass Dock đồng bộ 3 thao tác (`Heart`, `BookOpen`, ô nhập ghi chú Retouch).
-- **Luôn xuất file `.jpg` chất lượng cao (`quality: 95, mozjpeg: true`)** cho cả tải lẻ từng ảnh lẫn tải `.zip` (`PlusMoments-{TenCapDoi}-{SoThuTu}.jpg`), tương thích hoàn hảo với iPhone Photos, Zalo và in ấn.
+### 2.3. Thanh Lọc Gạch Chân Vàng Đồng, Lightbox & Xuất `.JPG` Chất Lượng Cao
+- Nền chính lụa ấm `#FBF9F5`, Header `bg-[#141210]/[0.95] backdrop-blur-2xl` với tên cặp đôi Serif, bộ đếm tạp chí (`♡ X / 60 · 📖 Y / 40`) và nút **`✦ Gửi Chốt Danh Sách`**.
+- Thanh lọc chữ tối giản có gạch chân vàng đồng `#A68256` (`Tất cả`, `Yêu thích`, `In Photobook`, `Có ghi chú`, `Chưa chọn`), bên phải là nút **`↺ Đặt lại lựa chọn`** (có hộp thoại xác nhận).
+- Lightbox đồng bộ cụm **3 Icon kính mờ căn giữa đáy**, hỗ trợ Zoom `1.8x`, vuốt ngang cảm ứng và tải file `.jpg` chất lượng cao (`quality: 95, mozjpeg: true`, tên sạch `PlusMoments-{TenCapDoi}-{SoThuTu}.jpg`).
