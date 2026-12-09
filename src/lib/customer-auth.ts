@@ -1,0 +1,109 @@
+import { SignJWT, jwtVerify } from 'jose';
+import bcrypt from 'bcryptjs';
+import { cookies } from 'next/headers';
+import { prisma } from './prisma';
+
+const CUSTOMER_COOKIE_NAME = 'pm_customer_session';
+const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+
+function getJwtSecret(): Uint8Array {
+  const secret =
+    process.env.CUSTOMER_JWT_SECRET ||
+    process.env.JWT_SECRET ||
+    'plusmoments-customer-session-secret-key-2026';
+  return new TextEncoder().encode(secret);
+}
+
+export interface CustomerSessionPayload {
+  customerId: string;
+  email: string;
+  fullName: string;
+}
+
+export async function hashCustomerPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10);
+}
+
+export async function verifyCustomerPassword(
+  password: string,
+  hash: string
+): Promise<boolean> {
+  return bcrypt.compare(password, hash);
+}
+
+export async function createCustomerSessionToken(
+  payload: CustomerSessionPayload
+): Promise<string> {
+  return new SignJWT({
+    customerId: payload.customerId,
+    email: payload.email,
+    fullName: payload.fullName,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_MAX_AGE}s`)
+    .sign(getJwtSecret());
+}
+
+export async function setCustomerSessionCookie(token: string) {
+  const cookieStore = await cookies();
+  cookieStore.set(CUSTOMER_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: SESSION_MAX_AGE,
+  });
+}
+
+export async function clearCustomerSessionCookie() {
+  const cookieStore = await cookies();
+  cookieStore.set(CUSTOMER_COOKIE_NAME, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+  });
+}
+
+export async function getCustomerSession(): Promise<CustomerSessionPayload | null> {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(CUSTOMER_COOKIE_NAME)?.value;
+    if (!token) return null;
+
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    if (!payload?.customerId || typeof payload.customerId !== 'string') {
+      return null;
+    }
+
+    return {
+      customerId: payload.customerId,
+      email: String(payload.email || ''),
+      fullName: String(payload.fullName || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function getAuthenticatedCustomer() {
+  const session = await getCustomerSession();
+  if (!session) return null;
+
+  const customer = await prisma.customer.findUnique({
+    where: { id: session.customerId },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      phone: true,
+      weddingDate: true,
+      address: true,
+      createdAt: true,
+    },
+  });
+
+  return customer;
+}

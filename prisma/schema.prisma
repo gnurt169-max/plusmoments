@@ -302,6 +302,7 @@ model ServicePackage {
   albums          Album[]
   blogPosts       BlogPost[]
   orders          Order[]
+  reviews         PackageReview[]
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -588,34 +589,79 @@ model ServiceCategory {
 enum OrderStatus {
   PENDING
   PAID
+  IN_PROGRESS
+  COMPLETED
   CANCELLED
+}
+
+model Customer {
+  id           String          @id @default(cuid())
+  fullName     String
+  email        String          @unique
+  phone        String
+  passwordHash String
+  weddingDate  String?
+  address      String?
+  orders       Order[]
+  reviews      PackageReview[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([email])
+  @@index([phone])
+}
+
+model PackageReview {
+  id          String         @id @default(cuid())
+  packageId   String
+  package     ServicePackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  customerId  String?
+  customer    Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  authorName  String
+  authorEmail String?
+  rating      Int            @default(5)
+  comment     String         @db.Text
+  isApproved  Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([packageId, isApproved])
+  @@index([createdAt])
 }
 
 model Order {
   id              String          @id @default(cuid())
   orderCode       String          @unique // Mã đơn dạng PM10234
+  customerId      String?
+  customer        Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
   customerName    String
   customerEmail   String
   customerPhone   String
+  weddingDate     String?
   packageId       String?
   package         ServicePackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
   packageName     String
   amount          Int             // Số tiền cần thanh toán
-  status          OrderStatus     @default(PENDING) // PENDING, PAID, CANCELLED
+  voucherCode     String?
+  discountAmount  Int             @default(0)
+  status          OrderStatus     @default(PENDING) // PENDING, PAID, IN_PROGRESS, COMPLETED, CANCELLED
   paymentMethod   String          @default("VIETQR")
   transactionId   String?         // Mã giao dịch ngân hàng từ Webhook
   paidAt          DateTime?
   notes           String?         @db.Text
 
-  // Add-on Calculator Breakdown
+  // Add-on Calculator & Multi-Item Cart Breakdown
   basePrice           Int?        // Giá gói cơ bản ban đầu
   totalEstimatedPrice Int?        // Tổng dự toán trọn gói (Gói + Addons)
   selectedAddons      Json?       // Mảng chi tiết Addons [{ id, name, price, quantity, unit }]
+  items               Json?       // Mảng chi tiết các gói/dịch vụ trong giỏ [{ id, type, name, slug, price, quantity, coverImage }]
 
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
   @@index([orderCode])
+  @@index([customerId])
+  @@index([customerEmail])
   @@index([status])
 }
 

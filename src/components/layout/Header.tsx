@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Phone, MapPin, ArrowRight } from 'lucide-react';
+import { X, Phone, MapPin, ArrowRight, ShoppingBag, User } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
+import { useCart } from '@/context/CartContext';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { trackHotlineClick, trackZaloClick } from '@/lib/tracking';
 import { ChampagneScrollProgress, MagneticWrap } from '@/components/motion/LuxuryPrimitives';
@@ -27,6 +28,7 @@ interface HeaderProps {
 
 export function Header(props: HeaderProps) {
   const { contact } = useContact();
+  const { totalCount: cartCount } = useCart();
   const hotlineDisplay = contact.hotlineDisplay || props.hotlineDisplay || '0901 577 993';
   const hotline = contact.hotline || props.hotline || '0901577993';
   const hasPublishedBlogs = props.hasPublishedBlogs ?? false;
@@ -143,8 +145,39 @@ export function Header(props: HeaderProps) {
               })}
             </nav>
 
-            {/* 3. Khối Phải (Hotline + Nút CTA Magnetic Champagne) */}
-            <div className="shrink-0 flex items-center gap-3 xl:gap-5 ml-4 xl:ml-6">
+            {/* 3. Khối Phải (Giỏ dịch vụ + Tài khoản + Hotline + Nút CTA Magnetic Champagne) */}
+            <div className="shrink-0 flex items-center gap-2.5 xl:gap-4 ml-4 xl:ml-6">
+              <Link
+                href="/checkout"
+                aria-label={`Giỏ dịch vụ (${cartCount})`}
+                title="Giỏ dịch vụ & Đặt lịch"
+                className={`relative w-9 h-9 rounded-full inline-flex items-center justify-center border transition-colors ${
+                  isTransparentHero
+                    ? 'border-white/25 text-stone-100 hover:border-[#E5C585] hover:text-[#E5C585]'
+                    : 'border-[#A68256]/30 text-[#1C1917] hover:border-[#A68256] hover:text-[#A68256]'
+                }`}
+              >
+                <ShoppingBag className="w-4 h-4" />
+                {cartCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#A68256] text-[#FAF7F2] text-[10px] font-mono font-semibold flex items-center justify-center shadow-sm">
+                    {cartCount}
+                  </span>
+                )}
+              </Link>
+
+              <Link
+                href="/tai-khoan"
+                aria-label="Tài khoản khách hàng"
+                title="Hồ sơ & Theo dõi đơn dịch vụ"
+                className={`w-9 h-9 rounded-full inline-flex items-center justify-center border transition-colors ${
+                  isTransparentHero
+                    ? 'border-white/25 text-stone-100 hover:border-[#E5C585] hover:text-[#E5C585]'
+                    : 'border-[#A68256]/30 text-[#1C1917] hover:border-[#A68256] hover:text-[#A68256]'
+                }`}
+              >
+                <User className="w-4 h-4" />
+              </Link>
+
               <a
                 href={`tel:${cleanPhone}`}
                 onClick={() => trackHotlineClick(cleanPhone, 'header_desktop', contact.googleAdsPhoneConversionLabel)}

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
@@ -16,7 +17,13 @@ import {
   SlidersHorizontal,
   Maximize2,
   Play,
+  Search,
+  ShoppingBag,
+  Check,
+  Star,
+  X,
 } from 'lucide-react';
+import { useCart } from '@/context/CartContext';
 import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import { ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
@@ -214,8 +221,14 @@ export function BespokePricingAtelier({
   faqs,
   zaloUrl,
 }: BespokePricingAtelierProps) {
+  const { addItem, hasItem } = useCart();
   const [consultPackageName, setConsultPackageName] = useState<string | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [budgetFilter, setBudgetFilter] = useState<'ALL' | 'UNDER_15' | '15_TO_25' | 'OVER_25'>('ALL');
+  const [sortBy, setSortBy] = useState<'POPULAR' | 'PRICE_ASC' | 'PRICE_DESC'>('POPULAR');
+  const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [lightboxState, setLightboxState] = useState<{
     packageName: string;
     images: string[];
@@ -226,6 +239,34 @@ export function BespokePricingAtelier({
     video: GoogleDriveVideoItem;
     coverImage?: string;
   } | null>(null);
+
+  const availableCategories = useMemo(() => {
+    const set = new Set<string>();
+    packages.forEach((p) => {
+      if (p.category && p.category.trim()) set.add(p.category.trim());
+    });
+    return Array.from(set);
+  }, [packages]);
+
+  const formatVnd = (amount: number) =>
+    `${new Intl.NumberFormat('vi-VN').format(amount)}đ`;
+
+  const handleAddToCart = (pkg: PricingPackageData) => {
+    addItem({
+      id: pkg.id,
+      type: 'PACKAGE',
+      slug: pkg.slug,
+      name: pkg.name,
+      price: pkg.price,
+      originalPrice: pkg.originalPrice ?? null,
+      unit: pkg.unit || 'gói',
+      coverImage: pkg.coverImage || undefined,
+    });
+    setJustAddedId(pkg.id);
+    window.setTimeout(() => {
+      setJustAddedId((curr) => (curr === pkg.id ? null : curr));
+    }, 1800);
+  };
 
   const packageGalleryMap = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -364,8 +405,120 @@ export function BespokePricingAtelier({
       {/* ================================================================= */}
       <section
         id="tat-ca-goi"
-        className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 scroll-mt-36 space-y-12 md:space-y-16"
+        className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 scroll-mt-36 space-y-10 md:space-y-14"
       >
+        {/* SEARCH, FILTER & SORT TOOLBAR */}
+        {packages.length > 0 && (
+          <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 p-4 sm:p-5 shadow-[0_6px_24px_rgba(28,25,23,0.03)] space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+              {/* Keyword search */}
+              <div className="md:col-span-5 relative">
+                <Search className="w-4 h-4 text-[#A68256] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm theo tên gói, quay phim, photobook..."
+                  className="w-full pl-10 pr-9 py-2.5 rounded-full bg-[#FAF7F2] border border-[#A68256]/25 text-sm text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#A68256]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Budget filter */}
+              <div className="md:col-span-4">
+                <select
+                  aria-label="Lọc theo ngân sách"
+                  value={budgetFilter}
+                  onChange={(e) =>
+                    setBudgetFilter(
+                      e.target.value as 'ALL' | 'UNDER_15' | '15_TO_25' | 'OVER_25'
+                    )
+                  }
+                  className="w-full px-4 py-2.5 rounded-full bg-[#FAF7F2] border border-[#A68256]/25 text-xs sm:text-sm text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+                >
+                  <option value="ALL">Ngân sách: Tất cả phân khúc</option>
+                  <option value="UNDER_15">Dưới 15.000.000đ</option>
+                  <option value="15_TO_25">Từ 15.000.000đ – 25.000.000đ</option>
+                  <option value="OVER_25">Trên 25.000.000đ</option>
+                </select>
+              </div>
+
+              {/* Sort dropdown */}
+              <div className="md:col-span-3">
+                <select
+                  aria-label="Sắp xếp gói dịch vụ"
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(
+                      e.target.value as 'POPULAR' | 'PRICE_ASC' | 'PRICE_DESC'
+                    )
+                  }
+                  className="w-full px-4 py-2.5 rounded-full bg-[#FAF7F2] border border-[#A68256]/25 text-xs sm:text-sm text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+                >
+                  <option value="POPULAR">Sắp xếp: Phổ biến nhất</option>
+                  <option value="PRICE_ASC">Giá: Thấp đến cao</option>
+                  <option value="PRICE_DESC">Giá: Cao đến thấp</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Category filter pills + result count */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#A68256]/15">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter('ALL')}
+                  className={`px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer shrink-0 ${
+                    categoryFilter === 'ALL'
+                      ? 'bg-[#1C1917] text-[#FAF7F2]'
+                      : 'bg-[#FAF7F2] border border-[#A68256]/25 text-[#57534E] hover:border-[#A68256]'
+                  }`}
+                >
+                  Tất Cả ({packages.length})
+                </button>
+                {availableCategories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer shrink-0 ${
+                      categoryFilter === cat
+                        ? 'bg-[#1C1917] text-[#FAF7F2]'
+                        : 'bg-[#FAF7F2] border border-[#A68256]/25 text-[#57534E] hover:border-[#A68256]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              {(searchQuery || categoryFilter !== 'ALL' || budgetFilter !== 'ALL' || sortBy !== 'POPULAR') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCategoryFilter('ALL');
+                    setBudgetFilter('ALL');
+                    setSortBy('POPULAR');
+                  }}
+                  className="text-xs text-[#8C6D46] hover:text-[#1C1917] underline underline-offset-4 cursor-pointer shrink-0"
+                >
+                  Đặt lại bộ lọc
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {packages.length === 0 ? (
           <div className="p-16 rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/30 text-center space-y-3">
             <Sparkles className="w-7 h-7 text-[#A68256]/60 mx-auto" />
@@ -374,7 +527,60 @@ export function BespokePricingAtelier({
             </p>
           </div>
         ) : (
-          packages.map((pkg, idx) => {
+          (() => {
+            const q = searchQuery.trim().toLowerCase();
+            const filtered = packages
+              .filter((pkg) => {
+                if (categoryFilter !== 'ALL' && pkg.category !== categoryFilter) {
+                  return false;
+                }
+                if (budgetFilter === 'UNDER_15' && pkg.price >= 15000000) return false;
+                if (
+                  budgetFilter === '15_TO_25' &&
+                  (pkg.price < 15000000 || pkg.price > 25000000)
+                ) {
+                  return false;
+                }
+                if (budgetFilter === 'OVER_25' && pkg.price <= 25000000) return false;
+                if (q) {
+                  const deliverablesText = (packageDeliverablesMap.get(pkg.id) || [])
+                    .join(' ')
+                    .toLowerCase();
+                  const haystack = `${pkg.name} ${pkg.subtitle || ''} ${pkg.category || ''} ${deliverablesText}`.toLowerCase();
+                  if (!haystack.includes(q)) return false;
+                }
+                return true;
+              })
+              .sort((a, b) => {
+                if (sortBy === 'PRICE_ASC') return (a.price || 0) - (b.price || 0);
+                if (sortBy === 'PRICE_DESC') return (b.price || 0) - (a.price || 0);
+                return 0;
+              });
+
+            if (filtered.length === 0) {
+              return (
+                <div className="p-12 rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/35 text-center space-y-3">
+                  <Search className="w-6 h-6 text-[#A68256] mx-auto" />
+                  <p className="font-serif text-xl text-[#1C1917]">
+                    Không tìm thấy gói dịch vụ phù hợp với tiêu chí lọc.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setCategoryFilter('ALL');
+                      setBudgetFilter('ALL');
+                      setSortBy('POPULAR');
+                    }}
+                    className="px-5 py-2 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs uppercase tracking-[0.14em] cursor-pointer"
+                  >
+                    Hiển Thị Tất Cả Gói
+                  </button>
+                </div>
+              );
+            }
+
+            return filtered.map((pkg, idx) => {
             const isReversed = idx % 2 === 1;
             const prevPkg = idx > 0 ? packages[idx - 1] : null;
             const prevNormSet = new Set(
@@ -564,9 +770,34 @@ export function BespokePricingAtelier({
                           )}
                         </div>
 
-                        <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917] leading-[1.15]">
-                          {pkg.name}
-                        </h2>
+                        <div className="flex flex-wrap items-baseline justify-between gap-3">
+                          <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917] leading-[1.15]">
+                            <Link
+                              href={`/bang-gia/${pkg.slug}`}
+                              className="hover:text-[#8C6D46] transition-colors"
+                            >
+                              {pkg.name}
+                            </Link>
+                          </h2>
+
+                          {pkg.price > 0 && (
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="font-serif text-xl sm:text-2xl text-[#1C1917]">
+                                {formatVnd(pkg.price)}
+                              </span>
+                              {pkg.originalPrice && pkg.originalPrice > pkg.price && (
+                                <>
+                                  <span className="text-xs sm:text-sm text-[#78716C] line-through">
+                                    {formatVnd(pkg.originalPrice)}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full bg-[#A68256]/15 border border-[#A68256]/35 text-[10px] font-semibold text-[#8C6D46]">
+                                    -{Math.round(((pkg.originalPrice - pkg.price) / pkg.originalPrice) * 100)}%
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
 
                         <p className="font-serif italic text-sm sm:text-[15px] text-[#8C6D46] leading-relaxed">
                           {idealAudience}
@@ -640,36 +871,70 @@ export function BespokePricingAtelier({
                       )}
                     </div>
 
-                    {/* Dual Bespoke CTAs (No Numeric VND Prices) */}
-                    <div className="pt-6 border-t border-[#A68256]/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setConsultPackageName(pkg.name)}
-                        className={`luxury-cta-shimmer flex-1 py-3.5 px-6 rounded-full text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                          isSignature
-                            ? 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2]'
-                            : 'bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2]'
-                        }`}
-                      >
-                        <span>Nhận Báo Giá Chi Tiết Gói {pkg.name} ✦</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#D4B996] shrink-0" />
-                      </button>
+                    {/* Bespoke CTAs + Cart Booking Bag + Detail & Reviews Link */}
+                    <div className="pt-6 border-t border-[#A68256]/20 space-y-3">
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleAddToCart(pkg)}
+                          className={`luxury-cta-shimmer flex-1 py-3.5 px-6 rounded-full text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                            isSignature
+                              ? 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2]'
+                              : 'bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2]'
+                          }`}
+                        >
+                          {justAddedId === pkg.id ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              <span>Đã Thêm Vào Giỏ Dịch Vụ</span>
+                            </>
+                          ) : hasItem(pkg.id) ? (
+                            <>
+                              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                              <span>Thêm Lại Vào Giỏ ({pkg.name})</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                              <span>Chọn Gói {pkg.name} Vào Giỏ ✦</span>
+                            </>
+                          )}
+                        </button>
 
-                      <a
-                        href={zaloUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="py-3.5 px-6 rounded-full bg-[#FAF7F2] hover:bg-[#EFE7DB] border border-[#A68256]/45 text-[#1C1917] text-xs uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-2 transition-colors shrink-0"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 text-[#A68256]" />
-                        <span>Tư Vấn Nhanh Qua Zalo</span>
-                      </a>
+                        <button
+                          type="button"
+                          onClick={() => setConsultPackageName(pkg.name)}
+                          className="py-3.5 px-6 rounded-full bg-[#FAF7F2] hover:bg-[#EFE7DB] border border-[#A68256]/45 text-[#1C1917] text-xs uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 text-[#A68256]" />
+                          <span>Tư Vấn Concept</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                        <Link
+                          href={`/bang-gia/${pkg.slug}`}
+                          className="inline-flex items-center gap-1.5 text-[#8C6D46] hover:text-[#1C1917] font-medium transition-colors"
+                        >
+                          <Star className="w-3.5 h-3.5 text-[#A68256]" />
+                          <span>Xem Chi Tiết Gói &amp; Đánh Giá Khách Hàng</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </Link>
+
+                        <Link
+                          href="/checkout"
+                          className="text-[#57534E] hover:text-[#1C1917] underline underline-offset-4 transition-colors"
+                        >
+                          Đi tới Giỏ Dịch Vụ &amp; Đặt Lịch →
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 </div>
               </motion.article>
             );
-          })
+          });
+          })()
         )}
       </section>
 
