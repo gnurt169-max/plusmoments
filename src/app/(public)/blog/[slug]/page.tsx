@@ -25,15 +25,20 @@ interface Props {
   params: { slug: string };
 }
 
+export const revalidate = 60;
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const post = await getCachedBlogBySlug(params.slug);
 
   if (!post) {
-    return { title: 'Không tìm thấy bài viết | PlusMoments' };
+    return {
+      title: 'Không tìm thấy bài viết | PlusMoments',
+      robots: { index: false, follow: false },
+    };
   }
 
   const settings = await getCachedSystemSettings();
-  const baseUrl = settings.canonicalBaseUrl || 'https://plusmoments.vn';
+  const baseUrl = (settings.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
   const postUrl = `${baseUrl}/blog/${post.slug}`;
 
   const title = post.metaTitle || `${post.title} | PlusMoments Blog`;
@@ -46,6 +51,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: {
       canonical: postUrl,
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        'max-video-preview': -1,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
+      },
     },
     openGraph: {
       title,
@@ -1036,7 +1052,74 @@ export default async function BlogPostPage({ params }: Props) {
           </div>
         )}
 
-        {/* 3. NEXT STORY TEASER (HÀNH TRÌNH TIẾP THEO) */}
+        {/* 3. RELATED & NEWEST BLOG POSTS (INTERNAL LINKING FOR DEEP GOOGLEBOT CRAWLING) */}
+        {(() => {
+          const otherPosts = allBlogs.filter((p) => p.slug !== post.slug);
+          const sameCategory = otherPosts.filter((p) => p.category === post.category);
+          const recentOthers = otherPosts.filter((p) => p.category !== post.category);
+          const relatedBlogPosts = [...sameCategory, ...recentOthers].slice(0, 3);
+
+          if (relatedBlogPosts.length === 0) return null;
+
+          return (
+            <section className="pt-10 border-t border-champagne-dark/30 space-y-6">
+              <div className="flex items-end justify-between gap-4">
+                <div>
+                  <span className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#A68256]">
+                    ✦ CẨM NANG CƯỚI LIÊN QUAN
+                  </span>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-1">
+                    Bài Viết Liên Quan &amp; Mới Cập Nhật
+                  </h2>
+                </div>
+                <Link
+                  href="/blog"
+                  className="text-xs font-semibold text-[#8C6D46] hover:text-charcoal-900 inline-flex items-center gap-1 shrink-0"
+                >
+                  <span>Xem tất cả</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                {relatedBlogPosts.map((rel) => (
+                  <Link
+                    key={rel.id}
+                    href={`/blog/${rel.slug}`}
+                    className="group bg-[#FDFBF7] rounded-xl overflow-hidden border border-[#A68256]/22 hover:border-[#A68256]/60 transition-all flex flex-col"
+                  >
+                    {rel.coverImage && (
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F3EDE4]">
+                        <img
+                          src={rel.coverImage}
+                          alt={rel.title}
+                          loading="lazy"
+                          className="w-full h-full object-cover object-[50%_18%] group-hover:scale-105 transition-transform duration-500"
+                        />
+                      </div>
+                    )}
+                    <div className="p-4 flex-1 flex flex-col justify-between space-y-2">
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#A68256]">
+                          {rel.category}
+                        </span>
+                        <h3 className="font-serif text-base text-charcoal-900 group-hover:text-[#8C6D46] transition-colors line-clamp-2 leading-snug">
+                          {rel.title}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] text-[#8C6D46] font-medium inline-flex items-center gap-1 pt-1">
+                        <span>Đọc bài viết</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
+
+        {/* 4. NEXT STORY TEASER (HÀNH TRÌNH TIẾP THEO) */}
         {nextPost && (
           <NextStoryTeaser
             type="blog"

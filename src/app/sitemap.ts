@@ -2,7 +2,7 @@ import { MetadataRoute } from 'next';
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/settings';
 
-export const revalidate = 300; // Refresh sitemap promptly while staying fast
+export const dynamic = 'force-dynamic'; // Always serve fresh live URLs directly from PostgreSQL
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const settings = await getSystemSettings().catch(() => null);
@@ -31,8 +31,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         select: {
           slug: true,
           updatedAt: true,
+          lastIndexedAt: true,
         },
-        orderBy: { updatedAt: 'desc' },
+        orderBy: { publishedAt: 'desc' },
       }),
       prisma.album.findFirst({
         where: { published: true },
@@ -138,13 +139,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       };
     });
 
-    // 4. Dynamic Blog Articles from Database
-    const blogRoutes: MetadataRoute.Sitemap = blogPosts.map((post) => ({
-      url: `${baseUrl}/blog/${post.slug}`,
-      lastModified: post.updatedAt,
-      changeFrequency: 'weekly',
-      priority: 0.8,
-    }));
+    // 4. Dynamic Blog Articles from Database (use freshest of updatedAt / lastIndexedAt)
+    const blogRoutes: MetadataRoute.Sitemap = blogPosts.map((post) => {
+      const freshestDate =
+        post.lastIndexedAt && post.lastIndexedAt.getTime() > post.updatedAt.getTime()
+          ? post.lastIndexedAt
+          : post.updatedAt;
+      return {
+        url: `${baseUrl}/blog/${post.slug}`,
+        lastModified: freshestDate,
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      };
+    });
 
     return [...staticRoutes, ...albumRoutes, ...blogRoutes];
   } catch (err) {

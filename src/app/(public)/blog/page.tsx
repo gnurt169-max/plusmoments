@@ -6,6 +6,8 @@ import { BreadcrumbJsonLd } from '@/components/seo/JsonLdSchema';
 import { BlogMagazineHub } from '@/components/blog/BlogMagazineHub';
 import type { BlogCardData } from '@/components/blog/BlogCard';
 
+export const revalidate = 60; // Refresh blog hub promptly for newly published posts
+
 export async function generateMetadata(): Promise<Metadata> {
   const [posts, settings] = await Promise.all([
     getCachedBlogs(),
