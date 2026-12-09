@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requirePermission } from '@/lib/auth';
 import { scanProofingFolderImages } from '@/lib/proofing-fs';
+import { scanPublicGoogleDriveFolder } from '@/lib/drive-folder-scanner';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,12 +64,23 @@ export async function GET() {
         if (item?.note && item.note.trim()) notesCount++;
       }
 
-      // Check folder image count
-      const images = scanProofingFolderImages(g.folderSlug);
+      // Check photo count from either Google Drive JSON or local Media Folder
+      let totalPhotos = 0;
+      if (g.sourceType === 'GOOGLE_DRIVE') {
+        try {
+          const parsedDrive = JSON.parse(g.drivePhotosJson || '[]');
+          totalPhotos = Array.isArray(parsedDrive) ? parsedDrive.length : 0;
+        } catch {
+          totalPhotos = 0;
+        }
+      } else {
+        const images = scanProofingFolderImages(g.folderSlug);
+        totalPhotos = images.length;
+      }
 
       return {
         ...g,
-        totalPhotos: images.length,
+        totalPhotos,
         photobookCount,
         portraitCount,
         notesCount,
@@ -98,7 +110,12 @@ export async function POST(request: Request) {
     const body = await request.json();
     const {
       coupleName,
+      sourceType = 'MEDIA_FOLDER',
       folderSlug,
+      driveFolderUrl,
+      driveFolderId,
+      drivePhotos,
+      studioMessage,
       shootDate,
       coverImage,
       maxPhotobook,
@@ -108,7 +125,9 @@ export async function POST(request: Request) {
     } = body;
 
     const trimmedName = (coupleName || '').trim();
+    const resolvedSourceType = sourceType === 'GOOGLE_DRIVE' ? 'GOOGLE_DRIVE' : 'MEDIA_FOLDER';
     const trimmedFolder = (folderSlug || '').trim();
+    const trimmedDriveUrl = (driveFolderUrl || '').trim();
 
     if (!trimmedName) {
       return NextResponse.json(
@@ -117,20 +136,47 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!trimmedFolder) {
-      return NextResponse.json(
-        { success: false, error: 'Vui lòng chọn thư mục ảnh từ Kho Media.' },
-        { status: 400 }
-      );
-    }
+    let finalDriveFolderId: string | null = null;
+    let finalDrivePhotos: Array<{
+      id: string;
+      fileName: string;
+      url: string;
+      thumbUrl: string;
+      smallUrl: string;
+      sizeBytes: number;
+    }> = [];
+    let folderPhotos: Array<{ url: string }> = [];
 
-    // Verify folder exists and has photos
-    const folderPhotos = scanProofingFolderImages(trimmedFolder);
-    if (folderPhotos.length === 0) {
-      return NextResponse.json(
-        { success: false, error: `Thư mục "${trimmedFolder}" không tồn tại hoặc chưa có ảnh.` },
-        { status: 400 }
-      );
+    if (resolvedSourceType === 'GOOGLE_DRIVE') {
+      if (!trimmedDriveUrl) {
+        return NextResponse.json(
+          { success: false, error: 'Vui lòng nhập đường dẫn thư mục Google Drive.' },
+          { status: 400 }
+        );
+      }
+
+      if (Array.isArray(drivePhotos) && drivePhotos.length > 0 && driveFolderId) {
+        finalDriveFolderId = String(driveFolderId).trim();
+        finalDrivePhotos = drivePhotos;
+      } else {
+        const scanned = await scanPublicGoogleDriveFolder(trimmedDriveUrl);
+        finalDriveFolderId = scanned.folderId;
+        finalDrivePhotos = scanned.photos;
+      }
+    } else {
+      if (!trimmedFolder) {
+        return NextResponse.json(
+          { success: false, error: 'Vui lòng chọn thư mục ảnh từ Kho Media.' },
+          { status: 400 }
+        );
+      }
+      folderPhotos = scanProofingFolderImages(trimmedFolder);
+      if (folderPhotos.length === 0) {
+        return NextResponse.json(
+          { success: false, error: `Thư mục "${trimmedFolder}" không tồn tại hoặc chưa có ảnh.` },
+          { status: 400 }
+        );
+      }
     }
 
     // Auto-generate code slug
@@ -155,7 +201,9 @@ export async function POST(request: Request) {
     const finalCoverImage =
       coverImage && typeof coverImage === 'string' && coverImage.trim()
         ? coverImage.trim()
-        : folderPhotos[0]?.url || null;
+        : resolvedSourceType === 'GOOGLE_DRIVE'
+          ? finalDrivePhotos[0]?.smallUrl || finalDrivePhotos[0]?.url || null
+          : folderPhotos[0]?.url || null;
 
     const parsedMaxPhotobook = Number.isInteger(Number(maxPhotobook)) && Number(maxPhotobook) > 0
       ? Number(maxPhotobook)
@@ -173,7 +221,13 @@ export async function POST(request: Request) {
         pinCode,
         coupleName: trimmedName,
         shootDate: shootDate ? String(shootDate).trim() : null,
-        folderSlug: trimmedFolder,
+        sourceType: resolvedSourceType,
+        folderSlug: resolvedSourceType === 'MEDIA_FOLDER' ? trimmedFolder : '',
+        driveFolderUrl: resolvedSourceType === 'GOOGLE_DRIVE' ? trimmedDriveUrl : null,
+        driveFolderId: resolvedSourceType === 'GOOGLE_DRIVE' ? finalDriveFolderId : null,
+        drivePhotosJson:
+          resolvedSourceType === 'GOOGLE_DRIVE' ? JSON.stringify(finalDrivePhotos) : null,
+        studioMessage: studioMessage ? String(studioMessage).trim() : null,
         coverImage: finalCoverImage,
         maxPhotobook: parsedMaxPhotobook,
         maxPortrait: parsedMaxPortrait,

@@ -25,6 +25,8 @@ import {
   Send,
   AlertCircle,
   FileText,
+  Cloud,
+  RefreshCw,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 
@@ -35,6 +37,10 @@ interface ClientGalleryItem {
   coupleName: string;
   shootDate?: string | null;
   folderSlug: string;
+  sourceType?: 'MEDIA_FOLDER' | 'GOOGLE_DRIVE';
+  driveFolderUrl?: string | null;
+  selectionsJson?: string;
+  studioMessage?: string | null;
   coverImage?: string | null;
   maxPhotobook: number;
   maxPortrait: number;
@@ -54,7 +60,8 @@ interface ClientGalleryItem {
 interface MediaFolderOption {
   slug: string;
   name: string;
-  fileCount: number;
+  imageCount?: number;
+  fileCount?: number;
   formattedSize: string;
   coverImage?: string | null;
 }
@@ -77,9 +84,18 @@ export default function AdminProofingPage() {
   // Create Project Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [scanningDrive, setScanningDrive] = useState(false);
+  const [driveScanError, setDriveScanError] = useState('');
+  const [scannedDriveFolderId, setScannedDriveFolderId] = useState('');
+  const [scannedDrivePhotos, setScannedDrivePhotos] = useState<
+    Array<{ id: string; fileName: string; url: string; thumbUrl: string; smallUrl: string; sizeBytes: number }>
+  >([]);
   const [createForm, setCreateForm] = useState({
     coupleName: '',
+    sourceType: 'MEDIA_FOLDER' as 'MEDIA_FOLDER' | 'GOOGLE_DRIVE',
     folderSlug: '',
+    driveFolderUrl: '',
+    studioMessage: '',
     shootDate: '',
     code: '',
     pinCode: '',
@@ -139,9 +155,15 @@ export default function AdminProofingPage() {
   // Open Create Modal with auto-generated PIN
   const handleOpenCreateModal = () => {
     const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
+    setScannedDriveFolderId('');
+    setScannedDrivePhotos([]);
+    setDriveScanError('');
     setCreateForm({
       coupleName: '',
+      sourceType: 'MEDIA_FOLDER',
       folderSlug: folders[0]?.slug || '',
+      driveFolderUrl: '',
+      studioMessage: '',
       shootDate: '',
       code: '',
       pinCode: randomPin,
@@ -152,10 +174,49 @@ export default function AdminProofingPage() {
     setIsCreateOpen(true);
   };
 
+  const handleScanDriveFolder = async () => {
+    if (!createForm.driveFolderUrl.trim()) {
+      setDriveScanError('Vui lòng dán đường dẫn thư mục Google Drive.');
+      return;
+    }
+    try {
+      setScanningDrive(true);
+      setDriveScanError('');
+      setScannedDrivePhotos([]);
+      setScannedDriveFolderId('');
+
+      const res = await fetch('/api/admin/proofing/scan-drive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ driveFolderUrl: createForm.driveFolderUrl.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể quét thư mục Google Drive.');
+      }
+
+      setScannedDriveFolderId(data.folderId || '');
+      setScannedDrivePhotos(data.photos || []);
+      showToast(`✓ Tìm thấy ${data.totalPhotos} ảnh gốc từ Google Drive!`);
+    } catch (err: any) {
+      setDriveScanError(err.message || 'Lỗi quét thư mục Google Drive.');
+    } finally {
+      setScanningDrive(false);
+    }
+  };
+
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createForm.coupleName.trim() || !createForm.folderSlug) {
-      alert('Vui lòng nhập tên cặp đôi và chọn thư mục ảnh.');
+    if (!createForm.coupleName.trim()) {
+      alert('Vui lòng nhập tên dâu rể.');
+      return;
+    }
+    if (createForm.sourceType === 'MEDIA_FOLDER' && !createForm.folderSlug) {
+      alert('Vui lòng chọn thư mục ảnh từ Kho Media.');
+      return;
+    }
+    if (createForm.sourceType === 'GOOGLE_DRIVE' && !createForm.driveFolderUrl.trim()) {
+      alert('Vui lòng nhập link thư mục Google Drive.');
       return;
     }
 
@@ -164,7 +225,11 @@ export default function AdminProofingPage() {
       const res = await fetch('/api/admin/proofing', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(createForm),
+        body: JSON.stringify({
+          ...createForm,
+          driveFolderId: scannedDriveFolderId || undefined,
+          drivePhotos: scannedDrivePhotos.length > 0 ? scannedDrivePhotos : undefined,
+        }),
       });
 
       const data = await res.json();
@@ -252,20 +317,59 @@ export default function AdminProofingPage() {
     }
   };
 
-  // 1-Click Copy Zalo Message
+  // 1-Click Copy Zalo Message (supports /tra-anh/[slug]?pin=... auto-unlock)
   const handleCopyZaloMessage = (item: ClientGalleryItem) => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://plusmoments.vn';
-    const proofingUrl = `${origin}/proofing/${item.code}`;
+    const proofingUrl = `${origin}/tra-anh/${item.code}?pin=${item.pinCode}`;
 
     const text = `PlusMoments Studio xin gửi tới hai bạn ${item.coupleName} cổng xem & chọn ảnh cưới riêng tư:
-🔗 Đường dẫn: ${proofingUrl}
+🔗 Đường dẫn mở nhanh: ${proofingUrl}
 🔑 Mã PIN: ${item.pinCode}
-✨ Hai bạn vui lòng chọn tối đa ${item.maxPhotobook} ảnh in Photobook và ${item.maxPortrait} ảnh Cổng nhé! Chúc hai bạn xem ảnh vui vẻ!`;
+✨ Hạn mức gói: ${item.maxPhotobook} ảnh in Photobook và ${item.maxPortrait} ảnh Cổng. Chúc hai bạn xem ảnh thật nhiều cảm xúc!`;
 
     navigator.clipboard.writeText(text);
     setCopiedId(item.id);
-    showToast('Đã sao chép lời nhắn kèm link & mã PIN để gửi Zalo!');
+    showToast('Đã sao chép lời nhắn kèm Link & Mã PIN để gửi Zalo!');
     setTimeout(() => setCopiedId(null), 3000);
+  };
+
+  // 1-Click Export Selected Filenames (Photobook / Ảnh Cổng / Retouch Notes)
+  const handleQuickExportFilenames = (item: ClientGalleryItem) => {
+    let parsed: Record<string, { photobook?: boolean; portrait?: boolean; note?: string }> = {};
+    try {
+      parsed = JSON.parse(item.selectionsJson || '{}');
+    } catch {
+      parsed = {};
+    }
+
+    const photobookFiles: string[] = [];
+    const portraitFiles: string[] = [];
+    const retouchLines: string[] = [];
+
+    for (const [fileName, sel] of Object.entries(parsed)) {
+      if (sel?.photobook) photobookFiles.push(fileName);
+      if (sel?.portrait) portraitFiles.push(fileName);
+      if (sel?.note && sel.note.trim()) {
+        retouchLines.push(`- ${fileName}: ${sel.note.trim()}`);
+      }
+    }
+
+    if (photobookFiles.length === 0 && portraitFiles.length === 0 && retouchLines.length === 0) {
+      showToast('Khách hàng chưa chọn ảnh nào trong dự án này.');
+      return;
+    }
+
+    const sections = [
+      `=== DANH SÁCH CHỌN ẢNH: ${item.coupleName} ===`,
+      `\n📖 FILE IN PHOTOBOOK (${photobookFiles.length}):\n${photobookFiles.join(', ') || '(Chưa chọn)'}`,
+      `\n🖼️ FILE ẢNH CỔNG / KHUNG LỚN (${portraitFiles.length}):\n${portraitFiles.join(', ') || '(Chưa chọn)'}`,
+      `\n✦ GHI CHÚ RETOUCH (${retouchLines.length}):\n${retouchLines.join('\n') || '(Không có ghi chú)'}`,
+    ];
+
+    navigator.clipboard.writeText(sections.join('\n'));
+    showToast(
+      `📋 Đã chép danh sách file gốc (${photobookFiles.length} Photobook, ${portraitFiles.length} Ảnh Cổng, ${retouchLines.length} Retouch)!`
+    );
   };
 
   // Copy Lightroom Filename Search Query
@@ -544,9 +648,18 @@ export default function AdminProofingPage() {
                     </button>
                   </div>
 
+                  <button
+                    type="button"
+                    onClick={() => handleQuickExportFilenames(item)}
+                    className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border border-stone-200 cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-[#A68256]" />
+                    <span>Xuất Danh Sách Tên File Khách Đã Chọn</span>
+                  </button>
+
                   <div className="flex items-center justify-between pt-2 border-t border-stone-100 text-[11px] text-stone-500">
                     <Link
-                      href={`/proofing/${item.code}`}
+                      href={`/tra-anh/${item.code}`}
                       target="_blank"
                       className="hover:text-charcoal-900 transition-colors inline-flex items-center gap-1"
                     >
@@ -570,12 +683,12 @@ export default function AdminProofingPage() {
         </div>
       )}
 
-      {/* CREATE PROJECT MODAL */}
+      {/* CREATE PROJECT MODAL (ZERO-PLACEHOLDER + DUAL MEDIA SOURCE) */}
       <Modal
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         title="Tạo Dự Án Trả Ảnh & Chọn Ảnh Mới"
-        subtitle="Kết nối trực tiếp tới thư mục ảnh trong Kho Media và cấp mã PIN riêng cho cặp đôi"
+        subtitle="Kết nối Kho Media nội bộ hoặc Thư mục Google Drive và cấp mã PIN riêng cho cặp đôi"
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4">
@@ -586,33 +699,128 @@ export default function AdminProofingPage() {
             <input
               type="text"
               required
-              placeholder="VD: Minh Phương & Hoàng Nam"
               value={createForm.coupleName}
               onChange={(e) => setCreateForm({ ...createForm, coupleName: e.target.value })}
               className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
             />
           </div>
 
-          <div>
-            <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-              Chọn Thư Mục Ảnh Từ Kho Media <span className="text-luxury-600">*</span>
+          {/* Dual Media Source Selector Tabs */}
+          <div className="space-y-2.5">
+            <label className="block text-xs uppercase tracking-wider text-charcoal-600 font-medium">
+              Nguồn Thư Mục Ảnh <span className="text-luxury-600">*</span>
             </label>
-            <select
-              required
-              value={createForm.folderSlug}
-              onChange={(e) => setCreateForm({ ...createForm, folderSlug: e.target.value })}
-              className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
-            >
-              <option value="">-- Chọn thư mục ảnh của khách --</option>
-              {folders.map((f) => (
-                <option key={f.slug} value={f.slug}>
-                  📁 {f.name} ({f.fileCount} ảnh - {f.formattedSize})
-                </option>
-              ))}
-            </select>
-            <p className="text-[11px] text-stone-500 mt-1 font-light">
-              Hệ thống sẽ tự động quét toàn bộ ảnh chất lượng cao trong thư mục này để khách chọn.
-            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateForm({ ...createForm, sourceType: 'MEDIA_FOLDER' })}
+                className={`py-2.5 px-3 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  createForm.sourceType === 'MEDIA_FOLDER'
+                    ? 'bg-stone-900 text-white border-stone-900'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                }`}
+              >
+                <Folder className="w-3.5 h-3.5" />
+                <span>Kho Lưu Trữ Media</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateForm({ ...createForm, sourceType: 'GOOGLE_DRIVE' })}
+                className={`py-2.5 px-3 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  createForm.sourceType === 'GOOGLE_DRIVE'
+                    ? 'bg-stone-900 text-white border-stone-900'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                }`}
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                <span>Link Thư Mục Google Drive</span>
+              </button>
+            </div>
+
+            {createForm.sourceType === 'MEDIA_FOLDER' ? (
+              <div>
+                <select
+                  required
+                  value={createForm.folderSlug}
+                  onChange={(e) => setCreateForm({ ...createForm, folderSlug: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+                >
+                  <option value="">-- Chọn thư mục ảnh của khách --</option>
+                  {folders.map((f) => {
+                    const count = f.imageCount ?? f.fileCount ?? 0;
+                    return (
+                      <option key={f.slug} value={f.slug}>
+                        📁 {f.name} ({count} ảnh • {f.formattedSize})
+                      </option>
+                    );
+                  })}
+                </select>
+                <p className="text-[11px] text-stone-500 mt-1 font-light">
+                  Hệ thống tự động quét toàn bộ ảnh chất lượng cao trong thư mục Kho Media nội bộ.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    required
+                    value={createForm.driveFolderUrl}
+                    onChange={(e) => {
+                      setCreateForm({ ...createForm, driveFolderUrl: e.target.value });
+                      setDriveScanError('');
+                    }}
+                    className="flex-1 px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+                  />
+                  <button
+                    type="button"
+                    disabled={scanningDrive}
+                    onClick={handleScanDriveFolder}
+                    className="px-4 py-2.5 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+                  >
+                    {scanningDrive ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Cloud className="w-3.5 h-3.5" />
+                    )}
+                    <span>Quét Thư Mục</span>
+                  </button>
+                </div>
+                <p className="text-[11px] text-stone-500 font-light">
+                  Dán đường dẫn thư mục Google Drive đã bật quyền công khai (Bất kỳ ai có đường liên kết đều có thể xem).
+                </p>
+
+                {driveScanError && (
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{driveScanError}</span>
+                  </div>
+                )}
+
+                {scannedDrivePhotos.length > 0 && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+                    <div className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>✓ Tìm thấy {scannedDrivePhotos.length} ảnh gốc từ Google Drive</span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {scannedDrivePhotos.slice(0, 5).map((p) => (
+                        <div key={p.id} className="space-y-0.5">
+                          <img
+                            src={p.thumbUrl}
+                            alt={p.fileName}
+                            className="w-full aspect-square object-cover object-[50%_18%] rounded-lg border border-emerald-200"
+                          />
+                          <p className="text-[9px] font-mono text-emerald-900 truncate">
+                            {p.fileName}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -621,8 +829,7 @@ export default function AdminProofingPage() {
                 Ngày Chụp / Ngày Cưới
               </label>
               <input
-                type="text"
-                placeholder="VD: 18/11/2026"
+                type="date"
                 value={createForm.shootDate}
                 onChange={(e) => setCreateForm({ ...createForm, shootDate: e.target.value })}
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
@@ -633,14 +840,31 @@ export default function AdminProofingPage() {
               <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
                 Mã PIN Bảo Mật (6 số) <span className="text-luxury-600">*</span>
               </label>
-              <input
-                type="text"
-                required
-                maxLength={8}
-                value={createForm.pinCode}
-                onChange={(e) => setCreateForm({ ...createForm, pinCode: e.target.value.replace(/\D/g, '') })}
-                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-bold tracking-wider"
-              />
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  required
+                  maxLength={8}
+                  value={createForm.pinCode}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, pinCode: e.target.value.replace(/\D/g, '') })
+                  }
+                  className="flex-1 px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-bold tracking-wider"
+                />
+                <button
+                  type="button"
+                  title="Tạo mã PIN 6 số ngẫu nhiên"
+                  onClick={() =>
+                    setCreateForm({
+                      ...createForm,
+                      pinCode: Math.floor(100000 + Math.random() * 900000).toString(),
+                    })
+                  }
+                  className="px-3 rounded-xl border border-stone-200 hover:bg-stone-100 text-stone-600 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -654,7 +878,9 @@ export default function AdminProofingPage() {
                 min={1}
                 max={200}
                 value={createForm.maxPhotobook}
-                onChange={(e) => setCreateForm({ ...createForm, maxPhotobook: parseInt(e.target.value, 10) || 40 })}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, maxPhotobook: parseInt(e.target.value, 10) || 40 })
+                }
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
               />
             </div>
@@ -668,10 +894,24 @@ export default function AdminProofingPage() {
                 min={0}
                 max={20}
                 value={createForm.maxPortrait}
-                onChange={(e) => setCreateForm({ ...createForm, maxPortrait: parseInt(e.target.value, 10) || 2 })}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, maxPortrait: parseInt(e.target.value, 10) || 2 })
+                }
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+              Ghi Chú / Lời Nhắn Cho Dâu Rể
+            </label>
+            <textarea
+              rows={2}
+              value={createForm.studioMessage}
+              onChange={(e) => setCreateForm({ ...createForm, studioMessage: e.target.value })}
+              className="w-full px-3.5 py-2 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400"
+            />
           </div>
 
           <div className="flex items-center gap-2 pt-1">

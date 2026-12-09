@@ -25,6 +25,7 @@ import {
   Columns,
   Grid3X3,
   Layers,
+  Search,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
@@ -39,6 +40,7 @@ interface GalleryMeta {
   maxPortrait: number;
   allowDownload: boolean;
   status: 'OPEN' | 'SUBMITTED' | 'COMPLETED';
+  studioMessage?: string | null;
   clientNote?: string | null;
   submittedAt?: string | null;
   expiresAt?: string | null;
@@ -87,9 +89,10 @@ export default function ClientProofingPage({
   const [pinError, setPinError] = useState('');
   const [isVerifyingPin, setIsVerifyingPin] = useState(false);
 
-  // Active View Filter
+  // Active View Filter & Filename Search
   const [activeFilter, setActiveFilter] = useState<'all' | 'photobook' | 'portrait' | 'notes' | 'unselected'>('all');
   const [proofOrientation, setProofOrientation] = useState<'all' | 'landscape' | 'portrait'>('all');
+  const [fileSearchQuery, setFileSearchQuery] = useState('');
 
   // Active Note Modal
   const [editingNotePhoto, setEditingNotePhoto] = useState<PhotoItem | null>(null);
@@ -112,7 +115,12 @@ export default function ClientProofingPage({
   const fetchGallery = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/proofing/${code}`);
+      const urlPin =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('pin')?.trim() || ''
+          : '';
+      const queryStr = urlPin ? `?pin=${encodeURIComponent(urlPin)}` : '';
+      const res = await fetch(`/api/proofing/${code}${queryStr}`);
       const data = await res.json();
 
       if (res.ok && data.authenticated) {
@@ -314,9 +322,11 @@ export default function ClientProofingPage({
     return Object.values(selections).filter((s) => Boolean(s.note?.trim())).length;
   }, [selections]);
 
-  // Filtered Photos for Display
+  // Filtered Photos for Display (Status Filter + Original Filename Search)
   const displayedPhotos = useMemo(() => {
+    const q = fileSearchQuery.trim().toLowerCase();
     return photos.filter((p) => {
+      if (q && !p.fileName.toLowerCase().includes(q)) return false;
       const s = selections[p.fileName];
       if (activeFilter === 'photobook') return Boolean(s?.photobook);
       if (activeFilter === 'portrait') return Boolean(s?.portrait);
@@ -324,7 +334,7 @@ export default function ClientProofingPage({
       if (activeFilter === 'unselected') return !s?.photobook && !s?.portrait;
       return true;
     });
-  }, [photos, selections, activeFilter]);
+  }, [photos, selections, activeFilter, fileSearchQuery]);
 
   // Split into indexed landscape and portrait lists for row-balanced layout
   const landscapePhotos = useMemo(
@@ -548,6 +558,13 @@ export default function ClientProofingPage({
               </span>
             </div>
 
+            {/* Retouch Notes Counter */}
+            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs">
+              <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
+              <span className="text-stone-400">Retouch:</span>
+              <span className="font-mono font-bold text-white">{notesSelectedCount}</span>
+            </div>
+
             {/* Download Button (If enabled) */}
             {gallery?.allowDownload && (
               <a
@@ -593,8 +610,37 @@ export default function ClientProofingPage({
           </div>
         )}
 
-        {/* View Filter Chips */}
+        {/* Studio Welcome Message */}
+        {gallery?.studioMessage && (
+          <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-500/25 text-xs text-amber-100/90 leading-relaxed flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <span>{gallery.studioMessage}</span>
+          </div>
+        )}
+
+        {/* View Filter Chips + Original Filename Search */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-stone-800/80">
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={fileSearchQuery}
+              onChange={(e) => setFileSearchQuery(e.target.value)}
+              placeholder="Tìm tên file gốc (VD: 8492)..."
+              className="w-full pl-9 pr-8 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-amber-500 font-mono"
+            />
+            {fileSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setFileSearchQuery('')}
+                aria-label="Xóa tìm kiếm tên file"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

@@ -26,8 +26,18 @@ export async function GET(_request: Request, { params }: Props) {
       return NextResponse.json({ success: false, error: 'Không tìm thấy dự án.' }, { status: 404 });
     }
 
-    const rawPhotos = scanProofingFolderImages(gallery.folderSlug);
-    const photos = await resolveMediaListDimensions(rawPhotos);
+    let photos: any[] = [];
+    if (gallery.sourceType === 'GOOGLE_DRIVE') {
+      try {
+        const parsed = JSON.parse(gallery.drivePhotosJson || '[]');
+        photos = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        photos = [];
+      }
+    } else {
+      const rawPhotos = scanProofingFolderImages(gallery.folderSlug);
+      photos = await resolveMediaListDimensions(rawPhotos);
+    }
 
     let selections: Record<string, { photobook?: boolean; portrait?: boolean; note?: string }> = {};
     try {
