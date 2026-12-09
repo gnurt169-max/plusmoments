@@ -81,19 +81,22 @@ export async function PATCH(request: Request, { params }: Props) {
     const updateData: Record<string, any> = {};
 
     if (body.coupleName !== undefined) updateData.coupleName = String(body.coupleName).trim();
-    if (body.shootDate !== undefined) updateData.shootDate = body.shootDate ? String(body.shootDate).trim() : null;
+    if (body.studioMessage !== undefined) updateData.studioMessage = body.studioMessage ? String(body.studioMessage).trim() : null;
     if (body.pinCode !== undefined) {
       const pin = String(body.pinCode).trim();
       if (/^\d{4,8}$/.test(pin)) updateData.pinCode = pin;
     }
     if (body.coverImage !== undefined) updateData.coverImage = body.coverImage ? String(body.coverImage).trim() : null;
+    if (body.maxRetouch !== undefined) updateData.maxRetouch = Math.max(1, parseInt(String(body.maxRetouch), 10) || 60);
     if (body.maxPhotobook !== undefined) updateData.maxPhotobook = Math.max(1, parseInt(String(body.maxPhotobook), 10) || 40);
-    if (body.maxPortrait !== undefined) updateData.maxPortrait = Math.max(0, parseInt(String(body.maxPortrait), 10) || 2);
     if (body.allowDownload !== undefined) updateData.allowDownload = Boolean(body.allowDownload);
     if (body.status !== undefined) {
       const validStatuses = ['OPEN', 'SUBMITTED', 'COMPLETED'];
       if (validStatuses.includes(body.status)) {
         updateData.status = body.status;
+        if (body.status === 'OPEN') {
+          updateData.submittedAt = null;
+        }
       }
     }
     if (body.expiresAt !== undefined) {

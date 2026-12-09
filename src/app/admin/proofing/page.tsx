@@ -27,6 +27,7 @@ import {
   FileText,
   Cloud,
   RefreshCw,
+  Unlock,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 
@@ -42,8 +43,9 @@ interface ClientGalleryItem {
   selectionsJson?: string;
   studioMessage?: string | null;
   coverImage?: string | null;
+  maxRetouch: number;
   maxPhotobook: number;
-  maxPortrait: number;
+  maxPortrait?: number;
   allowDownload: boolean;
   status: 'OPEN' | 'SUBMITTED' | 'COMPLETED';
   clientNote?: string | null;
@@ -51,8 +53,9 @@ interface ClientGalleryItem {
   expiresAt?: string | null;
   createdAt: string;
   totalPhotos: number;
+  retouchCount: number;
   photobookCount: number;
-  portraitCount: number;
+  portraitCount?: number;
   notesCount: number;
   selectionsCount: number;
 }
@@ -96,11 +99,10 @@ export default function AdminProofingPage() {
     folderSlug: '',
     driveFolderUrl: '',
     studioMessage: '',
-    shootDate: '',
     code: '',
     pinCode: '',
+    maxRetouch: 60,
     maxPhotobook: 40,
-    maxPortrait: 2,
     allowDownload: true,
   });
 
@@ -164,11 +166,10 @@ export default function AdminProofingPage() {
       folderSlug: folders[0]?.slug || '',
       driveFolderUrl: '',
       studioMessage: '',
-      shootDate: '',
       code: '',
       pinCode: randomPin,
+      maxRetouch: 60,
       maxPhotobook: 40,
-      maxPortrait: 2,
       allowDownload: true,
     });
     setIsCreateOpen(true);
@@ -317,6 +318,24 @@ export default function AdminProofingPage() {
     }
   };
 
+  const handleReopenForClient = async (item: ClientGalleryItem) => {
+    try {
+      const res = await fetch(`/api/admin/proofing/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'OPEN' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể mở khóa dự án.');
+      }
+      showToast(`🔓 Đã mở khóa cho ${item.coupleName} chọn ảnh lại (giữ nguyên các ảnh đã chọn)!`);
+      fetchGalleries();
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi mở khóa dự án.');
+    }
+  };
+
   // 1-Click Copy Zalo Message (supports /tra-anh/[slug]?pin=... auto-unlock)
   const handleCopyZaloMessage = (item: ClientGalleryItem) => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://plusmoments.vn';
@@ -325,7 +344,7 @@ export default function AdminProofingPage() {
     const text = `PlusMoments Studio xin gửi tới hai bạn ${item.coupleName} cổng xem & chọn ảnh cưới riêng tư:
 🔗 Đường dẫn mở nhanh: ${proofingUrl}
 🔑 Mã PIN: ${item.pinCode}
-✨ Hạn mức gói: ${item.maxPhotobook} ảnh in Photobook và ${item.maxPortrait} ảnh Cổng. Chúc hai bạn xem ảnh thật nhiều cảm xúc!`;
+✨ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${item.maxPhotobook} ảnh In Photobook. Chúc hai bạn xem ảnh thật nhiều cảm xúc!`;
 
     navigator.clipboard.writeText(text);
     setCopiedId(item.id);
@@ -333,42 +352,42 @@ export default function AdminProofingPage() {
     setTimeout(() => setCopiedId(null), 3000);
   };
 
-  // 1-Click Export Selected Filenames (Photobook / Ảnh Cổng / Retouch Notes)
+  // 1-Click Export Selected Filenames (Retouch / Photobook / Retouch Notes)
   const handleQuickExportFilenames = (item: ClientGalleryItem) => {
-    let parsed: Record<string, { photobook?: boolean; portrait?: boolean; note?: string }> = {};
+    let parsed: Record<string, { retouch?: boolean; photobook?: boolean; portrait?: boolean; note?: string }> = {};
     try {
       parsed = JSON.parse(item.selectionsJson || '{}');
     } catch {
       parsed = {};
     }
 
+    const retouchFiles: string[] = [];
     const photobookFiles: string[] = [];
-    const portraitFiles: string[] = [];
     const retouchLines: string[] = [];
 
     for (const [fileName, sel] of Object.entries(parsed)) {
+      if (sel?.retouch || sel?.portrait) retouchFiles.push(fileName);
       if (sel?.photobook) photobookFiles.push(fileName);
-      if (sel?.portrait) portraitFiles.push(fileName);
       if (sel?.note && sel.note.trim()) {
         retouchLines.push(`- ${fileName}: ${sel.note.trim()}`);
       }
     }
 
-    if (photobookFiles.length === 0 && portraitFiles.length === 0 && retouchLines.length === 0) {
+    if (retouchFiles.length === 0 && photobookFiles.length === 0 && retouchLines.length === 0) {
       showToast('Khách hàng chưa chọn ảnh nào trong dự án này.');
       return;
     }
 
     const sections = [
       `=== DANH SÁCH CHỌN ẢNH: ${item.coupleName} ===`,
+      `\n✦ FILE CHỈNH ẢNH / RETOUCH (${retouchFiles.length}):\n${retouchFiles.join(', ') || '(Chưa chọn)'}`,
       `\n📖 FILE IN PHOTOBOOK (${photobookFiles.length}):\n${photobookFiles.join(', ') || '(Chưa chọn)'}`,
-      `\n🖼️ FILE ẢNH CỔNG / KHUNG LỚN (${portraitFiles.length}):\n${portraitFiles.join(', ') || '(Chưa chọn)'}`,
-      `\n✦ GHI CHÚ RETOUCH (${retouchLines.length}):\n${retouchLines.join('\n') || '(Không có ghi chú)'}`,
+      `\n✎ GHI CHÚ RETOUCH CHI TIẾT (${retouchLines.length}):\n${retouchLines.join('\n') || '(Không có ghi chú)'}`,
     ];
 
     navigator.clipboard.writeText(sections.join('\n'));
     showToast(
-      `📋 Đã chép danh sách file gốc (${photobookFiles.length} Photobook, ${portraitFiles.length} Ảnh Cổng, ${retouchLines.length} Retouch)!`
+      `📋 Đã chép danh sách file gốc (${retouchFiles.length} Chỉnh Ảnh, ${photobookFiles.length} Photobook, ${retouchLines.length} Ghi chú)!`
     );
   };
 
@@ -552,7 +571,35 @@ export default function AdminProofingPage() {
                   {/* SELECTIONS PROGRESS BAR */}
                   <div className="p-4 space-y-3">
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      {/* Photobook Progress */}
+                      {/* Retouch Progress (First) */}
+                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-stone-600">
+                          <span className="flex items-center gap-1 font-medium text-stone-800">
+                            <Sparkles className="w-3 h-3 text-[#A68256]" />
+                            <span>Chỉnh Ảnh:</span>
+                          </span>
+                          <span className="font-mono font-bold text-stone-900">
+                            {item.retouchCount ?? item.portraitCount ?? 0}/{item.maxRetouch || 60}
+                          </span>
+                        </div>
+                        <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              (item.retouchCount ?? 0) >= (item.maxRetouch || 60)
+                                ? 'bg-emerald-500'
+                                : 'bg-[#A68256]'
+                            }`}
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                ((item.retouchCount ?? 0) / (item.maxRetouch || 60)) * 100
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Photobook Progress (Second) */}
                       <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
                         <div className="flex items-center justify-between text-[11px] text-stone-600">
                           <span className="flex items-center gap-1 font-medium text-stone-800">
@@ -570,29 +617,6 @@ export default function AdminProofingPage() {
                             }`}
                             style={{
                               width: `${Math.min(100, (item.photobookCount / item.maxPhotobook) * 100)}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Portrait Progress */}
-                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-stone-600">
-                          <span className="flex items-center gap-1 font-medium text-stone-800">
-                            <ImageIcon className="w-3 h-3 text-amber-600" />
-                            <span>Ảnh Cổng:</span>
-                          </span>
-                          <span className="font-mono font-bold text-stone-900">
-                            {item.portraitCount}/{item.maxPortrait}
-                          </span>
-                        </div>
-                        <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              item.portraitCount >= item.maxPortrait ? 'bg-emerald-500' : 'bg-amber-500'
-                            }`}
-                            style={{
-                              width: `${Math.min(100, (item.portraitCount / (item.maxPortrait || 1)) * 100)}%`,
                             }}
                           />
                         </div>
@@ -647,6 +671,17 @@ export default function AdminProofingPage() {
                       <span>Xem Lựa Chọn</span>
                     </button>
                   </div>
+
+                  {(isSubmitted || isCompleted) && (
+                    <button
+                      type="button"
+                      onClick={() => handleReopenForClient(item)}
+                      className="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors border border-emerald-300 cursor-pointer"
+                    >
+                      <Unlock className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Mở Khóa Cho Khách Chọn Lại</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -823,63 +858,52 @@ export default function AdminProofingPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Ngày Chụp / Ngày Cưới
-              </label>
+          {/* Security PIN (Standalone clean row — Wedding Date removed) */}
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+              Mã PIN Bảo Mật (6 số) <span className="text-luxury-600">*</span>
+            </label>
+            <div className="flex gap-1.5">
               <input
-                type="date"
-                value={createForm.shootDate}
-                onChange={(e) => setCreateForm({ ...createForm, shootDate: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+                type="text"
+                required
+                maxLength={8}
+                value={createForm.pinCode}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, pinCode: e.target.value.replace(/\D/g, '') })
+                }
+                className="flex-1 px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-bold tracking-wider"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Mã PIN Bảo Mật (6 số) <span className="text-luxury-600">*</span>
-              </label>
-              <div className="flex gap-1.5">
-                <input
-                  type="text"
-                  required
-                  maxLength={8}
-                  value={createForm.pinCode}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, pinCode: e.target.value.replace(/\D/g, '') })
-                  }
-                  className="flex-1 px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-bold tracking-wider"
-                />
-                <button
-                  type="button"
-                  title="Tạo mã PIN 6 số ngẫu nhiên"
-                  onClick={() =>
-                    setCreateForm({
-                      ...createForm,
-                      pinCode: Math.floor(100000 + Math.random() * 900000).toString(),
-                    })
-                  }
-                  className="px-3 rounded-xl border border-stone-200 hover:bg-stone-100 text-stone-600 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                title="Tạo mã PIN 6 số ngẫu nhiên"
+                onClick={() =>
+                  setCreateForm({
+                    ...createForm,
+                    pinCode: Math.floor(100000 + Math.random() * 900000).toString(),
+                  })
+                }
+                className="px-3.5 rounded-xl border border-stone-200 hover:bg-stone-100 text-stone-600 inline-flex items-center gap-1.5 text-xs cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Tạo Ngẫu Nhiên</span>
+              </button>
             </div>
           </div>
 
+          {/* Retouch Limit (Column 1 - FIRST) & Photobook Limit (Column 2 - SECOND) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Hạn Mức Ảnh In Photobook
+                Hạn Mức Chỉnh Ảnh (Retouch)
               </label>
               <input
                 type="number"
                 min={1}
-                max={200}
-                value={createForm.maxPhotobook}
+                max={500}
+                value={createForm.maxRetouch}
                 onChange={(e) =>
-                  setCreateForm({ ...createForm, maxPhotobook: parseInt(e.target.value, 10) || 40 })
+                  setCreateForm({ ...createForm, maxRetouch: parseInt(e.target.value, 10) || 60 })
                 }
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
               />
@@ -887,15 +911,15 @@ export default function AdminProofingPage() {
 
             <div>
               <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Hạn Mức Ảnh Cổng / Khung Lớn
+                Hạn Mức Ảnh In Photobook
               </label>
               <input
                 type="number"
-                min={0}
-                max={20}
-                value={createForm.maxPortrait}
+                min={1}
+                max={300}
+                value={createForm.maxPhotobook}
                 onChange={(e) =>
-                  setCreateForm({ ...createForm, maxPortrait: parseInt(e.target.value, 10) || 2 })
+                  setCreateForm({ ...createForm, maxPhotobook: parseInt(e.target.value, 10) || 40 })
                 }
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
               />

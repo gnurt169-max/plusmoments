@@ -2,11 +2,19 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { getProofingCookieName, verifyProofingToken } from '@/lib/proofing-auth';
+import { sanitizePlainText } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 interface Props {
   params: { code: string };
+}
+
+interface SelectionEntry {
+  retouch?: boolean;
+  photobook?: boolean;
+  portrait?: boolean; // legacy alias
+  note?: string;
 }
 
 export async function PATCH(request: Request, { params }: Props) {
@@ -17,121 +25,116 @@ export async function PATCH(request: Request, { params }: Props) {
     });
 
     if (!gallery) {
-      return NextResponse.json({ success: false, error: 'Không tìm thấy bộ sưu tập.' }, { status: 404 });
+      return NextResponse.json(
+        { success: false, error: 'Không tìm thấy bộ sưu tập.' },
+        { status: 404 }
+      );
     }
 
-    // Check PIN authentication cookie
     const cookieStore = cookies();
     const cookieName = getProofingCookieName(gallery.code);
     const clientToken = cookieStore.get(cookieName)?.value;
 
     if (!verifyProofingToken(gallery.code, gallery.pinCode, clientToken)) {
-      return NextResponse.json({ success: false, error: 'Phiên đăng nhập hết hạn hoặc chưa nhập mã PIN.' }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: 'Phiên đăng nhập hết hạn hoặc chưa nhập mã PIN.' },
+        { status: 401 }
+      );
     }
 
-    if (gallery.status === 'COMPLETED') {
+    if (gallery.status === 'SUBMITTED' || gallery.status === 'COMPLETED') {
       return NextResponse.json(
-        { success: false, error: 'Dự án này đã hoàn tất bàn giao và không thể chỉnh sửa thêm.' },
+        {
+          success: false,
+          error:
+            'Danh sách chọn ảnh đang được khóa. Vui lòng liên hệ PlusMoments nếu hai bạn cần mở khóa để chỉnh sửa lại.',
+        },
         { status: 400 }
       );
     }
 
     const body = await request.json();
-    const fileName = (body.fileName || '').trim();
+    const fileName = String(body.fileName || '').trim();
 
     if (!fileName) {
-      return NextResponse.json({ success: false, error: 'Thiếu tên tệp ảnh.' }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: 'Thiếu tên tệp ảnh.' },
+        { status: 400 }
+      );
     }
 
-    let selections: Record<string, { photobook?: boolean; portrait?: boolean; note?: string }> = {};
+    let selections: Record<string, SelectionEntry> = {};
     try {
       selections = JSON.parse(gallery.selectionsJson || '{}');
     } catch {
       selections = {};
     }
 
-    const currentItem = selections[fileName] || {};
+    const currentItem: SelectionEntry = { ...(selections[fileName] || {}) };
 
-    // 1. Check photobook toggle
+    // 1. Retouch toggle (also accepts legacy portrait key gracefully)
+    if (body.retouch !== undefined) {
+      currentItem.retouch = Boolean(body.retouch);
+    } else if (body.portrait !== undefined) {
+      currentItem.retouch = Boolean(body.portrait);
+    }
+
+    // 2. Photobook toggle
     if (body.photobook !== undefined) {
-      const willBePhotobook = Boolean(body.photobook);
-      if (willBePhotobook && !currentItem.photobook) {
-        // Count existing photobooks
-        const count = Object.values(selections).filter((s) => s.photobook).length;
-        if (count >= gallery.maxPhotobook) {
-          return NextResponse.json(
-            {
-              success: false,
-              limitReached: 'photobook',
-              error: `Bạn đã chọn đủ hạn mức ${gallery.maxPhotobook} ảnh in Photobook. Vui lòng bỏ chọn một ảnh khác nếu muốn đổi tấm này.`,
-            },
-            { status: 400 }
-          );
-        }
-      }
-      currentItem.photobook = willBePhotobook;
+      currentItem.photobook = Boolean(body.photobook);
     }
 
-    // 2. Check portrait toggle
-    if (body.portrait !== undefined) {
-      const willBePortrait = Boolean(body.portrait);
-      if (willBePortrait && !currentItem.portrait) {
-        // Count existing portraits
-        const count = Object.values(selections).filter((s) => s.portrait).length;
-        if (count >= gallery.maxPortrait) {
-          return NextResponse.json(
-            {
-              success: false,
-              limitReached: 'portrait',
-              error: `Bạn đã chọn đủ hạn mức ${gallery.maxPortrait} ảnh Cổng / Khung lớn. Vui lòng bỏ chọn một ảnh khác nếu muốn đổi tấm này.`,
-            },
-            { status: 400 }
-          );
-        }
-      }
-      currentItem.portrait = willBePortrait;
-    }
-
-    // 3. Update note
+    // 3. Retouch note (auto-enables retouch if note is non-empty)
     if (body.note !== undefined) {
-      currentItem.note = body.note ? String(body.note).trim().slice(0, 500) : '';
+      const cleanNote = sanitizePlainText(body.note, 500);
+      currentItem.note = cleanNote;
+      if (cleanNote.length > 0) {
+        currentItem.retouch = true;
+      }
     }
 
-    // Clean up empty records
-    if (!currentItem.photobook && !currentItem.portrait && !currentItem.note) {
+    if (!currentItem.retouch && !currentItem.photobook && !currentItem.note) {
       delete selections[fileName];
     } else {
-      selections[fileName] = currentItem;
+      selections[fileName] = {
+        retouch: Boolean(currentItem.retouch),
+        photobook: Boolean(currentItem.photobook),
+        note: currentItem.note || '',
+      };
     }
-
-    const updatedSelectionsJson = JSON.stringify(selections);
 
     await prisma.clientGallery.update({
       where: { id: gallery.id },
-      data: { selectionsJson: updatedSelectionsJson },
+      data: {
+        selectionsJson: JSON.stringify(selections),
+      },
     });
 
-    // Re-count stats
-    let photobookCount = 0;
-    let portraitCount = 0;
-    for (const s of Object.values(selections)) {
-      if (s.photobook) photobookCount++;
-      if (s.portrait) portraitCount++;
+    const retouchCount = Object.values(selections).filter(
+      (s) => Boolean(s?.retouch || s?.portrait)
+    ).length;
+    const photobookCount = Object.values(selections).filter((s) => Boolean(s?.photobook)).length;
+
+    let overLimitWarning: string | null = null;
+    if (body.retouch && retouchCount > gallery.maxRetouch) {
+      overLimitWarning = `Bạn đã chọn ${retouchCount}/${gallery.maxRetouch} ảnh Chỉnh Ảnh (vượt ${retouchCount - gallery.maxRetouch} ảnh so với hạn mức gói — Studio sẽ ghi nhận khi chốt danh sách).`;
+    } else if (body.photobook && photobookCount > gallery.maxPhotobook) {
+      overLimitWarning = `Bạn đã chọn ${photobookCount}/${gallery.maxPhotobook} ảnh In Photobook (vượt ${photobookCount - gallery.maxPhotobook} ảnh so với hạn mức gói — Studio sẽ ghi nhận khi chốt danh sách).`;
     }
 
     return NextResponse.json({
       success: true,
-      fileName,
-      item: selections[fileName] || null,
-      photobookCount,
-      portraitCount,
-      maxPhotobook: gallery.maxPhotobook,
-      maxPortrait: gallery.maxPortrait,
+      selections,
+      counts: {
+        retouch: retouchCount,
+        photobook: photobookCount,
+      },
+      overLimitWarning,
     });
   } catch (error: any) {
     console.error('[PROOFING_SELECT_ERROR]:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Lỗi khi lưu lựa chọn ảnh.' },
+      { success: false, error: 'Không thể lưu lựa chọn ảnh lúc này.' },
       { status: 500 }
     );
   }

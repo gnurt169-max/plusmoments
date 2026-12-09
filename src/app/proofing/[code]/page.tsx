@@ -1,65 +1,54 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import Link from 'next/link';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Lock,
-  Heart,
-  Image as ImageIcon,
-  MessageSquare,
+  Sparkles,
+  BookOpen,
+  Pencil,
   Download,
   CheckCircle2,
-  Clock,
-  Sparkles,
   Loader2,
   ChevronLeft,
   ChevronRight,
-  Maximize2,
+  ZoomIn,
+  ZoomOut,
   X,
-  Phone,
   Send,
-  AlertCircle,
-  ShieldCheck,
-  Check,
-  Filter,
-  Columns,
-  Grid3X3,
-  Layers,
   Search,
+  Check,
+  AlertCircle,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 
 interface GalleryMeta {
   id: string;
   code: string;
   coupleName: string;
-  shootDate?: string | null;
+  sourceType?: string;
+  studioMessage?: string | null;
   coverImage?: string | null;
+  maxRetouch: number;
   maxPhotobook: number;
-  maxPortrait: number;
   allowDownload: boolean;
   status: 'OPEN' | 'SUBMITTED' | 'COMPLETED';
-  studioMessage?: string | null;
   clientNote?: string | null;
   submittedAt?: string | null;
-  expiresAt?: string | null;
 }
 
 interface PhotoItem {
+  id?: string;
   fileName: string;
   url: string;
   thumbUrl: string;
   smallUrl: string;
-  sizeBytes: number;
-  width?: number;
-  height?: number;
-  orientation?: 'landscape' | 'portrait';
+  sizeBytes?: number;
 }
 
 interface SelectionState {
+  retouch?: boolean;
   photobook?: boolean;
-  portrait?: boolean;
+  portrait?: boolean; // legacy alias
   note?: string;
 }
 
@@ -84,35 +73,41 @@ export default function ClientProofingPage({
   const [selections, setSelections] = useState<Record<string, SelectionState>>({});
   const [studio, setStudio] = useState<StudioInfo | null>(null);
 
-  // PIN Form State
+  // PIN Screen State
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [isVerifyingPin, setIsVerifyingPin] = useState(false);
 
-  // Active View Filter & Filename Search
-  const [activeFilter, setActiveFilter] = useState<'all' | 'photobook' | 'portrait' | 'notes' | 'unselected'>('all');
-  const [proofOrientation, setProofOrientation] = useState<'all' | 'landscape' | 'portrait'>('all');
+  // Filters & Search
+  const [activeFilter, setActiveFilter] = useState<
+    'all' | 'retouch' | 'photobook' | 'notes' | 'unselected'
+  >('all');
   const [fileSearchQuery, setFileSearchQuery] = useState('');
 
-  // Active Note Modal
+  // Note Modal (from grid)
   const [editingNotePhoto, setEditingNotePhoto] = useState<PhotoItem | null>(null);
-  const [noteText, setNoteText] = useState('');
+  const [noteDraft, setNoteDraft] = useState('');
 
   // Submit Modal
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [generalNote, setGeneralNote] = useState('');
   const [isSubmittingFinal, setIsSubmittingFinal] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Lightbox State
+  // Toast
+  const [toast, setToast] = useState<{ type: 'info' | 'warn'; text: string } | null>(null);
+
+  // Luxury Lightbox State
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [lightboxNoteDraft, setLightboxNoteDraft] = useState('');
+  const touchStartXRef = useRef<number | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const showToast = useCallback((text: string, type: 'info' | 'warn' = 'info') => {
+    setToast({ text, type });
+    window.setTimeout(() => setToast(null), 3500);
+  }, []);
 
-  const fetchGallery = async () => {
+  const fetchGallery = useCallback(async () => {
     try {
       setLoading(true);
       const urlPin =
@@ -125,148 +120,156 @@ export default function ClientProofingPage({
 
       if (res.ok && data.authenticated) {
         setAuthenticated(true);
-        setGallery(data.gallery);
+        setGallery({
+          ...data.gallery,
+          maxRetouch: data.gallery?.maxRetouch || 60,
+          maxPhotobook: data.gallery?.maxPhotobook || 40,
+        });
         setPhotos(data.photos || []);
         setSelections(data.selections || {});
         setStudio(data.studio || null);
       } else {
-        // Not authenticated yet - shows PIN screen
         setAuthenticated(false);
         setGallery({
           id: '',
           code,
           coupleName: data.coupleName || 'Dâu & Rể',
-          shootDate: data.shootDate || null,
+          studioMessage: data.studioMessage || null,
           coverImage: data.coverImage || null,
+          maxRetouch: 60,
           maxPhotobook: 40,
-          maxPortrait: 2,
           allowDownload: true,
           status: 'OPEN',
         });
         setStudio(data.studio || null);
       }
     } catch {
-      setPinError('Không thể tải thông tin bộ sưu tập. Vui lòng tải lại trang.');
+      setPinError('Không thể tải thông tin bộ sưu tập. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [code]);
 
   useEffect(() => {
     fetchGallery();
-  }, [code]);
+  }, [fetchGallery]);
 
-  // Handle PIN Unlock
   const handleVerifyPin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pinInput.trim()) {
       setPinError('Vui lòng nhập mã PIN bảo mật.');
       return;
     }
-
     try {
       setIsVerifyingPin(true);
       setPinError('');
-
       const res = await fetch(`/api/proofing/${code}/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pinCode: pinInput.trim() }),
       });
-
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Mã PIN không chính xác.');
+        setPinError(data.error || 'Mã PIN chưa chính xác.');
+        return;
       }
-
-      // Success -> Reload gallery in authenticated mode
       await fetchGallery();
-    } catch (err: any) {
-      setPinError(err.message || 'Mã PIN không chính xác. Vui lòng kiểm tra lại.');
+    } catch {
+      setPinError('Lỗi kết nối máy chủ. Vui lòng thử lại.');
     } finally {
       setIsVerifyingPin(false);
     }
   };
 
-  // Toggle Photo Selection (Auto-save)
-  const handleToggleSelection = async (
-    fileName: string,
-    field: 'photobook' | 'portrait',
-    currentVal?: boolean
-  ) => {
-    const newVal = !currentVal;
+  const isLocked = gallery?.status === 'SUBMITTED' || gallery?.status === 'COMPLETED';
 
-    // Optimistic UI update
-    setSelections((prev) => {
-      const current = prev[fileName] || {};
-      const next = { ...current, [field]: newVal };
-      if (!next.photobook && !next.portrait && !next.note) {
-        const copy = { ...prev };
-        delete copy[fileName];
-        return copy;
-      }
-      return { ...prev, [fileName]: next };
+  const isRetouchSelected = (sel?: SelectionState) => Boolean(sel?.retouch || sel?.portrait);
+
+  const retouchCount = useMemo(
+    () => Object.values(selections).filter((s) => isRetouchSelected(s)).length,
+    [selections]
+  );
+
+  const photobookCount = useMemo(
+    () => Object.values(selections).filter((s) => Boolean(s?.photobook)).length,
+    [selections]
+  );
+
+  const notesCount = useMemo(
+    () => Object.values(selections).filter((s) => Boolean(s?.note?.trim())).length,
+    [selections]
+  );
+
+  const displayedPhotos = useMemo(() => {
+    const q = fileSearchQuery.trim().toLowerCase();
+    return photos.filter((p) => {
+      if (q && !p.fileName.toLowerCase().includes(q)) return false;
+      const s = selections[p.fileName];
+      if (activeFilter === 'retouch') return isRetouchSelected(s);
+      if (activeFilter === 'photobook') return Boolean(s?.photobook);
+      if (activeFilter === 'notes') return Boolean(s?.note?.trim());
+      if (activeFilter === 'unselected') return !isRetouchSelected(s) && !s?.photobook;
+      return true;
     });
+  }, [photos, selections, activeFilter, fileSearchQuery]);
 
-    try {
-      const res = await fetch(`/api/proofing/${code}/select`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileName,
-          [field]: newVal,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        // Rollback on limit reached or error
-        setSelections((prev) => {
-          const current = prev[fileName] || {};
-          return { ...prev, [fileName]: { ...current, [field]: currentVal } };
-        });
-        showToast(data.error || 'Không thể lưu lựa chọn.');
+  const updateSelection = useCallback(
+    async (
+      fileName: string,
+      patch: { retouch?: boolean; photobook?: boolean; note?: string }
+    ) => {
+      if (isLocked) {
+        showToast('Danh sách đã chốt. Liên hệ Studio nếu cần mở khóa chọn lại.', 'warn');
+        return;
       }
-    } catch {
-      // Rollback
+
+      // Optimistic update
       setSelections((prev) => {
-        const current = prev[fileName] || {};
-        return { ...prev, [fileName]: { ...current, [field]: currentVal } };
+        const curr = prev[fileName] || {};
+        const next: SelectionState = {
+          retouch: patch.retouch !== undefined ? patch.retouch : isRetouchSelected(curr),
+          photobook: patch.photobook !== undefined ? patch.photobook : Boolean(curr.photobook),
+          note: patch.note !== undefined ? patch.note : curr.note || '',
+        };
+        if (patch.note && patch.note.trim().length > 0) {
+          next.retouch = true;
+        }
+        const clone = { ...prev };
+        if (!next.retouch && !next.photobook && !next.note) {
+          delete clone[fileName];
+        } else {
+          clone[fileName] = next;
+        }
+        return clone;
       });
-      showToast('Lỗi kết nối khi lưu lựa chọn.');
-    }
-  };
 
-  // Save Note for a photo
-  const handleSaveNote = async () => {
-    if (!editingNotePhoto) return;
-    const fileName = editingNotePhoto.fileName;
-    const trimmed = noteText.trim();
+      try {
+        const res = await fetch(`/api/proofing/${code}/select`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fileName, ...patch }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Không thể lưu lựa chọn.', 'warn');
+          await fetchGallery();
+          return;
+        }
+        if (data.selections) {
+          setSelections(data.selections);
+        }
+        if (data.overLimitWarning) {
+          showToast(data.overLimitWarning, 'warn');
+        }
+      } catch {
+        showToast('Lỗi kết nối khi lưu lựa chọn.', 'warn');
+      }
+    },
+    [code, fetchGallery, isLocked, showToast]
+  );
 
-    setSelections((prev) => {
-      const current = prev[fileName] || {};
-      return { ...prev, [fileName]: { ...current, note: trimmed } };
-    });
-
-    try {
-      await fetch(`/api/proofing/${code}/select`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileName,
-          note: trimmed,
-        }),
-      });
-      showToast('Đã lưu ghi chú chỉnh sửa thành công!');
-    } catch {
-      showToast('Lỗi lưu ghi chú.');
-    } finally {
-      setEditingNotePhoto(null);
-    }
-  };
-
-  // Handle Final Submission
-  const handleSubmitFinal = async () => {
+  const handleFinalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     try {
       setIsSubmittingFinal(true);
       const res = await fetch(`/api/proofing/${code}/submit`, {
@@ -274,317 +277,267 @@ export default function ClientProofingPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientNote: generalNote }),
       });
-
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Lỗi gửi chốt danh sách.');
+        throw new Error(data.error || 'Không thể gửi chốt danh sách.');
       }
-
-      if (gallery) {
-        setGallery({
-          ...gallery,
-          status: 'SUBMITTED',
-          submittedAt: new Date().toISOString(),
-          clientNote: generalNote,
-        });
-      }
-
+      setGallery((prev) =>
+        prev ? { ...prev, status: 'SUBMITTED', clientNote: generalNote } : prev
+      );
       setIsSubmitModalOpen(false);
-
-      // Trigger Confetti
       try {
         confetti({
-          particleCount: 80,
-          spread: 70,
+          particleCount: 70,
+          spread: 65,
           origin: { y: 0.6 },
-          colors: ['#C5A880', '#D4AF37', '#FAF8F5', '#E11D48'],
+          colors: ['#A68256', '#D4B996', '#FAF7F2', '#1C1917'],
         });
       } catch {}
-
-      showToast('✨ Chúc mừng hai bạn! Danh sách chọn ảnh đã được gửi tới ekip PlusMoments.');
+      showToast('✦ Đã gửi danh sách chọn ảnh thành công tới PlusMoments!');
     } catch (err: any) {
-      alert(err.message || 'Lỗi gửi chốt danh sách.');
+      showToast(err.message || 'Lỗi gửi danh sách.', 'warn');
     } finally {
       setIsSubmittingFinal(false);
     }
   };
 
-  // Counters
-  const photobookSelectedCount = useMemo(() => {
-    return Object.values(selections).filter((s) => s.photobook).length;
-  }, [selections]);
+  // Sync Lightbox note input when photo changes
+  const activeLightboxPhoto =
+    lightboxIndex !== null && displayedPhotos[lightboxIndex]
+      ? displayedPhotos[lightboxIndex]
+      : null;
 
-  const portraitSelectedCount = useMemo(() => {
-    return Object.values(selections).filter((s) => s.portrait).length;
-  }, [selections]);
+  useEffect(() => {
+    if (activeLightboxPhoto) {
+      setLightboxNoteDraft(selections[activeLightboxPhoto.fileName]?.note || '');
+      setIsZoomed(false);
+    }
+  }, [activeLightboxPhoto?.fileName]);
 
-  const notesSelectedCount = useMemo(() => {
-    return Object.values(selections).filter((s) => Boolean(s.note?.trim())).length;
-  }, [selections]);
-
-  // Filtered Photos for Display (Status Filter + Original Filename Search)
-  const displayedPhotos = useMemo(() => {
-    const q = fileSearchQuery.trim().toLowerCase();
-    return photos.filter((p) => {
-      if (q && !p.fileName.toLowerCase().includes(q)) return false;
-      const s = selections[p.fileName];
-      if (activeFilter === 'photobook') return Boolean(s?.photobook);
-      if (activeFilter === 'portrait') return Boolean(s?.portrait);
-      if (activeFilter === 'notes') return Boolean(s?.note?.trim());
-      if (activeFilter === 'unselected') return !s?.photobook && !s?.portrait;
-      return true;
+  // Preload adjacent images in Lightbox
+  useEffect(() => {
+    if (lightboxIndex === null || displayedPhotos.length === 0) return;
+    const prevIdx = (lightboxIndex - 1 + displayedPhotos.length) % displayedPhotos.length;
+    const nextIdx = (lightboxIndex + 1) % displayedPhotos.length;
+    [displayedPhotos[prevIdx]?.url, displayedPhotos[nextIdx]?.url].forEach((src) => {
+      if (src) {
+        const img = new window.Image();
+        img.src = src;
+      }
     });
-  }, [photos, selections, activeFilter, fileSearchQuery]);
+  }, [lightboxIndex, displayedPhotos]);
 
-  // Split into indexed landscape and portrait lists for row-balanced layout
-  const landscapePhotos = useMemo(
-    () =>
-      displayedPhotos
-        .map((photo, originalIndex) => ({ photo, originalIndex }))
-        .filter(({ photo }) => {
-          const orient =
-            photo.orientation ||
-            (photo.width && photo.height && photo.width >= photo.height ? 'landscape' : 'portrait');
-          return orient === 'landscape';
-        }),
-    [displayedPhotos]
-  );
-
-  const portraitPhotos = useMemo(
-    () =>
-      displayedPhotos
-        .map((photo, originalIndex) => ({ photo, originalIndex }))
-        .filter(({ photo }) => {
-          const orient =
-            photo.orientation ||
-            (photo.width && photo.height && photo.width >= photo.height ? 'landscape' : 'portrait');
-          return orient === 'portrait';
-        }),
-    [displayedPhotos]
-  );
-
-  // Lightbox keyboard navigation
+  // Keyboard shortcuts in Lightbox: ArrowLeft, ArrowRight, Escape, R (Retouch), P (Photobook)
   useEffect(() => {
     if (lightboxIndex === null) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+
       if (e.key === 'Escape') {
         setLightboxIndex(null);
+        return;
+      }
+      if (isTyping) return;
+
+      if (e.key === 'ArrowRight') {
+        setLightboxIndex((curr) =>
+          curr === null ? null : (curr + 1) % displayedPhotos.length
+        );
       } else if (e.key === 'ArrowLeft') {
-        setLightboxIndex((prev) => (prev !== null && prev > 0 ? prev - 1 : displayedPhotos.length - 1));
-      } else if (e.key === 'ArrowRight') {
-        setLightboxIndex((prev) => (prev !== null && prev < displayedPhotos.length - 1 ? prev + 1 : 0));
-      } else if (e.key.toLowerCase() === 'h') {
-        const photo = displayedPhotos[lightboxIndex];
-        if (photo) handleToggleSelection(photo.fileName, 'photobook', selections[photo.fileName]?.photobook);
-      } else if (e.key.toLowerCase() === 'p') {
-        const photo = displayedPhotos[lightboxIndex];
-        if (photo) handleToggleSelection(photo.fileName, 'portrait', selections[photo.fileName]?.portrait);
+        setLightboxIndex((curr) =>
+          curr === null
+            ? null
+            : (curr - 1 + displayedPhotos.length) % displayedPhotos.length
+        );
+      } else if ((e.key === 'r' || e.key === 'R') && activeLightboxPhoto && !isLocked) {
+        const sel = selections[activeLightboxPhoto.fileName];
+        updateSelection(activeLightboxPhoto.fileName, { retouch: !isRetouchSelected(sel) });
+      } else if ((e.key === 'p' || e.key === 'P') && activeLightboxPhoto && !isLocked) {
+        const sel = selections[activeLightboxPhoto.fileName];
+        updateSelection(activeLightboxPhoto.fileName, { photobook: !Boolean(sel?.photobook) });
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lightboxIndex, displayedPhotos, selections]);
 
-  // 1. INITIAL LOADING SCREEN
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxIndex, displayedPhotos.length, activeLightboxPhoto, selections, isLocked, updateSelection]);
+
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center space-y-4">
-        <Loader2 className="w-8 h-8 animate-spin text-amber-400" />
-        <p className="text-xs uppercase tracking-widest text-stone-400 font-light font-mono">
-          Đang nạp cổng chọn ảnh cưới...
+      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center gap-3 text-[#57534E]">
+        <Loader2 className="w-7 h-7 animate-spin text-[#A68256]" />
+        <p className="text-xs uppercase tracking-[0.22em] font-mono">
+          Đang mở phòng triển lãm ảnh riêng tư...
         </p>
       </div>
     );
   }
 
-  // 2. PIN LOCK SCREEN (UNAUTHENTICATED)
+  // PIN UNLOCK SCREEN (QUIET LUXURY)
   if (!authenticated) {
     return (
-      <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
-        {/* Ambient Blur Backdrop */}
-        {gallery?.coverImage && (
-          <img
-            src={gallery.coverImage}
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover blur-3xl scale-110 opacity-30 select-none pointer-events-none"
-          />
-        )}
-        <div className="absolute inset-0 bg-black/60 backdrop-blur-md" />
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl bg-[#FDFBF7] border border-[#A68256]/30 shadow-[0_24px_64px_rgba(28,25,23,0.08)] overflow-hidden">
+          {gallery?.coverImage && (
+            <div className="h-52 relative overflow-hidden bg-[#1C1917]">
+              <img
+                src={gallery.coverImage}
+                alt={gallery.coupleName}
+                className="w-full h-full object-cover object-[50%_18%]"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#161412]/80 via-transparent to-transparent" />
+              <div className="absolute bottom-4 left-5 right-5 text-[#FAF7F2]">
+                <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#D4B996]">
+                  ✦ PLUSMOMENTS PRIVATE PROOFING
+                </p>
+                <h1 className="font-serif text-2xl font-normal mt-0.5">
+                  {gallery.coupleName}
+                </h1>
+              </div>
+            </div>
+          )}
 
-        {/* Card Content */}
-        <div className="relative z-10 w-full max-w-md bg-stone-900/90 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 text-center animate-fadeIn">
-          {/* Studio Brand */}
-          <div className="space-y-1">
-            <span className="text-[10px] uppercase font-mono tracking-[0.3em] text-amber-300">
-              {studio?.siteName || 'PlusMoments Wedding Studio'}
-            </span>
-            <h1 className="font-serif text-2xl sm:text-3xl font-light text-white tracking-wide">
-              {gallery?.coupleName}
-            </h1>
-            {gallery?.shootDate && (
-              <p className="text-xs text-stone-400 font-light flex items-center justify-center gap-1.5 pt-0.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>{gallery.shootDate}</span>
-              </p>
+          <form onSubmit={handleVerifyPin} className="p-6 sm:p-8 space-y-5">
+            {!gallery?.coverImage && (
+              <div className="text-center space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#A68256]">
+                  ✦ PLUSMOMENTS PRIVATE PROOFING
+                </p>
+                <h1 className="font-serif text-2xl text-[#1C1917]">
+                  {gallery?.coupleName || 'Cổng Trả Ảnh Riêng Tư'}
+                </h1>
+              </div>
             )}
-          </div>
 
-          {/* Lock Icon */}
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
-            <Lock className="w-6 h-6" />
-          </div>
-
-          <div className="space-y-1">
-            <h2 className="font-serif text-base text-stone-200">Nhập Mã PIN Để Xem & Chọn Ảnh</h2>
-            <p className="text-xs text-stone-400 font-light">
-              Mã bảo mật gồm 6 số đã được ekip gửi riêng qua Zalo cho hai bạn.
+            <p className="text-xs text-[#57534E] leading-relaxed text-center">
+              Vui lòng nhập <strong>Mã PIN 6 số</strong> do PlusMoments Studio gửi qua Zalo để truy cập và chọn ảnh.
             </p>
-          </div>
 
-          {/* PIN Input Form */}
-          <form onSubmit={handleVerifyPin} className="space-y-4">
             {pinError && (
-              <div className="p-3 rounded-xl bg-red-950/60 border border-red-800 text-red-300 text-xs flex items-center gap-2 text-left">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{pinError}</span>
               </div>
             )}
 
             <div>
+              <label className="block text-[11px] uppercase tracking-wider text-[#57534E] font-medium mb-1.5 text-center">
+                Mã PIN Bảo Mật (6 Chữ Số)
+              </label>
               <input
                 type="password"
                 inputMode="numeric"
                 maxLength={8}
-                placeholder="••••••"
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-                autoFocus
-                className="w-full text-center py-3 text-2xl tracking-[0.5em] font-mono font-bold bg-stone-950/80 border border-stone-700 rounded-2xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all placeholder:text-stone-600 placeholder:tracking-normal"
+                className="w-full py-3 px-4 rounded-xl bg-white border border-[#D4B996]/70 text-center font-mono text-xl tracking-[0.45em] text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
               />
             </div>
 
             <button
               type="submit"
               disabled={isVerifyingPin}
-              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-stone-950 text-xs font-bold uppercase tracking-wider transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-3.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               {isVerifyingPin ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-stone-950" />
-                  <span>Đang Mở Khóa...</span>
-                </>
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <>
-                  <span>Mở Khóa Album Cưới</span>
-                  <ChevronRight className="w-4 h-4" />
-                </>
+                <Lock className="w-4 h-4 text-[#D4B996]" />
               )}
+              <span>Mở Phòng Xem Ảnh</span>
             </button>
           </form>
-
-          {/* Support Hotline / Zalo Footer */}
-          {studio?.hotline && (
-            <div className="pt-4 border-t border-stone-800/80 text-[11px] text-stone-400 flex items-center justify-center gap-3">
-              <span>Cần hỗ trợ mã PIN?</span>
-              <a
-                href={`tel:${studio.hotline}`}
-                className="text-amber-300 hover:underline flex items-center gap-1 font-mono"
-              >
-                <Phone className="w-3 h-3" />
-                <span>{studio.hotline}</span>
-              </a>
-            </div>
-          )}
         </div>
       </div>
     );
   }
 
-  // 3. MAIN AUTHENTICATED PROOFING GALLERY VIEW
-  const isSubmitted = gallery?.status === 'SUBMITTED';
-  const isCompleted = gallery?.status === 'COMPLETED';
-
   return (
-    <div className="min-h-screen flex flex-col justify-between">
-      {/* FLOATING TOAST */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-[9999] px-4 py-3 bg-stone-900 text-amber-300 text-xs rounded-2xl shadow-2xl border border-amber-500/40 flex items-center gap-2 animate-fadeIn">
-          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>{toastMessage}</span>
+    <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] flex flex-col">
+      {/* Floating Toast */}
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-4 sm:right-6 z-[80] max-w-sm px-4 py-3 rounded-2xl shadow-2xl border text-xs flex items-center gap-2.5 ${
+            toast.type === 'warn'
+              ? 'bg-[#2C241E] text-[#FDE68A] border-[#A68256]/60'
+              : 'bg-[#161412] text-[#FAF7F2] border-[#A68256]/50'
+          }`}
+        >
+          <Sparkles className="w-4 h-4 text-[#D4B996] shrink-0" />
+          <span>{toast.text}</span>
         </div>
       )}
 
-      {/* TOP STICKY HEADER & PROGRESS CONTROLS */}
-      <header className="sticky top-0 z-40 bg-stone-950/85 backdrop-blur-md border-b border-stone-800 px-4 sm:px-6 py-3">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Left: Branding & Couple Name */}
-          <div className="flex items-center justify-between md:justify-start gap-4">
-            <div>
-              <span className="text-[10px] uppercase font-mono tracking-widest text-amber-300 block">
-                {studio?.siteName || 'PlusMoments Proofing'}
-              </span>
-              <h1 className="font-serif text-lg sm:text-xl font-light text-white tracking-wide truncate max-w-[240px] sm:max-w-md">
-                {gallery?.coupleName}
-              </h1>
-            </div>
-
-            {/* Status Pill */}
-            {isSubmitted && (
-              <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-semibold border border-emerald-500/30 flex items-center gap-1.5 shrink-0">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Đã Gửi Chốt</span>
-              </span>
-            )}
+      {/* STICKY LUXURY HEADER */}
+      <header className="sticky top-0 z-30 bg-[#161412]/[0.95] backdrop-blur-xl text-[#FAF7F2] border-b border-[#A68256]/25">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#D4B996]">
+              ✦ PLUSMOMENTS CLIENT PROOFING
+            </p>
+            <h1 className="font-serif text-lg sm:text-xl font-normal truncate">
+              {gallery?.coupleName}
+            </h1>
           </div>
 
-          {/* Center / Right: Progress Counters & Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            {/* Photobook Counter */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs">
-              <Heart className={`w-3.5 h-3.5 ${photobookSelectedCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-stone-500'}`} />
-              <span className="text-stone-400 hidden sm:inline">Photobook:</span>
-              <span className={`font-mono font-bold ${photobookSelectedCount >= (gallery?.maxPhotobook || 40) ? 'text-emerald-400' : 'text-white'}`}>
-                {photobookSelectedCount}/{gallery?.maxPhotobook}
+          {/* 2 Core Counters: Chỉnh Ảnh (Retouch) FIRST, In Photobook SECOND */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="px-3 py-1.5 rounded-full bg-white/10 border border-[#D4B996]/35 text-xs flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#D4B996]" />
+              <span className="text-stone-300 hidden sm:inline">Chỉnh Ảnh (Retouch):</span>
+              <span
+                className={`font-mono font-bold ${
+                  retouchCount > (gallery?.maxRetouch || 60)
+                    ? 'text-amber-300'
+                    : retouchCount === (gallery?.maxRetouch || 60)
+                    ? 'text-emerald-400'
+                    : 'text-white'
+                }`}
+              >
+                {retouchCount} / {gallery?.maxRetouch || 60}
               </span>
             </div>
 
-            {/* Portrait Counter */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs">
-              <ImageIcon className={`w-3.5 h-3.5 ${portraitSelectedCount > 0 ? 'text-amber-400' : 'text-stone-500'}`} />
-              <span className="text-stone-400 hidden sm:inline">Ảnh Cổng:</span>
-              <span className={`font-mono font-bold ${portraitSelectedCount >= (gallery?.maxPortrait || 2) ? 'text-emerald-400' : 'text-white'}`}>
-                {portraitSelectedCount}/{gallery?.maxPortrait}
+            <div className="px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-rose-300" />
+              <span className="text-stone-300 hidden sm:inline">In Photobook:</span>
+              <span
+                className={`font-mono font-bold ${
+                  photobookCount > (gallery?.maxPhotobook || 40)
+                    ? 'text-amber-300'
+                    : photobookCount === (gallery?.maxPhotobook || 40)
+                    ? 'text-emerald-400'
+                    : 'text-white'
+                }`}
+              >
+                {photobookCount} / {gallery?.maxPhotobook || 40}
               </span>
             </div>
 
-            {/* Retouch Notes Counter */}
-            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs">
-              <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
-              <span className="text-stone-400">Retouch:</span>
-              <span className="font-mono font-bold text-white">{notesSelectedCount}</span>
-            </div>
-
-            {/* Download Button (If enabled) */}
-            {gallery?.allowDownload && (
+            {gallery?.allowDownload && gallery.sourceType !== 'GOOGLE_DRIVE' && (
               <a
                 href={`/api/proofing/${code}/download?type=selected`}
-                className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium border border-stone-800 flex items-center gap-1.5 transition-colors"
-                title="Tải về máy tính bộ ảnh hai bạn đã chọn"
+                className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[#FAF7F2] text-xs inline-flex items-center gap-1.5 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Tải Ảnh Đã Chọn</span>
+                <span className="hidden md:inline">Tải Ảnh Đã Chọn</span>
               </a>
             )}
 
-            {/* Final Submit Button */}
-            {!isSubmitted && (
+            {!isLocked && (
               <button
                 type="button"
                 onClick={() => setIsSubmitModalOpen(true)}
-                className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-stone-950 text-xs font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 cursor-pointer ml-auto md:ml-0"
+                className="px-4 py-1.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5 text-stone-950" />
+                <Send className="w-3.5 h-3.5" />
                 <span>Gửi Chốt Danh Sách</span>
               </button>
             )}
@@ -592,606 +545,454 @@ export default function ClientProofingPage({
         </div>
       </header>
 
-      {/* FILTER TABS & INSTRUCTION BAR */}
-      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-2 space-y-4">
-        {/* Congratulatory Alert if already submitted */}
-        {isSubmitted && (
-          <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 flex items-start gap-3 text-xs text-emerald-200">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="font-semibold text-emerald-300">
+      {/* MAIN CONTENT */}
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 flex-1">
+        {/* High-Contrast Quiet Luxury Submitted Notice */}
+        {isLocked && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-[#F3ECE1] border border-[#A68256]/40 text-[#2C241E] flex items-start gap-3 shadow-xs">
+            <CheckCircle2 className="w-5 h-5 text-[#8C6D46] shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs sm:text-sm">
+              <p className="font-semibold text-[#1C1917]">
                 Ekip hậu kỳ PlusMoments đã tiếp nhận danh sách chọn ảnh của hai bạn!
               </p>
-              <p className="text-emerald-400/90 font-light leading-relaxed">
-                Đã khóa danh sách với {photobookSelectedCount} ảnh Photobook và {portraitSelectedCount} ảnh Cổng.
-                Nếu cần điều chỉnh thêm, hai bạn vui lòng liên hệ Hotline/Zalo studio để ekip hỗ trợ mở lại nhé.
+              <p className="text-[#44403C] leading-relaxed">
+                Danh sách đã chốt gồm <strong>{retouchCount} ảnh Chỉnh Ảnh (Retouch)</strong> và{' '}
+                <strong>{photobookCount} ảnh In Photobook</strong> ({notesCount} ghi chú chi tiết). Nếu muốn điều chỉnh thêm, hai bạn chỉ cần nhắn Studio để mở khóa chọn lại nhé.
               </p>
             </div>
           </div>
         )}
 
-        {/* Studio Welcome Message */}
+        {/* Studio Message */}
         {gallery?.studioMessage && (
-          <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-500/25 text-xs text-amber-100/90 leading-relaxed flex items-start gap-2.5">
-            <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 text-xs sm:text-sm text-[#44403C] flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5" />
             <span>{gallery.studioMessage}</span>
           </div>
         )}
 
-        {/* View Filter Chips + Original Filename Search */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-stone-800/80">
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={fileSearchQuery}
-              onChange={(e) => setFileSearchQuery(e.target.value)}
-              placeholder="Tìm tên file gốc (VD: 8492)..."
-              className="w-full pl-9 pr-8 py-1.5 rounded-xl bg-stone-900 border border-stone-800 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-amber-500 font-mono"
-            />
-            {fileSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setFileSearchQuery('')}
-                aria-label="Xóa tìm kiếm tên file"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+        {/* Quiet Luxury Filter Bar + Filename Search */}
+        <div className="space-y-3 pb-4 border-b border-[#E5DDD0]">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            {/* Filter Tabs */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+              {[
+                { id: 'all', label: `Tất Cả (${photos.length})` },
+                { id: 'retouch', label: `✦ Chỉnh Ảnh (${retouchCount})` },
+                { id: 'photobook', label: `📖 In Photobook (${photobookCount})` },
+                { id: 'notes', label: `✎ Có Ghi Chú (${notesCount})` },
+                {
+                  id: 'unselected',
+                  label: `Chưa Chọn (${Math.max(0, photos.length - Object.keys(selections).length)})`,
+                },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveFilter(tab.id as any)}
+                  className={`px-4 py-2 rounded-full text-xs font-medium transition-all cursor-pointer shrink-0 ${
+                    activeFilter === tab.id
+                      ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs'
+                      : 'bg-white border border-[#E5DDD0] text-[#44403C] hover:border-[#A68256] hover:text-[#1C1917]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Filename Search */}
+            <div className="relative w-full md:w-64 shrink-0">
+              <Search className="w-3.5 h-3.5 text-[#8C6D46] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={fileSearchQuery}
+                onChange={(e) => setFileSearchQuery(e.target.value)}
+                placeholder="Tìm tên file gốc (VD: 8492)..."
+                className="w-full pl-9 pr-8 py-2 rounded-full bg-white border border-[#E5DDD0] text-xs text-[#1C1917] placeholder:text-[#A8A29E] font-mono focus:outline-none focus:border-[#A68256]"
+              />
+              {fileSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setFileSearchQuery('')}
+                  aria-label="Xóa tìm kiếm"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveFilter('all')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                activeFilter === 'all'
-                  ? 'bg-white text-stone-950 font-bold shadow-sm'
-                  : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
-              }`}
-            >
-              Tất Cả ({photos.length})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveFilter('photobook')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeFilter === 'photobook'
-                  ? 'bg-rose-600 text-white font-bold shadow-sm'
-                  : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
-              }`}
-            >
-              <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-              <span>In Photobook ({photobookSelectedCount})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveFilter('portrait')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeFilter === 'portrait'
-                  ? 'bg-amber-600 text-white font-bold shadow-sm'
-                  : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
-              }`}
-            >
-              <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
-              <span>Ảnh Cổng ({portraitSelectedCount})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveFilter('notes')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeFilter === 'notes'
-                  ? 'bg-blue-600 text-white font-bold shadow-sm'
-                  : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
-              }`}
-            >
-              <MessageSquare className="w-3.5 h-3.5 text-blue-400" />
-              <span>Có Ghi Chú ({notesSelectedCount})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveFilter('unselected')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                activeFilter === 'unselected'
-                  ? 'bg-stone-800 text-white font-bold'
-                  : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
-              }`}
-            >
-              Chưa Chọn ({photos.length - (photobookSelectedCount + portraitSelectedCount)})
-            </button>
-          </div>
-
-          <div className="text-[11px] text-stone-500 hidden lg:block font-light">
-            💡 Mẹo: Nhấp vào ảnh để xem nét 2K • Dùng phím <strong>H</strong> (Thả tim) / <strong>P</strong> (Ảnh Cổng)
-          </div>
+          <p className="text-[11px] text-[#78716C]">
+            Mẹo: Nhấp vào ảnh để xem chất lượng cao · Phím <strong>R</strong> (Chọn Chỉnh Ảnh) · Phím <strong>P</strong> (In Photobook)
+          </p>
         </div>
-      </div>
 
-      {/* PHOTO MASONRY / GRID VIEW */}
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 flex-1">
+        {/* PHOTO GRID */}
         {displayedPhotos.length === 0 ? (
-          <div className="py-24 text-center text-stone-500 space-y-3">
-            <ImageIcon className="w-12 h-12 mx-auto text-stone-700" />
-            <p className="text-sm">Chưa có ảnh nào trong phân loại này.</p>
+          <div className="py-20 text-center rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/30 space-y-2">
+            <p className="font-serif text-xl text-[#1C1917]">
+              Không có ảnh nào trong mục lọc này
+            </p>
             <button
               type="button"
-              onClick={() => setActiveFilter('all')}
-              className="px-4 py-2 rounded-xl bg-stone-900 text-stone-300 text-xs border border-stone-800 hover:bg-stone-800"
+              onClick={() => {
+                setActiveFilter('all');
+                setFileSearchQuery('');
+              }}
+              className="px-4 py-2 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs cursor-pointer"
             >
-              Xem lại tất cả ảnh
+              Xem Tất Cả Ảnh
             </button>
           </div>
         ) : (
-          <div className="space-y-8 sm:space-y-10">
-            {/* SUB-FILTER: HƯỚNG ẢNH TRONG CỔNG PROOFING */}
-            {landscapePhotos.length > 0 && portraitPhotos.length > 0 && (
-              <div className="flex items-center justify-center sm:justify-start gap-2 pt-1 pb-1">
-                <button
-                  type="button"
-                  onClick={() => setProofOrientation('all')}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                    proofOrientation === 'all'
-                      ? 'bg-amber-500 text-stone-950 font-bold shadow-xs'
-                      : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            {displayedPhotos.map((photo, idx) => {
+              const sel = selections[photo.fileName];
+              const isRetouch = isRetouchSelected(sel);
+              const isPhotobook = Boolean(sel?.photobook);
+              const hasNote = Boolean(sel?.note?.trim());
+
+              return (
+                <article
+                  key={photo.fileName}
+                  className={`rounded-2xl overflow-hidden bg-white border transition-all flex flex-col ${
+                    isRetouch || isPhotobook
+                      ? 'border-[#A68256] shadow-[0_8px_24px_rgba(166,130,86,0.14)]'
+                      : 'border-[#E5DDD0] hover:border-[#A68256]/60'
                   }`}
                 >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Tất Cả ({displayedPhotos.length})</span>
-                </button>
+                  {/* Image */}
+                  <div
+                    onClick={() => setLightboxIndex(idx)}
+                    className="relative aspect-[4/5] bg-[#EFE7DB] overflow-hidden cursor-zoom-in group"
+                  >
+                    <img
+                      src={photo.smallUrl || photo.thumbUrl || photo.url}
+                      alt={photo.fileName}
+                      loading="lazy"
+                      className="w-full h-full object-cover object-[50%_18%] group-hover:scale-[1.03] transition-transform duration-500"
+                    />
 
-                <button
-                  type="button"
-                  onClick={() => setProofOrientation('landscape')}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                    proofOrientation === 'landscape'
-                      ? 'bg-amber-500 text-stone-950 font-bold shadow-xs'
-                      : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
-                  }`}
-                >
-                  <Grid3X3 className="w-3.5 h-3.5" />
-                  <span>Ảnh Ngang ({landscapePhotos.length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setProofOrientation('portrait')}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                    proofOrientation === 'portrait'
-                      ? 'bg-amber-500 text-stone-950 font-bold shadow-xs'
-                      : 'bg-stone-900 text-stone-400 hover:text-white border border-stone-800'
-                  }`}
-                >
-                  <Columns className="w-3.5 h-3.5" />
-                  <span>Ảnh Đứng / Dọc ({portraitPhotos.length})</span>
-                </button>
-              </div>
-            )}
-
-            {/* 1. KHU VỰC ẢNH NGANG (LANDSCAPE PROOFING - ROW BALANCED 100% WIDTH) */}
-            {(proofOrientation === 'all' || proofOrientation === 'landscape') && landscapePhotos.length > 0 && (
-              <section className="space-y-3">
-                {proofOrientation === 'all' && portraitPhotos.length > 0 && (
-                  <div className="flex items-center justify-between border-b border-stone-800/80 pb-2">
-                    <span className="text-xs font-semibold text-amber-400/90 tracking-wider uppercase flex items-center gap-1.5">
-                      <Grid3X3 className="w-3.5 h-3.5" />
-                      <span>Ảnh Khổ Ngang ({landscapePhotos.length})</span>
-                    </span>
-                    <span className="text-[11px] text-stone-500 font-mono">Tỷ lệ 3:2</span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5 [overflow-anchor:none]">
-                  {landscapePhotos.map(({ photo, originalIndex }, idx) => {
-                    const isLandscapeOdd = landscapePhotos.length % 2 === 1;
-                    const isHero = isLandscapeOdd && idx === 0;
-                    const aspectClass = isHero ? 'aspect-[16/9]' : 'aspect-[3/2]';
-                    const isPriority = originalIndex < 2;
-
-                    const sel = selections[photo.fileName];
-                    const isPhotobook = Boolean(sel?.photobook);
-                    const isPortrait = Boolean(sel?.portrait);
-                    const hasNote = Boolean(sel?.note?.trim());
-
-                    return (
-                      <div
-                        key={photo.fileName}
-                        className={`group relative rounded-2xl overflow-hidden bg-stone-900 border transition-all flex flex-col justify-between ${
-                          isHero ? 'md:col-span-2' : ''
-                        } ${
-                          isPhotobook
-                            ? 'border-rose-500/80 ring-2 ring-rose-500/30'
-                            : isPortrait
-                            ? 'border-amber-500/80 ring-2 ring-amber-500/30'
-                            : 'border-stone-800/80 hover:border-stone-700'
-                        }`}
-                      >
-                        {/* Photo Container */}
-                        <div
-                          onClick={() => setLightboxIndex(originalIndex)}
-                          className={`relative w-full ${aspectClass} overflow-hidden cursor-zoom-in bg-stone-950 flex items-center justify-center`}
-                        >
-                          <ProgressiveImage
-                            src={photo.thumbUrl || photo.url}
-                            alt={photo.fileName}
-                            priority={isPriority}
-                            orientation="landscape"
-                            aspectRatio={isHero ? '16/9' : '3/2'}
-                            aspectClassName={aspectClass}
-                            sizes={isHero ? '100vw' : '(max-width: 768px) 100vw, 640px'}
-                            className="w-full h-full"
-                            imageClassName="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 select-none"
-                          />
-
-                          {/* Gradient Overlay on Hover */}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
-
-                          {/* Top Status Icons */}
-                          <div className="absolute top-2 left-2 z-10 flex flex-col gap-1.5">
-                            {isPhotobook && (
-                              <span className="p-1.5 rounded-full bg-rose-600 text-white shadow-lg flex items-center justify-center">
-                                <Heart className="w-3.5 h-3.5 fill-white text-white" />
-                              </span>
-                            )}
-                            {isPortrait && (
-                              <span className="p-1.5 rounded-full bg-amber-500 text-stone-950 shadow-lg flex items-center justify-center font-bold">
-                                <ImageIcon className="w-3.5 h-3.5" />
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Center Zoom Hint (Hover) */}
-                          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                            <span className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-white shadow-xl">
-                              <Maximize2 className="w-4 h-4" />
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Action Bar Beneath Card */}
-                        <div className="p-2 sm:p-2.5 bg-stone-950/90 border-t border-stone-800/80 space-y-1.5">
-                          <div className="flex items-center justify-between text-[10px] font-mono text-stone-400">
-                            <span className="truncate pr-1 font-light" title={photo.fileName}>
-                              {photo.fileName}
-                            </span>
-                            {hasNote && (
-                              <span className="text-blue-400 font-sans text-[10px] font-semibold flex items-center gap-0.5">
-                                💬 Đã ghi chú
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="grid grid-cols-3 gap-1 pt-0.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleSelection(photo.fileName, 'photobook', isPhotobook);
-                              }}
-                              className={`py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                                isPhotobook
-                                  ? 'bg-rose-600 text-white font-bold shadow-xs'
-                                  : 'bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800'
-                              }`}
-                              title="Chọn in vào cuốn Photobook"
-                            >
-                              <Heart className={`w-3.5 h-3.5 ${isPhotobook ? 'fill-white text-white' : ''}`} />
-                              <span className="text-[10px]">Cuốn</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleSelection(photo.fileName, 'portrait', isPortrait);
-                              }}
-                              className={`py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                                isPortrait
-                                  ? 'bg-amber-500 text-stone-950 font-bold shadow-xs'
-                                  : 'bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800'
-                              }`}
-                              title="Chọn làm Ảnh Cổng / Khung Lớn"
-                            >
-                              <ImageIcon className="w-3.5 h-3.5" />
-                              <span className="text-[10px]">Cổng</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingNotePhoto(photo);
-                                setNoteText(sel?.note || '');
-                              }}
-                              className={`py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                                hasNote
-                                  ? 'bg-blue-600/30 text-blue-300 border border-blue-500/50'
-                                  : 'bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800'
-                              }`}
-                              title="Ghi chú chỉnh sửa riêng cho tấm này"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                              <span className="text-[10px]">Sửa</span>
-                            </button>
-                          </div>
-                        </div>
+                    {/* Selected Status Pills Top-Left */}
+                    {(isRetouch || isPhotobook || hasNote) && (
+                      <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1 pointer-events-none">
+                        {isRetouch && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#1C1917]/90 text-[#E5C99B] text-[10px] font-semibold">
+                            ✦ Chỉnh Ảnh
+                          </span>
+                        )}
+                        {isPhotobook && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-600/90 text-white text-[10px] font-semibold">
+                            📖 Photobook
+                          </span>
+                        )}
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
-            {/* 2. KHU VỰC ẢNH DỌC (PORTRAIT PROOFING - ROW BALANCED & CENTERED REMAINDER) */}
-            {(proofOrientation === 'all' || proofOrientation === 'portrait') && portraitPhotos.length > 0 && (
-              <section className="space-y-3">
-                {proofOrientation === 'all' && landscapePhotos.length > 0 && (
-                  <div className="flex items-center justify-between border-b border-stone-800/80 pb-2 pt-2">
-                    <span className="text-xs font-semibold text-amber-400/90 tracking-wider uppercase flex items-center gap-1.5">
-                      <Columns className="w-3.5 h-3.5" />
-                      <span>Ảnh Khổ Đứng / Dọc ({portraitPhotos.length})</span>
-                    </span>
-                    <span className="text-[11px] text-stone-500 font-mono">Tỷ lệ 3:4</span>
+                    )}
                   </div>
-                )}
 
-                {(() => {
-                  const portraitRemainderCount = portraitPhotos.length % 3;
-                  const portraitFullCount =
-                    portraitRemainderCount === 0
-                      ? portraitPhotos.length
-                      : portraitPhotos.length - portraitRemainderCount;
-
-                  const fullPortraits = portraitPhotos.slice(0, portraitFullCount);
-                  const remPortraits = portraitPhotos.slice(portraitFullCount);
-
-                  const renderCardInner = ({ photo, originalIndex }: { photo: PhotoItem; originalIndex: number }) => {
-                    const sel = selections[photo.fileName];
-                    const isPhotobook = Boolean(sel?.photobook);
-                    const isPortrait = Boolean(sel?.portrait);
-                    const hasNote = Boolean(sel?.note?.trim());
-
-                    return (
-                      <div
-                        key={photo.fileName}
-                        className={`group relative rounded-2xl overflow-hidden bg-stone-900 border transition-all flex flex-col justify-between w-full ${
-                          isPhotobook
-                            ? 'border-rose-500/80 ring-2 ring-rose-500/30'
-                            : isPortrait
-                            ? 'border-amber-500/80 ring-2 ring-amber-500/30'
-                            : 'border-stone-800/80 hover:border-stone-700'
-                        }`}
-                      >
-                        {/* Photo Container */}
-                        <div
-                          onClick={() => setLightboxIndex(originalIndex)}
-                          className="relative w-full aspect-[3/4] overflow-hidden cursor-zoom-in bg-stone-950 flex items-center justify-center"
-                        >
-                          <ProgressiveImage
-                            src={photo.thumbUrl || photo.url}
-                            alt={photo.fileName}
-                            priority={originalIndex < 3}
-                            orientation="portrait"
-                            aspectRatio="3/4"
-                            aspectClassName="aspect-[3/4]"
-                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 420px"
-                            className="w-full h-full"
-                            imageClassName="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 select-none"
-                          />
-
-                          {/* Gradient Overlay on Hover */}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
-
-                          {/* Top Status Icons */}
-                          <div className="absolute top-2 left-2 z-10 flex flex-col gap-1.5">
-                            {isPhotobook && (
-                              <span className="p-1.5 rounded-full bg-rose-600 text-white shadow-lg flex items-center justify-center">
-                                <Heart className="w-3.5 h-3.5 fill-white text-white" />
-                              </span>
-                            )}
-                            {isPortrait && (
-                              <span className="p-1.5 rounded-full bg-amber-500 text-stone-950 shadow-lg flex items-center justify-center font-bold">
-                                <ImageIcon className="w-3.5 h-3.5" />
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Center Zoom Hint (Hover) */}
-                          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                            <span className="p-2.5 rounded-full bg-black/60 backdrop-blur-md text-white shadow-xl">
-                              <Maximize2 className="w-4 h-4" />
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Action Bar Beneath Card */}
-                        <div className="p-2 sm:p-2.5 bg-stone-950/90 border-t border-stone-800/80 space-y-1.5">
-                          <div className="flex items-center justify-between text-[10px] font-mono text-stone-400">
-                            <span className="truncate pr-1 font-light" title={photo.fileName}>
-                              {photo.fileName}
-                            </span>
-                            {hasNote && (
-                              <span className="text-blue-400 font-sans text-[10px] font-semibold flex items-center gap-0.5">
-                                💬 Đã ghi chú
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="grid grid-cols-3 gap-1 pt-0.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleSelection(photo.fileName, 'photobook', isPhotobook);
-                              }}
-                              className={`py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                                isPhotobook
-                                  ? 'bg-rose-600 text-white font-bold shadow-xs'
-                                  : 'bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800'
-                              }`}
-                              title="Chọn in vào cuốn Photobook"
-                            >
-                              <Heart className={`w-3.5 h-3.5 ${isPhotobook ? 'fill-white text-white' : ''}`} />
-                              <span className="text-[10px]">Cuốn</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleSelection(photo.fileName, 'portrait', isPortrait);
-                              }}
-                              className={`py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                                isPortrait
-                                  ? 'bg-amber-500 text-stone-950 font-bold shadow-xs'
-                                  : 'bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800'
-                              }`}
-                              title="Chọn làm Ảnh Cổng / Khung Lớn"
-                            >
-                              <ImageIcon className="w-3.5 h-3.5" />
-                              <span className="text-[10px]">Cổng</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingNotePhoto(photo);
-                                setNoteText(sel?.note || '');
-                              }}
-                              className={`py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                                hasNote
-                                  ? 'bg-blue-600/30 text-blue-300 border border-blue-500/50'
-                                  : 'bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800'
-                              }`}
-                              title="Ghi chú chỉnh sửa riêng cho tấm này"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                              <span className="text-[10px]">Sửa</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  };
-
-                  return (
-                    <div className="space-y-4">
-                      {fullPortraits.length > 0 && (
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5 md:gap-4 [overflow-anchor:none]">
-                          {fullPortraits.map(renderCardInner)}
-                        </div>
-                      )}
-
-                      {/* Centered Remainder if 1 item */}
-                      {remPortraits.length === 1 && (
-                        <div className="flex justify-center pt-1 [overflow-anchor:none]">
-                          <div className="w-full max-w-[calc(50%-0.5rem)] md:max-w-[calc(33.333%-1rem)]">
-                            {renderCardInner(remPortraits[0])}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Centered Remainder if 2 items */}
-                      {remPortraits.length === 2 && (
-                        <div className="flex justify-center gap-3.5 md:gap-4 pt-1 [overflow-anchor:none]">
-                          {remPortraits.map((entry) => (
-                            <div
-                              key={entry.photo.fileName}
-                              className="w-[calc(50%-0.5rem)] md:w-[calc(33.333%-1rem)]"
-                            >
-                              {renderCardInner(entry)}
-                            </div>
-                          ))}
-                        </div>
+                  {/* Card Footer: Original Filename + 3 Action Buttons */}
+                  <div className="p-2.5 sm:p-3 space-y-2 bg-[#FDFBF7]">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-mono text-[11px] text-[#44403C] truncate font-medium">
+                        {photo.fileName}
+                      </span>
+                      {hasNote && (
+                        <span
+                          title={sel?.note}
+                          className="w-2 h-2 rounded-full bg-[#A68256] shrink-0"
+                        />
                       )}
                     </div>
-                  );
-                })()}
-              </section>
-            )}
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() =>
+                          updateSelection(photo.fileName, { retouch: !isRetouch })
+                        }
+                        className={`py-1.5 px-1 rounded-lg text-[10px] sm:text-[11px] font-medium border flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50 ${
+                          isRetouch
+                            ? 'bg-[#1C1917] text-[#E5C99B] border-[#1C1917]'
+                            : 'bg-white text-[#44403C] border-[#E5DDD0] hover:border-[#A68256]'
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Chỉnh</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() =>
+                          updateSelection(photo.fileName, { photobook: !isPhotobook })
+                        }
+                        className={`py-1.5 px-1 rounded-lg text-[10px] sm:text-[11px] font-medium border flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50 ${
+                          isPhotobook
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-white text-[#44403C] border-[#E5DDD0] hover:border-rose-400'
+                        }`}
+                      >
+                        <BookOpen className="w-3 h-3 shrink-0" />
+                        <span className="truncate">In</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() => {
+                          setEditingNotePhoto(photo);
+                          setNoteDraft(sel?.note || '');
+                        }}
+                        className={`py-1.5 px-1 rounded-lg text-[10px] sm:text-[11px] font-medium border flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50 ${
+                          hasNote
+                            ? 'bg-[#A68256] text-white border-[#A68256]'
+                            : 'bg-white text-[#44403C] border-[#E5DDD0] hover:border-[#A68256]'
+                        }`}
+                      >
+                        <Pencil className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Note</span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </main>
 
-      {/* FOOTER */}
-      <footer className="border-t border-stone-800/80 bg-stone-950/60 py-6 px-4 text-center text-xs text-stone-500 space-y-2 mt-12">
-        <p className="font-serif tracking-widest text-stone-400 uppercase">
-          {studio?.siteName || 'PlusMoments Wedding Pictures & Films'}
-        </p>
-        <p className="text-[11px] text-stone-600 font-light">
-          Bảo mật thông tin hình ảnh chuẩn riêng tư • Cần tư vấn hỗ trợ kỹ thuật gọi ngay Hotline:{' '}
-          <a href={`tel:${studio?.hotline}`} className="text-amber-400 hover:underline font-mono">
-            {studio?.hotline}
-          </a>
-        </p>
-      </footer>
+      {/* LUXURY FULLSCREEN PROOFING LIGHTBOX (HAUTE COUTURE GALLERY VIEWER) */}
+      {lightboxIndex !== null && activeLightboxPhoto && (
+        <div
+          className="fixed inset-0 z-50 h-[100dvh] bg-[#12100E]/[0.97] backdrop-blur-2xl flex flex-col justify-between select-none"
+          onTouchStart={(e) => {
+            touchStartXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (touchStartXRef.current === null) return;
+            const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+            const delta = endX - touchStartXRef.current;
+            touchStartXRef.current = null;
+            if (Math.abs(delta) > 45) {
+              if (delta < 0) {
+                setLightboxIndex((curr) =>
+                  curr === null ? null : (curr + 1) % displayedPhotos.length
+                );
+              } else {
+                setLightboxIndex((curr) =>
+                  curr === null
+                    ? null
+                    : (curr - 1 + displayedPhotos.length) % displayedPhotos.length
+                );
+              }
+            }
+          }}
+        >
+          {/* Top Bar */}
+          <div className="z-30 px-4 sm:px-6 py-3.5 border-b border-[#A68256]/25 flex flex-wrap items-center justify-between gap-2 text-[#FAF7F2]">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-mono text-xs text-[#D4B996]">
+                {String(lightboxIndex + 1).padStart(2, '0')} / {String(displayedPhotos.length).padStart(2, '0')}
+              </span>
+              <span className="text-stone-600">•</span>
+              <span className="font-mono text-xs sm:text-sm truncate text-white">
+                {activeLightboxPhoto.fileName}
+              </span>
+            </div>
 
-      {/* NOTE MODAL */}
+            <div className="flex items-center gap-2 sm:gap-3 text-xs">
+              <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 text-[#E5C99B] font-mono">
+                ✦ Chỉnh Ảnh: {retouchCount}/{gallery?.maxRetouch || 60}
+              </span>
+              <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 text-rose-200 font-mono">
+                📖 Photobook: {photobookCount}/{gallery?.maxPhotobook || 40}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setIsZoomed((z) => !z)}
+                className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {isZoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{isZoomed ? 'Thu nhỏ' : 'Zoom 1.8x'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(null)}
+                className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span className="hidden sm:inline text-[11px] font-mono">ESC</span>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Main Image Canvas + Prev/Next */}
+          <div className="relative flex-1 flex items-center justify-center overflow-hidden px-3 sm:px-16 py-3">
+            <button
+              type="button"
+              aria-label="Ảnh trước"
+              onClick={() =>
+                setLightboxIndex((curr) =>
+                  curr === null
+                    ? null
+                    : (curr - 1 + displayedPhotos.length) % displayedPhotos.length
+                )
+              }
+              className="absolute left-2 sm:left-5 z-30 w-11 h-11 rounded-full bg-white/10 hover:bg-[#A68256] border border-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+
+            <div
+              onDoubleClick={() => setIsZoomed((z) => !z)}
+              className="max-h-full max-w-full flex items-center justify-center overflow-auto"
+            >
+              <img
+                src={activeLightboxPhoto.url}
+                alt={activeLightboxPhoto.fileName}
+                className={`max-h-[68dvh] max-w-full rounded-xl border border-white/10 shadow-2xl object-contain transition-transform duration-300 ${
+                  isZoomed ? 'scale-[1.8] cursor-zoom-out' : 'scale-100 cursor-zoom-in'
+                }`}
+              />
+            </div>
+
+            <button
+              type="button"
+              aria-label="Ảnh kế tiếp"
+              onClick={() =>
+                setLightboxIndex((curr) =>
+                  curr === null ? null : (curr + 1) % displayedPhotos.length
+                )
+              }
+              className="absolute right-2 sm:right-5 z-30 w-11 h-11 rounded-full bg-white/10 hover:bg-[#A68256] border border-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Floating Glass Dock Bottom Controls */}
+          <div className="z-30 px-4 py-3.5 border-t border-[#A68256]/25 bg-[#161412]/90 backdrop-blur-xl">
+            <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => {
+                    const sel = selections[activeLightboxPhoto.fileName];
+                    updateSelection(activeLightboxPhoto.fileName, {
+                      retouch: !isRetouchSelected(sel),
+                    });
+                  }}
+                  className={`flex-1 sm:flex-none px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer disabled:opacity-50 ${
+                    isRetouchSelected(selections[activeLightboxPhoto.fileName])
+                      ? 'bg-[#A68256] text-[#FAF7F2] border-[#E5C99B]'
+                      : 'bg-white/10 text-stone-200 border-white/20 hover:border-[#A68256]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Chỉnh Ảnh (R)</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => {
+                    const sel = selections[activeLightboxPhoto.fileName];
+                    updateSelection(activeLightboxPhoto.fileName, {
+                      photobook: !Boolean(sel?.photobook),
+                    });
+                  }}
+                  className={`flex-1 sm:flex-none px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer disabled:opacity-50 ${
+                    selections[activeLightboxPhoto.fileName]?.photobook
+                      ? 'bg-rose-600 text-white border-rose-400'
+                      : 'bg-white/10 text-stone-200 border-white/20 hover:border-rose-400'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>In Photobook (P)</span>
+                </button>
+              </div>
+
+              {/* Inline Retouch Note Input */}
+              <div className="flex-1 flex items-center gap-2">
+                <input
+                  type="text"
+                  disabled={isLocked}
+                  value={lightboxNoteDraft}
+                  onChange={(e) => setLightboxNoteDraft(e.target.value)}
+                  placeholder="Ghi chú Retouch riêng cho tấm này..."
+                  className="flex-1 px-4 py-2 rounded-full bg-white/10 border border-white/20 text-xs text-white placeholder:text-stone-400 focus:outline-none focus:border-[#D4B996] disabled:opacity-50"
+                />
+                {!isLocked && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateSelection(activeLightboxPhoto.fileName, {
+                        note: lightboxNoteDraft,
+                      });
+                      showToast('Đã lưu ghi chú Retouch cho ảnh này!');
+                    }}
+                    className="px-4 py-2 rounded-full bg-[#FAF7F2] hover:bg-[#D4B996] text-[#1C1917] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Lưu</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RETOUCH NOTE MODAL (FROM GRID) */}
       {editingNotePhoto && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setEditingNotePhoto(null)}
+          className="fixed inset-0 z-50 bg-[#141210]/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingNotePhoto(null);
+          }}
         >
-          <div
-            className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl animate-fadeIn"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-stone-800">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
-                <MessageSquare className="w-4 h-4 text-amber-400" />
-                <span>Ghi Chú Chỉnh Sửa Cho Tấm Ảnh</span>
-              </div>
+          <div className="w-full max-w-md rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-lg text-[#1C1917]">
+                Ghi Chú Retouch — <span className="font-mono text-sm">{editingNotePhoto.fileName}</span>
+              </h3>
               <button
                 type="button"
                 onClick={() => setEditingNotePhoto(null)}
-                className="text-stone-400 hover:text-white p-1"
+                className="text-stone-400 hover:text-[#1C1917] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <div className="flex items-center gap-3 p-2 bg-stone-950 rounded-xl border border-stone-800">
-              <img
-                src={editingNotePhoto.thumbUrl}
-                alt={editingNotePhoto.fileName}
-                className="w-12 h-12 object-cover rounded-lg shrink-0"
-              />
-              <span className="font-mono text-xs text-stone-300 truncate">
-                {editingNotePhoto.fileName}
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs text-stone-400 font-light block">
-                Mong muốn chỉnh sửa riêng (VD: &ldquo;Bóp gọn bắp tay&rdquo;, &ldquo;Làm sáng tông da&rdquo;, &ldquo;Xóa người phía sau&rdquo;):
-              </label>
-              <textarea
-                rows={3}
-                value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-                placeholder="Nhập ghi chú cho ekip hậu kỳ..."
-                autoFocus
-                className="w-full p-3 text-xs bg-stone-950 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 leading-relaxed font-light"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
+            <textarea
+              rows={3}
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              placeholder="VD: Chỉnh da mịn tự nhiên, xóa người phía sau..."
+              className="w-full p-3 rounded-xl bg-white border border-[#D4B996]/70 text-xs text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+            />
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingNotePhoto(null)}
-                className="px-4 py-2 rounded-xl text-xs text-stone-400 hover:text-white"
+                className="px-4 py-2 rounded-full border border-stone-200 text-xs text-[#57534E] cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="button"
-                onClick={handleSaveNote}
-                className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold uppercase tracking-wider"
+                onClick={() => {
+                  updateSelection(editingNotePhoto.fileName, { note: noteDraft });
+                  setEditingNotePhoto(null);
+                  showToast('Đã lưu ghi chú Retouch!');
+                }}
+                className="px-5 py-2 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold cursor-pointer"
               >
                 Lưu Ghi Chú
               </button>
@@ -1200,248 +1001,62 @@ export default function ClientProofingPage({
         </div>
       )}
 
-      {/* FINAL SUBMIT CONFIRMATION MODAL */}
+      {/* FINAL SUBMIT MODAL */}
       {isSubmitModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setIsSubmitModalOpen(false)}
+          className="fixed inset-0 z-50 bg-[#141210]/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsSubmitModalOpen(false);
+          }}
         >
-          <div
-            className="w-full max-w-lg bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-8 space-y-5 shadow-2xl animate-fadeIn"
-            onClick={(e) => e.stopPropagation()}
+          <form
+            onSubmit={handleFinalSubmit}
+            className="w-full max-w-md rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 p-6 space-y-4 shadow-2xl"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
-              <div className="flex items-center gap-2">
-                <Send className="w-4 h-4 text-amber-400" />
-                <h3 className="font-serif text-lg text-white">Xác Nhận Chốt Danh Sách Ảnh In</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsSubmitModalOpen(false)}
-                className="text-stone-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Summary Counters */}
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-rose-950/40 border border-rose-800/60 space-y-1">
-                <span className="text-[11px] text-rose-300 uppercase tracking-wider block font-semibold flex items-center gap-1.5">
-                  <Heart className="w-3.5 h-3.5 fill-rose-400 text-rose-400" />
-                  Ảnh In Photobook
-                </span>
-                <span className="font-mono text-xl font-bold text-white">
-                  {photobookSelectedCount} / {gallery?.maxPhotobook} ảnh
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-amber-950/40 border border-amber-800/60 space-y-1">
-                <span className="text-[11px] text-amber-300 uppercase tracking-wider block font-semibold flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
-                  Ảnh Cổng / Khung Lớn
-                </span>
-                <span className="font-mono text-xl font-bold text-white">
-                  {portraitSelectedCount} / {gallery?.maxPortrait} ảnh
-                </span>
-              </div>
-            </div>
-
-            {notesSelectedCount > 0 && (
-              <p className="text-xs text-blue-300 bg-blue-950/50 border border-blue-800/60 p-2.5 rounded-xl">
-                💬 Đã kèm <strong>{notesSelectedCount}</strong> ghi chú chỉnh sửa chi tiết cho từng ảnh.
+            <h3 className="font-serif text-xl text-[#1C1917]">
+              Xác Nhận Gửi Danh Sách Chọn Ảnh
+            </h3>
+            <div className="p-3.5 rounded-xl bg-[#F3ECE1] border border-[#A68256]/30 text-xs space-y-1.5 text-[#2C241E]">
+              <p>
+                ✦ Chỉnh Ảnh (Retouch): <strong>{retouchCount} / {gallery?.maxRetouch || 60}</strong> ảnh
               </p>
-            )}
-
-            <div className="space-y-1.5">
-              <label className="text-xs text-stone-300 font-light block">
-                Lời nhắn chung hoặc mong muốn gửi tới ekip hậu kỳ (Tùy chọn):
+              <p>
+                📖 In Photobook: <strong>{photobookCount} / {gallery?.maxPhotobook || 40}</strong> ảnh
+              </p>
+              <p>
+                ✎ Ghi chú Retouch chi tiết: <strong>{notesCount}</strong> ảnh
+              </p>
+            </div>
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider text-[#57534E] font-medium mb-1">
+                Lời Nhắn Chung Cho Ekip Hậu Kỳ (Tùy chọn)
               </label>
               <textarea
                 rows={3}
                 value={generalNote}
                 onChange={(e) => setGeneralNote(e.target.value)}
-                placeholder="VD: Nhờ ekip thiết kế dàn trang theo tông ấm điện ảnh giúp hai bạn..."
-                className="w-full p-3 text-xs bg-stone-950 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 leading-relaxed font-light"
+                placeholder="VD: Hai bạn thích tone màu ấm sáng tự nhiên..."
+                className="w-full p-3 rounded-xl bg-white border border-[#D4B996]/70 text-xs text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
               />
             </div>
-
-            <p className="text-[11px] text-stone-400 font-light leading-relaxed">
-              Sau khi bấm xác nhận, danh sách sẽ được khóa và chuyển ngay sang phòng Hậu kỳ PlusMoments để bắt đầu xử lý màu sắc và dàn trang in ấn.
-            </p>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setIsSubmitModalOpen(false)}
-                className="px-4 py-2.5 rounded-xl text-xs text-stone-400 hover:text-white"
+                className="px-4 py-2 rounded-full border border-stone-200 text-xs text-[#57534E] cursor-pointer"
               >
-                Để xem lại
+                Xem Lại
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={isSubmittingFinal}
-                onClick={handleSubmitFinal}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-stone-950 text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                {isSubmittingFinal ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-stone-950" />
-                ) : (
-                  <Check className="w-4 h-4 text-stone-950" />
-                )}
-                <span>Xác Nhận & Gửi Studio</span>
+                {isSubmittingFinal && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>✦ Xác Nhận Gửi Studio</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* FULLSCREEN LIGHTBOX VIEWER */}
-      {lightboxIndex !== null && displayedPhotos[lightboxIndex] && (
-        <div
-          className="fixed inset-0 z-[99999] bg-black/95 backdrop-blur-md flex flex-col justify-between p-3 sm:p-6 select-none animate-fadeIn"
-          onClick={() => setLightboxIndex(null)}
-        >
-          {/* Top Bar: Title, Counter & Action Buttons */}
-          <div
-            className="w-full flex items-center justify-between text-white/90 z-[100000] px-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-3">
-              <span className="text-xs uppercase font-mono px-2.5 py-1 bg-white/10 rounded-full text-amber-300">
-                {lightboxIndex + 1} / {displayedPhotos.length}
-              </span>
-              <p className="font-mono text-xs text-stone-300 truncate max-w-[150px] sm:max-w-md">
-                {displayedPhotos[lightboxIndex].fileName}
-              </p>
-            </div>
-
-            {/* Lightbox Quick Actions */}
-            {(() => {
-              const currentPhoto = displayedPhotos[lightboxIndex];
-              const sel = selections[currentPhoto.fileName];
-              const isPb = Boolean(sel?.photobook);
-              const isPt = Boolean(sel?.portrait);
-
-              return (
-                <div className="flex items-center gap-2">
-                  {/* Toggle Photobook */}
-                  <button
-                    type="button"
-                    onClick={() => handleToggleSelection(currentPhoto.fileName, 'photobook', isPb)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                      isPb
-                        ? 'bg-rose-600 text-white font-bold'
-                        : 'bg-white/15 text-stone-200 hover:bg-white/25'
-                    }`}
-                  >
-                    <Heart className={`w-3.5 h-3.5 ${isPb ? 'fill-white text-white' : ''}`} />
-                    <span className="hidden sm:inline">Photobook (H)</span>
-                  </button>
-
-                  {/* Toggle Portrait */}
-                  <button
-                    type="button"
-                    onClick={() => handleToggleSelection(currentPhoto.fileName, 'portrait', isPt)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                      isPt
-                        ? 'bg-amber-500 text-stone-950 font-bold'
-                        : 'bg-white/15 text-stone-200 hover:bg-white/25'
-                    }`}
-                  >
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Ảnh Cổng (P)</span>
-                  </button>
-
-                  {/* Single Download */}
-                  {gallery?.allowDownload && (
-                    <a
-                      href={`/api/proofing/${code}/download?file=${encodeURIComponent(currentPhoto.fileName)}`}
-                      download
-                      className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
-                      title="Tải ảnh gốc 2K"
-                    >
-                      <Download className="w-4 h-4" />
-                    </a>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(null)}
-                    className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
-                    aria-label="Đóng (ESC)"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* Center Image with Prev / Next */}
-          <div
-            className="relative flex-1 w-full max-w-6xl mx-auto flex items-center justify-center my-auto p-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Prev */}
-            {displayedPhotos.length > 1 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setLightboxIndex((prev) => (prev !== null && prev > 0 ? prev - 1 : displayedPhotos.length - 1))
-                }
-                className="absolute left-2 sm:left-4 z-[100001] p-3 sm:p-3.5 rounded-full bg-black/60 hover:bg-black/90 text-white border border-white/20 backdrop-blur-sm transition-all hover:scale-110 cursor-pointer shadow-2xl active:scale-95"
-                aria-label="Ảnh trước (Mũi tên trái)"
-              >
-                <ChevronLeft className="w-6 h-6 sm:w-7 sm:h-7" />
-              </button>
-            )}
-
-            {/* High-res Image */}
-            <img
-              src={displayedPhotos[lightboxIndex].url}
-              alt={displayedPhotos[lightboxIndex].fileName}
-              className="max-w-full max-h-[82vh] object-contain drop-shadow-2xl select-none rounded-lg"
-              loading="eager"
-            />
-
-            {/* Next */}
-            {displayedPhotos.length > 1 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setLightboxIndex((prev) => (prev !== null && prev < displayedPhotos.length - 1 ? prev + 1 : 0))
-                }
-                className="absolute right-2 sm:right-4 z-[100001] p-3 sm:p-3.5 rounded-full bg-black/60 hover:bg-black/90 text-white border border-white/20 backdrop-blur-sm transition-all hover:scale-110 cursor-pointer shadow-2xl active:scale-95"
-                aria-label="Ảnh tiếp theo (Mũi tên phải)"
-              >
-                <ChevronRight className="w-6 h-6 sm:w-7 sm:h-7" />
-              </button>
-            )}
-          </div>
-
-          {/* Bottom Thumbnails */}
-          {displayedPhotos.length > 1 && (
-            <div
-              className="w-full max-w-3xl mx-auto flex items-center justify-center gap-2 overflow-x-auto py-2 z-[100000] px-4 no-scrollbar"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {displayedPhotos.map((p, i) => (
-                <button
-                  key={p.fileName}
-                  type="button"
-                  onClick={() => setLightboxIndex(i)}
-                  className={`relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                    lightboxIndex === i
-                      ? 'border-amber-400 ring-2 ring-amber-400/60 scale-105 shadow-xl'
-                      : 'border-white/20 opacity-50 hover:opacity-100 hover:border-white/60'
-                  }`}
-                >
-                  <img src={p.smallUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
-                </button>
-              ))}
-            </div>
-          )}
+          </form>
         </div>
       )}
     </div>

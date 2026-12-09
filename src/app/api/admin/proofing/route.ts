@@ -53,14 +53,19 @@ export async function GET() {
         selections = {};
       }
 
+      let retouchCount = 0;
       let photobookCount = 0;
-      let portraitCount = 0;
       let notesCount = 0;
 
       for (const key of Object.keys(selections)) {
-        const item = selections[key];
+        const item = selections[key] as {
+          retouch?: boolean;
+          photobook?: boolean;
+          portrait?: boolean;
+          note?: string;
+        };
+        if (item?.retouch || item?.portrait) retouchCount++;
         if (item?.photobook) photobookCount++;
-        if (item?.portrait) portraitCount++;
         if (item?.note && item.note.trim()) notesCount++;
       }
 
@@ -81,8 +86,9 @@ export async function GET() {
       return {
         ...g,
         totalPhotos,
+        retouchCount,
         photobookCount,
-        portraitCount,
+        portraitCount: retouchCount,
         notesCount,
         selectionsCount: Object.keys(selections).length,
       };
@@ -116,10 +122,9 @@ export async function POST(request: Request) {
       driveFolderId,
       drivePhotos,
       studioMessage,
-      shootDate,
       coverImage,
+      maxRetouch,
       maxPhotobook,
-      maxPortrait,
       allowDownload,
       expiresAt,
     } = body;
@@ -205,13 +210,15 @@ export async function POST(request: Request) {
           ? finalDrivePhotos[0]?.smallUrl || finalDrivePhotos[0]?.url || null
           : folderPhotos[0]?.url || null;
 
-    const parsedMaxPhotobook = Number.isInteger(Number(maxPhotobook)) && Number(maxPhotobook) > 0
-      ? Number(maxPhotobook)
-      : 40;
+    const parsedMaxRetouch =
+      Number.isInteger(Number(maxRetouch)) && Number(maxRetouch) > 0
+        ? Number(maxRetouch)
+        : 60;
 
-    const parsedMaxPortrait = Number.isInteger(Number(maxPortrait)) && Number(maxPortrait) >= 0
-      ? Number(maxPortrait)
-      : 2;
+    const parsedMaxPhotobook =
+      Number.isInteger(Number(maxPhotobook)) && Number(maxPhotobook) > 0
+        ? Number(maxPhotobook)
+        : 40;
 
     const parsedExpiresAt = expiresAt ? new Date(expiresAt) : null;
 
@@ -220,7 +227,7 @@ export async function POST(request: Request) {
         code,
         pinCode,
         coupleName: trimmedName,
-        shootDate: shootDate ? String(shootDate).trim() : null,
+        shootDate: null,
         sourceType: resolvedSourceType,
         folderSlug: resolvedSourceType === 'MEDIA_FOLDER' ? trimmedFolder : '',
         driveFolderUrl: resolvedSourceType === 'GOOGLE_DRIVE' ? trimmedDriveUrl : null,
@@ -229,8 +236,8 @@ export async function POST(request: Request) {
           resolvedSourceType === 'GOOGLE_DRIVE' ? JSON.stringify(finalDrivePhotos) : null,
         studioMessage: studioMessage ? String(studioMessage).trim() : null,
         coverImage: finalCoverImage,
+        maxRetouch: parsedMaxRetouch,
         maxPhotobook: parsedMaxPhotobook,
-        maxPortrait: parsedMaxPortrait,
         allowDownload: allowDownload !== undefined ? Boolean(allowDownload) : true,
         status: 'OPEN',
         selectionsJson: '{}',

@@ -762,8 +762,9 @@ model ClientGallery {
   drivePhotosJson String?   @db.Text // Danh sách ảnh quét từ Google Drive [{ id, fileName, url, thumbUrl, smallUrl, sizeBytes }]
   studioMessage   String?   @db.Text // Lời nhắn của Studio gửi dâu rể
   coverImage      String?   // Ảnh bìa màn hình khóa PIN
+  maxRetouch      Int       @default(60) // Hạn mức số ảnh chọn Chỉnh Ảnh (Retouch)
   maxPhotobook    Int       @default(40) // Hạn mức số ảnh chọn in Photobook
-  maxPortrait     Int       @default(2)  // Hạn mức số ảnh chọn làm Ảnh Cổng
+  maxPortrait     Int       @default(2)  // Legacy field (deprecated, replaced by maxRetouch)
   allowDownload   Boolean   @default(true) // Cho phép khách tải ảnh gốc / ZIP
   status          String    @default("OPEN") // "OPEN" (Đang chọn) | "SUBMITTED" (Khách đã chốt) | "COMPLETED" (Đã bàn giao xong)
   selectionsJson  String    @default("{}") @db.Text // Lưu JSON map theo tên file: { "img01.webp": { photobook: true, portrait: false, note: "..." } }
