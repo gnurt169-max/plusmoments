@@ -75,6 +75,255 @@ export function buildVietnamScheduledDate(timeHHMM: string, dateStr?: string): D
   return isNaN(parsed.getTime()) ? new Date(`${effectiveDate}T08:30:00+07:00`) : parsed;
 }
 
+export const DEFAULT_SOCIAL_SCHEDULE_TIMES = [
+  '08:30',
+  '13:30',
+  '20:00',
+  '10:30',
+  '16:30',
+  '21:00',
+];
+
+/**
+ * Single Source of Truth for active daily post limit & configured time slots.
+ * Always slices `scheduleTimes` to exact `postsPerDay` (1..6).
+ */
+export function getActiveSocialSlots(config?: {
+  postsPerDay?: number | null;
+  scheduleTimes?: string[] | null;
+} | null): { postsPerDay: number; activeSlots: string[] } {
+  const postsPerDay = Math.min(6, Math.max(1, Number(config?.postsPerDay) || 3));
+  const rawTimes = Array.isArray(config?.scheduleTimes)
+    ? config!.scheduleTimes
+        .map((t) => String(t || '').trim())
+        .filter((t) => /^\d{2}:\d{2}$/.test(t))
+    : [];
+
+  const activeSlots: string[] = [];
+  for (let i = 0; i < postsPerDay; i++) {
+    activeSlots.push(
+      rawTimes[i] || DEFAULT_SOCIAL_SCHEDULE_TIMES[i % DEFAULT_SOCIAL_SCHEDULE_TIMES.length]
+    );
+  }
+  return { postsPerDay, activeSlots };
+}
+
+/**
+ * Offset a YYYY-MM-DD Vietnam date string by `offsetDays` days.
+ */
+export function addVietnamDays(dateStr: string, offsetDays: number): string {
+  const anchor = new Date(`${dateStr}T12:00:00+07:00`);
+  const shifted = new Date(anchor.getTime() + offsetDays * 24 * 60 * 60 * 1000);
+  return getVietnamDayBounds(shifted).dateStr;
+}
+
+/**
+ * Find the next available configured slot that strictly respects `postsPerDay`
+ * and `activeSlots` across BOTH normal Social Auto-Pilot posts and Blog SEO Auto-Share.
+ * If today is full (or no future slot remains today), automatically rolls over to the next day.
+ */
+export async function findNextAvailableSocialSlot(options?: {
+  startDate?: Date;
+  preferFutureOnStartDay?: boolean;
+  maxDaysAhead?: number;
+}): Promise<{
+  slotIndex: number;
+  scheduledFor: Date;
+  dateStr: string;
+  slotTime: string;
+  postsPerDay: number;
+  activeSlots: string[];
+}> {
+  const config = await getOrCreateSocialAutoConfig();
+  const { postsPerDay, activeSlots } = getActiveSocialSlots(config);
+  const now = new Date();
+  const baseDate = options?.startDate || now;
+  const baseBounds = getVietnamDayBounds(baseDate);
+  const preferFuture = options?.preferFutureOnStartDay !== false;
+  const maxDaysAhead = options?.maxDaysAhead ?? 14;
+
+  for (let dayOffset = 0; dayOffset <= maxDaysAhead; dayOffset++) {
+    const targetDateStr =
+      dayOffset === 0 ? baseBounds.dateStr : addVietnamDays(baseBounds.dateStr, dayOffset);
+    const dayStart = new Date(`${targetDateStr}T00:00:00+07:00`);
+    const dayEnd = new Date(`${targetDateStr}T23:59:59.999+07:00`);
+
+    const activeDayPosts = await prisma.scheduledSocialPost.findMany({
+      where: {
+        scheduledFor: { gte: dayStart, lte: dayEnd },
+        status: { in: ['READY', 'PUBLISHED'] },
+      },
+      select: { id: true, slotIndex: true, scheduledFor: true },
+    });
+
+    // Strict daily cap: never exceed postsPerDay on any single day
+    if (activeDayPosts.length >= postsPerDay) {
+      continue;
+    }
+
+    const occupiedSlots = new Set(
+      activeDayPosts
+        .map((p) => p.slotIndex)
+        .filter((s) => Number.isInteger(s) && s >= 1 && s <= postsPerDay)
+    );
+
+    const freeSlots: number[] = [];
+    for (let slot = 1; slot <= postsPerDay; slot++) {
+      if (!occupiedSlots.has(slot)) {
+        freeSlots.push(slot);
+      }
+    }
+
+    if (freeSlots.length === 0) {
+      continue;
+    }
+
+    // On day 0, prefer the earliest free slot that is still in the future
+    if (dayOffset === 0 && preferFuture) {
+      for (const slot of freeSlots) {
+        const slotTime = activeSlots[slot - 1];
+        const candidateDate = buildVietnamScheduledDate(slotTime, targetDateStr);
+        if (candidateDate.getTime() > now.getTime()) {
+          return {
+            slotIndex: slot,
+            scheduledFor: candidateDate,
+            dateStr: targetDateStr,
+            slotTime,
+            postsPerDay,
+            activeSlots,
+          };
+        }
+      }
+      // All free slots today have already passed -> roll over to tomorrow's first slot
+      continue;
+    }
+
+    const chosenSlot = freeSlots[0];
+    const slotTime = activeSlots[chosenSlot - 1];
+    return {
+      slotIndex: chosenSlot,
+      scheduledFor: buildVietnamScheduledDate(slotTime, targetDateStr),
+      dateStr: targetDateStr,
+      slotTime,
+      postsPerDay,
+      activeSlots,
+    };
+  }
+
+  // Fallback beyond horizon
+  const fallbackDateStr = addVietnamDays(baseBounds.dateStr, maxDaysAhead + 1);
+  const fallbackTime = activeSlots[0] || '08:30';
+  return {
+    slotIndex: 1,
+    scheduledFor: buildVietnamScheduledDate(fallbackTime, fallbackDateStr),
+    dateStr: fallbackDateStr,
+    slotTime: fallbackTime,
+    postsPerDay,
+    activeSlots,
+  };
+}
+
+/**
+ * Rebalance today's un-published (READY) posts to strictly match `postsPerDay` & `activeSlots`:
+ * - Keeps all PUBLISHED posts intact.
+ * - Re-maps remaining READY posts into today's free configured slots (1..postsPerDay).
+ * - Moves any excess READY posts beyond `postsPerDay` to the next available configured slots on subsequent days.
+ */
+export async function rebalanceTodaySocialSchedule(): Promise<{
+  vietnamDate: string;
+  postsPerDay: number;
+  activeSlots: string[];
+  publishedCount: number;
+  updatedCount: number;
+  movedToNextDayCount: number;
+}> {
+  const config = await getOrCreateSocialAutoConfig();
+  const { postsPerDay, activeSlots } = getActiveSocialSlots(config);
+  const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
+
+  const todayActive = await prisma.scheduledSocialPost.findMany({
+    where: {
+      scheduledFor: { gte: startUtc, lte: endUtc },
+      status: { in: ['READY', 'PUBLISHED'] },
+    },
+    orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }, { createdAt: 'asc' }],
+  });
+
+  const publishedPosts = todayActive.filter((p) => p.status === 'PUBLISHED');
+  const readyPosts = todayActive.filter((p) => p.status === 'READY');
+
+  const occupiedByPublished = new Set<number>();
+  for (const p of publishedPosts) {
+    if (p.slotIndex >= 1 && p.slotIndex <= postsPerDay) {
+      occupiedByPublished.add(p.slotIndex);
+    }
+  }
+
+  const freeSlotsToday: number[] = [];
+  for (let slot = 1; slot <= postsPerDay; slot++) {
+    if (!occupiedByPublished.has(slot)) {
+      freeSlotsToday.push(slot);
+    }
+  }
+
+  const maxReadyToday = Math.max(0, Math.min(postsPerDay - publishedPosts.length, freeSlotsToday.length));
+  const keepToday = readyPosts.slice(0, maxReadyToday);
+  const overflowPosts = readyPosts.slice(maxReadyToday);
+
+  let updatedCount = 0;
+  let movedToNextDayCount = 0;
+
+  // 1. Align today's kept READY posts to exact configured slotIndex & scheduledFor
+  for (let i = 0; i < keepToday.length; i++) {
+    const post = keepToday[i];
+    const targetSlot = freeSlotsToday[i];
+    const targetTime = activeSlots[targetSlot - 1];
+    const targetScheduledFor = buildVietnamScheduledDate(targetTime, dateStr);
+
+    if (
+      post.slotIndex !== targetSlot ||
+      post.scheduledFor.getTime() !== targetScheduledFor.getTime()
+    ) {
+      await prisma.scheduledSocialPost.update({
+        where: { id: post.id },
+        data: {
+          slotIndex: targetSlot,
+          scheduledFor: targetScheduledFor,
+        },
+      });
+      updatedCount += 1;
+    }
+  }
+
+  // 2. Move overflow READY posts to the next available configured slots starting tomorrow
+  if (overflowPosts.length > 0) {
+    const tomorrowStart = new Date(`${addVietnamDays(dateStr, 1)}T00:00:00+07:00`);
+    for (const post of overflowPosts) {
+      const nextSlot = await findNextAvailableSocialSlot({
+        startDate: tomorrowStart,
+        preferFutureOnStartDay: false,
+      });
+      await prisma.scheduledSocialPost.update({
+        where: { id: post.id },
+        data: {
+          slotIndex: nextSlot.slotIndex,
+          scheduledFor: nextSlot.scheduledFor,
+        },
+      });
+      movedToNextDayCount += 1;
+    }
+  }
+
+  return {
+    vietnamDate: dateStr,
+    postsPerDay,
+    activeSlots,
+    publishedCount: publishedPosts.length,
+    updatedCount,
+    movedToNextDayCount,
+  };
+}
+
 export async function getOrCreateSocialAutoConfig() {
   let config = await prisma.socialAutoConfig.findUnique({
     where: { id: 'default' },
@@ -1190,14 +1439,9 @@ export async function runDailyAutopilotTick(options?: {
     };
   }
 
-  const postsPerDay = Math.min(6, Math.max(1, config.postsPerDay || 3));
-  const defaultTimes = ['08:30', '13:30', '20:00'];
-  const scheduleTimes =
-    Array.isArray(config.scheduleTimes) && config.scheduleTimes.length > 0
-      ? config.scheduleTimes
-      : defaultTimes;
+  const { postsPerDay, activeSlots } = getActiveSocialSlots(config);
 
-  // 1. Check existing posts for today (Asia/Ho_Chi_Minh)
+  // 1. Check existing posts for today (Asia/Ho_Chi_Minh) across ALL sources (normal + Blog SEO Auto-Share)
   const existingToday = await prisma.scheduledSocialPost.findMany({
     where: {
       scheduledFor: { gte: startUtc, lte: endUtc },
@@ -1205,7 +1449,13 @@ export async function runDailyAutopilotTick(options?: {
     orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
   });
 
-  const existingSlotSet = new Set(existingToday.map((p) => p.slotIndex));
+  // Count active (non-FAILED/non-CANCELLED) posts today to strictly enforce postsPerDay
+  const activeToday = existingToday.filter(
+    (p) => p.status === 'READY' || p.status === 'PUBLISHED'
+  );
+  const activeSlotSet = new Set(activeToday.map((p) => p.slotIndex));
+  let activeCount = activeToday.length;
+
   const usedChunksToday: string[] = existingToday.flatMap((p) => p.chunksUsed || []);
   const usedAlbumsToday: string[] = existingToday
     .map((p) => p.albumId)
@@ -1214,8 +1464,11 @@ export async function runDailyAutopilotTick(options?: {
   let generatedCount = 0;
 
   for (let slot = 1; slot <= postsPerDay; slot++) {
-    if (existingSlotSet.has(slot)) continue;
-    const slotTime = scheduleTimes[slot - 1] || defaultTimes[(slot - 1) % defaultTimes.length];
+    // Hard cap: never exceed postsPerDay total active posts in a day
+    if (activeCount >= postsPerDay) break;
+    if (activeSlotSet.has(slot)) continue;
+
+    const slotTime = activeSlots[slot - 1];
     const scheduledFor = buildVietnamScheduledDate(slotTime, dateStr);
 
     const created = await generateSingleAutoPost(slot, scheduledFor, {
@@ -1223,6 +1476,8 @@ export async function runDailyAutopilotTick(options?: {
       excludeAlbumIds: usedAlbumsToday,
     });
     generatedCount += 1;
+    activeCount += 1;
+    activeSlotSet.add(slot);
     if (created.albumId) usedAlbumsToday.push(created.albumId);
     if (Array.isArray(created.chunksUsed)) usedChunksToday.push(...created.chunksUsed);
   }

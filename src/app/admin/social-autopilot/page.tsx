@@ -179,6 +179,7 @@ export default function AdminSocialAutopilotPage() {
   const [savingConfig, setSavingConfig] = useState(false);
   const [testingFb, setTestingFb] = useState(false);
   const [generatingToday, setGeneratingToday] = useState(false);
+  const [rebalancingToday, setRebalancingToday] = useState(false);
   const [busyPostAction, setBusyPostAction] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -347,7 +348,7 @@ export default function AdminSocialAutopilotPage() {
         body: JSON.stringify({
           isEnabled,
           postsPerDay,
-          scheduleTimes,
+          scheduleTimes: scheduleTimes.slice(0, postsPerDay),
           autoPublishToFb,
           fbPageId,
           fbAccessToken,
@@ -410,6 +411,28 @@ export default function AdminSocialAutopilotPage() {
       showBanner('error', err?.message || 'Lỗi khi AI tạo bài hôm nay.');
     } finally {
       setGeneratingToday(false);
+    }
+  };
+
+  const handleRebalanceToday = async () => {
+    setRebalancingToday(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/social/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rebalance_today' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể đồng bộ lại lịch hôm nay.');
+      }
+      showBanner('success', data.message || 'Đã đồng bộ lại lịch đăng hôm nay!');
+      await fetchData();
+    } catch (err: any) {
+      showBanner('error', err?.message || 'Lỗi khi đồng bộ lại lịch hôm nay.');
+    } finally {
+      setRebalancingToday(false);
     }
   };
 
@@ -736,6 +759,24 @@ export default function AdminSocialAutopilotPage() {
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Làm Mới</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleRebalanceToday}
+              disabled={rebalancingToday || loading}
+              title="Khớp lại giờ đăng theo cấu hình & dời các bài vượt hạn mức sang ngày tiếp theo"
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer disabled:opacity-50 ${
+                readyCount + publishedCount > postsPerDay
+                  ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-400/50'
+                  : 'bg-stone-800/90 hover:bg-stone-700 text-stone-200 border-stone-700'
+              }`}
+            >
+              {rebalancingToday ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CalendarClock className="w-3.5 h-3.5" />
+              )}
+              <span>Đồng Bộ Lại Lịch Hôm Nay</span>
             </button>
             <button
               type="button"

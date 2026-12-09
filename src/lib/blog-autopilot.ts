@@ -8,6 +8,7 @@ import {
 } from '@/lib/facebook-editorial-engine';
 import {
   buildVietnamScheduledDate,
+  findNextAvailableSocialSlot,
   generateContextFirstCommentWithGemini,
   getVietnamDayBounds,
 } from '@/lib/social-autopilot';
@@ -984,10 +985,13 @@ ${photoBlocks[3] || ''}`,
       console.warn('[BLOG_AUTOPILOT] Google Indexing API ping warning:', err);
     }
 
-    // 7. Auto-Queue Blog Post to Social Auto-Pilot (+45 minutes) to drive real social clicks for faster Google indexing
+    // 7. Auto-Queue Blog Post to Social Auto-Pilot strictly within configured postsPerDay & time slots
+    //    (Never creates overflow slots > postsPerDay; rolls over to next day's first available slot if today is full)
     if (config.autoShareToFanpage) {
       try {
-        const scheduledFor = new Date(Date.now() + 45 * 60 * 1000);
+        const nextSlot = await findNextAvailableSocialSlot({
+          preferFutureOnStartDay: true,
+        });
         const socialCaption = stripLinksFromFacebookCaption(
           `Nhiều cặp đôi hay băn khoăn trước ngày trọng đại, và đây là góc nhìn thực chiến từ ekip PlusMoments về chủ đề "${created.title}".\n\n${(created.summary || '').trim()}\n\nCòn hai bạn đang chuẩn bị cưới vào tháng mấy năm nay? Để lại bình luận hoặc tag người thương vào đây cùng tham khảo nhé.\n\nPlusMoments — Wedding Pictures & Films\n${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}\n#PlusMoments #CamNangCuoi #ChupAnhCuoiTPHCM #PhongSuCuoi`
         );
@@ -1001,34 +1005,25 @@ ${photoBlocks[3] || ''}`,
           new Set([coverPhoto.url, ...inlinePhotos.map((p) => p.url)].filter(Boolean))
         ).slice(0, 4);
 
-        const existingTodaySocialCount = await prisma.scheduledSocialPost.count({
-          where: {
-            scheduledFor: {
-              gte: getVietnamDayBounds(scheduledFor).startUtc,
-              lte: getVietnamDayBounds(scheduledFor).endUtc,
-            },
-          },
-        });
-
         const queued = await prisma.scheduledSocialPost.create({
           data: {
             albumId: null,
             albumTitle: `[Blog SEO] ${created.title}`,
             albumSlug: null,
-            slotIndex: existingTodaySocialCount + 1,
-            scheduledFor,
+            slotIndex: nextSlot.slotIndex,
+            scheduledFor: nextSlot.scheduledFor,
             caption: socialCaption,
             firstComment: socialFirstComment,
             imageUrls: shareImages,
             chunksUsed: [created.category, ...finalKeywords.slice(0, 3)],
-            styleLabel: 'Blog SEO Auto-Share (+45p)',
+            styleLabel: 'Blog SEO Auto-Share',
             status: 'READY',
             triggerSource: 'CRON',
           },
         });
         queuedSocialPostId = queued.id;
         console.log(
-          `[BLOG_SOCIAL_QUEUE] Queued Blog "${created.slug}" -> Social Post ${queued.id} at ${scheduledFor.toISOString()}`
+          `[BLOG_SOCIAL_QUEUE] Queued Blog "${created.slug}" -> Social Post ${queued.id} (Slot #${nextSlot.slotIndex} • ${nextSlot.dateStr} ${nextSlot.slotTime} VN)`
         );
       } catch (err) {
         console.warn('[BLOG_AUTOPILOT] Auto-queue to Social Auto-Pilot warning:', err);

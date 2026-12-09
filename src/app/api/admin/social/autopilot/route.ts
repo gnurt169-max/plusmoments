@@ -5,9 +5,11 @@ import { isCorruptedFirstComment } from '@/lib/facebook-editorial-engine';
 import {
   buildVietnamScheduledDate,
   generateSingleAutoPost,
+  getActiveSocialSlots,
   getOrCreateSocialAutoConfig,
   getVietnamDayBounds,
   publishPostToFacebookGraphAPI,
+  rebalanceTodaySocialSchedule,
   regenerateFirstCommentForPost,
   resolveFacebookCredentials,
   runDailyAutopilotTick,
@@ -206,19 +208,18 @@ export async function PUT(request: Request) {
       fbAccessToken,
     } = body;
 
-    const cleanTimes = Array.isArray(scheduleTimes)
-      ? scheduleTimes
-          .map((t: any) => String(t || '').trim())
-          .filter((t: string) => /^\d{2}:\d{2}$/.test(t))
-      : ['08:30', '13:30', '20:00'];
+    const { postsPerDay: normalizedPostsPerDay, activeSlots } = getActiveSocialSlots({
+      postsPerDay: postsPerDay !== undefined ? Number(postsPerDay) : undefined,
+      scheduleTimes: Array.isArray(scheduleTimes) ? scheduleTimes : undefined,
+    });
 
     const updated = await prisma.socialAutoConfig.upsert({
       where: { id: 'default' },
       create: {
         id: 'default',
         isEnabled: isEnabled !== undefined ? Boolean(isEnabled) : true,
-        postsPerDay: Math.min(6, Math.max(1, Number(postsPerDay) || 3)),
-        scheduleTimes: cleanTimes.length > 0 ? cleanTimes : ['08:30', '13:30', '20:00'],
+        postsPerDay: normalizedPostsPerDay,
+        scheduleTimes: activeSlots,
         autoPublishToFb: Boolean(autoPublishToFb),
         fbPageId: typeof fbPageId === 'string' && fbPageId.trim() ? fbPageId.trim() : null,
         fbAccessToken:
@@ -226,10 +227,8 @@ export async function PUT(request: Request) {
       },
       update: {
         ...(isEnabled !== undefined ? { isEnabled: Boolean(isEnabled) } : {}),
-        ...(postsPerDay !== undefined
-          ? { postsPerDay: Math.min(6, Math.max(1, Number(postsPerDay) || 3)) }
-          : {}),
-        ...(cleanTimes.length > 0 ? { scheduleTimes: cleanTimes } : {}),
+        ...(postsPerDay !== undefined ? { postsPerDay: normalizedPostsPerDay } : {}),
+        ...(Array.isArray(scheduleTimes) ? { scheduleTimes: activeSlots } : {}),
         ...(autoPublishToFb !== undefined ? { autoPublishToFb: Boolean(autoPublishToFb) } : {}),
         ...(fbPageId !== undefined
           ? { fbPageId: typeof fbPageId === 'string' && fbPageId.trim() ? fbPageId.trim() : null }
@@ -245,10 +244,24 @@ export async function PUT(request: Request) {
       },
     });
 
+    // Immediately rebalance today's READY posts to match the newly saved postsPerDay & activeSlots
+    const rebalance = await rebalanceTodaySocialSchedule();
+    const rebalanceDetails: string[] = [];
+    if (rebalance.updatedCount > 0) {
+      rebalanceDetails.push(`cập nhật lại giờ đăng cho ${rebalance.updatedCount} bài`);
+    }
+    if (rebalance.movedToNextDayCount > 0) {
+      rebalanceDetails.push(`chuyển ${rebalance.movedToNextDayCount} bài dư sang khung giờ ngày tiếp theo`);
+    }
+
     return NextResponse.json({
       success: true,
       config: updated,
-      message: 'Đã lưu cấu hình Auto-Post Fanpage thành công!',
+      rebalance,
+      message:
+        rebalanceDetails.length > 0
+          ? `Đã lưu cấu hình (${rebalance.postsPerDay} bài/ngày) & tự động ${rebalanceDetails.join(', ')}!`
+          : `Đã lưu cấu hình Auto-Post Fanpage (${rebalance.postsPerDay} bài/ngày) thành công!`,
     });
   } catch (error: any) {
     console.error('[ADMIN_SOCIAL_AUTOPILOT_PUT_ERROR]:', error);
@@ -268,6 +281,25 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}));
     const { action } = body;
+
+    if (action === 'rebalance_today') {
+      const rebalance = await rebalanceTodaySocialSchedule();
+      const parts: string[] = [];
+      if (rebalance.updatedCount > 0) {
+        parts.push(`đã khớp lại khung giờ cho ${rebalance.updatedCount} bài`);
+      }
+      if (rebalance.movedToNextDayCount > 0) {
+        parts.push(`đã dời ${rebalance.movedToNextDayCount} bài vượt hạn mức sang ngày tiếp theo`);
+      }
+      return NextResponse.json({
+        success: true,
+        rebalance,
+        message:
+          parts.length > 0
+            ? `🔄 Đồng bộ lịch hôm nay thành công (${rebalance.postsPerDay} bài/ngày): ${parts.join(', ')}!`
+            : `✅ Lịch đăng hôm nay đã khớp chuẩn ${rebalance.postsPerDay} bài/ngày (${rebalance.activeSlots.join(', ')}).`,
+      });
+    }
 
     if (action === 'generate_today') {
       const result = await runDailyAutopilotTick({
