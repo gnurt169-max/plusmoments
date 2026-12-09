@@ -1,16 +1,23 @@
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
-import { formatDate } from '@/lib/utils';
+import { formatDate, formatVND } from '@/lib/utils';
 import {
   Users,
-  Image as ImageIcon,
   DollarSign,
   ArrowRight,
   Phone,
   Heart,
-  Eye,
+  ShoppingBag,
+  Clock,
+  Award,
+  Ticket,
 } from 'lucide-react';
+import {
+  AdminAnalyticsCharts,
+  type MonthlyRevenuePoint,
+  type PackageBreakdownPoint,
+} from '@/components/admin/AdminAnalyticsCharts';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,19 +28,37 @@ export default async function AdminDashboardPage({
 }) {
   const [
     leadsCount,
+    customersCount,
     albumsCount,
     packagesCount,
+    vouchersCount,
     recentLeads,
+    allOrders,
     invitationsCount,
     invitationsViewsAgg,
     rsvpsCount,
   ] = await Promise.all([
     prisma.leadBooking.count(),
+    prisma.customer.count(),
     prisma.album.count(),
     prisma.servicePackage.count(),
+    prisma.voucher.count({ where: { isActive: true } }),
     prisma.leadBooking.findMany({
       orderBy: { createdAt: 'desc' },
       take: 6,
+    }),
+    prisma.order.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        orderCode: true,
+        packageName: true,
+        amount: true,
+        totalEstimatedPrice: true,
+        status: true,
+        deliveryStatus: true,
+        createdAt: true,
+      },
     }),
     prisma.weddingInvitation.count(),
     prisma.weddingInvitation.aggregate({ _sum: { viewCount: true } }),
@@ -41,6 +66,70 @@ export default async function AdminDashboardPage({
   ]);
 
   const totalInvitationViews = invitationsViewsAgg._sum.viewCount || 0;
+
+  // Compute E-Commerce KPIs
+  const totalOrders = allOrders.length;
+  const paidOrders = allOrders.filter(
+    (o) => o.status === 'PAID' || o.status === 'IN_PROGRESS' || o.status === 'COMPLETED'
+  );
+  const pendingOrdersCount = allOrders.filter(
+    (o) => o.status === 'PENDING' || o.deliveryStatus !== 'DELIVERED'
+  ).length;
+
+  const totalRevenue = paidOrders.reduce(
+    (sum, o) => sum + (o.totalEstimatedPrice || o.amount || 0),
+    0
+  );
+
+  // Best-selling package
+  const pkgStatsMap = new Map<string, { orderCount: number; revenue: number }>();
+  for (const o of allOrders) {
+    const key = o.packageName || 'Gói Bespoke';
+    const current = pkgStatsMap.get(key) || { orderCount: 0, revenue: 0 };
+    current.orderCount += 1;
+    if (o.status === 'PAID' || o.status === 'IN_PROGRESS' || o.status === 'COMPLETED') {
+      current.revenue += o.totalEstimatedPrice || o.amount || 0;
+    }
+    pkgStatsMap.set(key, current);
+  }
+
+  const sortedPackages = Array.from(pkgStatsMap.entries()).sort(
+    (a, b) => b[1].orderCount - a[1].orderCount || b[1].revenue - a[1].revenue
+  );
+  const topPackage = sortedPackages[0]?.[0] || 'Chưa có dữ liệu';
+
+  const packageBreakdown: PackageBreakdownPoint[] = sortedPackages
+    .slice(0, 5)
+    .map(([packageName, stat]) => ({
+      packageName,
+      orderCount: stat.orderCount,
+      revenue: stat.revenue,
+      percentage: totalOrders > 0 ? Math.round((stat.orderCount / totalOrders) * 100) : 0,
+    }));
+
+  // 6-month revenue & order series
+  const now = new Date();
+  const monthlyData: MonthlyRevenuePoint[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const monthNum = d.getMonth();
+    const yearNum = d.getFullYear();
+    const label = `${String(monthNum + 1).padStart(2, '0')}/${String(yearNum).slice(-2)}`;
+
+    const monthOrders = allOrders.filter((o) => {
+      const cd = new Date(o.createdAt);
+      return cd.getMonth() === monthNum && cd.getFullYear() === yearNum;
+    });
+    const monthRevenue = monthOrders
+      .filter((o) => o.status === 'PAID' || o.status === 'IN_PROGRESS' || o.status === 'COMPLETED')
+      .reduce((sum, o) => sum + (o.totalEstimatedPrice || o.amount || 0), 0);
+
+    monthlyData.push({
+      month: label,
+      revenue: monthRevenue,
+      orderCount: monthOrders.length,
+    });
+  }
 
   return (
     <div className="space-y-8 p-6 sm:p-8">
@@ -53,71 +142,124 @@ export default async function AdminDashboardPage({
         </div>
       )}
 
-      <div>
-        <h1 className="font-serif text-3xl font-light text-charcoal-900">
-          Bảng Điều Khiển Quản Trị
-        </h1>
-        <p className="text-xs text-charcoal-500 mt-1">
-          Hệ thống quản lý dữ liệu studio cưới PlusMoments.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-3xl font-light text-charcoal-900">
+            Bảng Điều Khiển Quản Trị &amp; Thống Kê KPI
+          </h1>
+          <p className="text-xs text-charcoal-500 mt-1">
+            Tổng quan doanh thu, đơn đặt dịch vụ, khách hàng và hệ sinh thái PlusMoments.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/orders"
+            className="px-4 py-2 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-white text-xs font-medium transition-colors"
+          >
+            Quản Lý Đơn Hàng ({totalOrders})
+          </Link>
+          <Link
+            href="/admin/vouchers"
+            className="px-4 py-2 rounded-full border border-stone-300 hover:border-[#A68256] text-xs font-medium text-charcoal-800 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Ticket className="w-3.5 h-3.5 text-[#A68256]" />
+            <span>Voucher ({vouchersCount})</span>
+          </Link>
+        </div>
       </div>
 
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-luxury-100 flex items-center justify-center text-luxury-700">
-            <Users className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-wider text-charcoal-400 font-medium">
-              Khách Đăng Ký (Leads)
-            </p>
-            <p className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-0.5">
-              {leadsCount}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700">
-            <ImageIcon className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-wider text-charcoal-400 font-medium">
-              Bộ Sưu Tập Cưới
-            </p>
-            <p className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-0.5">
-              {albumsCount}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700">
+      {/* Primary E-Commerce KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <Link
+          href="/admin/orders"
+          className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4 hover:border-[#A68256] transition-colors"
+        >
+          <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
             <DollarSign className="w-6 h-6" />
           </div>
-          <div>
-            <p className="text-xs uppercase tracking-wider text-charcoal-400 font-medium">
-              Gói Dịch Vụ Cưới
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider text-charcoal-400 font-medium">
+              Tổng Doanh Thu Đã Thanh Toán
             </p>
-            <p className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-0.5">
-              {packagesCount}
+            <p className="font-serif text-2xl font-light text-charcoal-900 mt-0.5 truncate">
+              {formatVND(totalRevenue)}
+            </p>
+            <p className="text-[11px] text-emerald-700 font-mono mt-0.5">
+              {paidOrders.length} đơn đã thanh toán
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/orders"
+          className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4 hover:border-[#A68256] transition-colors"
+        >
+          <div className="w-12 h-12 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700 shrink-0">
+            <ShoppingBag className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider text-charcoal-400 font-medium">
+              Tổng Đơn Đặt Dịch Vụ
+            </p>
+            <p className="font-serif text-2xl font-light text-charcoal-900 mt-0.5">
+              {totalOrders}
+            </p>
+            <p className="text-[11px] text-amber-700 font-mono mt-0.5 flex items-center gap-1">
+              <Clock className="w-3 h-3" />
+              {pendingOrdersCount} đơn chờ xử lý / bàn giao
+            </p>
+          </div>
+        </Link>
+
+        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-[#F3EDE4] flex items-center justify-center text-[#8C6D46] shrink-0">
+            <Award className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider text-charcoal-400 font-medium">
+              Gói Dịch Vụ Bán Chạy Nhất
+            </p>
+            <p className="font-serif text-lg sm:text-xl font-medium text-charcoal-900 mt-0.5 truncate">
+              {topPackage}
+            </p>
+            <p className="text-[11px] text-stone-500 font-mono mt-0.5">
+              {packagesCount} gói đang mở bán • {albumsCount} album
             </p>
           </div>
         </div>
 
         <Link
-          href="/admin/invitations"
-          className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4 hover:border-[#8C6D46] hover:shadow-md transition-all group"
+          href="/admin/leads"
+          className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4 hover:border-[#A68256] transition-colors"
         >
-          <div className="w-12 h-12 rounded-xl bg-rose-50 flex items-center justify-center text-rose-600 group-hover:scale-105 transition-transform">
+          <div className="w-12 h-12 rounded-xl bg-luxury-100 flex items-center justify-center text-luxury-700 shrink-0">
+            <Users className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider text-charcoal-400 font-medium">
+              Khách Hàng &amp; Leads
+            </p>
+            <p className="font-serif text-2xl font-light text-charcoal-900 mt-0.5">
+              {customersCount + leadsCount}
+            </p>
+            <p className="text-[11px] text-stone-500 font-mono mt-0.5">
+              {customersCount} tài khoản • {leadsCount} đăng ký tư vấn
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/invitations"
+          className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4 hover:border-[#8C6D46] transition-colors group"
+        >
+          <div className="w-12 h-12 rounded-xl bg-rose-50 flex items-center justify-center text-rose-600 shrink-0 group-hover:scale-105 transition-transform">
             <Heart className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wider text-charcoal-400 font-medium truncate">
-              Thiệp Cưới Online
+            <p className="text-[11px] uppercase tracking-wider text-charcoal-400 font-medium truncate">
+              Thiệp Cưới Online (Mở Rộng)
             </p>
-            <p className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-0.5">
+            <p className="font-serif text-2xl font-light text-charcoal-900 mt-0.5">
               {invitationsCount}
             </p>
             <p className="text-[11px] text-stone-500 font-mono mt-0.5 truncate">
@@ -125,7 +267,33 @@ export default async function AdminDashboardPage({
             </p>
           </div>
         </Link>
+
+        <Link
+          href="/admin/vouchers"
+          className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex items-center gap-4 hover:border-[#A68256] transition-colors"
+        >
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 shrink-0">
+            <Ticket className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider text-charcoal-400 font-medium">
+              Khuyến Mãi &amp; Voucher
+            </p>
+            <p className="font-serif text-2xl font-light text-charcoal-900 mt-0.5">
+              {vouchersCount}
+            </p>
+            <p className="text-[11px] text-stone-500 font-mono mt-0.5">
+              Mã đang kích hoạt trên Checkout
+            </p>
+          </div>
+        </Link>
       </div>
+
+      {/* Revenue & Package Analytics Charts */}
+      <AdminAnalyticsCharts
+        monthlyData={monthlyData}
+        packageBreakdown={packageBreakdown}
+      />
 
       {/* Recent Leads */}
       <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
@@ -135,7 +303,7 @@ export default async function AdminDashboardPage({
               Khách Hàng Đăng Ký Tư Vấn Gần Đây
             </h2>
             <p className="text-xs text-charcoal-500 font-light mt-0.5">
-              Dữ liệu được cập nhật tự động khi khách gửi form hoặc bấm conversion tracking.
+              Dữ liệu được cập nhật tự động khi khách gửi form hoặc đặt lịch tư vấn.
             </p>
           </div>
           <Link
@@ -200,4 +368,3 @@ export default async function AdminDashboardPage({
     </div>
   );
 }
-

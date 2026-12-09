@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCustomerSession } from '@/lib/customer-auth';
+import { sanitizePlainText } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,10 +68,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     const body = await request.json();
     const session = await getCustomerSession();
 
-    const authorName = String(body.authorName || session?.fullName || '').trim();
-    const authorEmail = String(body.authorEmail || session?.email || '').trim() || null;
+    const authorName = sanitizePlainText(body.authorName || session?.fullName || '', 100);
+    const authorEmail = sanitizePlainText(body.authorEmail || session?.email || '', 150) || null;
     const rating = Math.max(1, Math.min(5, Math.round(Number(body.rating) || 5)));
-    const comment = String(body.comment || '').trim();
+    const comment = sanitizePlainText(body.comment || '', 1200);
 
     if (authorName.length < 2) {
       return NextResponse.json(

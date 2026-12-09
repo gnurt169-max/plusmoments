@@ -40,7 +40,14 @@ interface OrderData {
   totalEstimatedPrice?: number | null;
   selectedAddons?: SelectedAddonItem[] | null;
   notes?: string | null;
-  status: 'PENDING' | 'PAID' | 'CANCELLED';
+  status: 'PENDING' | 'PAID' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  paymentStatus?: string;
+  paymentMethod?: string;
+  shippingFee?: number;
+  shippingProvince?: string | null;
+  voucherCode?: string | null;
+  discountAmount?: number;
+  deliveryStatus?: string;
   paidAt?: string | null;
   transactionId?: string | null;
   createdAt: string;
@@ -67,6 +74,81 @@ export default function CheckoutPage({
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [transactionId, setTransactionId] = useState<string | null>(null);
+  const [sandboxLoading, setSandboxLoading] = useState<'SUCCESS' | 'FAILED' | 'CANCELLED' | null>(null);
+  const [sandboxNotice, setSandboxNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const handleSandboxSimulate = async (result: 'SUCCESS' | 'FAILED' | 'CANCELLED') => {
+    if (!order) return;
+    setSandboxLoading(result);
+    setSandboxNotice(null);
+    try {
+      const gateway =
+        order.paymentMethod === 'MOMO_SANDBOX'
+          ? 'MOMO_SANDBOX'
+          : order.paymentMethod === 'VIETQR'
+          ? 'VIETQR'
+          : 'VNPAY_SANDBOX';
+
+      // Step 1: Create signed Payment Request
+      const createRes = await fetch('/api/payment/sandbox/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderCode: order.orderCode, gateway }),
+      });
+      const createData = await createRes.json();
+      if (!createRes.ok || !createData.success) {
+        throw new Error(createData.error || 'Không thể khởi tạo phiên thanh toán Sandbox.');
+      }
+
+      // Step 2: Send HMAC-SHA256 signed Callback Response
+      const cbRes = await fetch('/api/payment/sandbox/callback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...createData.paymentRequest,
+          result,
+        }),
+      });
+      const cbData = await cbRes.json();
+      if (!cbRes.ok || !cbData.success) {
+        throw new Error(cbData.error || 'Lỗi xác thực callback Sandbox.');
+      }
+
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: cbData.order.status,
+              paymentStatus: cbData.order.paymentStatus,
+              transactionId: cbData.order.transactionId,
+              paidAt: cbData.order.paidAt,
+            }
+          : prev
+      );
+      setTransactionId(cbData.order.transactionId);
+
+      if (result === 'SUCCESS') {
+        setIsSuccess(true);
+        if (!hasTriggeredCelebration.current) {
+          hasTriggeredCelebration.current = true;
+          playSuccessChime();
+          triggerConfetti();
+        }
+      } else {
+        setSandboxNotice({
+          type: 'err',
+          text: cbData.message,
+        });
+      }
+    } catch (err: any) {
+      setSandboxNotice({
+        type: 'err',
+        text: err.message || 'Lỗi xử lý mô phỏng thanh toán.',
+      });
+    } finally {
+      setSandboxLoading(null);
+    }
+  };
 
   const hasTriggeredCelebration = useRef(false);
 
@@ -579,6 +661,54 @@ export default function CheckoutPage({
                     Hệ thống kiểm tra tự động mã <strong className="text-white font-mono">{order.orderCode}</strong> trong lời nhắn để xác nhận thanh toán tức thì trong 3-5 giây.
                   </p>
                 </div>
+              </div>
+            </div>
+
+            {/* Payment Gateway Sandbox Simulator (VNPay / MoMo / VietQR HMAC Callback) */}
+            <div className="p-4 rounded-2xl bg-stone-950/90 border border-[#C5A880]/35 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] uppercase font-mono tracking-wider text-[#C5A880] font-semibold">
+                  ✦ Cổng Thanh Toán Sandbox ({order.paymentMethod || 'VNPAY_SANDBOX'})
+                </span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-300">
+                  HMAC-SHA256
+                </span>
+              </div>
+              <p className="text-[11px] text-stone-400 leading-relaxed">
+                Mô phỏng đầy đủ vòng đời <strong className="text-stone-200">Payment Request → HMAC Callback → Cập nhật DB</strong> để kiểm thử các kịch bản giao dịch:
+              </p>
+
+              {sandboxNotice && (
+                <div className="p-2.5 rounded-xl bg-red-500/15 border border-red-500/35 text-red-200 text-xs">
+                  {sandboxNotice.text}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(sandboxLoading)}
+                  onClick={() => handleSandboxSimulate('SUCCESS')}
+                  className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {sandboxLoading === 'SUCCESS' ? 'Đang xác thực...' : '✓ Thanh Toán Thành Công'}
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(sandboxLoading)}
+                  onClick={() => handleSandboxSimulate('FAILED')}
+                  className="py-2.5 px-3 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {sandboxLoading === 'FAILED' ? 'Đang xử lý...' : '✕ Mô Phỏng Thất Bại'}
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(sandboxLoading)}
+                  onClick={() => handleSandboxSimulate('CANCELLED')}
+                  className="py-2.5 px-3 rounded-xl bg-stone-700 hover:bg-stone-600 text-stone-100 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {sandboxLoading === 'CANCELLED' ? 'Đang hủy...' : '⊘ Hủy Giao Dịch'}
+                </button>
               </div>
             </div>
 

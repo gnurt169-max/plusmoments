@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { getCustomerSession } from '@/lib/customer-auth';
+import { validateVoucherCode } from '@/lib/voucher';
+import { calculateShippingFee } from '@/lib/shipping';
+import { sanitizePlainText } from '@/lib/security';
 import {
   isValidEmailAddress,
   sendAdminBookingNotificationEmail,
@@ -9,20 +13,35 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-interface CheckoutItemInput {
-  id: string;
-  type: 'PACKAGE' | 'ADDON' | 'INVITATION';
-  name: string;
-  slug?: string;
-  price?: number;
-  quantity?: number;
-  coverImage?: string;
-}
+const checkoutItemSchema = z.object({
+  id: z.string().min(1).max(120),
+  type: z.enum(['PACKAGE', 'ADDON', 'INVITATION']).default('PACKAGE'),
+  name: z.string().min(1).max(200),
+  slug: z.string().max(200).optional(),
+  price: z.number().min(0).optional(),
+  quantity: z.number().int().min(1).max(20).optional().default(1),
+  coverImage: z.string().max(600).optional(),
+});
 
-const VOUCHER_RULES: Record<string, { type: 'PERCENT' | 'FIXED'; value: number; label: string }> = {
-  ATELIER5: { type: 'PERCENT', value: 5, label: 'Ưu đãi thành viên Atelier 5%' },
-  VIP10: { type: 'PERCENT', value: 10, label: 'Ưu đãi đặt sớm 10%' },
-};
+const checkoutBodySchema = z.object({
+  customerName: z.string().min(2).max(120).optional(),
+  fullName: z.string().min(2).max(120).optional(),
+  customerEmail: z.string().max(160).optional(),
+  email: z.string().max(160).optional(),
+  customerPhone: z.string().max(30).optional(),
+  phone: z.string().max(30).optional(),
+  weddingDate: z.string().max(40).optional().nullable(),
+  notes: z.string().max(1500).optional().nullable(),
+  voucherCode: z.string().max(40).optional().nullable(),
+  paymentMethod: z
+    .enum(['VIETQR', 'VNPAY_SANDBOX', 'MOMO_SANDBOX', 'STUDIO_DIRECT'])
+    .optional()
+    .default('VNPAY_SANDBOX'),
+  shippingProvince: z.string().max(160).optional().nullable(),
+  shippingDistrict: z.string().max(160).optional().nullable(),
+  shippingAddress: z.string().max(300).optional().nullable(),
+  items: z.array(checkoutItemSchema).min(1),
+});
 
 function generateOrderCode(): string {
   const rand = Math.floor(10000 + Math.random() * 90000);
@@ -31,15 +50,37 @@ function generateOrderCode(): string {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const customerName = String(body.customerName || body.fullName || '').trim();
+    const rawJson = await request.json();
+    const parsed = checkoutBodySchema.safeParse(rawJson);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Thông tin đặt dịch vụ chưa hợp lệ. Vui lòng kiểm tra lại.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const body = parsed.data;
+    const customerName = sanitizePlainText(body.customerName || body.fullName || '', 120);
     const customerEmail = String(body.customerEmail || body.email || '').trim().toLowerCase();
-    const customerPhone = String(body.customerPhone || body.phone || '').replace(/[^0-9+]/g, '').trim();
-    const weddingDate = body.weddingDate ? String(body.weddingDate).trim() : null;
-    const notes = body.notes ? String(body.notes).trim() : null;
+    const customerPhone = String(body.customerPhone || body.phone || '')
+      .replace(/[^0-9+]/g, '')
+      .trim();
+    const weddingDate = body.weddingDate ? sanitizePlainText(body.weddingDate, 40) : null;
+    const notes = body.notes ? sanitizePlainText(body.notes, 1500) : null;
     const rawVoucher = body.voucherCode ? String(body.voucherCode).trim().toUpperCase() : '';
-    const paymentMethod = String(body.paymentMethod || 'VIETQR').trim().toUpperCase();
-    const rawItems: CheckoutItemInput[] = Array.isArray(body.items) ? body.items : [];
+    const paymentMethod = body.paymentMethod;
+    const shippingProvince = body.shippingProvince
+      ? sanitizePlainText(body.shippingProvince, 160)
+      : 'TP. Hồ Chí Minh (Nội thành)';
+    const shippingDistrict = body.shippingDistrict
+      ? sanitizePlainText(body.shippingDistrict, 160)
+      : null;
+    const shippingAddress = body.shippingAddress
+      ? sanitizePlainText(body.shippingAddress, 300)
+      : null;
 
     if (customerName.length < 2) {
       return NextResponse.json(
@@ -59,22 +100,23 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (rawItems.length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'Giỏ dịch vụ đang trống. Vui lòng chọn ít nhất 1 gói dịch vụ.' },
-        { status: 400 }
-      );
-    }
 
-    // Re-verify real prices from PostgreSQL so totals are server-authoritative
-    const packageIds = rawItems.filter((i) => i.type === 'PACKAGE').map((i) => i.id);
-    const addonIds = rawItems.filter((i) => i.type === 'ADDON').map((i) => i.id);
+    // Re-verify real prices from PostgreSQL so totals are 100% server-authoritative
+    const packageIds = body.items.filter((i) => i.type === 'PACKAGE').map((i) => i.id);
+    const addonIds = body.items.filter((i) => i.type === 'ADDON').map((i) => i.id);
 
     const [dbPackages, dbAddons, session] = await Promise.all([
       packageIds.length > 0
         ? prisma.servicePackage.findMany({
             where: { id: { in: packageIds } },
-            select: { id: true, name: true, slug: true, price: true, coverImage: true },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              category: true,
+              price: true,
+              coverImage: true,
+            },
           })
         : Promise.resolve([]),
       addonIds.length > 0
@@ -89,7 +131,7 @@ export async function POST(request: Request) {
     const pkgMap = new Map(dbPackages.map((p) => [p.id, p]));
     const addonMap = new Map(dbAddons.map((a) => [a.id, a]));
 
-    const normalizedItems = rawItems.map((item) => {
+    const normalizedItems = body.items.map((item) => {
       const qty = Math.max(1, Math.min(20, Math.floor(Number(item.quantity) || 1)));
       if (item.type === 'PACKAGE' && pkgMap.has(item.id)) {
         const dbPkg = pkgMap.get(item.id)!;
@@ -98,6 +140,7 @@ export async function POST(request: Request) {
           type: 'PACKAGE' as const,
           name: dbPkg.name,
           slug: dbPkg.slug,
+          category: dbPkg.category,
           price: Number(dbPkg.price || 0),
           quantity: qty,
           coverImage: dbPkg.coverImage || item.coverImage || '',
@@ -110,6 +153,7 @@ export async function POST(request: Request) {
           type: 'ADDON' as const,
           name: dbAddon.name,
           slug: '',
+          category: 'ADDON',
           price: Number(dbAddon.price || 0),
           quantity: qty,
           coverImage: '',
@@ -117,9 +161,10 @@ export async function POST(request: Request) {
       }
       return {
         id: item.id,
-        type: item.type || ('PACKAGE' as const),
-        name: String(item.name || 'Dịch vụ cưới PlusMoments').trim(),
+        type: item.type,
+        name: sanitizePlainText(item.name || 'Dịch vụ cưới PlusMoments', 200),
         slug: item.slug || '',
+        category: 'GENERAL',
         price: Math.max(0, Math.floor(Number(item.price) || 0)),
         quantity: qty,
         coverImage: item.coverImage || '',
@@ -127,20 +172,35 @@ export async function POST(request: Request) {
     });
 
     const subtotal = normalizedItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    const categories = normalizedItems.map((i) => i.category).filter(Boolean);
 
+    // Server-side Shipping / Travel Surcharge calculation
+    const { fee: shippingFee } = calculateShippingFee(shippingProvince);
+
+    // Server-side DB Voucher validation
     let discountAmount = 0;
-    let appliedVoucher: string | null = null;
-    if (rawVoucher && VOUCHER_RULES[rawVoucher]) {
-      const rule = VOUCHER_RULES[rawVoucher];
-      appliedVoucher = rawVoucher;
-      discountAmount =
-        rule.type === 'PERCENT'
-          ? Math.round((subtotal * rule.value) / 100)
-          : Math.min(subtotal, rule.value);
+    let appliedVoucherCode: string | null = null;
+    let appliedVoucherId: string | null = null;
+
+    if (rawVoucher) {
+      const voucherCheck = await validateVoucherCode({
+        code: rawVoucher,
+        subtotal,
+        categories,
+      });
+      if (!voucherCheck.valid) {
+        return NextResponse.json(
+          { success: false, error: voucherCheck.error || 'Mã giảm giá không hợp lệ.' },
+          { status: 400 }
+        );
+      }
+      discountAmount = voucherCheck.discountAmount;
+      appliedVoucherCode = voucherCheck.voucher?.code || rawVoucher;
+      appliedVoucherId = voucherCheck.voucher?.id || null;
     }
 
-    const totalEstimatedPrice = Math.max(0, subtotal - discountAmount);
-    // Deposit amount: 30% of total (minimum 1,000,000 VND if total > 0, or 0 for bespoke consultation orders)
+    const totalEstimatedPrice = Math.max(0, subtotal - discountAmount + shippingFee);
+    // Deposit amount: 30% of total (min 1,000,000 VND when total > 0)
     const depositAmount =
       totalEstimatedPrice > 0
         ? Math.min(totalEstimatedPrice, Math.max(1_000_000, Math.round(totalEstimatedPrice * 0.3)))
@@ -153,27 +213,47 @@ export async function POST(request: Request) {
         : `${primaryPkg.name} (+${normalizedItems.length - 1} dịch vụ)`;
 
     const orderCode = generateOrderCode();
-    const order = await prisma.order.create({
-      data: {
-        orderCode,
-        customerId: session?.customerId || null,
-        customerName,
-        customerEmail,
-        customerPhone,
-        weddingDate,
-        packageId: primaryPkg.type === 'PACKAGE' && pkgMap.has(primaryPkg.id) ? primaryPkg.id : null,
-        packageName: summaryName,
-        amount: depositAmount,
-        basePrice: subtotal,
-        totalEstimatedPrice,
-        voucherCode: appliedVoucher,
-        discountAmount,
-        status: 'PENDING',
-        paymentMethod,
-        notes,
-        items: normalizedItems as any,
-        selectedAddons: normalizedItems.filter((i) => i.type === 'ADDON') as any,
-      },
+
+    const order = await prisma.$transaction(async (tx) => {
+      if (appliedVoucherId) {
+        await tx.voucher.update({
+          where: { id: appliedVoucherId },
+          data: { usedCount: { increment: 1 } },
+        });
+      }
+
+      return tx.order.create({
+        data: {
+          orderCode,
+          customerId: session?.customerId || null,
+          customerName,
+          customerEmail,
+          customerPhone,
+          weddingDate,
+          packageId:
+            primaryPkg.type === 'PACKAGE' && pkgMap.has(primaryPkg.id)
+              ? primaryPkg.id
+              : null,
+          packageName: summaryName,
+          amount: depositAmount,
+          basePrice: subtotal,
+          totalEstimatedPrice,
+          voucherId: appliedVoucherId,
+          voucherCode: appliedVoucherCode,
+          discountAmount,
+          shippingProvince,
+          shippingDistrict,
+          shippingAddress,
+          shippingFee,
+          deliveryStatus: 'PREPARING',
+          status: 'PENDING',
+          paymentStatus: 'PENDING',
+          paymentMethod,
+          notes,
+          items: normalizedItems as any,
+          selectedAddons: normalizedItems.filter((i) => i.type === 'ADDON') as any,
+        },
+      });
     });
 
     const formattedPrice =
@@ -211,10 +291,14 @@ export async function POST(request: Request) {
           id: order.id,
           orderCode: order.orderCode,
           status: order.status,
+          paymentStatus: order.paymentStatus,
+          paymentMethod: order.paymentMethod,
           amount: order.amount,
+          shippingFee: order.shippingFee,
           totalEstimatedPrice: order.totalEstimatedPrice,
           discountAmount: order.discountAmount,
           voucherCode: order.voucherCode,
+          deliveryStatus: order.deliveryStatus,
         },
       },
       { status: 201 }

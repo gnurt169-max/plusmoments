@@ -28,6 +28,7 @@ import {
   CalendarDays,
   SearchCheck,
   MessageSquarePlus,
+  Ticket,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
 import {
@@ -58,6 +59,7 @@ const navItems: NavItem[] = [
   // Module 3: PACKAGES
   { name: 'Quản Lý Gói Dịch Vụ', href: '/admin/packages', icon: Sparkles, scope: 'PACKAGES' },
   { name: 'Đơn Hàng & Đặt Cọc', href: '/admin/orders', icon: CreditCard, scope: 'PACKAGES' },
+  { name: 'Mã Giảm Giá (Voucher)', href: '/admin/vouchers', icon: Ticket, scope: 'PACKAGES' },
 
   // Module 4: BLOG
   { name: 'Cẩm Nang Cưới', href: '/admin/blog', icon: BookOpen, scope: 'BLOG' },

@@ -591,7 +591,42 @@ enum OrderStatus {
   PAID
   IN_PROGRESS
   COMPLETED
+  FAILED
   CANCELLED
+}
+
+enum DeliveryStatus {
+  PREPARING
+  PRINTING_PACKING
+  SHIPPING
+  DELIVERED
+}
+
+enum VoucherDiscountType {
+  PERCENT
+  FIXED
+}
+
+model Voucher {
+  id                String              @id @default(cuid())
+  code              String              @unique
+  description       String?
+  discountType      VoucherDiscountType @default(PERCENT)
+  discountValue     Int
+  minOrderAmount    Int                 @default(0)
+  maxDiscountAmount Int?
+  startDate         DateTime
+  endDate           DateTime
+  usageLimit        Int                 @default(100)
+  usedCount         Int                 @default(0)
+  applicableTo      String?             @default("ALL")
+  isActive          Boolean             @default(true)
+  orders            Order[]
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([code])
+  @@index([isActive, endDate])
 }
 
 model Customer {
@@ -642,13 +677,24 @@ model Order {
   package         ServicePackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
   packageName     String
   amount          Int             // Số tiền cần thanh toán
+  voucherId       String?
+  voucher         Voucher?        @relation(fields: [voucherId], references: [id], onDelete: SetNull)
   voucherCode     String?
   discountAmount  Int             @default(0)
-  status          OrderStatus     @default(PENDING) // PENDING, PAID, IN_PROGRESS, COMPLETED, CANCELLED
-  paymentMethod   String          @default("VIETQR")
-  transactionId   String?         // Mã giao dịch ngân hàng từ Webhook
+  status          OrderStatus     @default(PENDING) // PENDING, PAID, IN_PROGRESS, COMPLETED, FAILED, CANCELLED
+  paymentStatus   String          @default("PENDING") // PENDING, PAID, FAILED, CANCELLED
+  paymentMethod   String          @default("VIETQR") // VIETQR, VNPAY_SANDBOX, MOMO_SANDBOX, STUDIO_DIRECT
+  transactionId   String?         // Mã giao dịch ngân hàng / Sandbox
+  paymentSignature String?        // Chữ ký HMAC-SHA256 xác thực Callback
   paidAt          DateTime?
   notes           String?         @db.Text
+
+  // Shipping & On-location Travel Surcharge
+  shippingProvince String?
+  shippingDistrict String?
+  shippingAddress  String?
+  shippingFee      Int            @default(0)
+  deliveryStatus   DeliveryStatus @default(PREPARING)
 
   // Add-on Calculator & Multi-Item Cart Breakdown
   basePrice           Int?        // Giá gói cơ bản ban đầu

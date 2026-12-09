@@ -29,7 +29,10 @@ interface Order {
   customerPhone: string;
   packageName: string;
   amount: number;
-  status: 'PENDING' | 'PAID' | 'CANCELLED';
+  status: 'PENDING' | 'PAID' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  deliveryStatus?: 'PREPARING' | 'PRINTING_PACKING' | 'SHIPPING' | 'DELIVERED';
+  shippingProvince?: string | null;
+  shippingFee?: number;
   paymentMethod: string;
   transactionId?: string | null;
   paidAt?: string | null;
@@ -94,7 +97,10 @@ export default function AdminOrdersPage() {
     fetchOrders();
   };
 
-  const handleStatusChange = async (orderId: string, newStatus: 'PENDING' | 'PAID' | 'CANCELLED') => {
+  const handleStatusChange = async (
+    orderId: string,
+    newStatus: 'PENDING' | 'PAID' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
+  ) => {
     setUpdatingId(orderId);
     try {
       const res = await fetch('/api/admin/orders', {
@@ -111,6 +117,31 @@ export default function AdminOrdersPage() {
       }
     } catch {
       showToast('Lỗi kết nối khi cập nhật đơn hàng');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleDeliveryChange = async (
+    orderId: string,
+    deliveryStatus: 'PREPARING' | 'PRINTING_PACKING' | 'SHIPPING' | 'DELIVERED'
+  ) => {
+    setUpdatingId(orderId);
+    try {
+      const res = await fetch('/api/admin/orders', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: orderId, deliveryStatus }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast('Cập nhật trạng thái giao nhận ấn phẩm thành công');
+        fetchOrders();
+      } else {
+        showToast('Không thể cập nhật trạng thái giao nhận');
+      }
+    } catch {
+      showToast('Lỗi kết nối khi cập nhật giao nhận');
     } finally {
       setUpdatingId(null);
     }
@@ -380,8 +411,11 @@ export default function AdminOrdersPage() {
                         onChange={(e) => handleStatusChange(order.id, e.target.value as any)}
                         className="text-[11px] py-1 px-2 rounded-lg font-medium border bg-stone-50 border-stone-200 text-stone-700 focus:outline-none cursor-pointer"
                       >
-                        <option value="PENDING">Chờ chuyển khoản</option>
-                        <option value="PAID">Đã thanh toán</option>
+                        <option value="PENDING">Chờ xác nhận</option>
+                        <option value="PAID">Đã đặt cọc</option>
+                        <option value="IN_PROGRESS">Đang thực hiện</option>
+                        <option value="COMPLETED">Hoàn thành</option>
+                        <option value="FAILED">Thất bại</option>
                         <option value="CANCELLED">Đã hủy</option>
                       </select>
                     </div>
@@ -453,24 +487,41 @@ export default function AdminOrdersPage() {
                           {formatVND(order.amount)}
                         </td>
 
-                        {/* Status */}
-                        <td className="py-4 px-6">
+                        {/* Status & Delivery */}
+                        <td className="py-4 px-6 space-y-1.5">
                           <select
                             aria-label="Cập nhật trạng thái đơn hàng"
                             value={order.status}
                             disabled={updatingId === order.id}
                             onChange={(e) => handleStatusChange(order.id, e.target.value as any)}
-                            className={`text-xs py-1 px-2.5 rounded-lg font-medium border focus:outline-none transition-colors cursor-pointer ${
-                              order.status === 'PAID'
+                            className={`w-full text-xs py-1 px-2.5 rounded-lg font-medium border focus:outline-none transition-colors cursor-pointer ${
+                              order.status === 'PAID' || order.status === 'COMPLETED'
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                : order.status === 'IN_PROGRESS'
+                                ? 'bg-blue-50 text-blue-800 border-blue-300'
                                 : order.status === 'PENDING'
-                                ? 'bg-amber-50 text-amber-800 border-amber-300 animate-pulse'
+                                ? 'bg-amber-50 text-amber-800 border-amber-300'
                                 : 'bg-stone-100 text-stone-600 border-stone-300'
                             }`}
                           >
-                            <option value="PENDING">⏳ Chờ chuyển khoản</option>
-                            <option value="PAID">✅ Đã thanh toán</option>
+                            <option value="PENDING">⏳ Chờ xác nhận</option>
+                            <option value="PAID">✅ Đã đặt cọc</option>
+                            <option value="IN_PROGRESS">🎬 Đang thực hiện</option>
+                            <option value="COMPLETED">🎉 Hoàn thành</option>
+                            <option value="FAILED">⚠️ Thất bại</option>
                             <option value="CANCELLED">❌ Đã hủy</option>
+                          </select>
+                          <select
+                            aria-label="Cập nhật trạng thái giao nhận ấn phẩm"
+                            value={order.deliveryStatus || 'PREPARING'}
+                            disabled={updatingId === order.id}
+                            onChange={(e) => handleDeliveryChange(order.id, e.target.value as any)}
+                            className="w-full text-[11px] py-1 px-2 rounded-lg border bg-stone-50 border-stone-200 text-stone-600 focus:outline-none cursor-pointer"
+                          >
+                            <option value="PREPARING">📦 Chờ chuẩn bị</option>
+                            <option value="PRINTING_PACKING">🖨️ Đang in ấn / đóng gói</option>
+                            <option value="SHIPPING">🚚 Đang giao hàng</option>
+                            <option value="DELIVERED">✓ Đã bàn giao</option>
                           </select>
                         </td>
 

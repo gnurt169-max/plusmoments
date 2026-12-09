@@ -65,15 +65,24 @@ export async function PUT(request: NextRequest) {
     if (!auth.authorized) return auth.response;
 
     const body = await request.json();
-    const { id, status, notes } = body;
+    const { id, status, deliveryStatus, notes } = body;
 
-    if (!id || !status) {
-      return NextResponse.json({ error: 'Missing id or status' }, { status: 400 });
+    if (!id || (!status && !deliveryStatus && notes === undefined)) {
+      return NextResponse.json({ error: 'Missing id or update fields' }, { status: 400 });
     }
 
-    const updateData: any = { status };
-    if (status === 'PAID') {
-      updateData.paidAt = new Date();
+    const updateData: any = {};
+    if (status) {
+      updateData.status = status;
+      if (status === 'PAID') {
+        updateData.paymentStatus = 'PAID';
+        updateData.paidAt = new Date();
+      } else if (status === 'FAILED' || status === 'CANCELLED') {
+        updateData.paymentStatus = status;
+      }
+    }
+    if (deliveryStatus) {
+      updateData.deliveryStatus = deliveryStatus;
     }
     if (notes !== undefined) {
       updateData.notes = notes;

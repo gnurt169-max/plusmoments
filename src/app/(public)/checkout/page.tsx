@@ -14,8 +14,12 @@ import {
   Tag,
   Loader2,
   ShieldCheck,
+  Truck,
+  MapPin,
+  CreditCard,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { SHIPPING_ZONES, calculateShippingFee } from '@/lib/shipping';
 
 interface AddonOption {
   id: string;
@@ -41,7 +45,19 @@ export default function CheckoutPage() {
   const [weddingDate, setWeddingDate] = useState('');
   const [notes, setNotes] = useState('');
   const [voucherCode, setVoucherCode] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'VIETQR' | 'STUDIO_DIRECT'>('VIETQR');
+  const [voucherChecking, setVoucherChecking] = useState(false);
+  const [voucherError, setVoucherError] = useState('');
+  const [appliedVoucher, setAppliedVoucher] = useState<{
+    code: string;
+    discountAmount: number;
+    description?: string | null;
+  } | null>(null);
+  const [shippingProvince, setShippingProvince] = useState(SHIPPING_ZONES[0].province);
+  const [shippingDistrict, setShippingDistrict] = useState(SHIPPING_ZONES[0].districts[0]);
+  const [shippingAddress, setShippingAddress] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<
+    'VNPAY_SANDBOX' | 'MOMO_SANDBOX' | 'VIETQR' | 'STUDIO_DIRECT'
+  >('VNPAY_SANDBOX');
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -76,14 +92,45 @@ export default function CheckoutPage() {
       .catch(() => {});
   }, []);
 
-  const upperVoucher = voucherCode.trim().toUpperCase();
-  const previewDiscount =
-    upperVoucher === 'ATELIER5'
-      ? Math.round(subtotal * 0.05)
-      : upperVoucher === 'VIP10'
-        ? Math.round(subtotal * 0.1)
-        : 0;
-  const finalTotal = Math.max(0, subtotal - previewDiscount);
+  const selectedZone =
+    SHIPPING_ZONES.find((z) => z.province === shippingProvince) || SHIPPING_ZONES[0];
+  const { fee: shippingFee } = calculateShippingFee(shippingProvince);
+
+  const handleApplyVoucher = async () => {
+    const code = voucherCode.trim().toUpperCase();
+    if (!code) {
+      setVoucherError('Vui lòng nhập mã giảm giá.');
+      setAppliedVoucher(null);
+      return;
+    }
+    setVoucherChecking(true);
+    setVoucherError('');
+    try {
+      const res = await fetch('/api/vouchers/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotal }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        setAppliedVoucher(null);
+        setVoucherError(data.error || 'Mã giảm giá không hợp lệ.');
+      } else {
+        setAppliedVoucher({
+          code: data.voucher.code,
+          discountAmount: data.discountAmount,
+          description: data.voucher.description,
+        });
+      }
+    } catch {
+      setVoucherError('Không thể kiểm tra mã giảm giá lúc này.');
+    } finally {
+      setVoucherChecking(false);
+    }
+  };
+
+  const previewDiscount = appliedVoucher?.discountAmount || 0;
+  const finalTotal = Math.max(0, subtotal - previewDiscount + shippingFee);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,8 +152,11 @@ export default function CheckoutPage() {
           customerPhone,
           weddingDate,
           notes,
-          voucherCode: upperVoucher || undefined,
+          voucherCode: appliedVoucher?.code || undefined,
           paymentMethod,
+          shippingProvince,
+          shippingDistrict,
+          shippingAddress,
           items,
         }),
       });
@@ -117,7 +167,7 @@ export default function CheckoutPage() {
       }
 
       clearCart();
-      if (paymentMethod === 'VIETQR' && data.order?.amount > 0) {
+      if (paymentMethod !== 'STUDIO_DIRECT' && data.order?.orderCode) {
         router.push(`/thanh-toan/${data.order.orderCode}`);
       } else {
         setCreatedOrder({
@@ -405,49 +455,127 @@ export default function CheckoutPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-[11px] uppercase tracking-wider text-[#57534E] mb-1 font-medium">
-                    Mã Voucher (Tùy chọn)
-                  </label>
-                  <div className="relative">
-                    <Tag className="w-3.5 h-3.5 text-[#A68256] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={voucherCode}
-                      onChange={(e) => setVoucherCode(e.target.value)}
-                      placeholder="VD: ATELIER5"
-                      className="w-full pl-9 pr-3.5 py-2.5 text-xs bg-white border border-[#D4B996]/60 rounded-xl uppercase font-mono focus:outline-none focus:ring-2 focus:ring-[#A68256]"
-                    />
+                {/* Shipping / Location Surcharge */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#8C6D46] font-semibold">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5" />
+                      <span>Địa Chỉ Giao Ấn Phẩm / Địa Điểm Chụp</span>
+                    </span>
+                    <span className="font-mono text-[#1C1917]">
+                      {shippingFee === 0 ? 'Miễn phí' : `+${formatVnd(shippingFee)}`}
+                    </span>
+                  </div>
+
+                  <select
+                    aria-label="Khu vực / Tỉnh thành"
+                    value={shippingProvince}
+                    onChange={(e) => {
+                      const nextZone =
+                        SHIPPING_ZONES.find((z) => z.province === e.target.value) ||
+                        SHIPPING_ZONES[0];
+                      setShippingProvince(nextZone.province);
+                      setShippingDistrict(nextZone.districts[0]);
+                    }}
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#D4B996]/60 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                  >
+                    {SHIPPING_ZONES.map((z) => (
+                      <option key={z.province} value={z.province}>
+                        {z.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <select
+                      aria-label="Quận / Huyện"
+                      value={shippingDistrict}
+                      onChange={(e) => setShippingDistrict(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white border border-[#D4B996]/60 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                    >
+                      {selectedZone.districts.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="relative">
+                      <MapPin className="w-3.5 h-3.5 text-[#A68256] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={shippingAddress}
+                        onChange={(e) => setShippingAddress(e.target.value)}
+                        placeholder="Số nhà, tên đường..."
+                        className="w-full pl-8 pr-3 py-2 text-xs bg-white border border-[#D4B996]/60 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                      />
+                    </div>
                   </div>
                 </div>
 
+                {/* DB-Backed Voucher Validation */}
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] uppercase tracking-wider text-[#57534E] font-medium">
+                    Mã Giảm Giá / Voucher (Tùy chọn)
+                  </label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Tag className="w-3.5 h-3.5 text-[#A68256] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={voucherCode}
+                        onChange={(e) => {
+                          setVoucherCode(e.target.value.toUpperCase());
+                          setVoucherError('');
+                        }}
+                        placeholder="VD: WELCOME10, VIPWEDDING"
+                        className="w-full pl-9 pr-3 py-2.5 text-xs bg-white border border-[#D4B996]/60 rounded-xl uppercase font-mono focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleApplyVoucher}
+                      disabled={voucherChecking}
+                      className="px-4 py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] uppercase tracking-wider font-medium cursor-pointer shrink-0 disabled:opacity-60"
+                    >
+                      {voucherChecking ? '...' : 'Áp Dụng'}
+                    </button>
+                  </div>
+                  {voucherError && (
+                    <p className="text-[11px] text-red-600">{voucherError}</p>
+                  )}
+                  {appliedVoucher && (
+                    <p className="text-[11px] text-emerald-700 font-medium">
+                      ✓ Đã áp dụng {appliedVoucher.code}: giảm {formatVnd(appliedVoucher.discountAmount)}
+                    </p>
+                  )}
+                </div>
+
+                {/* Payment Gateway Selector */}
                 <div>
-                  <label className="block text-[11px] uppercase tracking-wider text-[#57534E] mb-1 font-medium">
-                    Hình Thức Xác Nhận
+                  <label className="block text-[11px] uppercase tracking-wider text-[#57534E] mb-1.5 font-medium flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-[#A68256]" />
+                    <span>Phương Thức Thanh Toán / Đặt Cọc</span>
                   </label>
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('VIETQR')}
-                      className={`py-2.5 px-3 rounded-xl text-xs border font-medium cursor-pointer transition-colors ${
-                        paymentMethod === 'VIETQR'
-                          ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
-                          : 'bg-white text-[#57534E] border-[#D4B996]/50'
-                      }`}
-                    >
-                      Chuyển khoản VietQR
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('STUDIO_DIRECT')}
-                      className={`py-2.5 px-3 rounded-xl text-xs border font-medium cursor-pointer transition-colors ${
-                        paymentMethod === 'STUDIO_DIRECT'
-                          ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
-                          : 'bg-white text-[#57534E] border-[#D4B996]/50'
-                      }`}
-                    >
-                      Chốt lịch tại Studio
-                    </button>
+                    {[
+                      { id: 'VNPAY_SANDBOX', label: 'VNPay Sandbox' },
+                      { id: 'MOMO_SANDBOX', label: 'MoMo Sandbox' },
+                      { id: 'VIETQR', label: 'Chuyển khoản VietQR' },
+                      { id: 'STUDIO_DIRECT', label: 'Chốt lịch tại Studio' },
+                    ].map((pm) => (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(pm.id as any)}
+                        className={`py-2.5 px-3 rounded-xl text-xs border font-medium cursor-pointer transition-colors ${
+                          paymentMethod === pm.id
+                            ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
+                            : 'bg-white text-[#57534E] border-[#D4B996]/50 hover:border-[#A68256]'
+                        }`}
+                      >
+                        {pm.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -468,12 +596,18 @@ export default function CheckoutPage() {
               {/* Totals */}
               <div className="pt-4 border-t border-[#A68256]/20 space-y-2 text-xs">
                 <div className="flex justify-between text-[#57534E]">
-                  <span>Tạm tính</span>
+                  <span>Tạm tính dịch vụ</span>
                   <span className="font-mono">{formatVnd(subtotal)}</span>
                 </div>
-                {previewDiscount > 0 && (
+                <div className="flex justify-between text-[#57534E]">
+                  <span>Phí giao ấn phẩm / di chuyển</span>
+                  <span className="font-mono">
+                    {shippingFee === 0 ? 'Miễn phí (0đ)' : `+${formatVnd(shippingFee)}`}
+                  </span>
+                </div>
+                {previewDiscount > 0 && appliedVoucher && (
                   <div className="flex justify-between text-emerald-700">
-                    <span>Giảm giá ({upperVoucher})</span>
+                    <span>Giảm giá ({appliedVoucher.code})</span>
                     <span className="font-mono">-{formatVnd(previewDiscount)}</span>
                   </div>
                 )}

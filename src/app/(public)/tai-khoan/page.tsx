@@ -13,7 +13,9 @@ import {
   Loader2,
   Save,
   ExternalLink,
+  Truck,
 } from 'lucide-react';
+import { DELIVERY_STATUS_STEPS } from '@/lib/shipping';
 
 interface CustomerProfile {
   id: string;
@@ -30,7 +32,12 @@ interface CustomerOrder {
   packageName: string;
   amount: number;
   totalEstimatedPrice?: number | null;
-  status: 'PENDING' | 'PAID' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  status: 'PENDING' | 'PAID' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  paymentStatus?: string;
+  paymentMethod?: string;
+  deliveryStatus?: 'PREPARING' | 'PRINTING_PACKING' | 'SHIPPING' | 'DELIVERED';
+  shippingProvince?: string | null;
+  shippingFee?: number;
   weddingDate?: string | null;
   createdAt: string;
   items?: Array<{ name: string; quantity: number; price: number }> | null;
@@ -399,37 +406,84 @@ export default function CustomerAccountPage() {
                         </div>
 
                         {/* 4-Step Real-Time Order Status Tracker */}
-                        {isCancelled ? (
+                        {isCancelled || order.status === 'FAILED' ? (
                           <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs inline-flex items-center gap-2">
-                            <XCircle className="w-4 h-4" />
-                            <span>Đơn đặt dịch vụ này đã bị hủy.</span>
+                            <XCircle className="w-4 h-4 shrink-0" />
+                            <span>
+                              {order.status === 'FAILED'
+                                ? 'Thanh toán không thành công. Bạn có thể thử thanh toán lại.'
+                                : 'Đơn đặt dịch vụ này đã bị hủy.'}
+                            </span>
                           </div>
                         ) : (
-                          <div className="grid grid-cols-4 gap-2 pt-1">
-                            {ORDER_STEPS.map((step, idx) => {
-                              const done = idx <= activeStep;
-                              return (
-                                <div key={step.key} className="space-y-1.5">
-                                  <div
-                                    className={`h-1.5 rounded-full transition-colors ${
-                                      done ? 'bg-[#A68256]' : 'bg-[#E8DFD1]'
-                                    }`}
-                                  />
-                                  <p
-                                    className={`text-[10px] sm:text-xs flex items-center gap-1 ${
-                                      done
-                                        ? 'text-[#1C1917] font-medium'
-                                        : 'text-[#A8A29E] font-light'
-                                    }`}
-                                  >
-                                    {done && (
-                                      <CheckCircle2 className="w-3 h-3 text-[#A68256] shrink-0" />
-                                    )}
-                                    <span className="truncate">{step.label}</span>
-                                  </p>
-                                </div>
-                              );
-                            })}
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-4 gap-2 pt-1">
+                              {ORDER_STEPS.map((step, idx) => {
+                                const done = idx <= activeStep;
+                                return (
+                                  <div key={step.key} className="space-y-1.5">
+                                    <div
+                                      className={`h-1.5 rounded-full transition-colors ${
+                                        done ? 'bg-[#A68256]' : 'bg-[#E8DFD1]'
+                                      }`}
+                                    />
+                                    <p
+                                      className={`text-[10px] sm:text-xs flex items-center gap-1 ${
+                                        done
+                                          ? 'text-[#1C1917] font-medium'
+                                          : 'text-[#A8A29E] font-light'
+                                      }`}
+                                    >
+                                      {done && (
+                                        <CheckCircle2 className="w-3 h-3 text-[#A68256] shrink-0" />
+                                      )}
+                                      <span className="truncate">{step.label}</span>
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {/* Delivery / Album Handover Tracker */}
+                            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#A68256]/20 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="inline-flex items-center gap-1.5 font-medium text-[#8C6D46]">
+                                  <Truck className="w-3.5 h-3.5" />
+                                  <span>Giao nhận ấn phẩm / Bàn giao Album</span>
+                                </span>
+                                <span className="text-[#57534E]">
+                                  {order.shippingProvince || 'Nội thành TP.HCM'}
+                                  {order.shippingFee ? ` (+${formatVnd(order.shippingFee)})` : ' (Miễn phí)'}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-4 gap-1.5">
+                                {DELIVERY_STATUS_STEPS.map((dStep, dIdx) => {
+                                  const currentIdx = Math.max(
+                                    0,
+                                    DELIVERY_STATUS_STEPS.findIndex(
+                                      (s) => s.key === (order.deliveryStatus || 'PREPARING')
+                                    )
+                                  );
+                                  const reached = dIdx <= currentIdx;
+                                  return (
+                                    <div key={dStep.key} className="space-y-1">
+                                      <div
+                                        className={`h-1 rounded-full ${
+                                          reached ? 'bg-emerald-600' : 'bg-stone-200'
+                                        }`}
+                                      />
+                                      <p
+                                        className={`text-[10px] truncate ${
+                                          reached ? 'text-[#1C1917] font-medium' : 'text-stone-400'
+                                        }`}
+                                      >
+                                        {dStep.shortLabel}
+                                      </p>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           </div>
                         )}
 
@@ -437,12 +491,16 @@ export default function CustomerAccountPage() {
                           <span className="text-[#57534E]">
                             Ngày dự kiến: <strong>{order.weddingDate || 'Đang trao đổi'}</strong>
                           </span>
-                          {order.status === 'PENDING' && order.amount > 0 && (
+                          {(order.status === 'PENDING' || order.status === 'FAILED') && order.amount > 0 && (
                             <Link
                               href={`/thanh-toan/${order.orderCode}`}
                               className="inline-flex items-center gap-1 text-[#8C6D46] hover:underline font-medium"
                             >
-                              <span>Thanh toán cọc VietQR</span>
+                              <span>
+                                {order.status === 'FAILED'
+                                  ? 'Thử thanh toán lại (Sandbox / VietQR)'
+                                  : 'Thanh toán cọc (Sandbox / VietQR)'}
+                              </span>
                               <ExternalLink className="w-3.5 h-3.5" />
                             </Link>
                           )}
