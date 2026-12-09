@@ -11,6 +11,7 @@ import { getAdminSession } from '@/lib/auth';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { VerticalFloatingContact } from '@/components/layout/VerticalFloatingContact';
+import { AiWeddingConciergeWidget } from '@/components/ai/AiWeddingConciergeWidget';
 import { ContactProvider } from '@/context/ContactContext';
 import { CartProvider } from '@/context/CartContext';
 import { WishlistProvider } from '@/context/WishlistContext';
@@ -168,8 +169,9 @@ export default async function PublicLayout({
         {/* Main Content Area */}
         <main id="main-content" className="flex-grow w-full">{children}</main>
 
-        {/* Luxury Vertical Floating Action Bar (Hidden on Guest Invitation View to avoid overlapping music player) */}
+        {/* Luxury Vertical Floating Action Bar & AI Wedding Concierge (Hidden on Guest Invitation View) */}
         {!isInvitationGuestPage && <VerticalFloatingContact />}
+        {!isInvitationGuestPage && <AiWeddingConciergeWidget />}
 
           {/* Editorial Footer (Hidden on Guest Invitation View to keep pristine invitation experience) */}
           {!isInvitationGuestPage && (

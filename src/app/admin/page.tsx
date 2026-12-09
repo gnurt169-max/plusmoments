@@ -12,6 +12,9 @@ import {
   Clock,
   Award,
   Ticket,
+  Sparkles,
+  BookOpen,
+  Share2,
 } from 'lucide-react';
 import {
   AdminAnalyticsCharts,
@@ -38,6 +41,10 @@ export default async function AdminDashboardPage({
     invitationsCount,
     invitationsViewsAgg,
     rsvpsCount,
+    publishedBlogsCount,
+    socialPostsCount,
+    commentOpportunitiesCount,
+    aiConciergeLeadsCount,
   ] = await Promise.all([
     prisma.leadBooking.count(),
     prisma.customer.count(),
@@ -64,6 +71,17 @@ export default async function AdminDashboardPage({
     prisma.weddingInvitation.count(),
     prisma.weddingInvitation.aggregate({ _sum: { viewCount: true } }),
     prisma.invitationRsvp.count(),
+    prisma.blogPost.count({ where: { published: true } }),
+    prisma.scheduledSocialPost.count(),
+    prisma.socialCommentOpportunity.count(),
+    prisma.leadBooking.count({
+      where: {
+        OR: [
+          { utmSource: { contains: 'ai-concierge', mode: 'insensitive' } },
+          { sourceUrl: { contains: 'ai-concierge', mode: 'insensitive' } },
+        ],
+      },
+    }),
   ]);
 
   const totalInvitationViews = invitationsViewsAgg._sum.viewCount || 0;
@@ -314,6 +332,89 @@ export default async function AdminDashboardPage({
         packageBreakdown={packageBreakdown}
         statusDistribution={statusDistribution}
       />
+
+      {/* Section 8: Innovation & Omnichannel AI Automation Metrics */}
+      <div className="bg-[#1C1917] text-[#FAF7F2] rounded-2xl border border-[#A68256]/35 p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#D4B996] flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>INNOVATION &amp; AI OMNICHANNEL AUTOMATION</span>
+            </p>
+            <h2 className="font-serif text-xl font-normal mt-0.5">
+              Hiệu Quả Trợ Lý AI Tư Vấn &amp; Tự Động Hóa Đa Kênh
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <Link
+              href="/admin/blog"
+              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-[#A68256] transition-colors"
+            >
+              Auto-Blog SEO
+            </Link>
+            <Link
+              href="/admin/social-autopilot"
+              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-[#A68256] transition-colors"
+            >
+              Social Auto-Pilot
+            </Link>
+            <Link
+              href="/admin/comment-copilot"
+              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-[#A68256] transition-colors"
+            >
+              Comment Copilot
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
+            <p className="text-[10px] font-mono uppercase tracking-wider text-stone-400">
+              AI Concierge Leads
+            </p>
+            <p className="font-serif text-2xl text-[#E5C99B]">{aiConciergeLeadsCount}</p>
+            <p className="text-[11px] text-stone-400">
+              Khách đặt tư vấn từ AI Concierge
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
+            <p className="text-[10px] font-mono uppercase tracking-wider text-stone-400 flex items-center gap-1">
+              <BookOpen className="w-3 h-3 text-[#D4B996]" />
+              <span>Cẩm Nang SEO Đã Xuất Bản</span>
+            </p>
+            <p className="font-serif text-2xl text-[#E5C99B]">{publishedBlogsCount}</p>
+            <p className="text-[11px] text-stone-400">
+              Bài viết chuẩn E-E-A-T tự động Sitemap
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
+            <p className="text-[10px] font-mono uppercase tracking-wider text-stone-400 flex items-center gap-1">
+              <Share2 className="w-3 h-3 text-[#D4B996]" />
+              <span>Social Auto-Pilot &amp; Copilot</span>
+            </p>
+            <p className="font-serif text-2xl text-[#E5C99B]">
+              {socialPostsCount} / {commentOpportunitiesCount}
+            </p>
+            <p className="text-[11px] text-stone-400">
+              Bài Fanpage / Cơ hội Comment AI
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
+            <p className="text-[10px] font-mono uppercase tracking-wider text-stone-400">
+              Thiệp Cưới &amp; RSVP Trực Tuyến
+            </p>
+            <p className="font-serif text-2xl text-[#E5C99B]">
+              {invitationsCount} / {rsvpsCount}
+            </p>
+            <p className="text-[11px] text-stone-400">
+              {totalInvitationViews} lượt mở thiệp tương tác
+            </p>
+          </div>
+        </div>
+      </div>
 
       {/* Recent Leads */}
       <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
