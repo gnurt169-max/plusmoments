@@ -539,13 +539,13 @@ export default function ClientProofingPage({
               </span>
             </div>
 
-            {gallery?.allowDownload && gallery.sourceType !== 'GOOGLE_DRIVE' && (
+            {gallery?.allowDownload && (
               <a
                 href={`/api/proofing/${code}/download?type=selected`}
                 className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[#FAF7F2] text-xs inline-flex items-center gap-1.5 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
-                <span className="hidden md:inline">Tải Ảnh Đã Chọn</span>
+                <span className="hidden md:inline">Tải Ảnh Đã Chọn (.ZIP)</span>
               </a>
             )}
 
@@ -807,6 +807,18 @@ export default function ClientProofingPage({
                 <BookOpen className="w-3 h-3" />
                 {printCount}/{gallery?.maxPhotobook || 40}
               </span>
+
+              {gallery?.allowDownload && (
+                <a
+                  href={`/api/proofing/${code}/download?file=${encodeURIComponent(
+                    activeLightboxPhoto.fileName
+                  )}&idx=${photoIndexMap.get(activeLightboxPhoto.fileName) || lightboxIndex + 1}`}
+                  className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-[#A68256] border border-white/15 inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  <span className="hidden sm:inline">Tải ảnh</span>
+                </a>
+              )}
 
               <button
                 type="button"
