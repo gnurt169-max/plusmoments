@@ -28,6 +28,7 @@ import {
   Cloud,
   RefreshCw,
   Unlock,
+  BookOpen,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 
@@ -111,10 +112,10 @@ export default function AdminProofingPage() {
   const [detailGallery, setDetailGallery] = useState<ClientGalleryItem | null>(null);
   const [detailPhotos, setDetailPhotos] = useState<ProofingPhoto[]>([]);
   const [detailSelections, setDetailSelections] = useState<
-    Record<string, { photobook?: boolean; portrait?: boolean; note?: string }>
+    Record<string, { retouch?: boolean; photobook?: boolean; portrait?: boolean; note?: string }>
   >({});
   const [detailLoading, setDetailLoading] = useState(false);
-  const [activeDetailTab, setActiveDetailTab] = useState<'photobook' | 'portrait' | 'notes' | 'all'>('photobook');
+  const [activeDetailTab, setActiveDetailTab] = useState<'retouch' | 'photobook' | 'notes' | 'all'>('retouch');
   const [isCopiedFileList, setIsCopiedFileList] = useState(false);
 
   const showToast = (msg: string) => {
@@ -252,7 +253,7 @@ export default function AdminProofingPage() {
   const handleOpenDetails = async (id: string) => {
     setSelectedGalleryId(id);
     setDetailLoading(true);
-    setActiveDetailTab('photobook');
+    setActiveDetailTab('retouch');
     setIsCopiedFileList(false);
 
     try {
@@ -391,14 +392,30 @@ export default function AdminProofingPage() {
     );
   };
 
-  // Copy Lightroom Filename Search Query
-  const handleCopyLightroomFileNames = (filter: 'photobook' | 'portrait' | 'allSelected') => {
+  // Copy Lightroom / Photoshop Filename Search Query
+  const handleCopyLightroomFileNames = (filter: 'retouch' | 'photobook' | 'notes') => {
+    if (filter === 'notes') {
+      const noteLines = detailPhotos
+        .filter((p) => Boolean(detailSelections[p.fileName]?.note?.trim()))
+        .map((p) => `${p.fileName}: ${detailSelections[p.fileName]?.note?.trim()}`);
+
+      if (noteLines.length === 0) {
+        alert('Chưa có ảnh nào kèm ghi chú Retouch.');
+        return;
+      }
+
+      navigator.clipboard.writeText(noteLines.join('\n'));
+      setIsCopiedFileList(true);
+      showToast(`Đã chép danh sách ${noteLines.length} ghi chú Retouch cho Photoshop!`);
+      setTimeout(() => setIsCopiedFileList(false), 3000);
+      return;
+    }
+
     const selectedFileNames = detailPhotos
       .filter((p) => {
         const s = detailSelections[p.fileName];
-        if (filter === 'photobook') return Boolean(s?.photobook);
-        if (filter === 'portrait') return Boolean(s?.portrait);
-        return Boolean(s?.photobook || s?.portrait);
+        if (filter === 'retouch') return Boolean(s?.retouch || s?.portrait);
+        return Boolean(s?.photobook);
       })
       .map((p) => p.fileName);
 
@@ -407,11 +424,14 @@ export default function AdminProofingPage() {
       return;
     }
 
-    // Join with space or comma for Lightroom
     const query = selectedFileNames.join(' ');
     navigator.clipboard.writeText(query);
     setIsCopiedFileList(true);
-    showToast(`Đã chép ${selectedFileNames.length} tên tệp để dán vào Lightroom!`);
+    showToast(
+      `Đã chép ${selectedFileNames.length} tên tệp ${
+        filter === 'retouch' ? 'Chỉnh Ảnh' : 'In Photobook'
+      } để dán vào Lightroom!`
+    );
     setTimeout(() => setIsCopiedFileList(false), 3000);
   };
 
@@ -1036,115 +1056,131 @@ export default function AdminProofingPage() {
             </div>
 
             {/* LIGHTROOM EXPORT & ZIP DOWNLOAD TOOLBAR */}
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
-              <div className="flex items-center gap-2 text-xs font-medium text-amber-900">
-                <FileText className="w-4 h-4 text-amber-700" />
-                <span>Công cụ dành cho Ekip Hậu Kỳ:</span>
-              </div>
+            {(() => {
+              const retouchTotal = detailPhotos.filter((p) =>
+                Boolean(detailSelections[p.fileName]?.retouch || detailSelections[p.fileName]?.portrait)
+              ).length;
+              const photobookTotal = detailPhotos.filter((p) =>
+                Boolean(detailSelections[p.fileName]?.photobook)
+              ).length;
+              const noteTotal = detailPhotos.filter((p) =>
+                Boolean(detailSelections[p.fileName]?.note?.trim())
+              ).length;
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleCopyLightroomFileNames('photobook')}
-                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                  title="Chép danh sách tên file Photobook để lọc nhanh trong Lightroom"
-                >
-                  <Copy className="w-3 h-3 text-amber-700" />
-                  <span>Chép tên file Photobook</span>
-                </button>
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                    <div className="flex items-center gap-2 text-xs font-medium text-amber-900">
+                      <FileText className="w-4 h-4 text-amber-700" />
+                      <span>Công cụ Ekip Hậu Kỳ:</span>
+                    </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleCopyLightroomFileNames('portrait')}
-                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                  title="Chép danh sách tên file Ảnh Cổng để lọc nhanh trong Lightroom"
-                >
-                  <Copy className="w-3 h-3 text-amber-700" />
-                  <span>Chép tên file Ảnh Cổng</span>
-                </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyLightroomFileNames('retouch')}
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                      >
+                        <Copy className="w-3 h-3 text-amber-700" />
+                        <span>Chép tên file Chỉnh Ảnh ({retouchTotal})</span>
+                      </button>
 
-                <a
-                  href={`/api/admin/proofing/${detailGallery.id}/zip?type=selected`}
-                  className="px-3 py-1.5 rounded-lg bg-charcoal-900 hover:bg-charcoal-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
-                  download
-                >
-                  <Download className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Tải ZIP Ảnh Đã Chọn</span>
-                </a>
-              </div>
-            </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyLightroomFileNames('photobook')}
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                      >
+                        <Copy className="w-3 h-3 text-amber-700" />
+                        <span>Chép tên file In Photobook ({photobookTotal})</span>
+                      </button>
 
-            {/* TAB SELECTOR */}
-            <div className="flex items-center gap-2 border-b border-stone-200 pb-2">
-              <button
-                type="button"
-                onClick={() => setActiveDetailTab('photobook')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 ${
-                  activeDetailTab === 'photobook'
-                    ? 'bg-rose-50 text-rose-800 border border-rose-300 font-semibold'
-                    : 'text-stone-600 hover:bg-stone-100'
-                }`}
-              >
-                <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-                <span>
-                  Ảnh In Photobook (
-                  {detailPhotos.filter((p) => detailSelections[p.fileName]?.photobook).length}/
-                  {detailGallery.maxPhotobook})
-                </span>
-              </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyLightroomFileNames('notes')}
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                      >
+                        <MessageSquare className="w-3 h-3 text-amber-700" />
+                        <span>Chép Ghi Chú Retouch ({noteTotal})</span>
+                      </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveDetailTab('portrait')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 ${
-                  activeDetailTab === 'portrait'
-                    ? 'bg-amber-50 text-amber-800 border border-amber-300 font-semibold'
-                    : 'text-stone-600 hover:bg-stone-100'
-                }`}
-              >
-                <ImageIcon className="w-3.5 h-3.5 text-amber-600" />
-                <span>
-                  Ảnh Cổng / Khung (
-                  {detailPhotos.filter((p) => detailSelections[p.fileName]?.portrait).length}/
-                  {detailGallery.maxPortrait})
-                </span>
-              </button>
+                      <a
+                        href={`/api/admin/proofing/${detailGallery.id}/zip?type=selected`}
+                        className="px-3 py-1.5 rounded-lg bg-charcoal-900 hover:bg-charcoal-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
+                        download
+                      >
+                        <Download className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Tải ZIP Ảnh Đã Chọn (.JPG)</span>
+                      </a>
+                    </div>
+                  </div>
 
-              <button
-                type="button"
-                onClick={() => setActiveDetailTab('notes')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 ${
-                  activeDetailTab === 'notes'
-                    ? 'bg-blue-50 text-blue-800 border border-blue-300 font-semibold'
-                    : 'text-stone-600 hover:bg-stone-100'
-                }`}
-              >
-                <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
-                <span>
-                  Có Ghi Chú (
-                  {detailPhotos.filter((p) => Boolean(detailSelections[p.fileName]?.note?.trim())).length})
-                </span>
-              </button>
+                  {/* TAB SELECTOR (SYNCED: RETOUCH FIRST, PHOTOBOOK SECOND, NO LARGE FRAME) */}
+                  <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveDetailTab('retouch')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 ${
+                        activeDetailTab === 'retouch'
+                          ? 'bg-rose-50 text-rose-800 border border-rose-300 font-semibold'
+                          : 'text-stone-600 hover:bg-stone-100'
+                      }`}
+                    >
+                      <Heart className="w-3.5 h-3.5 fill-rose-600 text-rose-600" />
+                      <span>
+                        Yêu thích / Chỉnh ảnh ({retouchTotal}/{detailGallery.maxRetouch || 60})
+                      </span>
+                    </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveDetailTab('all')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                  activeDetailTab === 'all'
-                    ? 'bg-stone-900 text-white font-semibold'
-                    : 'text-stone-600 hover:bg-stone-100'
-                }`}
-              >
-                Toàn Bộ Thư Mục ({detailPhotos.length})
-              </button>
-            </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveDetailTab('photobook')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 ${
+                        activeDetailTab === 'photobook'
+                          ? 'bg-amber-50 text-amber-900 border border-amber-300 font-semibold'
+                          : 'text-stone-600 hover:bg-stone-100'
+                      }`}
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-amber-700" />
+                      <span>
+                        In Photobook ({photobookTotal}/{detailGallery.maxPhotobook})
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveDetailTab('notes')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 ${
+                        activeDetailTab === 'notes'
+                          ? 'bg-blue-50 text-blue-800 border border-blue-300 font-semibold'
+                          : 'text-stone-600 hover:bg-stone-100'
+                      }`}
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Có Ghi Chú ({noteTotal})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveDetailTab('all')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                        activeDetailTab === 'all'
+                          ? 'bg-stone-900 text-white font-semibold'
+                          : 'text-stone-600 hover:bg-stone-100'
+                      }`}
+                    >
+                      Toàn Bộ Thư Mục ({detailPhotos.length})
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
 
             {/* TAB CONTENT GRID */}
             {(() => {
               const displayedPhotos = detailPhotos.filter((p) => {
                 const s = detailSelections[p.fileName];
+                if (activeDetailTab === 'retouch') return Boolean(s?.retouch || s?.portrait);
                 if (activeDetailTab === 'photobook') return Boolean(s?.photobook);
-                if (activeDetailTab === 'portrait') return Boolean(s?.portrait);
                 if (activeDetailTab === 'notes') return Boolean(s?.note?.trim());
                 return true;
               });
@@ -1162,6 +1198,8 @@ export default function AdminProofingPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[480px] overflow-y-auto pr-1 custom-scrollbar">
                   {displayedPhotos.map((photo) => {
                     const sel = detailSelections[photo.fileName];
+                    const isRetouchSel = Boolean(sel?.retouch || sel?.portrait);
+                    const isPhotobookSel = Boolean(sel?.photobook);
 
                     return (
                       <div
@@ -1172,20 +1210,28 @@ export default function AdminProofingPage() {
                           <img
                             src={photo.thumbUrl}
                             alt={photo.fileName}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            className="w-full h-full object-cover object-[50%_18%] group-hover:scale-105 transition-transform duration-300"
                             loading="lazy"
                           />
 
-                          {/* Selection Badges */}
-                          <div className="absolute top-1.5 left-1.5 flex flex-col gap-1">
-                            {sel?.photobook && (
-                              <span className="p-1 rounded-full bg-rose-600 text-white shadow-sm" title="Chọn in Photobook">
-                                <Heart className="w-3 h-3 fill-white" />
+                          {/* Accurate Synced Selection Badges */}
+                          <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">
+                            {isRetouchSel && (
+                              <span
+                                className="px-1.5 py-0.5 rounded-full bg-[#8B2635]/95 text-white text-[9px] font-semibold inline-flex items-center gap-0.5 shadow-sm"
+                                title="Yêu thích / Chỉnh ảnh"
+                              >
+                                <Heart className="w-2.5 h-2.5 fill-white" />
+                                <span>Chỉnh ảnh</span>
                               </span>
                             )}
-                            {sel?.portrait && (
-                              <span className="p-1 rounded-full bg-amber-500 text-white shadow-sm" title="Chọn làm Ảnh Cổng">
-                                <ImageIcon className="w-3 h-3 text-white" />
+                            {isPhotobookSel && (
+                              <span
+                                className="px-1.5 py-0.5 rounded-full bg-[#A68256]/95 text-white text-[9px] font-semibold inline-flex items-center gap-0.5 shadow-sm"
+                                title="Chọn In Photobook"
+                              >
+                                <BookOpen className="w-2.5 h-2.5" />
+                                <span>In</span>
                               </span>
                             )}
                           </div>
