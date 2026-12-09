@@ -32,6 +32,8 @@ import {
   Sparkles,
   ArrowRight,
 } from 'lucide-react';
+import { prisma } from '@/lib/prisma';
+import { SeasonalEventBanner } from '@/components/home/SeasonalEventBanner';
 
 // TRÌ HOÃN HYDRATION CÁC SECTION NẰM DƯỚI TRANG CHỦ (BELOW-THE-FOLD)
 // Tách JS của Bảng giá & Modal chi tiết bên dưới trang chủ thành chunk riêng
@@ -109,6 +111,7 @@ export default async function HomePage() {
     allPackagesRaw,
     testimonials,
     allBlogsRaw,
+    activeVoucher,
   ] = await Promise.all([
     getCachedSystemSettings(),
     getCachedHomePageConfig(),
@@ -116,6 +119,19 @@ export default async function HomePage() {
     getCachedPackages(),
     getCachedTestimonials(),
     getCachedBlogs(),
+    prisma.voucher
+      .findFirst({
+        where: { isActive: true, endDate: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          code: true,
+          description: true,
+          discountType: true,
+          discountValue: true,
+          endDate: true,
+        },
+      })
+      .catch(() => null),
   ]);
 
   const featuredAlbumsRaw = (allAlbumsRaw || []).slice(0, 8);
@@ -324,9 +340,20 @@ export default async function HomePage() {
         </EditorialReveal>
 
       {/* =========================================================================
-          3. BESPOKE PACKAGES & COMPARISON MATRIX (SOFT CHAMPAGNE #EFE7DB SURFACE)
+          3. SEASONAL EVENT SHOWCASE & BESPOKE PACKAGES (SOFT CHAMPAGNE #EFE7DB)
       ========================================================================= */}
       <EditorialReveal as="section" className="bg-[#EFE7DB]/70 text-[#1C1917] py-24 md:py-32 px-4 sm:px-6 lg:px-8 relative overflow-hidden border-y border-[#A68256]/22">
+        {activeVoucher && (
+          <SeasonalEventBanner
+            voucher={{
+              code: activeVoucher.code,
+              description: activeVoucher.description,
+              discountType: activeVoucher.discountType,
+              discountValue: activeVoucher.discountValue,
+              endDate: activeVoucher.endDate.toISOString(),
+            }}
+          />
+        )}
         <div className="max-w-[1600px] mx-auto">
           <PricingSection
             packages={formattedPackages}

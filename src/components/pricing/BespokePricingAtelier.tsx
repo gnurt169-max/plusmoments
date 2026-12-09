@@ -22,8 +22,10 @@ import {
   Check,
   Star,
   X,
+  Heart,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import { ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
@@ -222,13 +224,50 @@ export function BespokePricingAtelier({
   zaloUrl,
 }: BespokePricingAtelierProps) {
   const { addItem, hasItem } = useCart();
+  const { toggleWishlist, isWishlisted } = useWishlist();
   const [consultPackageName, setConsultPackageName] = useState<string | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [budgetFilter, setBudgetFilter] = useState<'ALL' | 'UNDER_15' | '15_TO_25' | 'OVER_25'>('ALL');
+  const [budgetFilter, setBudgetFilter] = useState<
+    'ALL' | 'UNDER_10' | '10_TO_20' | '20_TO_35' | 'OVER_35'
+  >('ALL');
+  const [durationFilter, setDurationFilter] = useState<
+    'ALL' | 'HALF_DAY' | 'FULL_DAY' | 'MULTI_DAY'
+  >('ALL');
+  const [crewFilter, setCrewFilter] = useState<
+    'ALL' | 'SINGLE' | 'DUO_CINEMA' | 'FULL_EKIP'
+  >('ALL');
+  const [locationFilter, setLocationFilter] = useState<
+    'ALL' | 'STUDIO' | 'OUTDOOR_HCM' | 'FILM_SET' | 'DESTINATION'
+  >('ALL');
+  const [promoOrRawFilter, setPromoOrRawFilter] = useState<
+    'ALL' | 'PROMO_ONLY' | 'RAW_FILES'
+  >('ALL');
   const [sortBy, setSortBy] = useState<'POPULAR' | 'PRICE_ASC' | 'PRICE_DESC'>('POPULAR');
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setCategoryFilter('ALL');
+    setBudgetFilter('ALL');
+    setDurationFilter('ALL');
+    setCrewFilter('ALL');
+    setLocationFilter('ALL');
+    setPromoOrRawFilter('ALL');
+    setSortBy('POPULAR');
+  };
+
+  const hasActiveFilters = Boolean(
+    searchQuery ||
+      categoryFilter !== 'ALL' ||
+      budgetFilter !== 'ALL' ||
+      durationFilter !== 'ALL' ||
+      crewFilter !== 'ALL' ||
+      locationFilter !== 'ALL' ||
+      promoOrRawFilter !== 'ALL' ||
+      sortBy !== 'POPULAR'
+  );
   const [lightboxState, setLightboxState] = useState<{
     packageName: string;
     images: string[];
@@ -407,18 +446,18 @@ export function BespokePricingAtelier({
         id="tat-ca-goi"
         className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 scroll-mt-36 space-y-10 md:space-y-14"
       >
-        {/* SEARCH, FILTER & SORT TOOLBAR */}
+        {/* SEARCH, 6-ATTRIBUTE WEDDING FILTER & SORT TOOLBAR */}
         {packages.length > 0 && (
           <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 p-4 sm:p-5 shadow-[0_6px_24px_rgba(28,25,23,0.03)] space-y-4">
+            {/* Row 1: Keyword Search + Sort */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-              {/* Keyword search */}
-              <div className="md:col-span-5 relative">
+              <div className="md:col-span-8 relative">
                 <Search className="w-4 h-4 text-[#A68256] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm theo tên gói, quay phim, photobook..."
+                  placeholder="Tìm kiếm gói theo tên, quay phim phóng sự, photobook, flycam..."
                   className="w-full pl-10 pr-9 py-2.5 rounded-full bg-[#FAF7F2] border border-[#A68256]/25 text-sm text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#A68256]"
                 />
                 {searchQuery && (
@@ -433,27 +472,7 @@ export function BespokePricingAtelier({
                 )}
               </div>
 
-              {/* Budget filter */}
               <div className="md:col-span-4">
-                <select
-                  aria-label="Lọc theo ngân sách"
-                  value={budgetFilter}
-                  onChange={(e) =>
-                    setBudgetFilter(
-                      e.target.value as 'ALL' | 'UNDER_15' | '15_TO_25' | 'OVER_25'
-                    )
-                  }
-                  className="w-full px-4 py-2.5 rounded-full bg-[#FAF7F2] border border-[#A68256]/25 text-xs sm:text-sm text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
-                >
-                  <option value="ALL">Ngân sách: Tất cả phân khúc</option>
-                  <option value="UNDER_15">Dưới 15.000.000đ</option>
-                  <option value="15_TO_25">Từ 15.000.000đ – 25.000.000đ</option>
-                  <option value="OVER_25">Trên 25.000.000đ</option>
-                </select>
-              </div>
-
-              {/* Sort dropdown */}
-              <div className="md:col-span-3">
                 <select
                   aria-label="Sắp xếp gói dịch vụ"
                   value={sortBy}
@@ -464,14 +483,83 @@ export function BespokePricingAtelier({
                   }
                   className="w-full px-4 py-2.5 rounded-full bg-[#FAF7F2] border border-[#A68256]/25 text-xs sm:text-sm text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
                 >
-                  <option value="POPULAR">Sắp xếp: Phổ biến nhất</option>
+                  <option value="POPULAR">Sắp xếp: Phổ biến &amp; Đánh giá cao</option>
                   <option value="PRICE_ASC">Giá: Thấp đến cao</option>
                   <option value="PRICE_DESC">Giá: Cao đến thấp</option>
                 </select>
               </div>
             </div>
 
-            {/* Category filter pills + result count */}
+            {/* Row 2: 5 Specialized Wedding Filter Dropdowns (Budget, Duration, Crew, Location, Promo/Raw) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              {/* Attr 2: Budget */}
+              <select
+                aria-label="Lọc theo khoảng ngân sách"
+                value={budgetFilter}
+                onChange={(e) => setBudgetFilter(e.target.value as any)}
+                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+              >
+                <option value="ALL">Ngân sách: Tất cả</option>
+                <option value="UNDER_10">Dưới 10 triệu</option>
+                <option value="10_TO_20">10 – 20 triệu</option>
+                <option value="20_TO_35">20 – 35 triệu</option>
+                <option value="OVER_35">Trên 35 triệu</option>
+              </select>
+
+              {/* Attr 3: Duration */}
+              <select
+                aria-label="Lọc theo thời lượng chụp"
+                value={durationFilter}
+                onChange={(e) => setDurationFilter(e.target.value as any)}
+                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+              >
+                <option value="ALL">Thời lượng: Tất cả</option>
+                <option value="HALF_DAY">Nửa ngày / 1 buổi</option>
+                <option value="FULL_DAY">1 ngày trọn vẹn</option>
+                <option value="MULTI_DAY">2 ngày (Lễ + Tiệc)</option>
+              </select>
+
+              {/* Attr 4: Crew Size */}
+              <select
+                aria-label="Lọc theo quy mô Ekip"
+                value={crewFilter}
+                onChange={(e) => setCrewFilter(e.target.value as any)}
+                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+              >
+                <option value="ALL">Quy mô Ekip: Tất cả</option>
+                <option value="SINGLE">1 Máy chụp chính</option>
+                <option value="DUO_CINEMA">2 Máy ảnh + Quay phim</option>
+                <option value="FULL_EKIP">Full Ekip Cinema / Flycam</option>
+              </select>
+
+              {/* Attr 5: Location / Setting */}
+              <select
+                aria-label="Lọc theo địa điểm bối cảnh"
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value as any)}
+                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+              >
+                <option value="ALL">Bối cảnh: Tất cả</option>
+                <option value="STUDIO">Studio nội thành</option>
+                <option value="OUTDOOR_HCM">Ngoại cảnh TP.HCM</option>
+                <option value="FILM_SET">Phim trường / Tiệc cưới</option>
+                <option value="DESTINATION">Ngoại tỉnh / Destination</option>
+              </select>
+
+              {/* Attr 6: Promo / Raw Files */}
+              <select
+                aria-label="Lọc theo ưu đãi và file gốc"
+                value={promoOrRawFilter}
+                onChange={(e) => setPromoOrRawFilter(e.target.value as any)}
+                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+              >
+                <option value="ALL">Đặc quyền: Tất cả</option>
+                <option value="PROMO_ONLY">Đang có giá ưu đãi</option>
+                <option value="RAW_FILES">Kèm bàn giao file gốc</option>
+              </select>
+            </div>
+
+            {/* Row 3 (Attr 1): Category filter pills + Reset */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#A68256]/15">
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
                 <button
@@ -501,15 +589,10 @@ export function BespokePricingAtelier({
                 ))}
               </div>
 
-              {(searchQuery || categoryFilter !== 'ALL' || budgetFilter !== 'ALL' || sortBy !== 'POPULAR') && (
+              {hasActiveFilters && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setCategoryFilter('ALL');
-                    setBudgetFilter('ALL');
-                    setSortBy('POPULAR');
-                  }}
+                  onClick={resetAllFilters}
                   className="text-xs text-[#8C6D46] hover:text-[#1C1917] underline underline-offset-4 cursor-pointer shrink-0"
                 >
                   Đặt lại bộ lọc
@@ -531,24 +614,70 @@ export function BespokePricingAtelier({
             const q = searchQuery.trim().toLowerCase();
             const filtered = packages
               .filter((pkg) => {
+                const deliverablesText = (packageDeliverablesMap.get(pkg.id) || [])
+                  .join(' ')
+                  .toLowerCase();
+                const haystack = `${pkg.name} ${pkg.subtitle || ''} ${pkg.category || ''} ${deliverablesText}`.toLowerCase();
+
+                // 1. Category
                 if (categoryFilter !== 'ALL' && pkg.category !== categoryFilter) {
                   return false;
                 }
-                if (budgetFilter === 'UNDER_15' && pkg.price >= 15000000) return false;
+                // 2. Budget
+                if (budgetFilter === 'UNDER_10' && pkg.price >= 10000000) return false;
+                if (budgetFilter === '10_TO_20' && (pkg.price < 10000000 || pkg.price > 20000000)) return false;
+                if (budgetFilter === '20_TO_35' && (pkg.price < 20000000 || pkg.price > 35000000)) return false;
+                if (budgetFilter === 'OVER_35' && pkg.price <= 35000000) return false;
+
+                // 3. Duration
+                if (durationFilter === 'HALF_DAY' && !/1 buổi|nửa ngày|4 tiếng|gia tiên|classic|basic/.test(haystack)) {
+                  return false;
+                }
+                if (durationFilter === 'FULL_DAY' && !/trọn ngày|1 ngày|tiệc|deluxe|luxury|premium/.test(haystack)) {
+                  return false;
+                }
+                if (durationFilter === 'MULTI_DAY' && !/2 ngày|lễ.*tiệc|destination|luxury|premium/.test(haystack)) {
+                  return false;
+                }
+
+                // 4. Crew Size
+                if (crewFilter === 'SINGLE' && !/1 máy|classic|basic/.test(haystack)) {
+                  return false;
+                }
+                if (crewFilter === 'DUO_CINEMA' && !/2 máy|quay phim|phóng sự|deluxe|luxury/.test(haystack)) {
+                  return false;
+                }
+                if (crewFilter === 'FULL_EKIP' && !/flycam|cinema|3 máy|full ekip|luxury|premium/.test(haystack)) {
+                  return false;
+                }
+
+                // 5. Location
+                if (locationFilter === 'STUDIO' && !/studio|nội thành|classic|basic/.test(haystack)) {
+                  return false;
+                }
+                if (locationFilter === 'OUTDOOR_HCM' && !/ngoại cảnh|sài gòn|tp\.hcm|deluxe|luxury/.test(haystack)) {
+                  return false;
+                }
+                if (locationFilter === 'FILM_SET' && !/phim trường|tiệc|sảnh|gia tiên|deluxe|luxury/.test(haystack)) {
+                  return false;
+                }
+                if (locationFilter === 'DESTINATION' && !/đà lạt|phú quốc|ngoại tỉnh|destination|premium|luxury/.test(haystack)) {
+                  return false;
+                }
+
+                // 6. Promo / Raw Files
                 if (
-                  budgetFilter === '15_TO_25' &&
-                  (pkg.price < 15000000 || pkg.price > 25000000)
+                  promoOrRawFilter === 'PROMO_ONLY' &&
+                  !(pkg.originalPrice && pkg.originalPrice > pkg.price)
                 ) {
                   return false;
                 }
-                if (budgetFilter === 'OVER_25' && pkg.price <= 25000000) return false;
-                if (q) {
-                  const deliverablesText = (packageDeliverablesMap.get(pkg.id) || [])
-                    .join(' ')
-                    .toLowerCase();
-                  const haystack = `${pkg.name} ${pkg.subtitle || ''} ${pkg.category || ''} ${deliverablesText}`.toLowerCase();
-                  if (!haystack.includes(q)) return false;
+                if (promoOrRawFilter === 'RAW_FILES' && !/file gốc|toàn bộ ảnh|raw/.test(haystack)) {
+                  return false;
                 }
+
+                // Keyword Search
+                if (q && !haystack.includes(q)) return false;
                 return true;
               })
               .sort((a, b) => {
@@ -566,12 +695,7 @@ export function BespokePricingAtelier({
                   </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setCategoryFilter('ALL');
-                      setBudgetFilter('ALL');
-                      setSortBy('POPULAR');
-                    }}
+                    onClick={resetAllFilters}
                     className="px-5 py-2 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs uppercase tracking-[0.14em] cursor-pointer"
                   >
                     Hiển Thị Tất Cả Gói
@@ -911,23 +1035,54 @@ export function BespokePricingAtelier({
                         </button>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                        <Link
-                          href={`/bang-gia/${pkg.slug}`}
-                          className="inline-flex items-center gap-1.5 text-[#8C6D46] hover:text-[#1C1917] font-medium transition-colors"
-                        >
-                          <Star className="w-3.5 h-3.5 text-[#A68256]" />
-                          <span>Xem Chi Tiết Gói &amp; Đánh Giá Khách Hàng</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </Link>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                          <Link
+                            href={`/bang-gia/${pkg.slug}`}
+                            className="inline-flex items-center gap-1.5 text-[#8C6D46] hover:text-[#1C1917] font-medium transition-colors"
+                          >
+                            <Star className="w-3.5 h-3.5 text-[#A68256]" />
+                            <span>Xem Chi Tiết Gói &amp; Đánh Giá Khách Hàng</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </Link>
 
-                        <Link
-                          href="/checkout"
-                          className="text-[#57534E] hover:text-[#1C1917] underline underline-offset-4 transition-colors"
-                        >
-                          Đi tới Giỏ Dịch Vụ &amp; Đặt Lịch →
-                        </Link>
-                      </div>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toggleWishlist({
+                                  id: pkg.id,
+                                  type: 'PACKAGE',
+                                  slug: pkg.slug,
+                                  name: pkg.name,
+                                  category: pkg.category,
+                                  price: pkg.price,
+                                  originalPrice: pkg.originalPrice,
+                                  coverImage: pkg.coverImage,
+                                  href: `/bang-gia/${pkg.slug}`,
+                                })
+                              }
+                              className={`inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                isWishlisted(pkg.id)
+                                  ? 'text-rose-600 font-medium'
+                                  : 'text-[#57534E] hover:text-rose-600'
+                              }`}
+                            >
+                              <Heart
+                                className={`w-3.5 h-3.5 ${
+                                  isWishlisted(pkg.id) ? 'fill-current' : ''
+                                }`}
+                              />
+                              <span>{isWishlisted(pkg.id) ? 'Đã Lưu' : 'Lưu Yêu Thích'}</span>
+                            </button>
+
+                            <Link
+                              href="/checkout"
+                              className="text-[#57534E] hover:text-[#1C1917] underline underline-offset-4 transition-colors"
+                            >
+                              Đi tới Giỏ Dịch Vụ →
+                            </Link>
+                          </div>
+                        </div>
                     </div>
                   </div>
                 </div>

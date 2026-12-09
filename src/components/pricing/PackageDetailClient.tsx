@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -12,8 +12,11 @@ import {
   Send,
   Loader2,
   ArrowRight,
+  Heart,
+  Plus,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 
 export interface PackageDetailItem {
   id: string;
@@ -54,6 +57,47 @@ export function PackageDetailClient({
 }: PackageDetailClientProps) {
   const router = useRouter();
   const { addItem, hasItem } = useCart();
+  const { toggleWishlist, isWishlisted, recordView } = useWishlist();
+  const wishlisted = isWishlisted(pkg.id);
+
+  const [crossSellAddons, setCrossSellAddons] = useState<
+    Array<{ id: string; name: string; price: number; unit: string }>
+  >([]);
+
+  useEffect(() => {
+    recordView({
+      id: pkg.id,
+      type: 'PACKAGE',
+      slug: pkg.slug,
+      name: pkg.name,
+      category: pkg.category,
+      price: pkg.price,
+      originalPrice: pkg.originalPrice,
+      coverImage: pkg.coverImage,
+      href: `/bang-gia/${pkg.slug}`,
+    });
+
+    fetch('/api/addons')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.addons) && d.addons.length > 0) {
+          setCrossSellAddons(d.addons.slice(0, 3));
+        } else {
+          setCrossSellAddons([
+            { id: 'addon-invitation-vip', name: 'Thiệp Cưới Online Tương Tác (Noir Photobooth)', price: 499000, unit: 'thiệp' },
+            { id: 'addon-photobook-30x30', name: 'In thêm 01 Album Photobook Bìa Da 30x30', price: 2500000, unit: 'cuốn' },
+            { id: 'addon-flycam-4k', name: 'Quay Flycam 4K Toàn Cảnh Tiệc / Ngoại Cảnh', price: 3000000, unit: 'buổi' },
+          ]);
+        }
+      })
+      .catch(() => {
+        setCrossSellAddons([
+          { id: 'addon-invitation-vip', name: 'Thiệp Cưới Online Tương Tác (Noir Photobooth)', price: 499000, unit: 'thiệp' },
+          { id: 'addon-photobook-30x30', name: 'In thêm 01 Album Photobook Bìa Da 30x30', price: 2500000, unit: 'cuốn' },
+          { id: 'addon-flycam-4k', name: 'Quay Flycam 4K Toàn Cảnh Tiệc / Ngoại Cảnh', price: 3000000, unit: 'buổi' },
+        ]);
+      });
+  }, [pkg.id, pkg.slug, pkg.name, pkg.category, pkg.price, pkg.originalPrice, pkg.coverImage, recordView]);
 
   const [reviews, setReviews] = useState<PackageReviewItem[]>(initialReviews);
   const [authorName, setAuthorName] = useState('');
@@ -240,7 +284,77 @@ export function PackageDetailClient({
                 <ShoppingBag className="w-4 h-4 text-[#D4B996]" />
                 <span>{hasItem(pkg.id) ? 'Đã Có Trong Giỏ (+1)' : 'Thêm Vào Giỏ Dịch Vụ'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  toggleWishlist({
+                    id: pkg.id,
+                    type: 'PACKAGE',
+                    slug: pkg.slug,
+                    name: pkg.name,
+                    category: pkg.category,
+                    price: pkg.price,
+                    originalPrice: pkg.originalPrice,
+                    coverImage: pkg.coverImage,
+                    href: `/bang-gia/${pkg.slug}`,
+                  })
+                }
+                aria-label={wishlisted ? 'Bỏ khỏi yêu thích' : 'Lưu vào yêu thích'}
+                className={`py-3.5 px-5 rounded-full border text-xs uppercase tracking-wider font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                  wishlisted
+                    ? 'bg-rose-50 border-rose-200 text-rose-600'
+                    : 'bg-[#FDFBF7] border-[#A68256]/35 text-[#57534E] hover:text-rose-600'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
+                <span>{wishlisted ? 'Đã Lưu' : 'Lưu'}</span>
+              </button>
             </div>
+
+            {/* Cross-Sell Add-ons ("Dịch Vụ Thường Đặt Cùng") */}
+            {crossSellAddons.length > 0 && (
+              <div className="pt-4 border-t border-[#A68256]/18 space-y-2.5">
+                <p className="text-[11px] uppercase tracking-[0.18em] text-[#8C6D46] font-semibold">
+                  ✦ Dịch Vụ Thường Đặt Cùng Gói Này
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {crossSellAddons.map((addon) => (
+                    <div
+                      key={addon.id}
+                      className="p-3 rounded-xl bg-[#FDFBF7] border border-[#A68256]/22 flex flex-col justify-between gap-2"
+                    >
+                      <div>
+                        <p className="text-xs font-medium text-[#1C1917] line-clamp-2">
+                          {addon.name}
+                        </p>
+                        <p className="text-[11px] font-mono text-[#8C6D46] mt-0.5">
+                          +{formatVnd(addon.price)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          addItem({
+                            id: addon.id,
+                            type: 'ADDON',
+                            name: addon.name,
+                            price: addon.price,
+                            unit: addon.unit,
+                          });
+                          setAddedToast(true);
+                          setTimeout(() => setAddedToast(false), 2500);
+                        }}
+                        className="w-full py-1.5 px-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[10px] uppercase tracking-wider inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Thêm vào đơn</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {addedToast && (
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">

@@ -17,14 +17,24 @@ export interface PackageBreakdownPoint {
   percentage: number;
 }
 
+export interface OrderStatusPoint {
+  status: string;
+  label: string;
+  count: number;
+  percentage: number;
+  colorClass: string;
+}
+
 interface AdminAnalyticsChartsProps {
   monthlyData: MonthlyRevenuePoint[];
   packageBreakdown: PackageBreakdownPoint[];
+  statusDistribution?: OrderStatusPoint[];
 }
 
 export function AdminAnalyticsCharts({
   monthlyData,
   packageBreakdown,
+  statusDistribution = [],
 }: AdminAnalyticsChartsProps) {
   const maxRevenue = Math.max(
     1,
@@ -153,6 +163,30 @@ export function AdminAnalyticsCharts({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+        {/* Order Status Distribution Breakdown */}
+        {statusDistribution.length > 0 && (
+          <div className="pt-4 border-t border-stone-100 space-y-2.5">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-stone-500">
+              Phân Bổ Trạng Thái Đơn Hàng
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {statusDistribution.map((s) => (
+                <div
+                  key={s.status}
+                  className="p-2.5 rounded-xl bg-stone-50 border border-stone-100 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${s.colorClass}`} />
+                    <span className="text-[11px] text-stone-700 truncate">{s.label}</span>
+                  </div>
+                  <span className="text-xs font-mono font-semibold text-stone-900 shrink-0">
+                    {s.count} ({s.percentage}%)
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

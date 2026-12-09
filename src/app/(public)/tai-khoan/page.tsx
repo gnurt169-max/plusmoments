@@ -14,8 +14,12 @@ import {
   Save,
   ExternalLink,
   Truck,
+  Heart,
+  Eye,
+  Trash2,
 } from 'lucide-react';
 import { DELIVERY_STATUS_STEPS } from '@/lib/shipping';
+import { useWishlist } from '@/context/WishlistContext';
 
 interface CustomerProfile {
   id: string;
@@ -61,11 +65,12 @@ function formatVnd(n?: number | null): string {
 }
 
 export default function CustomerAccountPage() {
+  const { wishlist, recentlyViewed, removeWishlist } = useWishlist();
   const [loading, setLoading] = useState(true);
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
-  const [accountTab, setAccountTab] = useState<'orders' | 'profile'>('orders');
+  const [accountTab, setAccountTab] = useState<'orders' | 'profile' | 'wishlist' | 'recent'>('orders');
 
   // Auth form fields
   const [email, setEmail] = useState('');
@@ -349,6 +354,30 @@ export default function CustomerAccountPage() {
                   <User className="w-3.5 h-3.5" />
                   <span>Hồ Sơ Cá Nhân</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountTab('wishlist')}
+                  className={`px-4 py-2 rounded-full text-xs uppercase tracking-wider font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    accountTab === 'wishlist'
+                      ? 'bg-[#1C1917] text-[#FAF7F2]'
+                      : 'bg-[#FDFBF7] border border-[#A68256]/25 text-[#57534E]'
+                  }`}
+                >
+                  <Heart className="w-3.5 h-3.5" />
+                  <span>Yêu Thích ({wishlist.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountTab('recent')}
+                  className={`px-4 py-2 rounded-full text-xs uppercase tracking-wider font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    accountTab === 'recent'
+                      ? 'bg-[#1C1917] text-[#FAF7F2]'
+                      : 'bg-[#FDFBF7] border border-[#A68256]/25 text-[#57534E]'
+                  }`}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Đã Xem ({recentlyViewed.length})</span>
+                </button>
               </div>
 
               <button
@@ -361,7 +390,118 @@ export default function CustomerAccountPage() {
               </button>
             </div>
 
-            {accountTab === 'orders' ? (
+            {accountTab === 'wishlist' ? (
+              <div className="space-y-4">
+                {wishlist.length === 0 ? (
+                  <div className="rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/35 p-10 text-center space-y-3">
+                    <Heart className="w-8 h-8 text-[#A68256]/60 mx-auto" />
+                    <p className="font-serif text-xl text-[#1C1917]">
+                      Danh sách yêu thích đang trống
+                    </p>
+                    <Link
+                      href="/bang-gia"
+                      className="inline-flex px-5 py-2.5 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs uppercase tracking-wider"
+                    >
+                      Khám Phá Gói Dịch Vụ ✦
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {wishlist.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 p-4 flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3">
+                          {item.coverImage ? (
+                            <img
+                              src={item.coverImage}
+                              alt={item.name}
+                              className="w-16 h-20 rounded-xl object-cover object-[50%_18%] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-16 h-20 rounded-xl bg-[#F3EDE4] shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-mono uppercase text-[#A68256]">
+                              {item.category || item.type}
+                            </p>
+                            <h3 className="font-serif text-base text-[#1C1917] truncate">
+                              {item.name}
+                            </h3>
+                            {item.price ? (
+                              <p className="text-xs font-medium text-[#8C6D46]">
+                                {formatVnd(item.price)}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between pt-2 border-t border-[#A68256]/15 text-xs">
+                          <Link
+                            href={item.href}
+                            className="text-[#8C6D46] hover:text-[#1C1917] font-medium"
+                          >
+                            Xem chi tiết →
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => removeWishlist(item.id)}
+                            className="text-stone-400 hover:text-red-600 cursor-pointer"
+                            aria-label="Xóa khỏi yêu thích"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : accountTab === 'recent' ? (
+              <div className="space-y-4">
+                {recentlyViewed.length === 0 ? (
+                  <div className="rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/35 p-10 text-center space-y-3">
+                    <Eye className="w-8 h-8 text-[#A68256]/60 mx-auto" />
+                    <p className="font-serif text-xl text-[#1C1917]">
+                      Bạn chưa xem chi tiết gói dịch vụ nào gần đây
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {recentlyViewed.map((item) => (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 hover:border-[#A68256] p-4 flex items-center gap-3 transition-colors"
+                      >
+                        {item.coverImage ? (
+                          <img
+                            src={item.coverImage}
+                            alt={item.name}
+                            className="w-14 h-16 rounded-xl object-cover object-[50%_18%] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-14 h-16 rounded-xl bg-[#F3EDE4] shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-mono uppercase text-[#A68256]">
+                            {item.category || 'Gói dịch vụ'}
+                          </p>
+                          <h3 className="font-serif text-base text-[#1C1917] truncate">
+                            {item.name}
+                          </h3>
+                          {item.price ? (
+                            <p className="text-xs font-medium text-[#8C6D46]">
+                              {formatVnd(item.price)}
+                            </p>
+                          ) : null}
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : accountTab === 'orders' ? (
               <div className="space-y-4">
                 {orders.length === 0 ? (
                   <div className="rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/35 p-10 text-center space-y-4">

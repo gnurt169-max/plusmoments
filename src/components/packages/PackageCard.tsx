@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useMemo, useRef } from 'react';
-import { Sparkles, ArrowRight, Plus, Minus } from 'lucide-react';
+import { Sparkles, ArrowRight, Plus, Minus, Heart } from 'lucide-react';
+import { useWishlist } from '@/context/WishlistContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { extractPackageHighlights, extractPackageInclusions } from '@/lib/package-features';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
@@ -140,6 +141,14 @@ export function PackageCard({
 }: PackageCardProps) {
   const [hasError, setHasError] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const { toggleWishlist, isWishlisted } = useWishlist();
+  const wishlisted = isWishlisted(pkg.id);
+
+  const hasPromo = Boolean(pkg.originalPrice && pkg.price > 0 && pkg.originalPrice > pkg.price);
+  const discountPct = hasPromo
+    ? Math.round((((pkg.originalPrice as number) - pkg.price) / (pkg.originalPrice as number)) * 100)
+    : 0;
+  const formatVnd = (n: number) => `${new Intl.NumberFormat('vi-VN').format(Math.round(n))}đ`;
 
   const allDeliverables = useMemo(() => {
     const h = extractPackageHighlights(pkg);
@@ -241,6 +250,52 @@ export function PackageCard({
 
   const renderBenefitsBlock = () => (
     <div className="py-4 flex-1 flex flex-col">
+      {/* Real Listed Price + Conditional Discount Badge */}
+      {pkg.price > 0 && (
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 pb-2.5 border-b border-[#A68256]/15">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="font-serif text-lg sm:text-xl text-[#1C1917] font-medium">
+              {formatVnd(pkg.price)}
+            </span>
+            {hasPromo && pkg.originalPrice && (
+              <>
+                <span className="text-xs text-[#78716C] line-through font-mono">
+                  {formatVnd(pkg.originalPrice)}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[#A68256] text-[#FAF7F2] text-[10px] font-mono font-semibold">
+                  -{discountPct}%
+                </span>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleWishlist({
+                id: pkg.id,
+                type: 'PACKAGE',
+                slug: pkg.slug,
+                name: pkg.name,
+                category: pkg.category,
+                price: pkg.price,
+                originalPrice: pkg.originalPrice,
+                coverImage: pkg.coverImage,
+                href: `/bang-gia/${pkg.slug}`,
+              });
+            }}
+            aria-label={wishlisted ? `Bỏ lưu gói ${pkg.name}` : `Lưu gói ${pkg.name} vào yêu thích`}
+            className={`p-1.5 rounded-full border transition-colors cursor-pointer ${
+              wishlisted
+                ? 'bg-rose-50 border-rose-200 text-rose-600'
+                : 'bg-[#FAF7F2] border-[#A68256]/25 text-[#8C8275] hover:text-rose-600'
+            }`}
+          >
+            <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-current' : ''}`} />
+          </button>
+        </div>
+      )}
+
       {/* Progressive Value Inheritance Banner (Tier 02+) */}
       {previousPkg && (
         <div className="mb-3.5 px-3 py-2 rounded-lg bg-[#F3EDE4]/85 border border-[#A68256]/25 text-[11px] leading-snug text-[#8C6D46] font-medium">

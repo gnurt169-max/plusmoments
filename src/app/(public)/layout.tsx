@@ -13,6 +13,7 @@ import { Footer } from '@/components/layout/Footer';
 import { VerticalFloatingContact } from '@/components/layout/VerticalFloatingContact';
 import { ContactProvider } from '@/context/ContactContext';
 import { CartProvider } from '@/context/CartContext';
+import { WishlistProvider } from '@/context/WishlistContext';
 import { TrackingProvider } from '@/components/tracking/TrackingProvider';
 import { ContentProtection } from '@/components/security/ContentProtection';
 import { MaintenanceView } from '@/components/common/MaintenanceView';
@@ -126,6 +127,7 @@ export default async function PublicLayout({
       />
 
       <CartProvider>
+        <WishlistProvider>
         <LuxuryMotionProvider>
         <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#1C1917] selection:bg-champagne selection:text-charcoal-950 font-sans relative overflow-x-clip w-full max-w-full">
           {/* Invisible 40px Scroll Sentinel for Zero-Reflow IntersectionObserver Navbar */}
@@ -189,6 +191,7 @@ export default async function PublicLayout({
           )}
         </div>
       </LuxuryMotionProvider>
+        </WishlistProvider>
       </CartProvider>
     </ContactProvider>
   );

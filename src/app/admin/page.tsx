@@ -17,6 +17,7 @@ import {
   AdminAnalyticsCharts,
   type MonthlyRevenuePoint,
   type PackageBreakdownPoint,
+  type OrderStatusPoint,
 } from '@/components/admin/AdminAnalyticsCharts';
 
 export const dynamic = 'force-dynamic';
@@ -130,6 +131,24 @@ export default async function AdminDashboardPage({
       orderCount: monthOrders.length,
     });
   }
+
+  // Order status distribution
+  const statusDefs = [
+    { status: 'PENDING', label: 'Chờ xác nhận', colorClass: 'bg-amber-500' },
+    { status: 'PAID', label: 'Đã đặt cọc', colorClass: 'bg-emerald-500' },
+    { status: 'IN_PROGRESS', label: 'Đang thực hiện', colorClass: 'bg-blue-500' },
+    { status: 'COMPLETED', label: 'Hoàn thành', colorClass: 'bg-[#A68256]' },
+    { status: 'FAILED', label: 'Thất bại', colorClass: 'bg-rose-500' },
+    { status: 'CANCELLED', label: 'Đã hủy', colorClass: 'bg-stone-400' },
+  ];
+  const statusDistribution: OrderStatusPoint[] = statusDefs.map((def) => {
+    const count = allOrders.filter((o) => o.status === def.status).length;
+    return {
+      ...def,
+      count,
+      percentage: totalOrders > 0 ? Math.round((count / totalOrders) * 100) : 0,
+    };
+  });
 
   return (
     <div className="space-y-8 p-6 sm:p-8">
@@ -289,10 +308,11 @@ export default async function AdminDashboardPage({
         </Link>
       </div>
 
-      {/* Revenue & Package Analytics Charts */}
+      {/* Revenue, Package & Order Status Analytics Charts */}
       <AdminAnalyticsCharts
         monthlyData={monthlyData}
         packageBreakdown={packageBreakdown}
+        statusDistribution={statusDistribution}
       />
 
       {/* Recent Leads */}
