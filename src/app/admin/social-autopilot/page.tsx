@@ -37,6 +37,7 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
+  Pencil,
 } from 'lucide-react';
 
 interface SocialAutoConfig {
@@ -580,6 +581,45 @@ export default function AdminSocialAutopilotPage() {
       showBanner('success', data.message || `Đã đăng Bài #${post.slotIndex} lên Fanpage Facebook!`);
     } catch (err: any) {
       showBanner('error', err?.message || 'Lỗi đăng bài lên Facebook.');
+    } finally {
+      setBusyPostAction((prev) => {
+        const next = { ...prev };
+        delete next[post.id];
+        return next;
+      });
+    }
+  };
+
+  const handleUpdateFbCaption = async (post: ScheduledSocialPost) => {
+    if (!post.fbPostId) return;
+    const draft = captionDrafts[post.id] ?? post.caption;
+    setBusyPostAction((prev) => ({ ...prev, [post.id]: 'updating_fb' }));
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/social/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_fb_caption',
+          postId: post.id,
+          caption: draft,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể cập nhật caption trên Facebook.');
+      }
+      if (data.post) {
+        setTodayPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...data.post } : p)));
+        setHistoryItems((prev) => prev.map((p) => (p.id === post.id ? { ...p, ...data.post } : p)));
+        setCaptionDrafts((prev) => ({ ...prev, [post.id]: data.post.caption }));
+      }
+      showBanner(
+        'success',
+        data.message || '✏️ Đã cập nhật trực tiếp caption sạch lên bài viết Facebook!'
+      );
+    } catch (err: any) {
+      showBanner('error', err?.message || 'Lỗi cập nhật caption trên Facebook.');
     } finally {
       setBusyPostAction((prev) => {
         const next = { ...prev };
@@ -1601,6 +1641,23 @@ export default function AdminSocialAutopilotPage() {
                           <span>{post.status === 'PUBLISHED' ? 'Đăng Lại Lên FB' : 'Đăng Lên FB Ngay'}</span>
                         </button>
 
+                        {post.status === 'PUBLISHED' && post.fbPostId && (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateFbCaption(post)}
+                            disabled={Boolean(busy)}
+                            title="Cập nhật trực tiếp nội dung caption sạch lên bài viết Facebook hiện tại mà không mất ảnh hay tương tác"
+                            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {busy === 'updating_fb' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Pencil className="w-3.5 h-3.5" />
+                            )}
+                            <span>Cập Nhật Lại Caption Trên FB</span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => handleRewritePost(post, false)}
@@ -1931,15 +1988,31 @@ export default function AdminSocialAutopilotPage() {
                               Đã đăng FB
                             </span>
                             {item.fbPostId && (
-                              <a
-                                href={`https://www.facebook.com/${item.fbPostId}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors"
-                              >
-                                <span>Xem bài trên FB</span>
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
+                              <>
+                                <a
+                                  href={`https://www.facebook.com/${item.fbPostId}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors"
+                                >
+                                  <span>Xem bài trên FB</span>
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateFbCaption(item)}
+                                  disabled={Boolean(busy)}
+                                  title="Làm sạch và cập nhật trực tiếp caption lên bài viết Facebook hiện tại"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  {busy === 'updating_fb' ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>Cập Nhật Caption FB</span>
+                                </button>
+                              </>
                             )}
                           </>
                         ) : item.status === 'FAILED' ? (

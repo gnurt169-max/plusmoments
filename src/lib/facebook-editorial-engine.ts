@@ -318,3 +318,122 @@ export async function loadClusterVisionParts(
 
   return results.filter((p): p is GeminiInlineImagePart => p !== null);
 }
+
+/**
+ * Returns true if the text still contains raw JSON wrapper fragments (e.g. `{"caption":`, `"firstComment":`)
+ * or is empty. Used as a final safety gate before saving or publishing to Meta Graph API.
+ */
+export function hasRawJsonLeak(text: string): boolean {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return true;
+  if (/^\s*\{\s*"(?:caption|firstComment|firstCommentLead)"\s*:/i.test(trimmed)) return true;
+  if (/"caption"\s*:\s*"/i.test(trimmed)) return true;
+  if (/"firstComment(?:Lead)?"\s*:\s*"/i.test(trimmed)) return true;
+  return false;
+}
+
+/**
+ * Decode JSON string escape sequences (`\\n`, `\\"`, `\\\\`, `\\t`) into clean plain text.
+ */
+function unescapeJsonStringFragment(fragment: string): string {
+  return fragment
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\t/g, ' ')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\')
+    .replace(/\\+$/, '')
+    .trim();
+}
+
+/**
+ * Trim a trailing incomplete sentence if the caption was cut off mid-sentence
+ * (does not end with terminal punctuation, emoji, hashtag line, or Studio contact footer).
+ */
+function trimTruncatedTrailingSentence(text: string, forceCheck = false): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+
+  const lines = trimmed.split('\n').map((l) => l.trimEnd());
+  const lastNonEmptyLine = [...lines].reverse().find((l) => l.trim().length > 0)?.trim() || '';
+
+  // Keep intact if it ends cleanly with hashtag, Studio signature/hotline, punctuation, or emoji
+  const endsCleanly =
+    /^#\S+/.test(lastNonEmptyLine) ||
+    /PlusMoments|Zalo|\d{3,4}\s?\d{3}/i.test(lastNonEmptyLine) ||
+    /[.!?…"'”»)]$/.test(lastNonEmptyLine) ||
+    /\p{Extended_Pictographic}$/u.test(lastNonEmptyLine);
+
+  if (endsCleanly && !forceCheck) {
+    return trimmed;
+  }
+
+  if (!endsCleanly) {
+    // Cut back to the last complete sentence boundary (. ! ? …) if it preserves meaningful text
+    const lastPunctIdx = Math.max(
+      trimmed.lastIndexOf('.'),
+      trimmed.lastIndexOf('!'),
+      trimmed.lastIndexOf('?'),
+      trimmed.lastIndexOf('…')
+    );
+    if (lastPunctIdx >= 40) {
+      return trimmed.slice(0, lastPunctIdx + 1).trim();
+    }
+  }
+
+  return trimmed;
+}
+
+/**
+ * Universal sanitizer for Facebook captions:
+ * 1. Unwraps markdown code fences and extracts `caption` from valid OR truncated JSON objects.
+ * 2. Decodes literal `\\n` / `\\"` escape sequences into real newlines and quotes.
+ * 3. Trims trailing truncated mid-sentence fragments cleanly back to the last complete sentence.
+ * 4. Enforces Zero-Link discipline via `stripLinksFromFacebookCaption`.
+ */
+export function sanitizeSocialText(rawText: string): string {
+  if (!rawText || typeof rawText !== 'string') return '';
+
+  let working = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  let wasTruncatedJson = false;
+
+  // Step 1: Unwrap JSON wrapper (valid or truncated)
+  if (working.startsWith('{') || /"caption"\s*:/i.test(working)) {
+    let extracted = '';
+    try {
+      const parsed = JSON.parse(working);
+      if (parsed && typeof parsed.caption === 'string' && parsed.caption.trim()) {
+        extracted = parsed.caption.trim();
+      }
+    } catch {
+      wasTruncatedJson = true;
+      // Regex extraction for truncated JSON: captures everything inside "caption": "..."
+      const match = working.match(/"caption"\s*:\s*"([\s\S]*?)(?:"\s*,|"\s*\}|$)/);
+      if (match && match[1]) {
+        extracted = unescapeJsonStringFragment(match[1]);
+      }
+    }
+
+    if (extracted) {
+      working = extracted;
+    }
+  }
+
+  // Step 2: Normalize any remaining literal `\n` or `\"` sequences
+  if (working.includes('\\n')) {
+    working = unescapeJsonStringFragment(working);
+  }
+
+  // Strip stray leading/trailing quotes if wrapped
+  working = working.replace(/^"+|"+$/g, '').trim();
+
+  // Step 3: Trim dangling mid-sentence cutoffs if truncated
+  working = trimTruncatedTrailingSentence(working, wasTruncatedJson);
+
+  // Step 4: Enforce Zero-Link In Caption
+  return stripLinksFromFacebookCaption(working);
+}

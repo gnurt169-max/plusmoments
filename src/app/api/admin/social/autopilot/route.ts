@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
-import { isCorruptedFirstComment } from '@/lib/facebook-editorial-engine';
+import { isCorruptedFirstComment, sanitizeSocialText } from '@/lib/facebook-editorial-engine';
 import {
   buildVietnamScheduledDate,
   generateSingleAutoPost,
@@ -13,7 +13,9 @@ import {
   regenerateFirstCommentForPost,
   resolveFacebookCredentials,
   runDailyAutopilotTick,
+  sanitizeCorruptedQueuedSocialPosts,
   testFacebookConnection,
+  updatePublishedFacebookPostCaption,
 } from '@/lib/social-autopilot';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +35,9 @@ export async function GET(request: Request) {
     const limit = Math.min(50, Math.max(5, Number(searchParams.get('limit')) || 20));
 
     const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
+
+    // Auto-sanitize any corrupted READY/FAILED captions in DB before returning queue
+    await sanitizeCorruptedQueuedSocialPosts().catch(() => null);
 
     // Build history query scope: all processed posts (PUBLISHED/FAILED) or posts from previous days
     const baseHistoryCondition: any = {
@@ -400,7 +405,9 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Thiếu ID bài đăng.' }, { status: 400 });
       }
       const updateData: Record<string, any> = {};
-      if (typeof body.caption === 'string') updateData.caption = body.caption;
+      if (typeof body.caption === 'string') {
+        updateData.caption = sanitizeSocialText(body.caption);
+      }
       if (typeof body.firstComment === 'string') updateData.firstComment = body.firstComment.trim();
       if (typeof body.status === 'string') updateData.status = body.status;
       if (typeof body.timeHHMM === 'string' && /^\d{2}:\d{2}$/.test(body.timeHHMM.trim())) {
@@ -414,6 +421,26 @@ export async function POST(request: Request) {
         success: true,
         post: updated,
         message: 'Đã lưu thay đổi bài đăng.',
+      });
+    }
+
+    if (action === 'update_fb_caption') {
+      const postId = String(body.postId || '').trim();
+      if (!postId) {
+        return NextResponse.json({ success: false, error: 'Thiếu ID bài đăng.' }, { status: 400 });
+      }
+      const customCaption = typeof body.caption === 'string' ? body.caption : undefined;
+      const res = await updatePublishedFacebookPostCaption(postId, customCaption);
+      if (!res.ok) {
+        return NextResponse.json(
+          { success: false, error: res.error || 'Không thể cập nhật caption trên Facebook.' },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({
+        success: true,
+        post: res.updatedPost,
+        message: '✏️ Đã làm sạch & cập nhật trực tiếp caption mới lên bài viết Facebook hiện tại!',
       });
     }
 

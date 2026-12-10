@@ -4,9 +4,11 @@ import {
   assembleFacebookFirstComment,
   buildFacebookFirstComment,
   EDITORIAL_STYLES,
+  hasRawJsonLeak,
   isCorruptedFirstComment,
   loadClusterVisionParts,
   pickEditorialStyle,
+  sanitizeSocialText,
   stripLinksFromFacebookCaption,
   weightedSampleChunks,
   WeightedChunkItem,
@@ -912,34 +914,61 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
   const requestParts: any[] = [...visionParts, { text: userPrompt }];
 
   if (apiKey) {
+    const jsonSchema = {
+      type: 'OBJECT',
+      properties: {
+        caption: { type: 'STRING' },
+        firstCommentLead: { type: 'STRING' },
+      },
+      required: ['caption', 'firstCommentLead'],
+    };
+
     for (const modelName of candidateModels) {
       try {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
           modelName
         )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemInstruction }] },
-            contents: [{ role: 'user', parts: requestParts }],
-            generationConfig: {
-              temperature: 0.85,
-              maxOutputTokens: 2048,
-              responseMimeType: 'application/json',
-            },
-          }),
-          signal: AbortSignal.timeout(26000),
-        });
+        const callModel = async (includeThinkingZero: boolean) => {
+          const generationConfig: Record<string, any> = {
+            temperature: 0.85,
+            maxOutputTokens: 4096,
+            responseMimeType: 'application/json',
+            responseSchema: jsonSchema,
+          };
+          if (includeThinkingZero) {
+            generationConfig.thinkingConfig = { thinkingBudget: 0 };
+          }
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemInstruction }] },
+              contents: [{ role: 'user', parts: requestParts }],
+              generationConfig,
+            }),
+            signal: AbortSignal.timeout(26000),
+          });
+          const payload = await r.json().catch(() => null);
+          return { res: r, raw: payload };
+        };
 
-        const raw = await res.json().catch(() => null);
+        let { res, raw } = await callModel(true);
+        if (
+          !res.ok &&
+          res.status === 400 &&
+          JSON.stringify(raw || '').toLowerCase().includes('thinking')
+        ) {
+          ({ res, raw } = await callModel(false));
+        }
+
         const parts: any[] = raw?.candidates?.[0]?.content?.parts || [];
         const textOut = parts
           .filter((p) => !p?.thought && typeof p?.text === 'string')
           .map((p) => p.text)
           .join('\n')
           .trim();
+
         if (res.ok && textOut) {
           const cleaned = textOut
             .replace(/^```(?:json)?\s*/i, '')
@@ -948,28 +977,37 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
           try {
             const parsed = JSON.parse(cleaned);
             if (parsed && typeof parsed.caption === 'string' && parsed.caption.trim()) {
-              generatedCaption = parsed.caption.trim();
-              const leadRaw =
-                (typeof parsed.firstCommentLead === 'string' && parsed.firstCommentLead.trim()) ||
-                (typeof parsed.firstComment === 'string' && parsed.firstComment.trim()) ||
-                '';
-              if (leadRaw && !/\(\d{1,3}\)|\b\d{1,3}\)\s+\S+/.test(leadRaw)) {
-                const assembled = assembleFacebookFirstComment({
-                  leadText: leadRaw,
-                  url: targetAlbumUrl,
-                  type: 'album',
-                  hotline: effectiveHotline,
-                });
-                if (!isCorruptedFirstComment(assembled)) {
-                  generatedFirstComment = assembled;
+              const safeCap = sanitizeSocialText(parsed.caption);
+              if (!hasRawJsonLeak(safeCap)) {
+                generatedCaption = safeCap;
+                const leadRaw =
+                  (typeof parsed.firstCommentLead === 'string' && parsed.firstCommentLead.trim()) ||
+                  (typeof parsed.firstComment === 'string' && parsed.firstComment.trim()) ||
+                  '';
+                if (leadRaw && !/\(\d{1,3}\)|\b\d{1,3}\)\s+\S+/.test(leadRaw)) {
+                  const assembled = assembleFacebookFirstComment({
+                    leadText: leadRaw,
+                    url: targetAlbumUrl,
+                    type: 'album',
+                    hotline: effectiveHotline,
+                  });
+                  if (!isCorruptedFirstComment(assembled)) {
+                    generatedFirstComment = assembled;
+                  }
                 }
+                break;
               }
-              break;
             }
           } catch {
-            // Fallback if model returned plain caption text
-            generatedCaption = cleaned;
-            break;
+            // Safe recovery from truncated JSON: extract clean caption text & trim cutoffs; never leak raw JSON
+            const recovered = sanitizeSocialText(cleaned);
+            if (recovered && !hasRawJsonLeak(recovered) && recovered.length >= 60) {
+              generatedCaption = recovered;
+              break;
+            }
+            console.warn(
+              `[AUTOPILOT_GEMINI] Model ${modelName} returned truncated/invalid JSON, trying next model.`
+            );
           }
         }
       } catch (err: any) {
@@ -978,7 +1016,7 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
     }
   }
 
-  if (!generatedCaption) {
+  if (!generatedCaption || hasRawJsonLeak(generatedCaption)) {
     generatedCaption = `Có những khoảnh khắc trong buổi chụp cùng ${selectedAlbum.coupleNames} mà cả ekip bấm máy cũng phải lặng đi vài giây để giữ trọn cảm xúc thật nhất.
 
 Không cần những tư thế tạo dáng cầu kỳ hay kịch bản gò bó, chính nụ cười tự nhiên và ánh mắt hai bạn dành cho nhau giữa bối cảnh ${selectedAlbum.location} đã tạo nên tinh thần rất riêng cho bộ ảnh "${selectedAlbum.title}".
@@ -990,8 +1028,8 @@ ${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}
 #PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM`;
   }
 
-  // Strictly enforce Zero-Link In Caption (link is posted automatically as First Comment)
-  generatedCaption = stripLinksFromFacebookCaption(generatedCaption);
+  // Strictly sanitize JSON fragments, truncated endings & enforce Zero-Link In Caption
+  generatedCaption = sanitizeSocialText(generatedCaption);
 
   if (!generatedFirstComment) {
     generatedFirstComment = buildFacebookFirstComment({
@@ -1128,6 +1166,7 @@ ${params.previousComment && !isCorruptedFirstComment(params.previousComment) ? `
           generationConfig: {
             temperature: 0.75,
             maxOutputTokens: 2048,
+            thinkingConfig: { thinkingBudget: 0 },
           },
         }),
         signal: AbortSignal.timeout(24000),
@@ -1281,6 +1320,14 @@ export async function publishPostToFacebookGraphAPI(
     }
     const effectiveToken = tokenResolution.effectiveToken;
 
+    // Step 0.5: Final Safety Gate — sanitize caption & refuse to publish raw JSON leaks or empty text
+    const sanitizedCaption = sanitizeSocialText(post.caption);
+    if (!sanitizedCaption || hasRawJsonLeak(sanitizedCaption)) {
+      throw new Error(
+        'Từ chối đăng lên Facebook: Caption đang chứa chuỗi JSON thô bị cắt cụt hoặc rỗng. Vui lòng bấm "AI Viết Lại Bài Này" hoặc chỉnh sửa caption sạch trước khi đăng.'
+      );
+    }
+
     // Step 1: Sequentially upload each image unpublished to preserve exact 5-photo grid order
     const mediaFbIds: string[] = [];
 
@@ -1309,8 +1356,7 @@ export async function publishPostToFacebookGraphAPI(
       mediaFbIds.push(String(photoData.id));
     }
 
-    // Step 2: Publish multi-photo feed post with attached_media (strictly Zero-Link in Caption)
-    const sanitizedCaption = stripLinksFromFacebookCaption(post.caption);
+    // Step 2: Publish multi-photo feed post with attached_media (strictly sanitized & Zero-Link in Caption)
     const feedPayload: Record<string, any> = {
       message: sanitizedCaption,
       access_token: effectiveToken,
@@ -1416,6 +1462,129 @@ export async function publishPostToFacebookGraphAPI(
 }
 
 /**
+ * Scan and automatically sanitize any queued (READY / FAILED) posts in PostgreSQL
+ * whose captions contain raw JSON wrappers (`{"caption":...`) or literal `\\n\\n`.
+ */
+export async function sanitizeCorruptedQueuedSocialPosts(): Promise<{
+  scannedCount: number;
+  cleanedCount: number;
+}> {
+  const candidates = await prisma.scheduledSocialPost.findMany({
+    where: {
+      status: { in: ['READY', 'FAILED'] },
+      OR: [
+        { caption: { contains: '"caption"' } },
+        { caption: { contains: '{"caption"' } },
+        { caption: { contains: '\\n\\n' } },
+      ],
+    },
+    select: { id: true, caption: true },
+  });
+
+  let cleanedCount = 0;
+  for (const row of candidates) {
+    const cleaned = sanitizeSocialText(row.caption);
+    if (cleaned && !hasRawJsonLeak(cleaned) && cleaned !== row.caption) {
+      await prisma.scheduledSocialPost.update({
+        where: { id: row.id },
+        data: { caption: cleaned },
+      });
+      cleanedCount += 1;
+    }
+  }
+
+  return { scannedCount: candidates.length, cleanedCount };
+}
+
+/**
+ * Update the caption (`message`) of an already-published Facebook post in-place
+ * via POST https://graph.facebook.com/v21.0/{fbPostId} without losing photos or engagement.
+ */
+export async function updatePublishedFacebookPostCaption(
+  postId: string,
+  customCaption?: string
+): Promise<{ ok: boolean; error?: string; updatedPost?: any }> {
+  const [post, dbConfig] = await Promise.all([
+    prisma.scheduledSocialPost.findUnique({ where: { id: postId } }),
+    getOrCreateSocialAutoConfig(),
+  ]);
+
+  if (!post) {
+    return { ok: false, error: 'Không tìm thấy bài đăng.' };
+  }
+  if (!post.fbPostId) {
+    return {
+      ok: false,
+      error: 'Bài viết này chưa có Facebook Post ID nên không thể cập nhật trực tiếp trên Facebook.',
+    };
+  }
+
+  const cleanCaption = sanitizeSocialText(
+    typeof customCaption === 'string' && customCaption.trim() ? customCaption : post.caption
+  );
+  if (!cleanCaption || hasRawJsonLeak(cleanCaption)) {
+    return {
+      ok: false,
+      error:
+        'Caption sau khi làm sạch vẫn chứa chuỗi JSON thô hoặc rỗng. Vui lòng chỉnh sửa nội dung sạch trước khi cập nhật lên Facebook.',
+    };
+  }
+
+  const { pageId, accessToken } = resolveFacebookCredentials(dbConfig);
+  if (!pageId || !accessToken) {
+    return {
+      ok: false,
+      error: 'Chưa cấu hình Facebook Page ID hoặc Page Access Token.',
+    };
+  }
+
+  const tokenResolution = await resolvePageAccessToken(pageId, accessToken);
+  if (!tokenResolution.ok || !tokenResolution.effectiveToken) {
+    return {
+      ok: false,
+      error: `Không thể lấy Page Access Token: ${tokenResolution.error || 'Token không hợp lệ.'}`,
+    };
+  }
+
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(post.fbPostId)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: cleanCaption,
+          access_token: tokenResolution.effectiveToken,
+        }),
+        signal: AbortSignal.timeout(20000),
+      }
+    );
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.error) {
+      const fbCode = data?.error?.code ? `(#${data.error.code}) ` : '';
+      const apiErr = data?.error?.message || `Cập nhật Facebook thất bại (HTTP ${res.status})`;
+      return { ok: false, error: `Lỗi cập nhật caption trên Facebook: ${fbCode}${apiErr}` };
+    }
+
+    const updatedPost = await prisma.scheduledSocialPost.update({
+      where: { id: post.id },
+      data: {
+        caption: cleanCaption,
+        errorMessage: null,
+      },
+    });
+
+    return { ok: true, updatedPost };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Lỗi mạng khi cập nhật caption lên Facebook Graph API.',
+    };
+  }
+}
+
+/**
  * Main daily autopilot runner:
  * 1. Ensures today (Asia/Ho_Chi_Minh) has `postsPerDay` (default 3) scheduled posts
  * 2. If `autoPublishToFb` is true, publishes any READY post whose `scheduledFor <= now`
@@ -1426,6 +1595,11 @@ export async function runDailyAutopilotTick(options?: {
 }) {
   const config = await getOrCreateSocialAutoConfig();
   const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
+
+  // Auto-clean any previously corrupted queued captions before generating or publishing
+  await sanitizeCorruptedQueuedSocialPosts().catch((err) =>
+    console.warn('[AUTOPILOT_SANITIZE_WARN]:', err?.message || err)
+  );
 
   if (!config.isEnabled && !options?.ignoreEnabledFlag) {
     return {
