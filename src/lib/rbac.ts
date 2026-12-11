@@ -27,6 +27,17 @@ export interface RbacUserLike {
   displayLabel?: string | null;
 }
 
+/**
+ * Exclusive owner guard for Meta Ads Copilot (/admin/ads-copilot & /api/admin/ads-copilot).
+ * Strictly grants access ONLY to Super Admin 'trunglnm'.
+ */
+export function isAdsCopilotOwner(user: RbacUserLike | null | undefined): boolean {
+  if (!user) return false;
+  const username = (user.username || '').trim().toLowerCase();
+  const email = (user.email || '').trim().toLowerCase();
+  return username === 'trunglnm' || email.startsWith('trunglnm@');
+}
+
 export interface ModulePresetConfig {
   id: ModulePermission;
   order: number;

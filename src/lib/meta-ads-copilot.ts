@@ -51,11 +51,29 @@ export interface MetaCampaignInsightRow {
   costPerResult: number | null;
 }
 
+/**
+ * Normalize & validate Meta Ad Account ID.
+ * - Accepts raw digits (e.g. "123456789012") -> "act_123456789012"
+ * - Accepts valid "act_123456789012"
+ * - Rejects & clears invalid autofilled strings (e.g. "trunglnm", emails, passwords) -> ""
+ */
 export function normalizeAdAccountId(raw?: string | null): string {
   const cleaned = (raw || '').trim();
   if (!cleaned) return '';
-  if (cleaned.startsWith('act_')) return cleaned;
-  if (/^\d+$/.test(cleaned)) return `act_${cleaned}`;
+  if (/^act_\d{6,25}$/.test(cleaned)) return cleaned;
+  if (/^\d{6,25}$/.test(cleaned)) return `act_${cleaned}`;
+  return '';
+}
+
+/**
+ * Validate Meta Access Token shape to prevent browser-autofilled short passwords
+ * from overwriting or being sent as OAuth access tokens (causing #190 errors).
+ */
+export function sanitizeMetaAccessToken(raw?: string | null): string {
+  const cleaned = (raw || '').trim();
+  if (!cleaned) return '';
+  // Meta Graph/Marketing API tokens are long alphanumeric strings (typically 60+ chars, no spaces)
+  if (cleaned.length < 30 || /\s/.test(cleaned)) return '';
   return cleaned;
 }
 
@@ -88,14 +106,13 @@ export async function resolveMetaAdsCredentials() {
   const adAccountId = normalizeAdAccountId(
     setting?.metaAdAccountId?.trim() || process.env.META_AD_ACCOUNT_ID?.trim() || ''
   );
-  const accessToken = (
-    setting?.metaAdsAccessToken?.trim() ||
-    process.env.META_ADS_ACCESS_TOKEN?.trim() ||
-    socialConfig?.fbAccessToken?.trim() ||
-    process.env.FB_ACCESS_TOKEN?.trim() ||
-    process.env.FB_PAGE_ACCESS_TOKEN?.trim() ||
-    ''
-  );
+  const accessToken =
+    sanitizeMetaAccessToken(setting?.metaAdsAccessToken) ||
+    sanitizeMetaAccessToken(process.env.META_ADS_ACCESS_TOKEN) ||
+    sanitizeMetaAccessToken(socialConfig?.fbAccessToken) ||
+    sanitizeMetaAccessToken(process.env.FB_ACCESS_TOKEN) ||
+    sanitizeMetaAccessToken(process.env.FB_PAGE_ACCESS_TOKEN) ||
+    '';
   const pixelId = (
     setting?.metaPixelId?.trim() ||
     process.env.META_PIXEL_ID?.trim() ||
@@ -148,7 +165,8 @@ export async function testMetaAdAccountConnection(override?: {
 }) {
   const resolved = await resolveMetaAdsCredentials();
   const adAccountId = normalizeAdAccountId(override?.adAccountId || resolved.adAccountId);
-  const accessToken = (override?.accessToken || resolved.accessToken || '').trim();
+  const overrideToken = sanitizeMetaAccessToken(override?.accessToken);
+  const accessToken = overrideToken || resolved.accessToken || '';
 
   if (!adAccountId) {
     return {

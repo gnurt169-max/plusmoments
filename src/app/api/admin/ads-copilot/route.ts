@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requirePermission } from '@/lib/auth';
+import { getAdminSession } from '@/lib/auth';
+import { isAdsCopilotOwner } from '@/lib/rbac';
 import {
   analyzeCampaignPerformanceWithGemini,
   fetchMetaAdCampaignInsights,
@@ -8,16 +9,43 @@ import {
   normalizeAdAccountId,
   publishDraftToMetaAdsPaused,
   resolveMetaAdsCredentials,
+  sanitizeMetaAccessToken,
   testMetaAdAccountConnection,
   type AdsObjectiveKey,
 } from '@/lib/meta-ads-copilot';
 
 export const dynamic = 'force-dynamic';
 
+async function requireAdsCopilotOwner() {
+  const session = await getAdminSession();
+  if (!session) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { success: false, error: 'Chưa đăng nhập hoặc phiên làm việc đã hết hạn.' },
+        { status: 401 }
+      ),
+    };
+  }
+  if (!isAdsCopilotOwner(session)) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        {
+          success: false,
+          error: 'Quyền truy cập bị từ chối. Tính năng chỉ dành riêng cho Super Admin.',
+        },
+        { status: 403 }
+      ),
+    };
+  }
+  return { ok: true as const, session };
+}
+
 export async function GET() {
   try {
-    const auth = await requirePermission('ADMIN_ONLY');
-    if (!auth.authorized) return auth.response;
+    const guard = await requireAdsCopilotOwner();
+    if (!guard.ok) return guard.response;
 
     const [creds, packages, drafts] = await Promise.all([
       resolveMetaAdsCredentials(),
@@ -64,14 +92,37 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const auth = await requirePermission('ADMIN_ONLY');
-    if (!auth.authorized) return auth.response;
+    const guard = await requireAdsCopilotOwner();
+    if (!guard.ok) return guard.response;
 
     const body = await request.json().catch(() => ({}));
-    const adAccountId = normalizeAdAccountId(body.metaAdAccountId);
+    const rawAccountInput = String(body.metaAdAccountId || '').trim();
+    const adAccountId = normalizeAdAccountId(rawAccountInput);
+    if (rawAccountInput && !adAccountId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Meta Ad Account ID không hợp lệ (chỉ nhập dãy số tài khoản quảng cáo hoặc định dạng act_123456789).',
+        },
+        { status: 400 }
+      );
+    }
+
     const metaPixelId = typeof body.metaPixelId === 'string' ? body.metaPixelId.trim() : undefined;
-    const metaAdsAccessToken =
-      typeof body.metaAdsAccessToken === 'string' ? body.metaAdsAccessToken.trim() : undefined;
+    const rawTokenInput =
+      typeof body.metaAdsAccessToken === 'string' ? body.metaAdsAccessToken.trim() : '';
+    const validToken = rawTokenInput ? sanitizeMetaAccessToken(rawTokenInput) : '';
+    if (rawTokenInput && !validToken) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Meta Access Token không hợp lệ (có vẻ trình duyệt đã tự điền mật khẩu ngắn thay vì OAuth Token của Meta).',
+        },
+        { status: 400 }
+      );
+    }
 
     await prisma.systemSetting.upsert({
       where: { id: 'default' },
@@ -79,14 +130,12 @@ export async function PUT(request: Request) {
         id: 'default',
         metaAdAccountId: adAccountId,
         ...(metaPixelId !== undefined ? { metaPixelId } : {}),
-        ...(metaAdsAccessToken ? { metaAdsAccessToken } : {}),
+        ...(validToken ? { metaAdsAccessToken: validToken } : {}),
       },
       update: {
         metaAdAccountId: adAccountId,
         ...(metaPixelId !== undefined ? { metaPixelId } : {}),
-        ...(metaAdsAccessToken !== undefined && metaAdsAccessToken.length > 0
-          ? { metaAdsAccessToken }
-          : {}),
+        ...(validToken ? { metaAdsAccessToken: validToken } : {}),
       },
     });
 
@@ -105,8 +154,8 @@ export async function PUT(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requirePermission('ADMIN_ONLY');
-    if (!auth.authorized) return auth.response;
+    const guard = await requireAdsCopilotOwner();
+    if (!guard.ok) return guard.response;
 
     const body = await request.json().catch(() => ({}));
     const action = String(body.action || '').trim();

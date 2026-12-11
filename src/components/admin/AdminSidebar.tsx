@@ -34,6 +34,7 @@ import {
 import { useAdminNav } from '@/context/AdminNavContext';
 import {
   hasModulePermission,
+  isAdsCopilotOwner,
   type RouteAccessScope,
 } from '@/lib/rbac';
 
@@ -79,7 +80,7 @@ const navItems: NavItem[] = [
 
   // Strict ADMIN_ONLY zones
   { name: 'Auto-Post Fanpage', href: '/admin/social-autopilot', icon: CalendarClock, scope: 'ADMIN_ONLY', badge: '3/NGÀY' },
-  { name: 'Trợ Thủ Quảng Cáo', href: '/admin/ads-copilot', icon: Megaphone, scope: 'ADMIN_ONLY', badge: 'ADS AI' },
+  { name: 'Trợ Thủ Quảng Cáo', href: '/admin/ads-copilot', icon: Megaphone, scope: 'SUPER_ADMIN_ONLY', badge: 'ADS AI' },
   { name: 'Cấu Hình Thông Báo', href: '/admin/notifications', icon: BellRing, scope: 'ADMIN_ONLY' },
   { name: 'Kiểm Tra Google Index', href: '/admin/seo-index', icon: SearchCheck, scope: 'ADMIN_ONLY', badge: 'SEO' },
   { name: 'Cài Đặt & Tracking SEO', href: '/admin/settings', icon: SettingsIcon, scope: 'ADMIN_ONLY' },
@@ -152,6 +153,9 @@ export function AdminSidebar() {
     .filter((item) => {
       if (!currentUser) {
         return item.scope === 'SHARED';
+      }
+      if (item.href === '/admin/ads-copilot') {
+        return isAdsCopilotOwner(currentUser);
       }
       if (item.href === '/admin/comment-copilot') {
         return (

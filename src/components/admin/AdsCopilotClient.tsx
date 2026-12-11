@@ -1,0 +1,1401 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Megaphone,
+  Sparkles,
+  Settings,
+  Plug,
+  Save,
+  Loader2,
+  CheckCircle2,
+  AlertTriangle,
+  Images,
+  Copy,
+  Check,
+  Rocket,
+  BarChart3,
+  RefreshCw,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  MessageCircle,
+  Globe,
+  CalendarHeart,
+  ShieldCheck,
+  Eye,
+  EyeOff,
+  X,
+  TrendingUp,
+} from 'lucide-react';
+import { MediaLibraryPickerModal } from '@/components/admin/MediaLibraryPickerModal';
+
+type AdsObjectiveKey = 'MESSENGER_LEADS' | 'WEBSITE_TRAFFIC' | 'WEBSITE_LEADS';
+
+interface ServicePackageLite {
+  id: string;
+  name: string;
+  slug: string;
+  category: string;
+  subtitle: string | null;
+  price: number;
+  coverImage: string;
+}
+
+interface AdsTargeting {
+  ageMin: number;
+  ageMax: number;
+  location: string;
+  radiusKm: number;
+  interests: string[];
+  placements: string[];
+  excludedPlacements?: string[];
+}
+
+interface AdVariant {
+  label: string;
+  primaryText: string;
+  headline: string;
+  description: string;
+  cta: string;
+}
+
+interface AdCampaignDraft {
+  id: string;
+  name: string;
+  objective: AdsObjectiveKey;
+  totalBudgetVnd: number;
+  durationDays: number;
+  dailyBudgetVnd: number;
+  packageId: string | null;
+  packageName: string | null;
+  destinationUrl: string | null;
+  imageUrls: string[];
+  targeting: AdsTargeting;
+  variantA: AdVariant;
+  variantB: AdVariant;
+  icebreakers: string[];
+  status: 'DRAFT' | 'PUSHED_PAUSED' | 'FAILED';
+  metaCampaignId: string | null;
+  metaAdSetId: string | null;
+  metaAdIds: string[];
+  metaError: string | null;
+  aiAdvice: string | null;
+  createdAt: string;
+}
+
+interface MetaCampaignInsightRow {
+  id: string;
+  name: string;
+  status: string;
+  objective: string;
+  dailyBudget: number;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  ctr: number;
+  messages: number;
+  leads: number;
+  results: number;
+  costPerResult: number | null;
+}
+
+interface PerformanceAnalysis {
+  summary: string;
+  winners: string[];
+  pauseRecommendations: string[];
+  creativeActions: string[];
+  model: string;
+}
+
+function formatVnd(n: number): string {
+  return `${new Intl.NumberFormat('vi-VN').format(Math.round(n || 0))}đ`;
+}
+
+export function AdsCopilotClient() {
+  const [activeTab, setActiveTab] = useState<'builder' | 'insights'>('builder');
+  const [banner, setBanner] = useState<{
+    type: 'success' | 'error' | 'info';
+    text: string;
+    missingPermission?: boolean;
+  } | null>(null);
+
+  // Collapsed by default to keep 2-column studio immediately above the fold
+  const [configOpen, setConfigOpen] = useState(false);
+  const [metaAdAccountId, setMetaAdAccountId] = useState('');
+  const [metaAdsAccessToken, setMetaAdsAccessToken] = useState('');
+  const [showToken, setShowToken] = useState(false);
+  const [metaPixelId, setMetaPixelId] = useState('');
+  const [hasAccessToken, setHasAccessToken] = useState(false);
+  const [tokenSource, setTokenSource] = useState('none');
+  const [baseUrl, setBaseUrl] = useState('https://plusmoments.vn');
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [testingConn, setTestingConn] = useState(false);
+  const [connectedAccount, setConnectedAccount] = useState<{
+    id: string;
+    name: string;
+    accountStatusLabel: string;
+    currency: string;
+    amountSpent: number;
+  } | null>(null);
+
+  // Builder Step 1 state
+  const [packages, setPackages] = useState<ServicePackageLite[]>([]);
+  const [drafts, setDrafts] = useState<AdCampaignDraft[]>([]);
+  const [objective, setObjective] = useState<AdsObjectiveKey>('MESSENGER_LEADS');
+  const [totalBudgetVnd, setTotalBudgetVnd] = useState<number>(1_000_000);
+  const [durationDays, setDurationDays] = useState<number>(7);
+  const [selectedPackageId, setSelectedPackageId] = useState<string>('');
+  const [destinationUrl, setDestinationUrl] = useState<string>('https://plusmoments.vn/bang-gia');
+  const [customNote, setCustomNote] = useState<string>('');
+  const [selectedImages, setSelectedImages] = useState<string[]>([]);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const [generatingPlan, setGeneratingPlan] = useState(false);
+
+  // Builder Step 2 & 3 state
+  const [activeDraft, setActiveDraft] = useState<AdCampaignDraft | null>(null);
+  const [previewVariant, setPreviewVariant] = useState<'A' | 'B'>('A');
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [publishingPaused, setPublishingPaused] = useState(false);
+  const [copiedKit, setCopiedKit] = useState(false);
+
+  // Tab 2: Insights & AI Analyzer
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insights, setInsights] = useState<MetaCampaignInsightRow[]>([]);
+  const [insightsError, setInsightsError] = useState('');
+  const [analyzingInsights, setAnalyzingInsights] = useState(false);
+  const [analysis, setAnalysis] = useState<PerformanceAnalysis | null>(null);
+
+  const dailyBudget = Math.round(totalBudgetVnd / Math.max(1, durationDays));
+
+  const fetchInitial = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/ads-copilot', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể tải dữ liệu Trợ Thủ Quảng Cáo.');
+      }
+      setMetaAdAccountId(data.config?.metaAdAccountId || '');
+      setMetaPixelId(data.config?.metaPixelId || '');
+      setHasAccessToken(Boolean(data.config?.hasAccessToken));
+      setTokenSource(data.config?.tokenSource || 'none');
+      if (data.config?.baseUrl) {
+        setBaseUrl(data.config.baseUrl);
+        setDestinationUrl(`${data.config.baseUrl}/bang-gia`);
+      }
+      setPackages(data.packages || []);
+      setDrafts(data.drafts || []);
+      if (data.drafts?.length > 0) {
+        setActiveDraft((prev) => prev || data.drafts[0]);
+      }
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Lỗi tải dữ liệu.' });
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchInitial();
+  }, [fetchInitial]);
+
+  const handleSaveConfig = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setSavingConfig(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          metaAdAccountId,
+          metaAdsAccessToken,
+          metaPixelId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Lỗi lưu cấu hình.');
+      setBanner({ type: 'success', text: data.message });
+      setMetaAdsAccessToken('');
+      setConfigOpen(false);
+      await fetchInitial();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Không thể lưu cấu hình.' });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setTestingConn(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'test_connection',
+          metaAdAccountId,
+          metaAdsAccessToken: metaAdsAccessToken || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setConnectedAccount(null);
+        setBanner({
+          type: 'error',
+          text: data.error || 'Kiểm tra kết nối thất bại.',
+          missingPermission: Boolean(data.missingAdsPermission),
+        });
+        return;
+      }
+      setConnectedAccount(data.account);
+      setBanner({ type: 'success', text: data.message });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Lỗi kiểm tra kết nối.' });
+    } finally {
+      setTestingConn(false);
+    }
+  };
+
+  const handleGeneratePlan = async () => {
+    setGeneratingPlan(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate_plan',
+          objective,
+          totalBudgetVnd,
+          durationDays,
+          packageId: selectedPackageId || null,
+          destinationUrl,
+          customNote,
+          imageUrls: selectedImages,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Lỗi sinh kế hoạch AI.');
+      setActiveDraft(data.draft);
+      setDrafts((prev) => [data.draft, ...prev.filter((d) => d.id !== data.draft.id)]);
+      setPreviewVariant('A');
+      setBanner({ type: 'success', text: data.message });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Không thể tạo kế hoạch quảng cáo.' });
+    } finally {
+      setGeneratingPlan(false);
+    }
+  };
+
+  const handleSaveDraft = async () => {
+    if (!activeDraft) return;
+    setSavingDraft(true);
+    try {
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_draft',
+          draftId: activeDraft.id,
+          name: activeDraft.name,
+          targeting: activeDraft.targeting,
+          variantA: activeDraft.variantA,
+          variantB: activeDraft.variantB,
+          icebreakers: activeDraft.icebreakers,
+          imageUrls: activeDraft.imageUrls,
+          destinationUrl: activeDraft.destinationUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Lỗi lưu nháp.');
+      setActiveDraft(data.draft);
+      setDrafts((prev) => prev.map((d) => (d.id === data.draft.id ? data.draft : d)));
+      setBanner({ type: 'success', text: data.message });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Lỗi lưu bản nháp.' });
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handlePublishPaused = async () => {
+    if (!activeDraft) return;
+    setPublishingPaused(true);
+    setBanner(null);
+    try {
+      await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_draft',
+          draftId: activeDraft.id,
+          name: activeDraft.name,
+          targeting: activeDraft.targeting,
+          variantA: activeDraft.variantA,
+          variantB: activeDraft.variantB,
+          icebreakers: activeDraft.icebreakers,
+          imageUrls: activeDraft.imageUrls,
+          destinationUrl: activeDraft.destinationUrl,
+        }),
+      });
+
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'publish_paused',
+          draftId: activeDraft.id,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setBanner({
+          type: 'error',
+          text: data.error || 'Không thể đẩy chiến dịch lên Meta Ads.',
+          missingPermission: Boolean(data.missingAdsPermission),
+        });
+        return;
+      }
+      setActiveDraft(data.draft);
+      setDrafts((prev) => prev.map((d) => (d.id === data.draft.id ? data.draft : d)));
+      setBanner({ type: 'success', text: data.message });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Lỗi đẩy chiến dịch.' });
+    } finally {
+      setPublishingPaused(false);
+    }
+  };
+
+  const handleCopyManualKit = async () => {
+    if (!activeDraft) return;
+    const t = activeDraft.targeting;
+    const text = `=== BỘ KIT CHẠY QUẢNG CÁO META ADS — PLUSMOMENTS ===
+Tên chiến dịch: ${activeDraft.name}
+Mục tiêu: ${activeDraft.objective}
+Ngân sách: ${formatVnd(activeDraft.totalBudgetVnd)} / ${activeDraft.durationDays} ngày (~${formatVnd(activeDraft.dailyBudgetVnd)}/ngày)
+URL Đích: ${activeDraft.destinationUrl || `${baseUrl}/bang-gia`}
+
+--- 1. TARGETING ---
+• Độ tuổi: ${t.ageMin} - ${t.ageMax}
+• Khu vực: ${t.location} (+${t.radiusKm}km)
+• Sở thích: ${(t.interests || []).join(', ')}
+• Vị trí hiển thị: ${(t.placements || []).join(', ')} (Loại bỏ Audience Network)
+
+--- 2. BIẾN THỂ A (${activeDraft.variantA.label}) ---
+• Primary Text:
+${activeDraft.variantA.primaryText}
+• Headline: ${activeDraft.variantA.headline}
+• Description: ${activeDraft.variantA.description}
+• CTA: ${activeDraft.variantA.cta}
+
+--- 3. BIẾN THỂ B (${activeDraft.variantB.label}) ---
+• Primary Text:
+${activeDraft.variantB.primaryText}
+• Headline: ${activeDraft.variantB.headline}
+• Description: ${activeDraft.variantB.description}
+• CTA: ${activeDraft.variantB.cta}
+
+--- 4. CÂU HỎI MỞ ĐẦU MESSENGER (ICEBREAKERS) ---
+${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
+
+    await navigator.clipboard.writeText(text);
+    setCopiedKit(true);
+    setTimeout(() => setCopiedKit(false), 2500);
+    setBanner({
+      type: 'success',
+      text: 'Đã sao chép trọn bộ Targeting, 2 Biến thể A/B & 3 Câu hỏi Messenger để dán vào Meta Ads Manager.',
+    });
+  };
+
+  const handleDeleteDraft = async (id: string) => {
+    if (!confirm('Xóa bản nháp chiến dịch này?')) return;
+    const res = await fetch('/api/admin/ads-copilot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_draft', draftId: id }),
+    });
+    if (res.ok) {
+      setDrafts((prev) => prev.filter((d) => d.id !== id));
+      if (activeDraft?.id === id) setActiveDraft(null);
+    }
+  };
+
+  const handleFetchInsights = async () => {
+    setInsightsLoading(true);
+    setInsightsError('');
+    try {
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'fetch_insights' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setInsightsError(data.error || 'Không thể tải Meta Insights.');
+        setInsights([]);
+        return;
+      }
+      setInsights(data.campaigns || []);
+    } catch (err: any) {
+      setInsightsError(err?.message || 'Lỗi tải số liệu.');
+    } finally {
+      setInsightsLoading(false);
+    }
+  };
+
+  const handleAnalyzeInsights = async () => {
+    setAnalyzingInsights(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'analyze_insights', campaigns: insights }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Lỗi phân tích AI.');
+      setAnalysis(data.analysis);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Không thể phân tích hiệu quả.' });
+    } finally {
+      setAnalyzingInsights(false);
+    }
+  };
+
+  const currentVariantCopy =
+    activeDraft ? (previewVariant === 'A' ? activeDraft.variantA : activeDraft.variantB) : null;
+
+  const updateActiveVariant = (field: keyof AdVariant, value: string) => {
+    if (!activeDraft) return;
+    if (previewVariant === 'A') {
+      setActiveDraft({ ...activeDraft, variantA: { ...activeDraft.variantA, [field]: value } });
+    } else {
+      setActiveDraft({ ...activeDraft, variantB: { ...activeDraft.variantB, [field]: value } });
+    }
+  };
+
+  const previewPhotos = activeDraft?.imageUrls?.length
+    ? activeDraft.imageUrls
+    : selectedImages;
+
+  return (
+    <div className="min-h-screen bg-[#FAF7F2] -m-4 sm:-m-6 p-4 sm:p-6 space-y-5 pb-16 text-[#161412]">
+      {/* COMPACT HAUTE COUTURE TOP BAR */}
+      <div className="bg-[#161412] text-[#FAF7F2] rounded-2xl px-5 py-4 border border-[#A68256]/30 shadow-md">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-[#A68256]/20 border border-[#A68256]/50 flex items-center justify-center shrink-0">
+              <Megaphone className="w-4 h-4 text-[#D4B996]" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-serif text-lg sm:text-xl font-normal tracking-wide text-[#FAF7F2]">
+                  Trợ Thủ Quảng Cáo Meta Ads
+                </h1>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider bg-[#A68256]/20 text-[#E5C99B] border border-[#A68256]/40">
+                  SUPER ADMIN • PAUSED MODE
+                </span>
+              </div>
+              <p className="text-[11px] text-stone-400 mt-0.5">
+                {metaAdAccountId && hasAccessToken
+                  ? `Tài khoản quảng cáo: ${metaAdAccountId}${connectedAccount ? ` • ${connectedAccount.name}` : ''}`
+                  : 'Chưa liên kết Meta Ad Account — bấm Cấu Hình Meta Ads để nhập hoặc dùng chế độ Copy Kit'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex rounded-xl bg-white/5 p-1 border border-white/10">
+              <button
+                type="button"
+                onClick={() => setActiveTab('builder')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === 'builder'
+                    ? 'bg-[#A68256] text-white'
+                    : 'text-stone-300 hover:text-white'
+                }`}
+              >
+                Thiết Kế Chiến Dịch
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('insights');
+                  if (insights.length === 0) handleFetchInsights();
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === 'insights'
+                    ? 'bg-[#A68256] text-white'
+                    : 'text-stone-300 hover:text-white'
+                }`}
+              >
+                Hiệu Quả &amp; Tối Ưu 48h
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setConfigOpen((o) => !o)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                configOpen
+                  ? 'bg-[#FAF7F2] text-[#161412] border-[#FAF7F2]'
+                  : 'bg-white/10 hover:bg-white/15 text-[#FAF7F2] border-white/15'
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5 text-[#D4B996]" />
+              <span>Cấu Hình Meta Ads</span>
+              {configOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* FEEDBACK BANNER */}
+      {banner && (
+        <div
+          className={`p-4 rounded-xl border text-xs sm:text-sm space-y-2 ${
+            banner.type === 'success'
+              ? 'bg-emerald-50/90 border-emerald-200 text-emerald-950'
+              : 'bg-red-50/90 border-red-200 text-red-950'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2">
+              {banner.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+              )}
+              <span className="leading-relaxed">{banner.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              className="text-xs opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+            >
+              Đóng
+            </button>
+          </div>
+          {banner.missingPermission && (
+            <div className="p-3 rounded-lg bg-white/85 border border-red-200 text-xs text-stone-700 space-y-1">
+              <p className="font-semibold text-[#161412]">
+                Hướng dẫn cấp quyền Meta Marketing API (ads_management &amp; ads_read):
+              </p>
+              <p>
+                1. Vào <strong>Meta Business Settings → System Users</strong> và tạo Access Token mới có quyền <code className="px-1 bg-stone-100 rounded">ads_management</code> &amp; <code className="px-1 bg-stone-100 rounded">ads_read</code> cho Ad Account <code className="px-1 bg-stone-100 rounded">{metaAdAccountId || 'act_...'}</code>.
+              </p>
+              <p>
+                2. Trong lúc chờ cấp quyền, bạn có thể bấm <strong>Copy Trọn Bộ Chạy Tay</strong> bên phải để dán thẳng vào Ads Manager.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* COLLAPSIBLE META ADS ACCOUNT CONFIG (ANTI-AUTOFILL & ZERO PLACEHOLDER) */}
+      {configOpen && (
+        <form
+          onSubmit={handleSaveConfig}
+          autoComplete="off"
+          className="bg-[#FDFBF7] rounded-2xl border border-[#E5DDD0] p-5 shadow-xs space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-serif text-base font-medium text-[#161412]">
+                Cấu Hình Kết Nối Tài Khoản Quảng Cáo Meta Ads
+              </h2>
+              <p className="text-[11px] text-[#78716C] mt-0.5">
+                Nhập dãy số Ad Account ID (tự thêm tiền tố act_) và OAuth Token có quyền ads_management &amp; ads_read.
+              </p>
+            </div>
+            {connectedAccount && (
+              <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {connectedAccount.name} • {connectedAccount.accountStatusLabel}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label
+                htmlFor="meta_ad_account_identifier"
+                className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5"
+              >
+                Meta Ad Account ID (act_xxxxxxxxx)
+              </label>
+              <input
+                id="meta_ad_account_identifier"
+                name="meta_ad_account_identifier"
+                type="text"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                spellCheck={false}
+                value={metaAdAccountId}
+                onChange={(e) => setMetaAdAccountId(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="meta_marketing_api_token"
+                className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5"
+              >
+                Meta Ads Access Token {hasAccessToken && <span className="text-emerald-700 normal-case">(Đã lưu: {tokenSource})</span>}
+              </label>
+              <div className="relative">
+                <input
+                  id="meta_marketing_api_token"
+                  name="meta_marketing_api_token"
+                  type={showToken ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  spellCheck={false}
+                  value={metaAdsAccessToken}
+                  onChange={(e) => setMetaAdsAccessToken(e.target.value)}
+                  className="w-full px-3.5 py-2.5 pr-9 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowToken((s) => !s)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8C8275] hover:text-[#161412] cursor-pointer"
+                >
+                  {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="meta_pixel_identifier"
+                className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5"
+              >
+                Meta Pixel ID (Tùy chọn)
+              </label>
+              <input
+                id="meta_pixel_identifier"
+                name="meta_pixel_identifier"
+                type="text"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                spellCheck={false}
+                value={metaPixelId}
+                onChange={(e) => setMetaPixelId(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="submit"
+              disabled={savingConfig}
+              className="px-4 py-2 rounded-xl bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+            >
+              {savingConfig ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>Lưu Cấu Hình</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleTestConnection}
+              disabled={testingConn}
+              className="px-4 py-2 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+            >
+              {testingConn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plug className="w-3.5 h-3.5" />}
+              <span>Kiểm Tra Kết Nối Tài Khoản Quảng Cáo</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* =====================================================================
+          TAB 1: 2-COLUMN HAUTE COUTURE SPLIT-SCREEN CAMPAIGN STUDIO
+      ===================================================================== */}
+      {activeTab === 'builder' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* LEFT COLUMN (5 COLS): BẢNG ĐIỀU KHIỂN CHIẾN DỊCH */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="bg-[#FDFBF7] rounded-2xl border border-[#E5DDD0] p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E5DDD0] pb-3">
+                <div>
+                  <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#A68256]">
+                    ✦ CAMPAIGN ARCHITECT
+                  </p>
+                  <h2 className="font-serif text-lg font-normal text-[#161412]">
+                    Bảng Điều Khiển Chiến Dịch
+                  </h2>
+                </div>
+              </div>
+
+              {/* Objective Selector Cards */}
+              <div className="space-y-2">
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E]">
+                  Mục tiêu chiến dịch
+                </label>
+                <div className="space-y-2">
+                  {[
+                    {
+                      key: 'MESSENGER_LEADS' as AdsObjectiveKey,
+                      title: 'Nhắn Tin Tư Vấn (Messenger Leads)',
+                      desc: 'Khuyên dùng cho ngân sách 1–3 triệu để tối ưu hội thoại hỏi bảng giá.',
+                      icon: MessageCircle,
+                      badge: 'KHUYÊN DÙNG',
+                    },
+                    {
+                      key: 'WEBSITE_TRAFFIC' as AdsObjectiveKey,
+                      title: 'Lưu Lượng Truy Cập Web',
+                      desc: 'Dẫn cặp đôi vào xem bộ sưu tập ảnh cưới & bảng giá chi tiết.',
+                      icon: Globe,
+                    },
+                    {
+                      key: 'WEBSITE_LEADS' as AdsObjectiveKey,
+                      title: 'Chuyển Đổi Đặt Lịch (Website Leads)',
+                      desc: 'Tối ưu lượt đăng ký tư vấn trên website (kết hợp Meta Pixel).',
+                      icon: CalendarHeart,
+                    },
+                  ].map((opt) => {
+                    const Icon = opt.icon;
+                    const active = objective === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setObjective(opt.key)}
+                        className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                          active
+                            ? 'bg-[#FAF7F2] border-[#A68256] ring-1 ring-[#A68256]/30'
+                            : 'bg-white border-[#E5DDD0] hover:border-[#A68256]/50'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${active ? 'text-[#A68256]' : 'text-[#8C8275]'}`} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-[#161412]">{opt.title}</span>
+                            {opt.badge && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#A68256]/15 text-[#8C6D46] text-[9px] font-semibold tracking-wider">
+                                {opt.badge}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-[#78716C] mt-0.5">{opt.desc}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Budget & Days */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
+                    Tổng ngân sách (VNĐ)
+                  </label>
+                  <input
+                    type="number"
+                    min={200000}
+                    step={100000}
+                    value={totalBudgetVnd}
+                    onChange={(e) => setTotalBudgetVnd(Math.max(200000, Number(e.target.value) || 0))}
+                    className="w-full px-3.5 py-2.5 text-xs font-semibold bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
+                    Số ngày chạy
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={durationDays}
+                    onChange={(e) => setDurationDays(Math.max(1, Math.min(90, Number(e.target.value) || 1)))}
+                    className="w-full px-3.5 py-2.5 text-xs font-semibold bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                  />
+                </div>
+              </div>
+
+              {/* Daily Budget Strip */}
+              <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-between gap-2 text-xs">
+                <span className="text-[#57534E]">Phân bổ mỗi ngày (1 Ad Set • 2 A/B)</span>
+                <span className="font-mono font-bold text-[#8C6D46]">~{formatVnd(dailyBudget)}/ngày</span>
+              </div>
+
+              {/* Service Package Selector */}
+              <div>
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
+                  Gói dịch vụ trọng tâm
+                </label>
+                <select
+                  value={selectedPackageId}
+                  onChange={(e) => setSelectedPackageId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256] cursor-pointer"
+                >
+                  <option value="">Tất cả Concept Phóng Sự Cưới &amp; Pre-Wedding</option>
+                  {packages.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.category}) {p.price > 0 ? `— ${formatVnd(p.price)}` : '— Bespoke'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Destination URL */}
+              <div>
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
+                  Đường dẫn đích trên website
+                </label>
+                <input
+                  type="url"
+                  value={destinationUrl}
+                  onChange={(e) => setDestinationUrl(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                />
+              </div>
+
+              {/* Media Library Picker */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#57534E]">
+                    Bộ ảnh từ Kho Media ({selectedImages.length} ảnh)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerOpen(true)}
+                    className="px-3 py-1.5 rounded-lg bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Images className="w-3.5 h-3.5 text-[#D4B996]" />
+                    <span>Chọn Ảnh Media</span>
+                  </button>
+                </div>
+
+                {selectedImages.length > 0 ? (
+                  <div className="grid grid-cols-4 gap-2">
+                    {selectedImages.map((url, idx) => (
+                      <div key={url} className="relative aspect-square rounded-lg overflow-hidden border border-[#E5DDD0] group">
+                        <img src={url} alt={`Creative ${idx + 1}`} className="w-full h-full object-cover object-[50%_18%]" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedImages((prev) => prev.filter((u) => u !== url));
+                            if (activeDraft) {
+                              setActiveDraft({
+                                ...activeDraft,
+                                imageUrls: activeDraft.imageUrls.filter((u) => u !== url),
+                              });
+                            }
+                          }}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#161412]/80 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerOpen(true)}
+                    className="w-full py-4 rounded-xl border border-dashed border-[#D4B996] bg-[#FAF7F2]/60 hover:bg-[#FAF7F2] text-[11px] text-[#78716C] cursor-pointer transition-colors"
+                  >
+                    Chạm để chọn 4 ảnh cưới cảm xúc từ Kho Lưu Trữ Media
+                  </button>
+                )}
+              </div>
+
+              {/* AI Guidance Note (ZERO placeholder) */}
+              <div>
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
+                  Ghi chú định hướng cho AI (Tùy chọn)
+                </label>
+                <textarea
+                  rows={2}
+                  value={customNote}
+                  onChange={(e) => setCustomNote(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGeneratePlan}
+                disabled={generatingPlan}
+                className="w-full py-3 px-4 rounded-xl bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs sm:text-sm font-medium tracking-wide flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {generatingPlan ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-[#D4B996]" />
+                    <span>Gemini AI đang thiết kế chiến dịch...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 text-[#D4B996]" />
+                    <span>✦ Thiết Kế Chiến Dịch &amp; 2 Biến Thể A/B</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Saved Drafts History */}
+            {drafts.length > 0 && (
+              <div className="bg-[#FDFBF7] rounded-2xl border border-[#E5DDD0] p-4 space-y-2.5">
+                <h3 className="text-[11px] font-medium uppercase tracking-wider text-[#57534E]">
+                  Bản Nháp Chiến Dịch ({drafts.length})
+                </h3>
+                <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                  {drafts.map((d) => (
+                    <div
+                      key={d.id}
+                      onClick={() => setActiveDraft(d)}
+                      className={`p-3 rounded-xl border cursor-pointer transition-colors flex items-center justify-between gap-2 ${
+                        activeDraft?.id === d.id
+                          ? 'bg-[#FAF7F2] border-[#A68256]'
+                          : 'bg-white border-[#E5DDD0] hover:border-[#A68256]/50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#161412] truncate">{d.name}</p>
+                        <p className="text-[11px] text-[#78716C]">
+                          {formatVnd(d.totalBudgetVnd)} / {d.durationDays} ngày •{' '}
+                          <span
+                            className={
+                              d.status === 'PUSHED_PAUSED'
+                                ? 'text-emerald-700 font-medium'
+                                : d.status === 'FAILED'
+                                ? 'text-red-700 font-medium'
+                                : 'text-[#8C6D46] font-medium'
+                            }
+                          >
+                            {d.status === 'PUSHED_PAUSED'
+                              ? 'Đã đẩy PAUSED'
+                              : d.status === 'FAILED'
+                              ? 'Lỗi đẩy Meta'
+                              : 'Bản nháp'}
+                          </span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteDraft(d.id);
+                        }}
+                        className="p-1.5 text-stone-400 hover:text-red-700 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN (7 COLS): STUDIO XEM TRƯỚC BÀI QUẢNG CÁO FACEBOOK / INSTAGRAM */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="bg-[#FDFBF7] rounded-2xl border border-[#E5DDD0] p-5 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD0] pb-3">
+                <div>
+                  <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#A68256]">
+                    ✦ LIVE AD STUDIO PREVIEW
+                  </p>
+                  <h2 className="font-serif text-lg font-normal text-[#161412]">
+                    Xem Trước Bài Quảng Cáo Facebook &amp; Instagram
+                  </h2>
+                </div>
+
+                {activeDraft && (
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex rounded-xl bg-[#FAF7F2] p-1 border border-[#E5DDD0]">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewVariant('A')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                          previewVariant === 'A'
+                            ? 'bg-[#161412] text-[#FAF7F2]'
+                            : 'text-[#57534E] hover:text-[#161412]'
+                        }`}
+                      >
+                        Biến thể A
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewVariant('B')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                          previewVariant === 'B'
+                            ? 'bg-[#161412] text-[#FAF7F2]'
+                            : 'text-[#57534E] hover:text-[#161412]'
+                        }`}
+                      >
+                        Biến thể B
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleSaveDraft}
+                      disabled={savingDraft}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#161412] border border-[#E5DDD0] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {savingDraft ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5 text-[#A68256]" />}
+                      <span>Lưu</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {!activeDraft ? (
+                <div className="py-16 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-center mx-auto">
+                    <Sparkles className="w-5 h-5 text-[#A68256]" />
+                  </div>
+                  <h3 className="font-serif text-lg text-[#161412]">
+                    Studio Xem Trước Bài Quảng Cáo Plus Moments
+                  </h3>
+                  <p className="text-xs text-[#78716C] max-w-md mx-auto leading-relaxed">
+                    Chọn mục tiêu, ngân sách và bộ ảnh cưới ở bảng điều khiển bên trái, sau đó bấm <strong>Thiết Kế Chiến Dịch &amp; 2 Biến Thể A/B</strong> để xem bài quảng cáo Sponsored hoàn chỉnh ngay tại đây.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* LIVE SPONSORED POST CARD (INLINE EDITABLE) */}
+                  {currentVariantCopy && (
+                    <div className="max-w-xl mx-auto rounded-2xl border border-[#E5DDD0] bg-white overflow-hidden shadow-xs">
+                      {/* Fanpage Header */}
+                      <div className="px-4 py-3 flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-10 h-10 rounded-full bg-[#161412] text-[#E5C99B] font-serif font-semibold text-xs flex items-center justify-center border border-[#A68256]/40">
+                            PM
+                          </div>
+                          <div>
+                            <p className="text-xs sm:text-sm font-semibold text-[#161412]">
+                              Plus Moments - Phóng Sự Cưới
+                            </p>
+                            <p className="text-[11px] text-[#78716C]">Được tài trợ • TP. Hồ Chí Minh</p>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FAF7F2] text-[#8C6D46] border border-[#E5DDD0]">
+                          {currentVariantCopy.label}
+                        </span>
+                      </div>
+
+                      {/* Inline Editable Caption */}
+                      <div className="px-4 pb-3">
+                        <textarea
+                          rows={6}
+                          value={currentVariantCopy.primaryText}
+                          onChange={(e) => updateActiveVariant('primaryText', e.target.value)}
+                          className="w-full text-xs sm:text-[13px] text-[#1C1917] leading-relaxed bg-[#FAF7F2]/40 hover:bg-[#FAF7F2] focus:bg-white border border-transparent hover:border-[#E5DDD0] focus:border-[#A68256] rounded-xl p-2.5 focus:outline-none transition-colors resize-y"
+                        />
+                      </div>
+
+                      {/* 4-Photo Wedding Grid */}
+                      {previewPhotos.length > 0 ? (
+                        <div
+                          className={`grid gap-0.5 bg-[#E5DDD0] ${
+                            previewPhotos.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                          }`}
+                        >
+                          {previewPhotos.slice(0, 4).map((url, idx) => (
+                            <div key={idx} className="aspect-square overflow-hidden bg-[#FAF7F2]">
+                              <img
+                                src={url}
+                                alt={`Sponsored creative ${idx + 1}`}
+                                className="w-full h-full object-cover object-[50%_18%]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setMediaPickerOpen(true)}
+                          className="w-full aspect-[16/9] bg-[#FAF7F2] hover:bg-[#F3EDE4] flex flex-col items-center justify-center gap-1.5 text-xs text-[#78716C] cursor-pointer transition-colors"
+                        >
+                          <Images className="w-5 h-5 text-[#A68256]" />
+                          <span>Bấm để chọn bộ 4 ảnh cưới hiển thị trong bài quảng cáo</span>
+                        </button>
+                      )}
+
+                      {/* Sponsored Footer CTA Strip (Inline Editable Headline & Description) */}
+                      <div className="px-4 py-3 bg-[#FAF7F2] border-t border-[#E5DDD0] flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-[10px] font-mono uppercase tracking-wider text-[#8C6D46]">
+                            {activeDraft.objective === 'MESSENGER_LEADS' ? 'MESSENGER' : 'PLUSMOMENTS.VN'}
+                          </p>
+                          <input
+                            type="text"
+                            value={currentVariantCopy.headline}
+                            onChange={(e) => updateActiveVariant('headline', e.target.value)}
+                            className="w-full text-xs sm:text-sm font-semibold text-[#161412] bg-transparent border-b border-transparent hover:border-[#D4B996] focus:border-[#A68256] focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={currentVariantCopy.description}
+                            onChange={(e) => updateActiveVariant('description', e.target.value)}
+                            className="w-full text-[11px] text-[#78716C] bg-transparent border-b border-transparent hover:border-[#D4B996] focus:border-[#A68256] focus:outline-none"
+                          />
+                        </div>
+                        <span className="px-3.5 py-2 rounded-lg bg-[#161412] text-[#FAF7F2] text-xs font-medium shrink-0">
+                          {currentVariantCopy.cta}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TARGETING & 3 MESSENGER ICEBREAKERS */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2 text-xs">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-[#A68256] font-semibold">
+                        Cấu Hình Targeting TP.HCM
+                      </p>
+                      <p className="font-semibold text-[#161412]">
+                        Độ tuổi {activeDraft.targeting.ageMin}–{activeDraft.targeting.ageMax} • {activeDraft.targeting.location} (+{activeDraft.targeting.radiusKm}km)
+                      </p>
+                      <p className="text-[11px] text-[#57534E] leading-relaxed">
+                        <strong>Sở thích:</strong> {(activeDraft.targeting.interests || []).join(', ')}
+                      </p>
+                      <p className="text-[11px] text-emerald-800">
+                        ✓ {(activeDraft.targeting.placements || []).join(' • ')} (Loại bỏ Audience Network)
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2 text-xs">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-[#A68256] font-semibold">
+                        3 Câu Hỏi Mở Đầu Messenger (Icebreakers)
+                      </p>
+                      <div className="space-y-1.5">
+                        {(activeDraft.icebreakers || []).map((q, idx) => (
+                          <input
+                            key={idx}
+                            type="text"
+                            value={q}
+                            onChange={(e) => {
+                              const next = [...activeDraft.icebreakers];
+                              next[idx] = e.target.value;
+                              setActiveDraft({ ...activeDraft, icebreakers: next });
+                            }}
+                            className="w-full px-2.5 py-1.5 text-[11px] bg-white border border-[#E5DDD0] rounded-lg text-[#161412] focus:outline-none focus:ring-1 focus:ring-[#A68256]"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* SAFE PAUSED PUBLISH & COPY KIT BAR */}
+                  {activeDraft.metaCampaignId && (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                      ✓ Đã đẩy thành công ở chế độ <strong>PAUSED</strong> — Campaign ID:{' '}
+                      <code className="font-mono font-semibold">{activeDraft.metaCampaignId}</code>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-[#E5DDD0]">
+                    <button
+                      type="button"
+                      onClick={handlePublishPaused}
+                      disabled={publishingPaused}
+                      className="flex-1 py-3 px-4 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-60 transition-colors"
+                    >
+                      {publishingPaused ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Đang đẩy Campaign &amp; A/B Ads (PAUSED)...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Rocket className="w-4 h-4" />
+                          <span>🚀 Đẩy Chiến Dịch Nháp (PAUSED)</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyManualKit}
+                      className="py-3 px-4 rounded-xl bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                    >
+                      {copiedKit ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-[#D4B996]" />}
+                      <span>{copiedKit ? 'Đã Copy Bộ Kit!' : '📋 Copy Trọn Bộ Chạy Tay'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          TAB 2: CAMPAIGN INSIGHTS & 48H AI PERFORMANCE OPTIMIZER
+      ===================================================================== */}
+      {activeTab === 'insights' && (
+        <div className="space-y-5">
+          <div className="bg-[#FDFBF7] rounded-2xl border border-[#E5DDD0] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-lg font-normal text-[#161412]">
+                  Hiệu Quả Chiến Dịch Thực Tế (Meta Insights 30 Ngày)
+                </h2>
+                <p className="text-xs text-[#78716C] mt-0.5">
+                  Tự động đọc tin nhắn bắt đầu hội thoại &amp; Leads; cảnh báo đỏ nếu vượt 60.000đ/tin nhắn.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleFetchInsights}
+                  disabled={insightsLoading}
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#161412] border border-[#E5DDD0] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#A68256] ${insightsLoading ? 'animate-spin' : ''}`} />
+                  <span>Làm Mới Số Liệu</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAnalyzeInsights}
+                  disabled={analyzingInsights}
+                  className="px-4 py-2 rounded-xl bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {analyzingInsights ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D4B996]" /> : <TrendingUp className="w-3.5 h-3.5 text-[#D4B996]" />}
+                  <span>✦ AI Phân Tích &amp; Đề Xuất Tối Ưu</span>
+                </button>
+              </div>
+            </div>
+
+            {insightsError && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900">
+                {insightsError}
+              </div>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E5DDD0] text-[11px] uppercase text-[#78716C]">
+                    <th className="py-2.5 pr-3">Chiến dịch</th>
+                    <th className="py-2.5 px-2">Trạng thái</th>
+                    <th className="py-2.5 px-2 text-right">Chi tiêu</th>
+                    <th className="py-2.5 px-2 text-right">Hiển thị</th>
+                    <th className="py-2.5 px-2 text-right">Clicks / CTR</th>
+                    <th className="py-2.5 px-2 text-right">Tin nhắn / Leads</th>
+                    <th className="py-2.5 pl-2 text-right">Chi phí / Kết quả</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5DDD0]/60">
+                  {insights.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-[#78716C]">
+                        {insightsLoading
+                          ? 'Đang tải số liệu từ Meta Marketing API...'
+                          : 'Chưa có dữ liệu chiến dịch. Hãy cấu hình Meta Ad Account ID & Token rồi bấm Làm Mới Số Liệu.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    insights.map((row) => {
+                      const isOverThreshold = row.costPerResult !== null && row.costPerResult > 60_000;
+                      return (
+                        <tr key={row.id} className="hover:bg-[#FAF7F2]">
+                          <td className="py-3 pr-3 font-semibold text-[#161412]">{row.name}</td>
+                          <td className="py-3 px-2">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                row.status === 'ACTIVE'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-stone-200 text-stone-700'
+                              }`}
+                            >
+                              {row.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono">{formatVnd(row.spend)}</td>
+                          <td className="py-3 px-2 text-right font-mono">{row.impressions.toLocaleString('vi-VN')}</td>
+                          <td className="py-3 px-2 text-right font-mono">
+                            {row.clicks} ({row.ctr.toFixed(2)}%)
+                          </td>
+                          <td className="py-3 px-2 text-right font-semibold text-[#161412]">
+                            {row.messages} TN / {row.leads} Leads
+                          </td>
+                          <td
+                            className={`py-3 pl-2 text-right font-mono font-semibold ${
+                              isOverThreshold ? 'text-red-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {row.costPerResult !== null ? formatVnd(row.costPerResult) : '—'}
+                            {isOverThreshold && ' ⚠️'}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {analysis && (
+            <div className="bg-[#FDFBF7] rounded-2xl border border-[#A68256]/40 p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-serif text-base font-medium text-[#161412]">
+                  ✦ Nhận Xét &amp; Đề Xuất Tối Ưu Từ Gemini AI
+                </h3>
+                <span className="text-[10px] font-mono text-[#8C6D46]">{analysis.model}</span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#1C1917] leading-relaxed">{analysis.summary}</p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                  <p className="font-semibold text-emerald-900">✓ Mẫu Đang Hiệu Quả</p>
+                  <ul className="space-y-1 text-emerald-800">
+                    {analysis.winners.map((w, i) => (
+                      <li key={i}>• {w}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 space-y-1.5">
+                  <p className="font-semibold text-red-900">✕ Vượt Ngưỡng Cần Tắt</p>
+                  <ul className="space-y-1 text-red-800">
+                    {analysis.pauseRecommendations.map((p, i) => (
+                      <li key={i}>• {p}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1.5">
+                  <p className="font-semibold text-[#161412]">✦ Đề Xuất Creative / Ảnh Bìa</p>
+                  <ul className="space-y-1 text-[#57534E]">
+                    {analysis.creativeActions.map((c, i) => (
+                      <li key={i}>• {c}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MEDIA LIBRARY PICKER MODAL */}
+      <MediaLibraryPickerModal
+        isOpen={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        multiple={true}
+        title="Chọn Bộ Ảnh Quảng Cáo Từ Kho Media"
+        subtitle="Chọn 1–4 ảnh cảm xúc đẹp nhất để hiển thị trên Facebook & Instagram Feed."
+        onSelect={(picked) => {
+          const urls = Array.isArray(picked) ? picked : picked ? [picked] : [];
+          setSelectedImages((prev) => Array.from(new Set([...prev, ...urls])).slice(0, 10));
+          if (activeDraft) {
+            setActiveDraft({
+              ...activeDraft,
+              imageUrls: Array.from(new Set([...activeDraft.imageUrls, ...urls])).slice(0, 10),
+            });
+          }
+          setMediaPickerOpen(false);
+        }}
+      />
+    </div>
+  );
+}
