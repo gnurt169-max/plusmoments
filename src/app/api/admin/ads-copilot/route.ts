@@ -4,6 +4,7 @@ import { getAdminSession } from '@/lib/auth';
 import { isAdsCopilotOwner } from '@/lib/rbac';
 import {
   analyzeCampaignPerformanceWithGemini,
+  curateAdPhotosFromKnowledgeChunks,
   fetchMetaAdCampaignInsights,
   generateAiAdCampaignPlan,
   normalizeAdAccountId,
@@ -12,6 +13,7 @@ import {
   sanitizeMetaAccessToken,
   testMetaAdAccountConnection,
   type AdsObjectiveKey,
+  type CuratedAdPhoto,
 } from '@/lib/meta-ads-copilot';
 
 export const dynamic = 'force-dynamic';
@@ -182,13 +184,70 @@ export async function POST(request: Request) {
       });
     }
 
+    if (action === 'curate_media') {
+      const objective = (body.objective || 'MESSENGER_LEADS') as AdsObjectiveKey;
+      const result = await curateAdPhotosFromKnowledgeChunks({
+        objective,
+        packageId: body.packageId || null,
+        customNote: body.customNote || null,
+        limit: 12,
+      });
+      return NextResponse.json({
+        success: true,
+        top4: result.top4,
+        suggestions: result.suggestions,
+        totalChunkedPool: result.totalChunkedPool,
+        model: result.model,
+        message:
+          result.top4.length > 0
+            ? `✦ AI đã đọc ${result.totalChunkedPool} Knowledge Chunks và tuyển chọn ${result.top4.length} ảnh xuất sắc nhất khớp ngữ cảnh chiến dịch!`
+            : 'Chưa tìm thấy ảnh phù hợp trong Kho Media.',
+      });
+    }
+
     if (action === 'generate_plan') {
       const objective = (body.objective || 'MESSENGER_LEADS') as AdsObjectiveKey;
       const totalBudgetVnd = Math.max(200_000, Math.round(Number(body.totalBudgetVnd) || 1_000_000));
       const durationDays = Math.min(90, Math.max(1, Math.round(Number(body.durationDays) || 7)));
-      const imageUrls: string[] = Array.isArray(body.imageUrls)
+      let imageUrls: string[] = Array.isArray(body.imageUrls)
         ? body.imageUrls.map(String).filter(Boolean).slice(0, 10)
         : [];
+      let curatedPhotos: CuratedAdPhoto[] = Array.isArray(body.curatedPhotos)
+        ? body.curatedPhotos
+        : [];
+
+      // Auto-curate Top 4 emotional/context-matched photos from Knowledge Chunks if Admin hasn't picked manually
+      if (imageUrls.length === 0) {
+        const curated = await curateAdPhotosFromKnowledgeChunks({
+          objective,
+          packageId: body.packageId || null,
+          customNote: body.customNote || null,
+          limit: 10,
+        });
+        curatedPhotos = curated.top4;
+        imageUrls = curated.top4.map((p) => p.url);
+      } else if (curatedPhotos.length === 0) {
+        // Hydrate real Knowledge Chunk metadata for manually selected photos so captions still match visuals
+        const matchedMedia = await prisma.mediaFile.findMany({
+          where: { url: { in: imageUrls } },
+          include: { folder: { select: { name: true } } },
+        });
+        const byUrl = new Map(matchedMedia.map((m) => [m.url, m]));
+        curatedPhotos = imageUrls.slice(0, 4).map((url, idx) => {
+          const m = byUrl.get(url);
+          return {
+            id: m?.id || `manual-${idx}`,
+            url,
+            name: m?.name || `Ảnh #${idx + 1}`,
+            folderName: m?.folder?.name || 'Media Library',
+            chunkTitle: m?.chunkTitle || m?.folder?.name || 'Ảnh cưới PlusMoments',
+            chunkLabel: m?.chunkTitle || m?.folder?.name || 'Ảnh cưới PlusMoments',
+            reason: m?.aiContext || `Ảnh #${idx + 1} do Admin lựa chọn từ Kho Media`,
+            role: idx === 0 ? 'HERO' : 'SUPPORT',
+            score: 100,
+          };
+        });
+      }
 
       const { plan, model, packageName } = await generateAiAdCampaignPlan({
         objective,
@@ -197,9 +256,15 @@ export async function POST(request: Request) {
         packageId: body.packageId || null,
         customNote: body.customNote || null,
         imageCount: imageUrls.length,
+        curatedPhotos,
       });
 
       const dailyBudgetVnd = Math.round(totalBudgetVnd / durationDays);
+      const targetingWithCurated = {
+        ...plan.targeting,
+        curatedPhotos,
+      };
+
       const draft = await prisma.adCampaignDraft.create({
         data: {
           name: plan.campaignName,
@@ -211,7 +276,7 @@ export async function POST(request: Request) {
           packageName,
           destinationUrl: body.destinationUrl?.trim() || null,
           imageUrls,
-          targeting: plan.targeting as any,
+          targeting: targetingWithCurated as any,
           variantA: plan.variantA as any,
           variantB: plan.variantB as any,
           icebreakers: plan.icebreakers,
@@ -223,8 +288,9 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         draft,
+        curatedPhotos,
         model,
-        message: `✨ Gemini AI (${model}) đã tạo xong kế hoạch Targeting, 2 biến thể A/B Test và 3 câu hỏi mở đầu Messenger!`,
+        message: `✨ Gemini AI (${model}) đã khớp ${curatedPhotos.length} Knowledge Chunks ảnh thực tế, tạo kế hoạch Targeting & 2 biến thể A/B ăn khớp ngữ cảnh!`,
       });
     }
 

@@ -7,6 +7,18 @@ const DEFAULT_BASE_URL = 'https://plusmoments.vn';
 
 export type AdsObjectiveKey = 'MESSENGER_LEADS' | 'WEBSITE_TRAFFIC' | 'WEBSITE_LEADS';
 
+export interface CuratedAdPhoto {
+  id: string;
+  url: string;
+  name: string;
+  folderName: string;
+  chunkTitle: string;
+  chunkLabel: string;
+  reason: string;
+  role: 'HERO' | 'SUPPORT';
+  score: number;
+}
+
 export interface AdsTargetingConfig {
   ageMin: number;
   ageMax: number;
@@ -15,6 +27,7 @@ export interface AdsTargetingConfig {
   interests: string[];
   placements: string[];
   excludedPlacements?: string[];
+  curatedPhotos?: CuratedAdPhoto[];
 }
 
 export interface AdVariantCopy {
@@ -317,6 +330,278 @@ async function callGeminiJson(params: {
   throw new Error(`Không thể gọi Gemini AI lúc này (${lastErr || 'Unknown error'}).`);
 }
 
+function stripVietnameseAccents(value: string): string {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
+
+function isNonAdAsset(url: string, name: string, folderName: string, allowTextGraphics: boolean): boolean {
+  const hay = stripVietnameseAccents(`${url} ${name} ${folderName}`);
+  if (url.includes('-sm.webp') || url.includes('-md.webp')) return true;
+  if (hay.includes('invitation-') || hay.includes('thiep-cuoi') || hay.includes('qr-code') || hay.includes('vietqr') || hay.includes('logo')) {
+    return true;
+  }
+  if (!allowTextGraphics && (hay.includes('bang-gia') || hay.includes('pricing') || hay.includes('banggia'))) {
+    return true;
+  }
+  return false;
+}
+
+function extractChunkSummary(file: {
+  chunkTitle?: string | null;
+  chunkGroup?: string | null;
+  aiContext?: string | null;
+  aiContextChunk?: any;
+  folder?: { name: string } | null;
+  name: string;
+}): { title: string; summary: string; tags: string[] } {
+  const json = (file.aiContextChunk && typeof file.aiContextChunk === 'object' ? file.aiContextChunk : {}) as Record<string, any>;
+  const tags = Array.isArray(json.tags) ? json.tags.map(String) : [];
+  const title =
+    file.chunkTitle?.trim() ||
+    file.chunkGroup?.trim() ||
+    (typeof json.mainSubject === 'string' && json.mainSubject.trim()) ||
+    file.folder?.name ||
+    'Khoảnh khắc cưới PlusMoments';
+
+  const parts = [
+    file.aiContext?.trim(),
+    typeof json.visualDescription === 'string' ? json.visualDescription.trim() : '',
+    typeof json.colorMood === 'string' ? `Tone màu: ${json.colorMood.trim()}` : '',
+    typeof json.suggestedAlt === 'string' ? json.suggestedAlt.trim() : '',
+    tags.length > 0 ? `Tags: ${tags.slice(0, 6).join(', ')}` : '',
+  ].filter(Boolean);
+
+  const summary = parts.join(' • ').slice(0, 320) || `Ảnh trong bộ sưu tập ${file.folder?.name || file.name}`;
+  return { title, summary, tags };
+}
+
+/**
+ * Queries PostgreSQL MediaFile Knowledge Chunks (aiContext, aiContextChunk, chunkTitle)
+ * and uses Semantic Pre-Scoring + Gemini AI Selection to curate Top 8-12 campaign photos
+ * (with Top 4 structured as 1 HERO + 3 SUPPORTING shots for Facebook Album Grid).
+ */
+export async function curateAdPhotosFromKnowledgeChunks(input: {
+  objective: AdsObjectiveKey;
+  packageId?: string | null;
+  customNote?: string | null;
+  limit?: number;
+}): Promise<{
+  top4: CuratedAdPhoto[];
+  suggestions: CuratedAdPhoto[];
+  totalChunkedPool: number;
+  model: string;
+}> {
+  const [pkg, allMedia] = await Promise.all([
+    input.packageId
+      ? prisma.servicePackage.findUnique({
+          where: { id: input.packageId },
+          select: { name: true, category: true, subtitle: true },
+        })
+      : Promise.resolve(null),
+    prisma.mediaFile.findMany({
+      include: {
+        folder: { select: { name: true, slug: true } },
+      },
+      orderBy: [{ chunkStatus: 'asc' }, { createdAt: 'desc' }],
+      take: 450,
+    }),
+  ]);
+
+  const queryRaw = [
+    pkg?.name || '',
+    pkg?.category || '',
+    pkg?.subtitle || '',
+    input.customNote || '',
+    input.objective === 'MESSENGER_LEADS'
+      ? 'phóng sự cưới cảm xúc lễ đường gia tiên'
+      : input.objective === 'WEBSITE_TRAFFIC'
+      ? 'bộ sưu tập ngoại cảnh ánh sáng điện ảnh'
+      : 'đặt lịch chụp ảnh cưới cao cấp',
+  ].join(' ');
+
+  const queryNorm = stripVietnameseAccents(queryRaw);
+  const allowTextGraphics = queryNorm.includes('bang gia') || queryNorm.includes('text');
+
+  // Extract meaningful tokens (>= 3 chars)
+  const stopWords = new Set(['cua', 'cho', 'voi', 'cac', 'nhung', 'ngay', 'anh', 'chup', 'cuoi', 'goi', 'dich', 'vu']);
+  const tokens = Array.from(
+    new Set(
+      queryNorm
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 3 && !stopWords.has(t))
+    )
+  );
+
+  // Filter out non-ad assets & score every photo
+  const scoredPool = allMedia
+    .filter((f) => !isNonAdAsset(f.url, f.name, f.folder?.name || '', allowTextGraphics))
+    .map((f) => {
+      const chunk = extractChunkSummary(f);
+      const haystack = stripVietnameseAccents(
+        `${chunk.title} ${chunk.summary} ${f.folder?.name || ''} ${f.name}`
+      );
+      let score = f.chunkStatus === 'CHUNKED' || Boolean(f.aiContext) || Boolean(f.aiContextChunk) ? 30 : 10;
+
+      // Boost matching campaign keywords
+      for (const tok of tokens) {
+        if (haystack.includes(tok)) score += 12;
+      }
+      // Phrase boosts for core wedding concepts
+      if (queryNorm.includes('gia tien') && haystack.includes('gia tien')) score += 35;
+      if (queryNorm.includes('phong su') && (haystack.includes('phong su') || haystack.includes('le duong') || haystack.includes('tiec'))) score += 28;
+      if (queryNorm.includes('pre-wedding') && (haystack.includes('pre-wedding') || haystack.includes('ngoai canh') || haystack.includes('da lat'))) score += 32;
+      if (queryNorm.includes('da lat') && haystack.includes('da lat')) score += 40;
+      if (queryNorm.includes('ao dai') && haystack.includes('ao dai')) score += 25;
+      if (queryNorm.includes('anh sang') && haystack.includes('anh sang')) score += 18;
+      if (haystack.includes('cam xuc') || haystack.includes('nu cuoi') || haystack.includes('hon') || haystack.includes('khoc')) score += 10;
+
+      return {
+        file: f,
+        chunk,
+        score,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const totalChunkedPool = scoredPool.filter(
+    (s) => s.file.chunkStatus === 'CHUNKED' || Boolean(s.file.aiContext) || Boolean(s.file.aiContextChunk)
+  ).length;
+
+  // Diversify top 30 candidates (max 4 per folder) for Gemini AI curation
+  const folderCounts = new Map<string, number>();
+  const candidates: typeof scoredPool = [];
+  for (const item of scoredPool) {
+    const fKey = item.file.folder?.slug || 'root';
+    const count = folderCounts.get(fKey) || 0;
+    if (count >= 4) continue;
+    folderCounts.set(fKey, count + 1);
+    candidates.push(item);
+    if (candidates.length >= 30) break;
+  }
+
+  if (candidates.length === 0) {
+    return { top4: [], suggestions: [], totalChunkedPool: 0, model: 'none' };
+  }
+
+  const candidateById = new Map(candidates.map((c) => [c.file.id, c]));
+  const targetCount = Math.min(input.limit || 10, candidates.length);
+
+  try {
+    const candidateLines = candidates
+      .map(
+        (c, idx) =>
+          `${idx + 1}. id="${c.file.id}" | folder="${c.file.folder?.name || 'Root'}" | chunkTitle="${c.chunk.title}" | context="${c.chunk.summary}"`
+      )
+      .join('\n');
+
+    const systemInstruction = `Bạn là Giám đốc Hình ảnh (Creative Director) của PlusMoments — Wedding Pictures & Films.
+Hãy đọc kỹ Knowledge Chunks (mô tả thị giác & cảm xúc) của danh sách ảnh dưới đây và tuyển chọn ra ${targetCount} ảnh xuất sắc nhất, khớp ngữ cảnh chiến dịch quảng cáo Facebook/Instagram nhất:
+- Ảnh #1 BẮT BUỘC là ảnh HERO giàu cảm xúc, ánh sáng đẹp, thu hút ánh nhìn dừng cuộn (scroll-stopper) trên Facebook Feed.
+- Ảnh #2, #3, #4 là 3 ảnh bổ trợ tạo thành bộ lưới 4 ảnh hài hòa (cận cảnh chi tiết, tương tác cặp đôi, không gian lễ/bối cảnh).
+- Ảnh #5 trở đi là các ảnh dự phòng xuất sắc để Admin có thể thay thế nếu muốn.
+- Với mỗi ảnh chọn, viết 1 nhãn ngắn gọn (chunkLabel, 6–12 từ) và 1 câu lý do ngắn gọn (reason) dựa ĐÚNG vào Knowledge Chunk của ảnh đó.`;
+
+    const responseSchema = {
+      type: 'OBJECT',
+      properties: {
+        selected: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              id: { type: 'STRING' },
+              role: { type: 'STRING', enum: ['HERO', 'SUPPORT'] },
+              chunkLabel: { type: 'STRING' },
+              reason: { type: 'STRING' },
+            },
+            required: ['id', 'role', 'chunkLabel', 'reason'],
+          },
+        },
+      },
+      required: ['selected'],
+    };
+
+    const { parsed, model } = await callGeminiJson({
+      systemInstruction,
+      userPrompt: `NGỮ CẢNH CHIẾN DỊCH:\n- Mục tiêu: ${input.objective}\n- Gói dịch vụ: ${pkg ? `${pkg.name} (${pkg.category})` : 'Phóng Sự Cưới & Pre-Wedding'}\n- Định hướng Admin: ${input.customNote || 'Cảm xúc tự nhiên, ánh sáng điện ảnh sang trọng'}\n\nKHO ẢNH KNOWLEDGE CHUNKS (${candidates.length} ứng viên):\n${candidateLines}`,
+      responseSchema,
+      maxOutputTokens: 2048,
+    });
+
+    const seen = new Set<string>();
+    const curated: CuratedAdPhoto[] = [];
+    const rawList: any[] = Array.isArray(parsed?.selected) ? parsed.selected : [];
+
+    for (const item of rawList) {
+      const id = String(item?.id || '').trim();
+      if (!id || seen.has(id)) continue;
+      const found = candidateById.get(id);
+      if (!found) continue;
+      seen.add(id);
+      curated.push({
+        id: found.file.id,
+        url: found.file.url,
+        name: found.file.name,
+        folderName: found.file.folder?.name || 'Media Library',
+        chunkTitle: found.chunk.title,
+        chunkLabel: String(item.chunkLabel || found.chunk.title).trim(),
+        reason: String(item.reason || found.chunk.summary).trim(),
+        role: curated.length === 0 ? 'HERO' : 'SUPPORT',
+        score: found.score,
+      });
+    }
+
+    // Pad with top deterministic candidates if Gemini returned fewer than 4
+    for (const c of candidates) {
+      if (curated.length >= targetCount) break;
+      if (seen.has(c.file.id)) continue;
+      seen.add(c.file.id);
+      curated.push({
+        id: c.file.id,
+        url: c.file.url,
+        name: c.file.name,
+        folderName: c.file.folder?.name || 'Media Library',
+        chunkTitle: c.chunk.title,
+        chunkLabel: c.chunk.title,
+        reason: c.chunk.summary,
+        role: curated.length === 0 ? 'HERO' : 'SUPPORT',
+        score: c.score,
+      });
+    }
+
+    return {
+      top4: curated.slice(0, 4),
+      suggestions: curated.slice(0, 12),
+      totalChunkedPool,
+      model,
+    };
+  } catch (err: any) {
+    console.warn('[ADS_CURATOR_FALLBACK]:', err?.message || err);
+    const fallbackCurated: CuratedAdPhoto[] = candidates.slice(0, targetCount).map((c, idx) => ({
+      id: c.file.id,
+      url: c.file.url,
+      name: c.file.name,
+      folderName: c.file.folder?.name || 'Media Library',
+      chunkTitle: c.chunk.title,
+      chunkLabel: c.chunk.title,
+      reason: c.chunk.summary,
+      role: idx === 0 ? 'HERO' : 'SUPPORT',
+      score: c.score,
+    }));
+    return {
+      top4: fallbackCurated.slice(0, 4),
+      suggestions: fallbackCurated.slice(0, 12),
+      totalChunkedPool,
+      model: 'semantic-fallback',
+    };
+  }
+}
+
 export async function generateAiAdCampaignPlan(input: {
   objective: AdsObjectiveKey;
   totalBudgetVnd: number;
@@ -324,6 +609,7 @@ export async function generateAiAdCampaignPlan(input: {
   packageId?: string | null;
   customNote?: string | null;
   imageCount: number;
+  curatedPhotos?: CuratedAdPhoto[];
 }): Promise<{ plan: GeneratedAdCampaignPlan; model: string; packageName: string }> {
   const [pkg, creds] = await Promise.all([
     input.packageId
@@ -366,15 +652,25 @@ KỶ LUẬT THƯƠNG HIỆU HAUTE COUTURE (BẮT BUỘC):
 5. Tạo đúng 3 câu hỏi mở đầu Messenger (Icebreakers) ngắn gọn, tự nhiên để cô dâu chú rể chạm 1 lần hỏi bảng giá & lịch trống ngay.
 6. Đưa ra lời khuyên phân bổ ngân sách sắc bén dựa trên tổng ngân sách ${input.totalBudgetVnd.toLocaleString('vi-VN')}đ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).`;
 
+  const photoContextBlock =
+    input.curatedPhotos && input.curatedPhotos.length > 0
+      ? `\nBỘ 4 ẢNH THỰC TẾ SẼ HIỂN THỊ TRONG BÀI QUẢNG CÁO (TRÍCH TỪ KNOWLEDGE CHUNKS — CAPTION PHẢI MÔ TẢ ĂN KHỚP TỰ NHIÊN VỚI ĐÚNG BỐI CẢNH 4 ẢNH NÀY):\n${input.curatedPhotos
+          .map(
+            (p, idx) =>
+              `  - Ảnh #${idx + 1} (${p.role}): [${p.chunkLabel}] — ${p.reason} (Thư mục: ${p.folderName})`
+          )
+          .join('\n')}`
+      : '';
+
   const userPrompt = `THÔNG SỐ CHIẾN DỊCH CẦN LẬP KẾ HOẠCH:
 - Mục tiêu: ${objectiveLabel}
 - Tổng ngân sách: ${input.totalBudgetVnd.toLocaleString('vi-VN')} VNĐ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')} VNĐ/ngày)
-- Số ảnh đã chọn từ Kho Media: ${input.imageCount} ảnh
-- ${packageContext}
+- Số ảnh quảng cáo: ${input.imageCount} ảnh
+- ${packageContext}${photoContextBlock}
 - Địa chỉ Studio: ${creds.setting?.studioAddress || '31 Hùng Vương, Phường An Đông, TP.HCM'} • Hotline/Zalo: ${creds.setting?.hotlineDisplay || '0903.768.871'}
 ${input.customNote?.trim() ? `- Ghi chú thêm từ Admin: ${input.customNote.trim()}` : ''}
 
-Hãy trả về JSON chuẩn theo schema.`;
+Hãy trả về JSON chuẩn theo schema (lưu ý: nội dung Primary Text của Biến thể A và Biến thể B phải ăn khớp tự nhiên với bối cảnh thật của bộ 4 ảnh trên).`;
 
   const responseSchema = {
     type: 'OBJECT',

@@ -16,6 +16,7 @@ import {
   HardDrive,
   RectangleHorizontal,
   RectangleVertical,
+  Sparkles,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { DriveMediaPicker } from '@/components/admin/DriveMediaPicker';
@@ -58,6 +59,16 @@ function getThumbnailUrl(url: string | null | undefined): string {
   return url;
 }
 
+export interface AiCuratedMediaItem {
+  id: string;
+  url: string;
+  name: string;
+  folderName: string;
+  chunkLabel: string;
+  reason: string;
+  role: 'HERO' | 'SUPPORT';
+}
+
 export interface MediaLibraryPickerModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -68,6 +79,13 @@ export interface MediaLibraryPickerModalProps {
   allowedExtensions?: string[];
   isLogo?: boolean;
   defaultOrientation?: 'all' | 'landscape' | 'portrait';
+  hideSelectAllFolder?: boolean;
+  maxSelection?: number;
+  aiCurator?: {
+    loading: boolean;
+    items: AiCuratedMediaItem[];
+    onRunCurator: () => Promise<string[] | void>;
+  };
 }
 
 export function MediaLibraryPickerModal({
@@ -80,8 +98,12 @@ export function MediaLibraryPickerModal({
   allowedExtensions,
   isLogo,
   defaultOrientation = 'all',
+  hideSelectAllFolder = false,
+  maxSelection,
+  aiCurator,
 }: MediaLibraryPickerModalProps) {
   const [loading, setLoading] = useState(false);
+  const [viewMode, setViewMode] = useState<'library' | 'ai'>('library');
   const [folders, setFolders] = useState<MediaFolderItem[]>([]);
   const [allMedia, setAllMedia] = useState<MediaFileItem[]>([]);
   const [activeFolderSlug, setActiveFolderSlug] = useState<string | null>(null);
@@ -322,6 +344,51 @@ export function MediaLibraryPickerModal({
                 <span>Kho Media Gốc</span>
               </button>
 
+              {aiCurator && (
+                <>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setViewMode('ai');
+                      if (aiCurator.items.length === 0 && !aiCurator.loading) {
+                        const topUrls = await aiCurator.onRunCurator();
+                        if (Array.isArray(topUrls) && topUrls.length > 0 && multiple) {
+                          setMultiSelected(new Set(topUrls.slice(0, maxSelection || 4)));
+                        }
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors cursor-pointer text-xs ${
+                      viewMode === 'ai'
+                        ? 'font-semibold bg-[#161412] text-[#E5C99B] border border-[#A68256]/60 shadow-2xs'
+                        : 'text-[#8C6D46] bg-[#FAF7F2] hover:bg-[#F3EDE4] border border-[#A68256]/35 font-medium'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>✦ Đề Xuất Bởi AI ({aiCurator.items.length})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={aiCurator.loading}
+                    onClick={async () => {
+                      setViewMode('ai');
+                      const topUrls = await aiCurator.onRunCurator();
+                      if (Array.isArray(topUrls) && topUrls.length > 0 && multiple) {
+                        setMultiSelected(new Set(topUrls.slice(0, maxSelection || 4)));
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {aiCurator.loading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>✦ AI Tự Chọn 4 Ảnh Khớp Chiến Dịch (Từ Knowledge Chunks)</span>
+                  </button>
+                </>
+              )}
+
               {currentFolder && (
                 <>
                   <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
@@ -430,7 +497,115 @@ export function MediaLibraryPickerModal({
 
           {/* MAIN CONTENT AREA */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
-            {loading ? (
+            {aiCurator && viewMode === 'ai' ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E5DDD0]">
+                  <div>
+                    <h4 className="font-serif text-base font-medium text-[#161412]">
+                      ✦ Top Ảnh Đề Xuất Từ Knowledge Chunks ({aiCurator.items.length} ảnh)
+                    </h4>
+                    <p className="text-[11px] text-stone-500">
+                      AI đã tự động chọn sẵn 4 ảnh điểm ngữ cảnh cao nhất (#1 HERO + 3 ảnh bổ trợ). Bạn có thể đổi 1–2 tấm tùy ý rồi bấm Chèn ảnh.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('library')}
+                    className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs text-stone-700 cursor-pointer"
+                  >
+                    ← Quay về Thư Mục Media
+                  </button>
+                </div>
+
+                {aiCurator.loading ? (
+                  <div className="flex flex-col items-center justify-center h-64 text-stone-500 gap-3">
+                    <Loader2 className="w-7 h-7 animate-spin text-[#A68256]" />
+                    <span className="text-xs font-medium text-[#161412]">
+                      Gemini AI đang đọc Knowledge Chunks &amp; chấm điểm ngữ cảnh toàn kho Media...
+                    </span>
+                  </div>
+                ) : aiCurator.items.length === 0 ? (
+                  <div className="py-16 text-center text-xs text-stone-400">
+                    Bấm nút &ldquo;✦ AI Tự Chọn 4 Ảnh Khớp Chiến Dịch&rdquo; phía trên để AI phân tích Knowledge Chunks.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                    {aiCurator.items.map((item, idx) => {
+                      const isSelected = multiple ? multiSelected.has(item.url) : singleSelected === item.url;
+                      return (
+                        <div
+                          key={item.id}
+                          onClick={() => {
+                            if (multiple) {
+                              setMultiSelected((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(item.url)) {
+                                  next.delete(item.url);
+                                } else {
+                                  if (maxSelection && next.size >= maxSelection) {
+                                    const first = next.values().next().value;
+                                    if (first) next.delete(first);
+                                  }
+                                  next.add(item.url);
+                                }
+                                return next;
+                              });
+                            } else {
+                              setSingleSelected(item.url);
+                            }
+                          }}
+                          className={`group rounded-2xl overflow-hidden border transition-all cursor-pointer bg-white flex flex-col ${
+                            isSelected
+                              ? 'border-[#A68256] ring-2 ring-[#A68256]/40 shadow-md'
+                              : 'border-stone-200 hover:border-[#A68256]/60'
+                          }`}
+                        >
+                          <div className="relative aspect-[4/3] bg-stone-100 overflow-hidden">
+                            <img
+                              src={getThumbnailUrl(item.url)}
+                              alt={item.chunkLabel}
+                              className="w-full h-full object-cover object-[50%_18%] group-hover:scale-105 transition-transform duration-300"
+                              onError={(e) => {
+                                if (e.currentTarget.src !== item.url) e.currentTarget.src = item.url;
+                              }}
+                            />
+                            <span
+                              className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider ${
+                                idx === 0
+                                  ? 'bg-[#161412] text-[#E5C99B] border border-[#A68256]/60'
+                                  : 'bg-black/65 text-white'
+                              }`}
+                            >
+                              {idx === 0 ? '#1 HERO' : `#${idx + 1}`}
+                            </span>
+                            <span
+                              className={`absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center border transition-colors ${
+                                isSelected
+                                  ? 'bg-[#A68256] border-[#A68256] text-white'
+                                  : 'bg-white/85 border-stone-300 text-transparent'
+                              }`}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </span>
+                          </div>
+                          <div className="p-3 space-y-1 flex-1 bg-[#FDFBF7]">
+                            <p className="text-[11px] font-semibold text-[#161412] line-clamp-1">
+                              ✦ {item.chunkLabel}
+                            </p>
+                            <p className="text-[10px] text-stone-500 line-clamp-2 leading-relaxed">
+                              {item.reason}
+                            </p>
+                            <p className="text-[9px] font-mono uppercase text-[#8C6D46] pt-0.5 truncate">
+                              {item.folderName}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : loading ? (
               <div className="flex flex-col items-center justify-center h-64 text-stone-400 gap-3">
                 <Loader2 className="w-7 h-7 animate-spin text-stone-600" />
                 <span className="text-xs font-light">Đang tải Kho Lưu Trữ Media...</span>
@@ -483,7 +658,7 @@ export function MediaLibraryPickerModal({
                             </p>
                           </div>
 
-                          {multiple && folder.imageCount > 0 && (
+                          {multiple && !hideSelectAllFolder && folder.imageCount > 0 && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -513,7 +688,7 @@ export function MediaLibraryPickerModal({
                       </span>
                     </h4>
 
-                    {multiple && currentFiles.length > 0 && (
+                    {multiple && !hideSelectAllFolder && currentFiles.length > 0 && (
                       <div className="flex items-center gap-2">
                         {activeFolderSlug && (
                           <button

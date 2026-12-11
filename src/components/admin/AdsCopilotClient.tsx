@@ -28,7 +28,10 @@ import {
   X,
   TrendingUp,
 } from 'lucide-react';
-import { MediaLibraryPickerModal } from '@/components/admin/MediaLibraryPickerModal';
+import {
+  MediaLibraryPickerModal,
+  type AiCuratedMediaItem,
+} from '@/components/admin/MediaLibraryPickerModal';
 
 type AdsObjectiveKey = 'MESSENGER_LEADS' | 'WEBSITE_TRAFFIC' | 'WEBSITE_LEADS';
 
@@ -50,6 +53,7 @@ interface AdsTargeting {
   interests: string[];
   placements: string[];
   excludedPlacements?: string[];
+  curatedPhotos?: AiCuratedMediaItem[];
 }
 
 interface AdVariant {
@@ -150,6 +154,9 @@ export function AdsCopilotClient() {
   const [customNote, setCustomNote] = useState<string>('');
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const [curatingMedia, setCuratingMedia] = useState(false);
+  const [aiCuratedSuggestions, setAiCuratedSuggestions] = useState<AiCuratedMediaItem[]>([]);
+  const [activeCuratedPhotos, setActiveCuratedPhotos] = useState<AiCuratedMediaItem[]>([]);
   const [generatingPlan, setGeneratingPlan] = useState(false);
 
   // Builder Step 2 & 3 state
@@ -256,6 +263,50 @@ export function AdsCopilotClient() {
     }
   };
 
+  const handleCurateMedia = async (): Promise<string[] | void> => {
+    setCuratingMedia(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'curate_media',
+          objective,
+          packageId: selectedPackageId || null,
+          customNote,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể tuyển chọn ảnh từ Knowledge Chunks.');
+      }
+      const suggestions: AiCuratedMediaItem[] = data.suggestions || [];
+      const top4: AiCuratedMediaItem[] = data.top4 || [];
+      const top4Urls = top4.map((p) => p.url);
+
+      setAiCuratedSuggestions(suggestions);
+      setActiveCuratedPhotos(top4);
+      setSelectedImages(top4Urls);
+      if (activeDraft && top4Urls.length > 0) {
+        setActiveDraft({
+          ...activeDraft,
+          imageUrls: top4Urls,
+          targeting: {
+            ...activeDraft.targeting,
+            curatedPhotos: top4,
+          },
+        });
+      }
+      setBanner({ type: 'success', text: data.message });
+      return top4Urls;
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Lỗi AI tuyển chọn ảnh.' });
+    } finally {
+      setCuratingMedia(false);
+    }
+  };
+
   const handleGeneratePlan = async () => {
     setGeneratingPlan(true);
     setBanner(null);
@@ -272,11 +323,18 @@ export function AdsCopilotClient() {
           destinationUrl,
           customNote,
           imageUrls: selectedImages,
+          curatedPhotos: activeCuratedPhotos,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Lỗi sinh kế hoạch AI.');
       setActiveDraft(data.draft);
+      if (Array.isArray(data.draft?.imageUrls) && data.draft.imageUrls.length > 0) {
+        setSelectedImages(data.draft.imageUrls);
+      }
+      if (Array.isArray(data.curatedPhotos) && data.curatedPhotos.length > 0) {
+        setActiveCuratedPhotos(data.curatedPhotos);
+      }
       setDrafts((prev) => [data.draft, ...prev.filter((d) => d.id !== data.draft.id)]);
       setPreviewVariant('A');
       setBanner({ type: 'success', text: data.message });
@@ -857,52 +915,102 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                 />
               </div>
 
-              {/* Media Library Picker */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-medium uppercase tracking-wider text-[#57534E]">
-                    Bộ ảnh từ Kho Media ({selectedImages.length} ảnh)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setMediaPickerOpen(true)}
-                    className="px-3 py-1.5 rounded-lg bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    <Images className="w-3.5 h-3.5 text-[#D4B996]" />
-                    <span>Chọn Ảnh Media</span>
-                  </button>
+              {/* Media Library Picker + AI Knowledge Chunk Curator */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-medium uppercase tracking-wider text-[#57534E]">
+                      Bộ ảnh quảng cáo ({selectedImages.length}/4 ảnh)
+                    </label>
+                    {(activeCuratedPhotos.length > 0 || (activeDraft?.targeting?.curatedPhotos?.length ?? 0) > 0) && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#A68256]/15 text-[#8C6D46] border border-[#A68256]/35 text-[10px] font-semibold">
+                        ✦ Đã khớp {Math.min(4, (activeCuratedPhotos.length || activeDraft?.targeting?.curatedPhotos?.length || 0))} Knowledge Chunks
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleCurateMedia}
+                      disabled={curatingMedia}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#A68256] hover:bg-[#8E6D45] text-white text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+                    >
+                      {curatingMedia ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
+                      <span>✦ AI Tự Chọn 4 Ảnh</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMediaPickerOpen(true)}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Images className="w-3.5 h-3.5 text-[#D4B996]" />
+                      <span>Kho Media</span>
+                    </button>
+                  </div>
                 </div>
 
                 {selectedImages.length > 0 ? (
-                  <div className="grid grid-cols-4 gap-2">
-                    {selectedImages.map((url, idx) => (
-                      <div key={url} className="relative aspect-square rounded-lg overflow-hidden border border-[#E5DDD0] group">
-                        <img src={url} alt={`Creative ${idx + 1}`} className="w-full h-full object-cover object-[50%_18%]" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedImages((prev) => prev.filter((u) => u !== url));
-                            if (activeDraft) {
-                              setActiveDraft({
-                                ...activeDraft,
-                                imageUrls: activeDraft.imageUrls.filter((u) => u !== url),
-                              });
-                            }
-                          }}
-                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#161412]/80 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-4 gap-2">
+                      {selectedImages.slice(0, 4).map((url, idx) => {
+                        const curatedInfo = (activeCuratedPhotos.length > 0 ? activeCuratedPhotos : activeDraft?.targeting?.curatedPhotos || []).find((c) => c.url === url);
+                        return (
+                          <div
+                            key={url}
+                            title={curatedInfo ? `${curatedInfo.chunkLabel}: ${curatedInfo.reason}` : `Ảnh #${idx + 1}`}
+                            className="relative aspect-square rounded-lg overflow-hidden border border-[#E5DDD0] group"
+                          >
+                            <img src={url} alt={`Creative ${idx + 1}`} className="w-full h-full object-cover object-[50%_18%]" />
+                            <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#161412]/80 text-[#E5C99B] text-[9px] font-mono">
+                              {idx === 0 ? 'HERO' : `#${idx + 1}`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedImages((prev) => prev.filter((u) => u !== url));
+                                setActiveCuratedPhotos((prev) => prev.filter((c) => c.url !== url));
+                                if (activeDraft) {
+                                  setActiveDraft({
+                                    ...activeDraft,
+                                    imageUrls: activeDraft.imageUrls.filter((u) => u !== url),
+                                  });
+                                }
+                              }}
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#161412]/80 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {(activeCuratedPhotos.length > 0 || (activeDraft?.targeting?.curatedPhotos?.length ?? 0) > 0) && (
+                      <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1 text-[11px] text-[#57534E]">
+                        {(activeCuratedPhotos.length > 0 ? activeCuratedPhotos : activeDraft?.targeting?.curatedPhotos || []).slice(0, 4).map((c, idx) => (
+                          <p key={c.id || idx} className="truncate">
+                            <span className="font-mono text-[10px] font-semibold text-[#A68256]">
+                              {idx === 0 ? '#1 HERO' : `#${idx + 1}`}:
+                            </span>{' '}
+                            <strong className="text-[#161412]">{c.chunkLabel}</strong> — {c.reason}
+                          </p>
+                        ))}
                       </div>
-                    ))}
+                    )}
                   </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setMediaPickerOpen(true)}
-                    className="w-full py-4 rounded-xl border border-dashed border-[#D4B996] bg-[#FAF7F2]/60 hover:bg-[#FAF7F2] text-[11px] text-[#78716C] cursor-pointer transition-colors"
+                    onClick={handleCurateMedia}
+                    disabled={curatingMedia}
+                    className="w-full py-4 rounded-xl border border-dashed border-[#A68256]/60 bg-[#FAF7F2]/60 hover:bg-[#FAF7F2] text-[11px] text-[#57534E] cursor-pointer transition-colors"
                   >
-                    Chạm để chọn 4 ảnh cưới cảm xúc từ Kho Lưu Trữ Media
+                    {curatingMedia
+                      ? 'AI đang đọc Knowledge Chunks để chọn 4 ảnh đắt giá nhất...'
+                      : 'Bấm ✦ AI Tự Chọn 4 Ảnh để AI tự lọc từ Knowledge Chunks (hoặc để trống, AI sẽ tự chọn khi thiết kế chiến dịch)'}
                   </button>
                 )}
               </div>
@@ -1000,9 +1108,16 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
             <div className="bg-[#FDFBF7] rounded-2xl border border-[#E5DDD0] p-5 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD0] pb-3">
                 <div>
-                  <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#A68256]">
-                    ✦ LIVE AD STUDIO PREVIEW
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#A68256]">
+                      ✦ LIVE AD STUDIO PREVIEW
+                    </p>
+                    {activeDraft && (activeDraft.targeting?.curatedPhotos?.length || activeCuratedPhotos.length) > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                        ✦ Đã khớp {Math.min(4, activeDraft.targeting?.curatedPhotos?.length || activeCuratedPhotos.length)} Knowledge Chunks
+                      </span>
+                    )}
+                  </div>
                   <h2 className="font-serif text-lg font-normal text-[#161412]">
                     Xem Trước Bài Quảng Cáo Facebook &amp; Instagram
                   </h2>
@@ -1377,20 +1492,35 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
         </div>
       )}
 
-      {/* MEDIA LIBRARY PICKER MODAL */}
+      {/* MEDIA LIBRARY PICKER MODAL (NO SELECT-ALL-FOLDER + AI KNOWLEDGE CHUNK CURATOR) */}
       <MediaLibraryPickerModal
         isOpen={mediaPickerOpen}
         onClose={() => setMediaPickerOpen(false)}
         multiple={true}
+        hideSelectAllFolder={true}
+        maxSelection={4}
         title="Chọn Bộ Ảnh Quảng Cáo Từ Kho Media"
-        subtitle="Chọn 1–4 ảnh cảm xúc đẹp nhất để hiển thị trên Facebook & Instagram Feed."
+        subtitle="Chọn tối đa 4 ảnh cảm xúc hoặc dùng AI tự tuyển chọn trực tiếp từ Knowledge Chunks."
+        aiCurator={{
+          loading: curatingMedia,
+          items: aiCuratedSuggestions,
+          onRunCurator: handleCurateMedia,
+        }}
         onSelect={(picked) => {
-          const urls = Array.isArray(picked) ? picked : picked ? [picked] : [];
-          setSelectedImages((prev) => Array.from(new Set([...prev, ...urls])).slice(0, 10));
+          const urls = (Array.isArray(picked) ? picked : picked ? [picked] : []).slice(0, 4);
+          setSelectedImages(urls);
+          const matchedCurated = aiCuratedSuggestions.filter((item) => urls.includes(item.url));
+          if (matchedCurated.length > 0) {
+            setActiveCuratedPhotos(matchedCurated);
+          }
           if (activeDraft) {
             setActiveDraft({
               ...activeDraft,
-              imageUrls: Array.from(new Set([...activeDraft.imageUrls, ...urls])).slice(0, 10),
+              imageUrls: urls,
+              targeting: {
+                ...activeDraft.targeting,
+                ...(matchedCurated.length > 0 ? { curatedPhotos: matchedCurated } : {}),
+              },
             });
           }
           setMediaPickerOpen(false);
