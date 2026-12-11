@@ -866,6 +866,31 @@ function formatMetaGraphError(stepLabel: string, payload: any, httpStatus: numbe
   return `${stepLabel} lỗi ${codePart} — ${techMsg || `HTTP ${httpStatus}`}`;
 }
 
+/**
+ * Maps any campaign objective + free-form CTA label to a strictly valid Meta Graph API v21.0
+ * call_to_action.type enum (MESSAGE_PAGE for Messenger, LEARN_MORE / BOOK_NOW / GET_QUOTE / CONTACT_US for Website).
+ */
+export function normalizeMetaCtaType(
+  objective: string,
+  rawCta?: string | null
+): 'MESSAGE_PAGE' | 'LEARN_MORE' | 'BOOK_NOW' | 'GET_QUOTE' | 'CONTACT_US' {
+  if (objective === 'MESSENGER_LEADS' || objective === 'OUTCOME_ENGAGEMENT') {
+    return 'MESSAGE_PAGE';
+  }
+  const normalized = stripVietnameseAccents(rawCta || '');
+  const upper = (rawCta || '').trim().toUpperCase();
+  if (upper === 'BOOK_NOW' || normalized.includes('dat lich') || normalized.includes('book')) {
+    return 'BOOK_NOW';
+  }
+  if (upper === 'GET_QUOTE' || normalized.includes('bao gia') || normalized.includes('quote')) {
+    return 'GET_QUOTE';
+  }
+  if (upper === 'CONTACT_US' || normalized.includes('lien he') || normalized.includes('contact')) {
+    return 'CONTACT_US';
+  }
+  return 'LEARN_MORE';
+}
+
 const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW', 'CLP', 'HUF', 'IDR', 'ISK', 'TWD']);
 
 async function cleanupOrphanMetaCampaign(campaignId: string, accessToken: string): Promise<boolean> {
@@ -937,13 +962,6 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       : hasPixelForLeads
       ? 'OFFSITE_CONVERSIONS'
       : 'LINK_CLICKS';
-
-  const ctaType =
-    draft.objective === 'MESSENGER_LEADS'
-      ? 'SEND_MESSAGE'
-      : draft.objective === 'WEBSITE_LEADS'
-      ? 'BOOK_TRAVEL'
-      : 'LEARN_MORE';
 
   const destinationLink =
     draft.destinationUrl?.trim() || `${creds.baseUrl}/bang-gia`;
@@ -1131,21 +1149,24 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
 
     for (const v of variants) {
       if (!v.data?.primaryText) continue;
+      const effectiveCtaType = normalizeMetaCtaType(draft.objective, v.data.cta);
+      const isMessengerAd = effectiveCtaType === 'MESSAGE_PAGE';
+      const adLink = isMessengerAd ? `https://m.me/${creds.fbPageId}` : destinationLink;
+
       const linkData: Record<string, any> = {
         message: v.data.primaryText,
-        link: destinationLink,
+        link: adLink,
         name: v.data.headline || draft.name,
         description: v.data.description || 'PlusMoments — Wedding Pictures & Films',
-        call_to_action:
-          ctaType === 'SEND_MESSAGE'
-            ? {
-                type: 'SEND_MESSAGE',
-                value: { app_destination: 'MESSENGER' },
-              }
-            : {
-                type: ctaType,
-                value: { link: destinationLink },
-              },
+        call_to_action: isMessengerAd
+          ? {
+              type: 'MESSAGE_PAGE',
+              value: { app_destination: 'MESSENGER' },
+            }
+          : {
+              type: effectiveCtaType,
+              value: { link: destinationLink },
+            },
       };
       if (imageHash) {
         linkData.image_hash = imageHash;
