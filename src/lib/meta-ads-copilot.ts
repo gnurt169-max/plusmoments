@@ -868,6 +868,24 @@ function formatMetaGraphError(stepLabel: string, payload: any, httpStatus: numbe
 
 const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW', 'CLP', 'HUF', 'IDR', 'ISK', 'TWD']);
 
+async function cleanupOrphanMetaCampaign(campaignId: string, accessToken: string): Promise<boolean> {
+  if (!campaignId || !accessToken) return false;
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(
+        campaignId
+      )}?access_token=${encodeURIComponent(accessToken)}`,
+      {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Safely publishes a draft campaign to Meta Marketing API v21.0 (ODAX) strictly in PAUSED status
  * across Campaign -> AdSet -> AdImage -> AdCreative -> Ad (Variants A & B).
@@ -956,6 +974,8 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     ? rawDailyVnd
     : Math.max(100, Math.round((rawDailyVnd / 25_000) * 100));
 
+  let createdMetaCampaignId: string | null = null;
+
   try {
     // =========================================================================
     // [Bước 1/4: Tạo Campaign] — ODAX v21.0 + is_adset_budget_sharing_enabled: false
@@ -994,9 +1014,12 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       };
     }
     const metaCampaignId = String(campData.id);
+    createdMetaCampaignId = metaCampaignId;
 
     // =========================================================================
-    // [Bước 2/4: Tạo AdSet] — Strictly PAUSED, verified Meta geo keys & ODAX goals
+    // [Bước 2/4: Tạo AdSet] — Strictly PAUSED, verified Meta geo keys & Advantage+ age_max rule
+    // Meta API v21.0 (#100/1870189): advantage_audience=1 forbids age_max < 65.
+    // For wedding couples (age_max < 65, e.g. 24-34), set advantage_audience=0 to honor exact age cap!
     // =========================================================================
     const locKey = String(targeting.locationKey || 'hcm_20km');
     const geoLocations =
@@ -1014,15 +1037,21 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
             ],
           };
 
+    const resolvedAgeMin = Math.max(18, Math.min(65, Number(targeting.ageMin) || 24));
+    const resolvedAgeMax = Math.max(resolvedAgeMin, Math.min(65, Number(targeting.ageMax) || 34));
+    // Enforce Meta v21.0 rule: if age_max < 65, disable advantage_audience (0) so Meta honors exact age_max
+    const effectiveAdvantageAudience =
+      resolvedAgeMax < 65 ? 0 : targeting.advantageAudience !== false ? 1 : 0;
+
     const metaTargeting: Record<string, any> = {
-      age_min: Math.max(18, Math.min(65, Number(targeting.ageMin) || 24)),
-      age_max: Math.max(18, Math.min(65, Number(targeting.ageMax) || 34)),
+      age_min: resolvedAgeMin,
+      age_max: effectiveAdvantageAudience === 1 ? 65 : resolvedAgeMax,
       geo_locations: geoLocations,
       publisher_platforms: ['facebook', 'instagram'],
       facebook_positions: ['feed'],
       instagram_positions: ['stream', 'reels'],
       targeting_automation: {
-        advantage_audience: targeting.advantageAudience !== false ? 1 : 0,
+        advantage_audience: effectiveAdvantageAudience,
       },
     };
     if (targeting.gender === 'FEMALE') {
@@ -1069,13 +1098,15 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     if (!adSetRes.ok || !adSetData?.id) {
       const detailedErr = formatMetaGraphError('[Bước 2/4: Tạo AdSet]', adSetData, adSetRes.status);
       console.error('[META_ADS_STEP2_ADSET_ERROR]', JSON.stringify(adSetData));
+      // Cleanup orphan Campaign so Meta Ads Manager has zero empty trash campaigns
+      const cleaned = await cleanupOrphanMetaCampaign(metaCampaignId, accessToken);
       await prisma.adCampaignDraft.update({
         where: { id: draft.id },
-        data: { status: 'FAILED', metaCampaignId, metaError: detailedErr },
+        data: { status: 'FAILED', metaCampaignId: null, metaAdSetId: null, metaError: detailedErr },
       });
       return {
         ok: false,
-        error: `Đã tạo Campaign (${metaCampaignId}) nhưng ${detailedErr}`,
+        error: `${detailedErr}${cleaned ? ' (Đã tự động xóa Campaign rỗng vừa tạo trên Meta Ads Manager.)' : ''}`,
       };
     }
     const metaAdSetId = String(adSetData.id);
@@ -1178,13 +1209,14 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     }
 
     if (createdAdIds.length === 0 && step4Errors.length > 0) {
-      const combinedErr = `Đã tạo Campaign (${metaCampaignId}) & AdSet (${metaAdSetId}) ở trạng thái PAUSED, nhưng ${step4Errors[0]}`;
+      const cleaned = await cleanupOrphanMetaCampaign(metaCampaignId, accessToken);
+      const combinedErr = `${step4Errors[0]}${cleaned ? ' (Đã tự động xóa Campaign rỗng vừa tạo trên Meta Ads Manager.)' : ''}`;
       await prisma.adCampaignDraft.update({
         where: { id: draft.id },
         data: {
-          status: 'PUSHED_PAUSED',
-          metaCampaignId,
-          metaAdSetId,
+          status: 'FAILED',
+          metaCampaignId: null,
+          metaAdSetId: null,
           metaAdIds: [],
           metaError: combinedErr,
         },
@@ -1214,10 +1246,13 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       metaAdIds: createdAdIds,
     };
   } catch (err: any) {
+    if (createdMetaCampaignId) {
+      await cleanupOrphanMetaCampaign(createdMetaCampaignId, accessToken);
+    }
     const msg = err?.message || 'Lỗi mạng khi đẩy chiến dịch lên Meta Marketing API.';
     await prisma.adCampaignDraft.update({
       where: { id: draft.id },
-      data: { status: 'FAILED', metaError: msg },
+      data: { status: 'FAILED', metaCampaignId: null, metaAdSetId: null, metaError: msg },
     });
     return { ok: false, error: msg };
   }
