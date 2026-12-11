@@ -25,6 +25,10 @@ import {
   sanitizeRoboticCaptionsInMarkdown,
   selectUniqueBlogMedia,
 } from '@/lib/blog-media-selector';
+import {
+  BLOG_EDITORIAL_CATEGORY_NAMES,
+  normalizeBlogCategory,
+} from '@/lib/blog-categories';
 
 export const DEFAULT_BLOG_TARGET_KEYWORDS = [
   'chụp ảnh cưới',
@@ -53,37 +57,37 @@ const EDITORIAL_ANGLE_TEMPLATES = [
   // 1. Nghệ Thuật Phóng Sự Cưới (6 góc nhìn)
   {
     id: 'documentary-emotional-arc',
-    category: 'Nghệ Thuật Phóng Sự Cưới',
+    category: 'Phóng Sự Cưới',
     angle:
       'Nghệ thuật kể chuyện phóng sự cưới theo mạch cảm xúc từ sáng sớm lễ gia tiên đến khoảnh khắc first dance tiệc tối — cách giữ nhịp tự nhiên không cắt ngang cảm xúc thật.',
   },
   {
     id: 'documentary-vs-traditional',
-    category: 'Nghệ Thuật Phóng Sự Cưới',
+    category: 'Phóng Sự Cưới',
     angle:
       'Phân biệt chuyên sâu Phóng sự cưới và Chụp ảnh cưới truyền thống: cách kết hợp 2 ekip để vừa làm hài lòng ông bà hai họ vừa có bộ ảnh điện ảnh giàu chiều sâu.',
   },
   {
     id: 'candid-shy-couples',
-    category: 'Nghệ Thuật Phóng Sự Cưới',
+    category: 'Phóng Sự Cưới',
     angle:
       'Giải mã tâm lý cặp đôi ngại ống kính: 7 kỹ thuật dẫn dắt chuyển động tự nhiên giúp cô dâu chú rể quên đi máy ảnh và tỏa sáng theo đúng cá tính thật.',
   },
   {
     id: 'unseen-family-moments',
-    category: 'Nghệ Thuật Phóng Sự Cưới',
+    category: 'Phóng Sự Cưới',
     angle:
       'Những khoảnh khắc đắt giá dễ bị bỏ lỡ trong ngày cưới: ánh mắt cha mẹ lúc trao của hồi môn, cái ôm của bạn thân và nghệ thuật quan sát đa góc máy.',
   },
   {
     id: 'evening-reception-lighting',
-    category: 'Nghệ Thuật Phóng Sự Cưới',
+    category: 'Phóng Sự Cưới',
     angle:
       'Kỹ thuật kiểm soát ánh sáng tiệc cưới tối tại nhà hàng & khách sạn 5 sao TP.HCM: giữ màu da tự nhiên dưới đèn sân khấu LED phức tạp và ánh nến ấm.',
   },
   {
     id: 'timeless-color-grading',
-    category: 'Nghệ Thuật Phóng Sự Cưới',
+    category: 'Phóng Sự Cưới',
     angle:
       'Tư duy phối màu bền vững theo năm tháng (Timeless Editorial Grading): vì sao tông màu trung thực, giàu sắc độ da luôn đẹp nguyên vẹn sau 10–20 năm.',
   },
@@ -91,37 +95,37 @@ const EDITORIAL_ANGLE_TEMPLATES = [
   // 2. Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM (6 góc nhìn)
   {
     id: 'saigon-golden-hour-map',
-    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    category: 'Địa Điểm & Ánh Sáng',
     angle:
       'Bản đồ ánh sáng giờ vàng (06h00–08h00 & 16h00–17h30) tại TP.HCM: cách chọn góc nắng xiên cho kiến trúc Đông Dương, Thảo Điền, Thủ Thiêm và khu trung tâm Quận 1.',
   },
   {
     id: 'saigon-rainy-season-backup',
-    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    category: 'Địa Điểm & Ánh Sáng',
     angle:
       'Kinh nghiệm chụp ảnh cưới mùa mưa TP.HCM (tháng 5–11): nghệ thuật tận dụng ánh sáng mây khuếch tán mềm mịn, mặt đường phản chiếu và phương án dự phòng studio mượt mà.',
   },
   {
     id: 'minimalist-studio-light',
-    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    category: 'Địa Điểm & Ánh Sáng',
     angle:
       'Nghệ thuật ánh sáng trong Studio tối giản chuẩn Hàn Quốc & Editorial: cách đánh đèn mềm tạo khối gương mặt, tôn chất liệu váy cưới satin/ren và giữ nét thanh thoát.',
   },
   {
     id: 'indochine-heritage-saigon',
-    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    category: 'Địa Điểm & Ánh Sáng',
     angle:
       'Chụp ảnh cưới phong cách kiến trúc Đông Dương & Sài Gòn cổ điển: cách chọn khung giờ vắng người, phối màu trang phục hài hòa tường vàng – cửa chớp gỗ xanh.',
   },
   {
     id: 'saigon-to-dalat-prewedding',
-    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    category: 'Địa Điểm & Ánh Sáng',
     angle:
       'So sánh chụp Pre-wedding tại TP.HCM và ngoại cảnh Đà Lạt / Hồ Tràm: phân tích ánh sáng, thể lực di chuyển, số lượng concept và cách tối ưu 1 ngày bấm máy.',
   },
   {
     id: 'film-studio-indoor-guide',
-    category: 'Địa Điểm & Ánh Sáng Chụp Ảnh Cưới TPHCM',
+    category: 'Địa Điểm & Ánh Sáng',
     angle:
       'Kinh nghiệm chọn phim trường chụp ảnh cưới tại TP.HCM không bị sến: cách lọc góc kiến trúc tối giản, tránh bối cảnh rườm rà và tận dụng cửa sổ nắng tự nhiên.',
   },
@@ -129,31 +133,31 @@ const EDITORIAL_ANGLE_TEMPLATES = [
   // 3. Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống (5 góc nhìn)
   {
     id: 'gia-tien-ceremony-timeline',
-    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    category: 'Lễ Gia Tiên',
     angle:
       'Kịch bản & lịch trình Lễ Gia Tiên chuẩn mực 3 miền tại TP.HCM: phân bổ thời gian từng nghi thức (rước dâu, dâng hương, trao nữ trang) để ekip phóng sự bắt trọn mọi cảm xúc.',
   },
   {
     id: 'ao-dai-fabrics-for-camera',
-    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    category: 'Lễ Gia Tiên',
     angle:
       'Bí quyết chọn chất liệu Áo Dài cưới ăn ảnh nhất (lụa tơ tằm, gấm hoa nổi, organza thêu tay) và cách phối màu đồng điệu giữa cô dâu, chú rể và hai bên gia đình.',
   },
   {
     id: 'gia-tien-home-lighting',
-    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    category: 'Lễ Gia Tiên',
     angle:
       'Cách sắp xếp bàn thờ gia tiên, phông nền và ánh sáng nhà phố nhỏ tại TP.HCM sao cho khung hình Lễ Vu Quy vẫn thoáng đãng, trang trọng và sang trọng như tạp chí.',
   },
   {
     id: 'family-dresscode-harmony',
-    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    category: 'Lễ Gia Tiên',
     angle:
       'Nghệ thuật phối bảng màu trang phục cho cha mẹ hai họ và đội bưng quả: tránh lệch tông, tránh chói màu khi lên ảnh phóng sự gia tiên.',
   },
   {
     id: 'traditional-modern-ao-dai-shoot',
-    category: 'Cẩm Nang Lễ Gia Tiên & Áo Dài Truyền Thống',
+    category: 'Lễ Gia Tiên',
     angle:
       'Chụp bộ ảnh Áo Dài cưới Pre-wedding mang hơi thở di sản đương đại: từ dáng tay cầm hoa sen/lan hồ điệp đến cách tạo dáng thanh lịch không cứng nhắc.',
   },
@@ -161,31 +165,31 @@ const EDITORIAL_ANGLE_TEMPLATES = [
   // 4. Định Hình Concept & Trang Phục Cô Dâu Chú Rể (5 góc nhìn)
   {
     id: 'haute-couture-dress-silhouette',
-    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    category: 'Concept & Trang Phục',
     angle:
       'Cách chọn phom dáng váy cưới Haute Couture (A-line, đuôi cá, satin tối giản, mikado) theo vóc dáng cô dâu và độ tương thích với từng bối cảnh chụp.',
   },
   {
     id: 'groom-bespoke-suit-guide',
-    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    category: 'Concept & Trang Phục',
     angle:
       'Cẩm nang chọn Vest / Tuxedo cho chú rể chuẩn quý ông: độ dài tay áo, ve áo satin, chất liệu wool thoáng mát và sự đồng điệu thị giác bên cạnh váy cưới cô dâu.',
   },
   {
     id: 'bridal-makeup-photogenic',
-    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    category: 'Concept & Trang Phục',
     angle:
       'Trang điểm cô dâu ăn ảnh dưới ánh sáng tự nhiên & đèn flash: vì sao lớp nền trong suốt, bảng màu đất – đào tinh tế luôn vượt trội hơn lối makeup dày phấn.',
   },
   {
     id: 'bridal-bouquet-styling',
-    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    category: 'Concept & Trang Phục',
     angle:
       'Nghệ thuật chọn hoa cưới cầm tay theo tỷ lệ vóc dáng và phong cách váy: từ bó calla lily tối giản, lan hồ điệp rủ đến hoa vườn tự nhiên giàu chất thơ.',
   },
   {
     id: 'editorial-concept-moodboard',
-    category: 'Định Hình Concept & Trang Phục Cô Dâu Chú Rể',
+    category: 'Concept & Trang Phục',
     angle:
       'Cách xây dựng Moodboard cá nhân hóa trước buổi chụp Pre-wedding: biến câu chuyện tình yêu thật của hai bạn thành ngôn ngữ hình ảnh không đụng hàng.',
   },
@@ -193,25 +197,25 @@ const EDITORIAL_ANGLE_TEMPLATES = [
   // 5. Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn (4 góc nhìn)
   {
     id: 'wedding-date-demand-planning',
-    category: 'Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn',
+    category: 'Kinh Nghiệm Cưới',
     angle:
       'Kinh nghiệm chọn ngày chụp & đặt ekip theo Lịch Đỏ – Lịch Xanh mùa cưới: cách tránh quá tải mùa cao điểm cuối năm và giữ lịch nhiếp ảnh gia ưng ý nhất.',
   },
   {
     id: 'prewedding-7day-checklist',
-    category: 'Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn',
+    category: 'Kinh Nghiệm Cưới',
     angle:
       'Checklist 7 ngày vàng trước buổi chụp ảnh cưới: chăm sóc da, thử váy lần cuối, chuẩn bị phụ kiện nhỏ và giấc ngủ để giữ thần thái rạng rỡ nhất.',
   },
   {
     id: 'wedding-day-stress-free-run',
-    category: 'Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn',
+    category: 'Kinh Nghiệm Cưới',
     angle:
       'Bí quyết điều phối lịch trình ngày cưới mượt mà không kiệt sức: phân bổ khoảng đệm 15–20 phút giữa lễ sáng, nghỉ trưa và đón khách tiệc tối.',
   },
   {
     id: 'heirloom-album-and-digital-invite',
-    category: 'Kinh Nghiệm Lên Lịch Trình Ngày Cưới Trọn Vẹn',
+    category: 'Kinh Nghiệm Cưới',
     angle:
       'Từ bộ ảnh Pre-wedding đến thiệp cưới điện tử và album in nghệ thuật: cách đồng bộ thẩm mỹ hình ảnh xuyên suốt hành trình mời khách và lưu giữ kỷ niệm.',
   },
@@ -219,25 +223,25 @@ const EDITORIAL_ANGLE_TEMPLATES = [
   // 6. Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments (4 góc nhìn)
   {
     id: 'behind-the-scenes-plusmoments-craft',
-    category: 'Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments',
+    category: 'Phóng Sự Cưới',
     angle:
       'Hậu trường một ngày bấm máy chuẩn Editorial cùng ekip PlusMoments tại TP.HCM: từ khâu đọc ánh sáng, điều phối cảm xúc đến quy trình hậu kỳ màu da trung thực.',
   },
   {
     id: 'bespoke-wedding-consultation-process',
-    category: 'Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments',
+    category: 'Phóng Sự Cưới',
     angle:
       'Quy trình tư vấn Bespoke tại PlusMoments: cách biến câu chuyện tình yêu và cá tính riêng của từng cặp đôi thành kịch bản hình ảnh độc bản không rập khuôn.',
   },
   {
     id: 'archival-print-and-heirloom-craft',
-    category: 'Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments',
+    category: 'Phóng Sự Cưới',
     angle:
       'Nghệ thuật in ấn album cưới chuẩn bảo tàng (Archival Fine-Art Print): lựa chọn giấy mỹ thuật, bố cục tạp chí và cách bảo quản cuốn sách ảnh bền màu hàng thập kỷ.',
   },
   {
     id: 'cinematic-wedding-storytelling-ethos',
-    category: 'Hậu Trường & Nghệ Thuật Lưu Giữ Ký Ức PlusMoments',
+    category: 'Phóng Sự Cưới',
     angle:
       'Triết lý Quiet Luxury trong nhiếp ảnh cưới hiện đại: vì sao sự tiết chế, ánh sáng thật và cảm xúc tự nhiên luôn chạm sâu hơn mọi hiệu ứng cầu kỳ.',
   },
@@ -790,6 +794,27 @@ ${inlinePhotos
               temperature: 0.75,
               maxOutputTokens: 8192,
               responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  title: { type: 'STRING' },
+                  slug: { type: 'STRING' },
+                  summary: { type: 'STRING' },
+                  metaTitle: { type: 'STRING' },
+                  metaDescription: { type: 'STRING' },
+                  category: {
+                    type: 'STRING',
+                    enum: [...BLOG_EDITORIAL_CATEGORY_NAMES],
+                  },
+                  keywords: {
+                    type: 'ARRAY',
+                    items: { type: 'STRING' },
+                  },
+                  readingMinutes: { type: 'INTEGER' },
+                  content: { type: 'STRING' },
+                },
+                required: ['title', 'summary', 'category', 'content'],
+              },
             },
           }),
           signal: AbortSignal.timeout(90000),
@@ -913,7 +938,7 @@ ${photoBlocks[3] || ''}`,
       content: finalContent,
       coverImage: coverPhoto.url,
       author: 'PlusMoments Editorial Team',
-      category: String(parsed.category || chosenAngle.category || 'Cẩm nang cưới').trim(),
+      category: normalizeBlogCategory(parsed.category || chosenAngle.category, finalTitle),
       readingMinutes: computedReadingMinutes,
       published: shouldPublish,
       publishedAt: new Date(),

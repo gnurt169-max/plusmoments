@@ -2,6 +2,8 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { getCachedBlogs, getCachedSystemSettings } from '@/lib/cached-queries';
 import { ensureBlogCoversDeduplicatedOnce } from '@/lib/blog-media-selector';
+import { normalizeBlogCategory } from '@/lib/blog-categories';
+import { ensureBlogCategoriesConsolidatedOnce } from '@/lib/blog-categories-server';
 import { BreadcrumbJsonLd } from '@/components/seo/JsonLdSchema';
 import { BlogMagazineHub } from '@/components/blog/BlogMagazineHub';
 import type { BlogCardData } from '@/components/blog/BlogCard';
@@ -66,7 +68,10 @@ export default async function BlogPage({
 }: {
   searchParams?: { category?: string };
 }) {
-  await ensureBlogCoversDeduplicatedOnce();
+  await Promise.all([
+    ensureBlogCoversDeduplicatedOnce(),
+    ensureBlogCategoriesConsolidatedOnce(),
+  ]);
 
   const [posts, settings] = await Promise.all([
     getCachedBlogs(),
@@ -81,7 +86,7 @@ export default async function BlogPage({
     title: post.title,
     summary: post.summary,
     coverImage: post.coverImage,
-    category: post.category,
+    category: normalizeBlogCategory(post.category, post.title),
     author: post.author,
     publishedAt: post.publishedAt ? new Date(post.publishedAt).toISOString() : null,
     createdAt: post.createdAt ? new Date(post.createdAt).toISOString() : null,

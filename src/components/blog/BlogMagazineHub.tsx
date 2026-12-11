@@ -6,10 +6,15 @@ import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { BlogCard, BlogCardData, formatMagazineDate } from '@/components/blog/BlogCard';
+import {
+  BLOG_EDITORIAL_CATEGORIES,
+  normalizeBlogCategory,
+  resolveBlogCategoryFilter,
+} from '@/lib/blog-categories';
 
 const LUXURY_EASE = [0.22, 1, 0.36, 1] as const;
 const PAGE_SIZE = 9;
-const ALL_CATEGORY = 'Tất Cả';
+const ALL_CATEGORY = 'Tất cả';
 
 interface BlogMagazineHubProps {
   posts: BlogCardData[];
@@ -26,35 +31,31 @@ function normalizeSearchText(value: string): string {
 }
 
 export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps) {
-  // Build dynamic categories with counts from real database posts
+  // Build strictly the 5 canonical SEO Editorial Pillars with live post counts
   const categoryItems = useMemo(() => {
     const counts = new Map<string, number>();
-    const order: string[] = [];
 
     for (const post of posts) {
-      const cat = post.category?.trim();
-      if (!cat) continue;
-      if (!counts.has(cat)) {
-        order.push(cat);
-      }
-      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+      const pillar = normalizeBlogCategory(post.category, post.title);
+      counts.set(pillar, (counts.get(pillar) ?? 0) + 1);
     }
 
     return [
-      { name: ALL_CATEGORY, count: posts.length },
-      ...order.map((name) => ({ name, count: counts.get(name) ?? 0 })),
+      { name: ALL_CATEGORY, slug: 'all', count: posts.length },
+      ...BLOG_EDITORIAL_CATEGORIES.map((pillar) => ({
+        name: pillar.name,
+        slug: pillar.slug,
+        count: counts.get(pillar.name) ?? 0,
+      })),
     ];
   }, [posts]);
 
-  // Resolve initialCategory against real categories (case-insensitive)
+  // Resolve initialCategory against the 5 canonical pillars (accepts both slug and name)
   const resolvedInitialCategory = useMemo(() => {
     if (!initialCategory) return ALL_CATEGORY;
-    const normalizedTarget = initialCategory.trim().toLowerCase();
-    const matched = categoryItems.find(
-      (item) => item.name.trim().toLowerCase() === normalizedTarget
-    );
-    return matched ? matched.name : ALL_CATEGORY;
-  }, [initialCategory, categoryItems]);
+    const matchedPillar = resolveBlogCategoryFilter(initialCategory);
+    return matchedPillar || ALL_CATEGORY;
+  }, [initialCategory]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>(resolvedInitialCategory);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -66,15 +67,15 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
 
   const filteredPosts = useMemo(() => {
     return posts.filter((post) => {
+      const postPillar = normalizeBlogCategory(post.category, post.title);
       const matchesCategory =
-        selectedCategory === ALL_CATEGORY ||
-        (post.category?.trim() || '').toLowerCase() === selectedCategory.trim().toLowerCase();
+        selectedCategory === ALL_CATEGORY || postPillar === selectedCategory;
 
       if (!matchesCategory) return false;
       if (!normalizedQuery) return true;
 
       const haystack = normalizeSearchText(
-        [post.title, post.summary || '', post.category || '', post.author || ''].join(' ')
+        [post.title, post.summary || '', postPillar, post.author || ''].join(' ')
       );
       return haystack.includes(normalizedQuery);
     });
@@ -114,10 +115,10 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
       : '/placeholder.jpg';
 
   return (
-    <div className="bg-[#FAF7F2] text-[#1C1917] pt-32 md:pt-36 pb-24 md:pb-32">
+    <div className="bg-[#FAF7F2] text-[#1C1917] pt-28 md:pt-32 pb-24 md:pb-32">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* =====================================================================
-            TIER 1 — EDITORIAL MASTHEAD HEADER
+            TIER 1 — COMPACT EDITORIAL MASTHEAD HEADER (ABOVE-THE-FOLD OPTIMIZED)
         ===================================================================== */}
         <header className="text-center max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-3 text-[11px] sm:text-xs font-sans uppercase tracking-[0.24em] text-[#A68256] font-medium">
@@ -126,34 +127,30 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
             <span className="w-7 h-px bg-[#D4B996]" aria-hidden="true" />
           </div>
 
-          <h1 className="mt-5 font-serif text-4xl sm:text-5xl lg:text-[3.5rem] font-normal leading-[1.12] tracking-tight text-[#1C1917]">
+          <h1 className="mt-3.5 font-serif text-3xl sm:text-5xl lg:text-[3.1rem] font-normal leading-[1.12] tracking-tight text-[#1C1917]">
             Cẩm Nang Cưới{' '}
             <em className="italic font-normal text-[#A68256]">PlusMoments</em>
           </h1>
 
-          <p className="mt-5 text-sm sm:text-[15px] text-[#57534E] font-light leading-[1.78] max-w-[62ch] mx-auto">
+          <p className="mt-3 text-sm sm:text-[15px] text-[#57534E] font-light leading-[1.72] max-w-[60ch] mx-auto">
             Ấn phẩm biên tập chuyên sâu về ánh sáng điện ảnh, địa điểm chụp ảnh cưới tuyệt mỹ, định hình phong cách và kinh nghiệm chuẩn bị hôn lễ trọn vẹn cảm xúc.
-          </p>
-
-          <p className="mt-5 text-[11px] uppercase tracking-[0.2em] text-[#8C8275] font-medium">
-            {posts.length} Bài Biên Tập Chuyên Sâu <span className="mx-1.5 text-[#A68256]">•</span> Cập Nhật Hằng Ngày
           </p>
         </header>
 
         {/* Double Editorial Rule (Classic Print Magazine Masthead Divider) */}
-        <div className="mt-9 space-y-[3px]" aria-hidden="true">
+        <div className="mt-6 space-y-[3px]" aria-hidden="true">
           <div className="h-px w-full bg-[#A68256]/35" />
           <div className="h-px w-full bg-[#A68256]/15" />
         </div>
 
         {/* =====================================================================
-            TIER 2 — CURATED CATEGORY FILTER & INSTANT SEARCH BAR
+            TIER 2 — SINGLE-ROW 5-PILLAR EDITORIAL FILTER & INSTANT SEARCH BAR
         ===================================================================== */}
-        <div className="py-6 border-b border-[#A68256]/20 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          {/* Dynamic Category Pills with Smooth Framer Motion layoutId */}
+        <div className="py-4 border-b border-[#A68256]/20 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+          {/* 5 Editorial Pillars Single-Row Tabs with Smooth Framer Motion layoutId */}
           <nav
             aria-label="Lọc chuyên mục Cẩm Nang Cưới"
-            className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory px-5 -mx-5 sm:px-6 sm:-mx-6 lg:mx-0 lg:px-0 pb-1 lg:pb-0 lg:flex-wrap"
+            className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar snap-x snap-mandatory px-4 -mx-4 sm:px-6 sm:-mx-6 xl:mx-0 xl:px-0 pb-0.5 xl:pb-0"
           >
             {categoryItems.map((item) => {
               const isActive = selectedCategory === item.name;
@@ -163,23 +160,23 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   type="button"
                   onClick={() => handleSelectCategory(item.name)}
                   aria-pressed={isActive}
-                  className={`relative shrink-0 snap-start whitespace-nowrap min-h-[44px] lg:min-h-0 px-4 py-2 rounded-full text-xs tracking-[0.12em] uppercase transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] ${
+                  className={`relative shrink-0 snap-start whitespace-nowrap min-h-[40px] xl:min-h-0 px-3.5 py-2 rounded-full text-[13px] tracking-wide transition-colors duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] ${
                     isActive
                       ? 'text-[#FAF7F2] font-medium'
-                      : 'text-[#57534E] hover:text-[#1C1917] border border-[#A68256]/25 bg-[#FDFBF7]/75 hover:border-[#A68256]/55'
+                      : 'text-[#57534E] hover:text-[#1C1917] border border-[#A68256]/22 bg-[#FDFBF7]/80 hover:border-[#A68256]/55'
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="blogHubActiveCategory"
-                      transition={{ duration: 0.42, ease: LUXURY_EASE }}
+                      transition={{ duration: 0.38, ease: LUXURY_EASE }}
                       className="absolute inset-0 rounded-full bg-[#1C1917] -z-0"
                     />
                   )}
                   <span className="relative z-10 inline-flex items-center gap-1.5">
                     <span>{item.name}</span>
                     <span
-                      className={`text-[10px] font-normal ${
+                      className={`text-[11px] font-normal ${
                         isActive ? 'text-[#D4B996]' : 'text-[#8C8275]'
                       }`}
                     >
@@ -191,8 +188,8 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
             })}
           </nav>
 
-          {/* Instant Search Input */}
-          <div className="relative w-full lg:w-80 xl:w-[350px] shrink-0">
+          {/* Compact Instant Search Input on the same single row */}
+          <div className="relative w-full xl:w-64 shrink-0">
             <Search
               className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A68256]"
               aria-hidden="true"

@@ -5,6 +5,8 @@ import { requirePermission } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 import DOMPurify from 'isomorphic-dompurify';
 import { regenerateLlmsTxt } from '@/lib/llms-generator';
+import { normalizeBlogCategory } from '@/lib/blog-categories';
+import { ensureBlogCategoriesConsolidatedOnce } from '@/lib/blog-categories-server';
 
 const ALLOWED_BLOG_FIELDS = [
   'title',
@@ -26,6 +28,7 @@ const ALLOWED_BLOG_FIELDS = [
 
 export async function GET(request: Request) {
   try {
+    await ensureBlogCategoriesConsolidatedOnce();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -111,7 +114,7 @@ export async function POST(request: Request) {
         coverImage,
         author: author || session.fullName || 'PlusMoments Editorial',
         ...(session.userId ? { authorUser: { connect: { id: session.userId } } } : {}),
-        category: category || 'Cẩm nang cưới',
+        category: normalizeBlogCategory(category, title),
         readingMinutes: Number(readingMinutes) || 4,
         published: published ?? true,
         metaTitle: metaTitle || null,
@@ -148,6 +151,7 @@ export async function POST(request: Request) {
     revalidatePath('/bang-gia', 'page');
     revalidatePath('/blog', 'page');
     revalidatePath('/cam-nang', 'page');
+    revalidatePath('/sitemap.xml');
     if (post.slug) {
       revalidatePath(`/blog/${post.slug}`, 'page');
       revalidatePath(`/cam-nang/${post.slug}`, 'page');
@@ -224,6 +228,12 @@ export async function PUT(request: Request) {
 
     if (rawFields.slug) {
       updateData.slug = String(rawFields.slug).trim().toLowerCase().replace(/\s+/g, '-');
+    }
+    if (updateData.category !== undefined) {
+      updateData.category = normalizeBlogCategory(
+        updateData.category,
+        updateData.title || undefined
+      );
     }
     if (updateData.content) {
       updateData.content = DOMPurify.sanitize(updateData.content);
@@ -357,6 +367,7 @@ export async function DELETE(request: Request) {
     revalidatePath('/bang-gia', 'page');
     revalidatePath('/blog', 'page');
     revalidatePath('/cam-nang', 'page');
+    revalidatePath('/sitemap.xml');
     if (deleted.slug) {
       revalidatePath(`/blog/${deleted.slug}`, 'page');
       revalidatePath(`/cam-nang/${deleted.slug}`, 'page');

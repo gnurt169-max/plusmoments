@@ -33,6 +33,11 @@ import { SingleImagePicker } from '@/components/admin/ImageFieldPicker';
 import { MediaLibraryPickerModal } from '@/components/admin/MediaLibraryPickerModal';
 import { FacebookPostGeneratorModal, FacebookPostData } from '@/components/admin/FacebookPostGeneratorModal';
 import { GoogleDriveVideoManager } from '@/components/admin/GoogleDriveVideoManager';
+import {
+  BLOG_EDITORIAL_CATEGORIES,
+  DEFAULT_BLOG_CATEGORY,
+  normalizeBlogCategory,
+} from '@/lib/blog-categories';
 import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 
 interface PackageOption {
@@ -174,7 +179,7 @@ export default function AdminBlogPage() {
     packageId: '',
     relatedAlbumIds: [],
     author: 'PlusMoments Editorial',
-    category: '',
+    category: DEFAULT_BLOG_CATEGORY,
     readingMinutes: 4,
     published: true,
     metaTitle: '',
@@ -462,7 +467,7 @@ export default function AdminBlogPage() {
       packageId: '',
       relatedAlbumIds: [],
       author: 'PlusMoments Editorial',
-      category: existingBlogCategories[0] || '',
+      category: DEFAULT_BLOG_CATEGORY,
       readingMinutes: 4,
       published: true,
       metaTitle: '',
@@ -494,7 +499,7 @@ export default function AdminBlogPage() {
       packageId: post.packageId || '',
       relatedAlbumIds: Array.isArray(post.relatedAlbumIds) ? post.relatedAlbumIds : [],
       author: post.author,
-      category: post.category,
+      category: normalizeBlogCategory(post.category, post.title),
       readingMinutes: post.readingMinutes,
       published: post.published,
       metaTitle: post.metaTitle || '',
@@ -510,7 +515,7 @@ export default function AdminBlogPage() {
       title: post.title,
       slug: post.slug,
       type: 'BLOG',
-      category: post.category,
+      category: normalizeBlogCategory(post.category, post.title),
       author: post.author,
       summary: post.summary,
       content: post.content,
@@ -799,7 +804,7 @@ export default function AdminBlogPage() {
           slug: resData.slug || prev.slug,
           summary: resData.excerpt || prev.summary,
           content: resData.content || prev.content,
-          category: resData.category || prev.category,
+          category: resData.category ? normalizeBlogCategory(resData.category, resData.title || prev.title) : prev.category,
           metaTitle: resData.seoTitle || prev.metaTitle,
           metaDescription: resData.seoDescription || prev.metaDescription,
           postImages: updatedImages,
@@ -1597,20 +1602,18 @@ export default function AdminBlogPage() {
               <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
                 Chuyên Mục <span className="text-luxury-600">*</span>
               </label>
-              <input
-                type="text"
+              <select
                 required
-                list="blog-categories"
-                value={formData.category}
+                value={normalizeBlogCategory(formData.category, formData.title)}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                placeholder="Ví dụ: Cẩm nang cưới, Kinh nghiệm cưới..."
-                className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400"
-              />
-              <datalist id="blog-categories">
-                {existingBlogCategories.map((cat) => (
-                  <option key={cat} value={cat} />
+                className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 cursor-pointer"
+              >
+                {BLOG_EDITORIAL_CATEGORIES.map((pillar) => (
+                  <option key={pillar.slug} value={pillar.name}>
+                    {pillar.name}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </div>
 
             <div>
