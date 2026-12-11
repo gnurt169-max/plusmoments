@@ -23,10 +23,13 @@ export interface AdsTargetingConfig {
   ageMin: number;
   ageMax: number;
   location: string;
+  locationKey?: string;
   radiusKm: number;
+  gender?: 'ALL' | 'FEMALE' | 'MALE';
   interests: string[];
   placements: string[];
   excludedPlacements?: string[];
+  advantageAudience?: boolean;
   curatedPhotos?: CuratedAdPhoto[];
 }
 
@@ -610,6 +613,7 @@ export async function generateAiAdCampaignPlan(input: {
   customNote?: string | null;
   imageCount: number;
   curatedPhotos?: CuratedAdPhoto[];
+  targetingInput?: Partial<AdsTargetingConfig>;
 }): Promise<{ plan: GeneratedAdCampaignPlan; model: string; packageName: string }> {
   const [pkg, creds] = await Promise.all([
     input.packageId
@@ -652,6 +656,27 @@ KỶ LUẬT THƯƠNG HIỆU HAUTE COUTURE (BẮT BUỘC):
 5. Tạo đúng 3 câu hỏi mở đầu Messenger (Icebreakers) ngắn gọn, tự nhiên để cô dâu chú rể chạm 1 lần hỏi bảng giá & lịch trống ngay.
 6. Đưa ra lời khuyên phân bổ ngân sách sắc bén dựa trên tổng ngân sách ${input.totalBudgetVnd.toLocaleString('vi-VN')}đ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).`;
 
+  const tIn = input.targetingInput || {};
+  const targetAgeMin = Math.max(18, Math.min(65, Number(tIn.ageMin) || 24));
+  const targetAgeMax = Math.max(targetAgeMin, Math.min(65, Number(tIn.ageMax) || 34));
+  const targetLocation = String(tIn.location || 'TP.HCM + Bán kính 20km').trim();
+  const targetLocationKey = String(tIn.locationKey || 'hcm_20km').trim();
+  const targetRadiusKm = Number(tIn.radiusKm ?? 20);
+  const targetGender: 'ALL' | 'FEMALE' | 'MALE' =
+    tIn.gender === 'FEMALE' || tIn.gender === 'MALE' ? tIn.gender : 'ALL';
+  const targetInterests =
+    Array.isArray(tIn.interests) && tIn.interests.length > 0
+      ? tIn.interests.map(String)
+      : ['Mới đính hôn (Newly Engaged)', 'Váy cưới & Trang phục cưới', 'Tiệc cưới & Nhà hàng tiệc cưới'];
+  const targetAdvantageAudience = tIn.advantageAudience !== false;
+
+  const genderLabel =
+    targetGender === 'FEMALE'
+      ? 'Chỉ Nữ (Cô dâu — viết góc nhìn chạm đúng cảm xúc cô dâu, váy cưới, ánh sáng tôn da)'
+      : targetGender === 'MALE'
+      ? 'Chỉ Nam (Chú rể — viết góc nhìn tinh tế, gọn gàng, chủ động lo chu toàn ngày cưới)'
+      : 'Tất cả (Nam & Nữ — cặp đôi chuẩn bị cưới)';
+
   const photoContextBlock =
     input.curatedPhotos && input.curatedPhotos.length > 0
       ? `\nBỘ 4 ẢNH THỰC TẾ SẼ HIỂN THỊ TRONG BÀI QUẢNG CÁO (TRÍCH TỪ KNOWLEDGE CHUNKS — CAPTION PHẢI MÔ TẢ ĂN KHỚP TỰ NHIÊN VỚI ĐÚNG BỐI CẢNH 4 ẢNH NÀY):\n${input.curatedPhotos
@@ -666,11 +691,17 @@ KỶ LUẬT THƯƠNG HIỆU HAUTE COUTURE (BẮT BUỘC):
 - Mục tiêu: ${objectiveLabel}
 - Tổng ngân sách: ${input.totalBudgetVnd.toLocaleString('vi-VN')} VNĐ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')} VNĐ/ngày)
 - Số ảnh quảng cáo: ${input.imageCount} ảnh
-- ${packageContext}${photoContextBlock}
+- ${packageContext}
+- ĐỐI TƯỢNG & NHÂN KHẨU HỌC ĐÃ CHỌN (BẮT BUỘC VIẾT CAPTION & ICEBREAKERS KHỚP ĐÚNG TỆP NÀY):
+  + Khu vực: ${targetLocation}
+  + Độ tuổi: ${targetAgeMin} – ${targetAgeMax} tuổi
+  + Giới tính: ${genderLabel}
+  + Sở thích & Nhân khẩu học: ${targetInterests.join(', ')}
+  + Advantage+ Audience: ${targetAdvantageAudience ? 'Bật (Mở rộng đối tượng tương tự)' : 'Tắt (Khóa chặt tệp mục tiêu)'}${photoContextBlock}
 - Địa chỉ Studio: ${creds.setting?.studioAddress || '31 Hùng Vương, Phường An Đông, TP.HCM'} • Hotline/Zalo: ${creds.setting?.hotlineDisplay || '0903.768.871'}
 ${input.customNote?.trim() ? `- Ghi chú thêm từ Admin: ${input.customNote.trim()}` : ''}
 
-Hãy trả về JSON chuẩn theo schema (lưu ý: nội dung Primary Text của Biến thể A và Biến thể B phải ăn khớp tự nhiên với bối cảnh thật của bộ 4 ảnh trên).`;
+Hãy trả về JSON chuẩn theo schema (lưu ý: nội dung Primary Text của Biến thể A và Biến thể B phải ăn khớp tự nhiên với bối cảnh thật của bộ 4 ảnh trên và đúng nhân khẩu học đã chọn).`;
 
   const responseSchema = {
     type: 'OBJECT',
@@ -732,16 +763,16 @@ Hãy trả về JSON chuẩn theo schema (lưu ý: nội dung Primary Text của
         `Với ngân sách ~${dailyBudget.toLocaleString('vi-VN')}đ/ngày, khuyến nghị gom vào 1 Ad Set duy nhất chạy song song 2 biến thể A/B để thuật toán Meta tối ưu chi phí mỗi tin nhắn trong 48 giờ đầu.`
     ).trim(),
     targeting: {
-      ageMin: Number(parsed.targeting?.ageMin) || 24,
-      ageMax: Number(parsed.targeting?.ageMax) || 34,
-      location: String(parsed.targeting?.location || 'TP. Hồ Chí Minh').trim(),
-      radiusKm: Number(parsed.targeting?.radiusKm) || 20,
-      interests:
-        Array.isArray(parsed.targeting?.interests) && parsed.targeting.interests.length > 0
-          ? parsed.targeting.interests.map(String)
-          : ['Mới đính hôn', 'Váy cưới', 'Tiệc cưới'],
+      ageMin: targetAgeMin,
+      ageMax: targetAgeMax,
+      location: targetLocation,
+      locationKey: targetLocationKey,
+      radiusKm: targetRadiusKm,
+      gender: targetGender,
+      interests: targetInterests,
       placements: ['Facebook Feed', 'Instagram Feed', 'Instagram Reels'],
       excludedPlacements: ['Audience Network', 'Messenger Stories'],
+      advantageAudience: targetAdvantageAudience,
     },
     variantA: {
       label: String(parsed.variantA?.label || 'Biến thể A — Album 4 Ảnh Cảm Xúc').trim(),
@@ -909,30 +940,54 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     }
     const metaCampaignId = String(campData.id);
 
-    // 2. Create Single AdSet (STRICTLY PAUSED, Feed & IG Reels only — zero Audience Network)
+    // 2. Create Single AdSet (STRICTLY PAUSED, Feed & IG Reels only — synced Demographics & Advantage+ Audience)
+    const locKey = String(targeting.locationKey || 'hcm_20km');
+    const geoLocations =
+      locKey === 'vietnam'
+        ? { countries: ['VN'] }
+        : locKey === 'dalat'
+        ? { cities: [{ key: '2545724', radius: 25, distance_unit: 'kilometer' }] }
+        : locKey === 'vungtau'
+        ? { cities: [{ key: '2547961', radius: 25, distance_unit: 'kilometer' }] }
+        : locKey === 'bd_dn'
+        ? { cities: [{ key: '2546461', radius: 50, distance_unit: 'kilometer' }] }
+        : locKey === 'hcm_all'
+        ? { cities: [{ key: '2546461', radius: 40, distance_unit: 'kilometer' }] }
+        : {
+            cities: [
+              {
+                key: '2546461', // Ho Chi Minh City, Vietnam
+                radius: Number(targeting.radiusKm) || 20,
+                distance_unit: 'kilometer',
+              },
+            ],
+          };
+
+    const metaTargeting: Record<string, any> = {
+      age_min: Number(targeting.ageMin) || 24,
+      age_max: Number(targeting.ageMax) || 34,
+      geo_locations: geoLocations,
+      publisher_platforms: ['facebook', 'instagram'],
+      facebook_positions: ['feed'],
+      instagram_positions: ['stream', 'reels'],
+      targeting_automation: {
+        advantage_audience: targeting.advantageAudience !== false ? 1 : 0,
+      },
+    };
+    if (targeting.gender === 'FEMALE') {
+      metaTargeting.genders = [2];
+    } else if (targeting.gender === 'MALE') {
+      metaTargeting.genders = [1];
+    }
+
     const adSetPayload: Record<string, any> = {
-      name: `${draft.name} — AdSet TP.HCM (${targeting.ageMin || 24}-${targeting.ageMax || 34})`,
+      name: `${draft.name} — ${targeting.location || 'TP.HCM'} (${targeting.ageMin || 24}-${targeting.ageMax || 34})`,
       campaign_id: metaCampaignId,
       daily_budget: Math.max(25_000, draft.dailyBudgetVnd),
       billing_event: 'IMPRESSIONS',
       optimization_goal: optimizationGoal,
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
-      targeting: {
-        age_min: Number(targeting.ageMin) || 24,
-        age_max: Number(targeting.ageMax) || 34,
-        geo_locations: {
-          cities: [
-            {
-              key: '2546461', // Ho Chi Minh City, Vietnam
-              radius: Number(targeting.radiusKm) || 20,
-              distance_unit: 'kilometer',
-            },
-          ],
-        },
-        publisher_platforms: ['facebook', 'instagram'],
-        facebook_positions: ['feed'],
-        instagram_positions: ['stream', 'reels'],
-      },
+      targeting: metaTargeting,
       status: 'PAUSED',
       access_token: accessToken,
     };

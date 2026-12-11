@@ -49,12 +49,33 @@ interface AdsTargeting {
   ageMin: number;
   ageMax: number;
   location: string;
+  locationKey?: string;
   radiusKm: number;
+  gender?: 'ALL' | 'FEMALE' | 'MALE';
   interests: string[];
   placements: string[];
   excludedPlacements?: string[];
+  advantageAudience?: boolean;
   curatedPhotos?: AiCuratedMediaItem[];
 }
+
+const LOCATION_PRESETS = [
+  { key: 'hcm_20km', label: 'TP.HCM + Bán kính 20km', radiusKm: 20 },
+  { key: 'hcm_all', label: 'Toàn bộ TP.HCM', radiusKm: 40 },
+  { key: 'dalat', label: 'Đà Lạt / Lâm Đồng', radiusKm: 25 },
+  { key: 'vungtau', label: 'Vũng Tàu / Bà Rịa', radiusKm: 25 },
+  { key: 'bd_dn', label: 'Bình Dương & Đồng Nai', radiusKm: 50 },
+  { key: 'vietnam', label: 'Toàn quốc', radiusKm: 0 },
+] as const;
+
+const WEDDING_INTEREST_CHIPS = [
+  { id: 'newly_engaged', icon: '💍', label: 'Mới đính hôn (Newly Engaged)' },
+  { id: 'wedding_dress', icon: '👰', label: 'Váy cưới & Trang phục cưới' },
+  { id: 'wedding_venue', icon: '🏛️', label: 'Tiệc cưới & Nhà hàng tiệc cưới' },
+  { id: 'pre_wedding', icon: '📸', label: 'Chụp ảnh cưới & Pre-Wedding' },
+  { id: 'wedding_ring', icon: '💎', label: 'Nhẫn cưới & Trang sức' },
+  { id: 'honeymoon', icon: '✈️', label: 'Trăng mật & Du lịch cặp đôi' },
+] as const;
 
 interface AdVariant {
   label: string;
@@ -152,6 +173,16 @@ export function AdsCopilotClient() {
   const [selectedPackageId, setSelectedPackageId] = useState<string>('');
   const [destinationUrl, setDestinationUrl] = useState<string>('https://plusmoments.vn/bang-gia');
   const [customNote, setCustomNote] = useState<string>('');
+  const [targetLocationKey, setTargetLocationKey] = useState<string>('hcm_20km');
+  const [targetAgeMin, setTargetAgeMin] = useState<number>(24);
+  const [targetAgeMax, setTargetAgeMax] = useState<number>(34);
+  const [targetGender, setTargetGender] = useState<'ALL' | 'FEMALE' | 'MALE'>('ALL');
+  const [targetInterests, setTargetInterests] = useState<string[]>([
+    'Mới đính hôn (Newly Engaged)',
+    'Váy cưới & Trang phục cưới',
+    'Tiệc cưới & Nhà hàng tiệc cưới',
+  ]);
+  const [advantageAudience, setAdvantageAudience] = useState<boolean>(true);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
   const [curatingMedia, setCuratingMedia] = useState(false);
@@ -311,6 +342,8 @@ export function AdsCopilotClient() {
     setGeneratingPlan(true);
     setBanner(null);
     try {
+      const locPreset =
+        LOCATION_PRESETS.find((l) => l.key === targetLocationKey) || LOCATION_PRESETS[0];
       const res = await fetch('/api/admin/ads-copilot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -324,6 +357,16 @@ export function AdsCopilotClient() {
           customNote,
           imageUrls: selectedImages,
           curatedPhotos: activeCuratedPhotos,
+          targeting: {
+            locationKey: locPreset.key,
+            location: locPreset.label,
+            radiusKm: locPreset.radiusKm,
+            ageMin: targetAgeMin,
+            ageMax: targetAgeMax,
+            gender: targetGender,
+            interests: targetInterests,
+            advantageAudience,
+          },
         }),
       });
       const data = await res.json();
@@ -434,9 +477,11 @@ Ngân sách: ${formatVnd(activeDraft.totalBudgetVnd)} / ${activeDraft.durationDa
 URL Đích: ${activeDraft.destinationUrl || `${baseUrl}/bang-gia`}
 
 --- 1. TARGETING ---
-• Độ tuổi: ${t.ageMin} - ${t.ageMax}
-• Khu vực: ${t.location} (+${t.radiusKm}km)
-• Sở thích: ${(t.interests || []).join(', ')}
+• Khu vực: ${t.location}${t.radiusKm ? ` (+${t.radiusKm}km)` : ''}
+• Độ tuổi: ${t.ageMin} - ${t.ageMax} tuổi
+• Giới tính: ${t.gender === 'FEMALE' ? 'Chỉ Nữ (Cô dâu)' : t.gender === 'MALE' ? 'Chỉ Nam (Chú rể)' : 'Tất cả (Nam & Nữ)'}
+• Sở thích & Nhân khẩu học: ${(t.interests || []).join(', ')}
+• Advantage+ Audience: ${t.advantageAudience !== false ? 'Bật' : 'Tắt'}
 • Vị trí hiển thị: ${(t.placements || []).join(', ')} (Loại bỏ Audience Network)
 
 --- 2. BIẾN THỂ A (${activeDraft.variantA.label}) ---
@@ -915,6 +960,153 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                 />
               </div>
 
+              {/* DEMOGRAPHICS & AUDIENCE TARGETING PANEL */}
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-3.5">
+                <div className="flex items-center justify-between border-b border-[#E5DDD0] pb-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8C6D46]">
+                    ✦ Đối Tượng &amp; Nhân Khẩu Học
+                  </span>
+                  <span className="text-[10px] font-mono text-[#78716C]">
+                    {targetAgeMin}–{targetAgeMax} tuổi
+                  </span>
+                </div>
+
+                {/* 1. Location & Radius */}
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1">
+                    Khu Vực Địa Lý &amp; Bán Kính
+                  </label>
+                  <select
+                    value={targetLocationKey}
+                    onChange={(e) => setTargetLocationKey(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256] cursor-pointer"
+                  >
+                    {LOCATION_PRESETS.map((loc) => (
+                      <option key={loc.key} value={loc.key}>
+                        {loc.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 2. Target Age Range */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1">
+                      Từ tuổi
+                    </label>
+                    <input
+                      type="number"
+                      min={18}
+                      max={65}
+                      value={targetAgeMin}
+                      onChange={(e) => {
+                        const v = Math.max(18, Math.min(65, Number(e.target.value) || 18));
+                        setTargetAgeMin(v);
+                        if (v > targetAgeMax) setTargetAgeMax(v);
+                      }}
+                      className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1">
+                      Đến tuổi
+                    </label>
+                    <input
+                      type="number"
+                      min={18}
+                      max={65}
+                      value={targetAgeMax}
+                      onChange={(e) => {
+                        const v = Math.max(targetAgeMin, Math.min(65, Number(e.target.value) || 34));
+                        setTargetAgeMax(v);
+                      }}
+                      className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                    />
+                  </div>
+                </div>
+
+                {/* 3. Gender Segmented Pills */}
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
+                    Giới Tính
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { key: 'ALL' as const, label: 'Tất cả (Nam & Nữ)' },
+                      { key: 'FEMALE' as const, label: 'Chỉ Nữ (Cô dâu)' },
+                      { key: 'MALE' as const, label: 'Chỉ Nam (Chú rể)' },
+                    ].map((g) => (
+                      <button
+                        key={g.key}
+                        type="button"
+                        onClick={() => setTargetGender(g.key)}
+                        className={`py-2 px-2 rounded-xl text-[11px] font-medium border transition-colors cursor-pointer text-center ${
+                          targetGender === g.key
+                            ? 'bg-[#161412] text-[#FAF7F2] border-[#161412]'
+                            : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]/60'
+                        }`}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 4. Wedding Interests & Life Events Chips */}
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
+                    Nhân Khẩu Học &amp; Sở Thích Cưới ({targetInterests.length} đã chọn)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WEDDING_INTEREST_CHIPS.map((chip) => {
+                      const active = targetInterests.includes(chip.label);
+                      return (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          onClick={() =>
+                            setTargetInterests((prev) =>
+                              prev.includes(chip.label)
+                                ? prev.length > 1
+                                  ? prev.filter((item) => item !== chip.label)
+                                  : prev
+                                : [...prev, chip.label]
+                            )
+                          }
+                          className={`px-2.5 py-1.5 rounded-full text-[11px] border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                            active
+                              ? 'bg-[#A68256] text-white border-[#A68256] font-medium'
+                              : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]/60'
+                          }`}
+                        >
+                          <span>{chip.icon}</span>
+                          <span>{chip.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 5. Advantage+ Audience Toggle */}
+                <label className="flex items-start gap-2.5 pt-2 border-t border-[#E5DDD0]/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={advantageAudience}
+                    onChange={(e) => setAdvantageAudience(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded accent-[#A68256] cursor-pointer"
+                  />
+                  <div className="text-[11px] leading-relaxed">
+                    <span className="font-semibold text-[#161412]">
+                      Mở Rộng Đối Tượng (Advantage+ Audience)
+                    </span>
+                    <p className="text-[#78716C]">
+                      Cho phép Meta tự mở rộng tới các cặp đôi tương tự nếu mang lại chi phí tin nhắn rẻ hơn.
+                    </p>
+                  </div>
+                </label>
+              </div>
+
               {/* Media Library Picker + AI Knowledge Chunk Curator */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1266,16 +1458,22 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2 text-xs">
                       <p className="text-[10px] font-mono uppercase tracking-wider text-[#A68256] font-semibold">
-                        Cấu Hình Targeting TP.HCM
+                        Cấu Hình Targeting &amp; Nhân Khẩu Học
                       </p>
                       <p className="font-semibold text-[#161412]">
-                        Độ tuổi {activeDraft.targeting.ageMin}–{activeDraft.targeting.ageMax} • {activeDraft.targeting.location} (+{activeDraft.targeting.radiusKm}km)
+                        {activeDraft.targeting.location} • {activeDraft.targeting.ageMin}–{activeDraft.targeting.ageMax} tuổi •{' '}
+                        {activeDraft.targeting.gender === 'FEMALE'
+                          ? 'Chỉ Nữ (Cô dâu)'
+                          : activeDraft.targeting.gender === 'MALE'
+                          ? 'Chỉ Nam (Chú rể)'
+                          : 'Nam & Nữ'}
                       </p>
                       <p className="text-[11px] text-[#57534E] leading-relaxed">
                         <strong>Sở thích:</strong> {(activeDraft.targeting.interests || []).join(', ')}
                       </p>
                       <p className="text-[11px] text-emerald-800">
-                        ✓ {(activeDraft.targeting.placements || []).join(' • ')} (Loại bỏ Audience Network)
+                        ✓ {(activeDraft.targeting.placements || []).join(' • ')} • Advantage+ Audience:{' '}
+                        {activeDraft.targeting.advantageAudience !== false ? 'Bật' : 'Tắt'}
                       </p>
                     </div>
 

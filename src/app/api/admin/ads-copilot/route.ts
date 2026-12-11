@@ -257,6 +257,7 @@ export async function POST(request: Request) {
         customNote: body.customNote || null,
         imageCount: imageUrls.length,
         curatedPhotos,
+        targetingInput: body.targeting || undefined,
       });
 
       const dailyBudgetVnd = Math.round(totalBudgetVnd / durationDays);
