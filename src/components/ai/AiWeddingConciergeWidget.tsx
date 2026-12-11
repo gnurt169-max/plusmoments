@@ -16,6 +16,9 @@ import {
   Clock,
   CheckCircle2,
   ArrowRight,
+  BookOpen,
+  AlertTriangle,
+  RotateCcw,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 
@@ -26,6 +29,7 @@ const ConsultationModal = dynamic(
 
 interface ConciergeResponseData {
   provider: 'GEMINI_AI' | 'GROUNDED_FALLBACK';
+  model?: string;
   summary: string;
   recommendedPackage: {
     id: string;
@@ -49,6 +53,11 @@ interface ConciergeResponseData {
     concept: string;
     location: string;
     coverImage: string;
+  } | null;
+  referenceBlog?: {
+    title: string;
+    slug: string;
+    category: string;
   } | null;
 }
 
@@ -85,6 +94,7 @@ export function AiWeddingConciergeWidget() {
     setPrompt(query);
     setLoading(true);
     setErrorMsg('');
+    setResult(null);
     setAddedToCart(false);
 
     try {
@@ -99,7 +109,8 @@ export function AiWeddingConciergeWidget() {
       }
       setResult(json.data);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Đã xảy ra lỗi kết nối.');
+      setResult(null);
+      setErrorMsg(err.message || 'Đã xảy ra lỗi kết nối tới Trợ lý AI.');
     } finally {
       setLoading(false);
     }
@@ -215,22 +226,60 @@ export function AiWeddingConciergeWidget() {
                 </div>
 
                 {errorMsg && (
-                  <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                    {errorMsg}
-                  </p>
+                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 space-y-2.5">
+                    <div className="flex items-start gap-2 text-xs text-red-700 leading-relaxed">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                      <span>{errorMsg}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSubmit()}
+                        disabled={loading}
+                        className="px-3 py-1.5 rounded-full bg-white border border-red-200 hover:bg-red-100/60 text-red-800 text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Thử phân tích lại</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConsultOpen(true)}
+                        className="px-3 py-1.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <CalendarHeart className="w-3 h-3 text-[#D4B996]" />
+                        <span>Đặt Lịch Tư Vấn Trực Tiếp</span>
+                      </button>
+                    </div>
+                  </div>
                 )}
               </form>
 
+              {/* Smooth Analyzing State */}
+              {loading && (
+                <div className="p-5 rounded-xl bg-[#FAF7F2] border border-[#A68256]/30 flex flex-col items-center justify-center text-center gap-2.5">
+                  <div className="w-10 h-10 rounded-full bg-[#1C1917] text-[#E5C99B] flex items-center justify-center">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  </div>
+                  <p className="font-serif text-sm sm:text-base text-[#1C1917]">
+                    Đang phân tích bối cảnh, ánh sáng &amp; đối chiếu gói dịch vụ PlusMoments...
+                  </p>
+                  <p className="text-[11px] text-[#8C8275]">
+                    Trợ lý AI đang đọc trực tiếp kho gói dịch vụ và bộ sưu tập thực tế của studio
+                  </p>
+                </div>
+              )}
+
               {/* Grounded AI Result */}
-              {result && (
+              {result && !loading && (
                 <div className="space-y-4 pt-2 border-t border-[#A68256]/20 animate-fadeIn">
                   <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-mono uppercase tracking-wider text-[#8C6D46] font-semibold">
-                        ✦ Đề Xuất Cá Nhân Hóa
+                        ✦ Phân Tích Đề Xuất Cá Nhân Hóa
                       </span>
-                      <span className="text-[10px] font-mono text-stone-400">
-                        {result.provider === 'GEMINI_AI' ? 'Gemini AI + DB Grounded' : 'PlusMoments Smart Match'}
+                      <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>Gemini AI Live</span>
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm text-[#1C1917] leading-relaxed">
@@ -345,7 +394,7 @@ export function AiWeddingConciergeWidget() {
                     </ul>
                   </div>
 
-                  {/* 3. Reference Real Album */}
+                  {/* 3. Reference Real Album & Related Wedding Guide */}
                   {result.referenceAlbum && (
                     <Link
                       href={`/bo-suu-tap/${result.referenceAlbum.slug}`}
@@ -359,6 +408,27 @@ export function AiWeddingConciergeWidget() {
                         <p className="font-serif text-sm text-[#1C1917] truncate">
                           {result.referenceAlbum.title} ({result.referenceAlbum.location})
                         </p>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-[#A68256] shrink-0" />
+                    </Link>
+                  )}
+
+                  {result.referenceBlog && (
+                    <Link
+                      href={`/blog/${result.referenceBlog.slug}`}
+                      onClick={() => setIsOpen(false)}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF7F2] border border-[#A68256]/20 hover:border-[#A68256] transition-colors text-xs"
+                    >
+                      <div className="min-w-0 flex items-center gap-2.5">
+                        <BookOpen className="w-4 h-4 text-[#A68256] shrink-0" />
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-mono uppercase text-[#8C6D46]">
+                            Cẩm Nang Cưới Liên Quan • {result.referenceBlog.category}
+                          </span>
+                          <p className="font-medium text-xs sm:text-sm text-[#1C1917] truncate">
+                            {result.referenceBlog.title}
+                          </p>
+                        </div>
                       </div>
                       <ArrowRight className="w-4 h-4 text-[#A68256] shrink-0" />
                     </Link>

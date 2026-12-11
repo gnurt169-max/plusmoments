@@ -6,7 +6,10 @@ import { sanitizePlainText } from '@/lib/security';
 export const dynamic = 'force-dynamic';
 
 const conciergeRequestSchema = z.object({
-  prompt: z.string().min(6, 'Vui lòng mô tả mong muốn của bạn (tối thiểu 6 ký tự).').max(800),
+  prompt: z
+    .string()
+    .min(6, 'Vui lòng mô tả mong muốn của bạn (tối thiểu 6 ký tự).')
+    .max(800),
 });
 
 interface GroundedPackage {
@@ -31,98 +34,33 @@ interface GroundedAlbum {
   coverImage: string;
 }
 
-function extractBudgetVnd(text: string): number | null {
-  const lower = text.toLowerCase();
-  const trieuMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:triệu|tr|m\b)/);
-  if (trieuMatch) {
-    const num = parseFloat(trieuMatch[1].replace(',', '.'));
-    if (!Number.isNaN(num) && num > 0 && num < 500) {
-      return Math.round(num * 1_000_000);
-    }
-  }
-  return null;
+interface GroundedBlog {
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  summary: string;
 }
 
-function buildDeterministicFallback(
-  prompt: string,
-  packages: GroundedPackage[],
-  albums: GroundedAlbum[]
-) {
-  const lower = prompt.toLowerCase();
-  const budget = extractBudgetVnd(prompt);
-
-  // Pick best-matching package from real DB rows
-  let bestPkg = packages[0] || null;
-  if (packages.length > 0) {
-    if (budget) {
-      bestPkg = [...packages].sort(
-        (a, b) => Math.abs((a.price || 0) - budget) - Math.abs((b.price || 0) - budget)
-      )[0];
-    } else if (/cinema|phóng sự|quay phim|200 khách|lớn|luxury|tiệc tối/.test(lower)) {
-      bestPkg =
-        packages.find((p) => /luxury|premium|deluxe/i.test(p.name)) ||
-        packages[Math.min(3, packages.length - 1)];
-    } else if (/gia tiên|nhỏ|tinh gọn|ấm cúng/.test(lower)) {
-      bestPkg =
-        packages.find((p) => /classic|basic/i.test(p.name)) || packages[0];
+function parseJsonSafe(rawText: string): Record<string, any> | null {
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        return null;
+      }
     }
+    return null;
   }
-
-  // Pick matching reference album
-  const matchedAlbum =
-    albums.find((a) => {
-      const hay = `${a.title} ${a.concept} ${a.location}`.toLowerCase();
-      if (lower.includes('đà lạt') && hay.includes('đà lạt')) return true;
-      if (lower.includes('studio') && hay.includes('studio')) return true;
-      if (lower.includes('gia tiên') && hay.includes('gia tiên')) return true;
-      if (lower.includes('phóng sự') && hay.includes('phóng sự')) return true;
-      return false;
-    }) || albums[0] || null;
-
-  const formattedPrice =
-    bestPkg && bestPkg.price > 0
-      ? `${new Intl.NumberFormat('vi-VN').format(bestPkg.price)}đ`
-      : 'Thiết kế báo giá riêng (Bespoke)';
-
-  return {
-    provider: 'GROUNDED_FALLBACK' as const,
-    summary: bestPkg
-      ? `Dựa trên nhu cầu của hai bạn, gói ${bestPkg.name} (${formattedPrice}) là lựa chọn cân đối nhất để ghi lại trọn vẹn cảm xúc lễ cưới với phong cách ánh sáng tự nhiên chuẩn điện ảnh.`
-      : 'PlusMoments sẵn sàng thiết kế lịch trình chụp và quay phim cưới riêng biệt theo đúng ngân sách và phong cách của hai bạn.',
-    recommendedPackage: bestPkg
-      ? {
-          id: bestPkg.id,
-          name: bestPkg.name,
-          slug: bestPkg.slug,
-          category: bestPkg.category,
-          price: bestPkg.price,
-          originalPrice: bestPkg.originalPrice,
-          unit: bestPkg.unit,
-          coverImage: bestPkg.coverImage,
-          reason: `Phù hợp quy mô & ngân sách bạn mô tả, bao gồm ekip chuyên trách và hậu kỳ màu phim thủ công của PlusMoments.`,
-        }
-      : null,
-    conceptPlan: {
-      lightingAndMood:
-        'Ánh sáng tự nhiên mềm mại (Soft Editorial Daylight) cho lễ gia tiên kết hợp tone màu điện ảnh ấm áp (Warm Champagne Film) cho sảnh tiệc tối.',
-      attireSuggestion:
-        'Áo dài lụa tơ tằm màu kem ngà / đỏ trầm cho nghi thức sáng; váy cưới dáng A-line tối giản cùng Tuxedo cổ điển cho buổi tiệc tối.',
-      timelineSuggestion: [
-        '07:00 – 09:30: Ghi hình chuẩn bị (Getting Ready) & Nghi thức Lễ Gia Tiên',
-        '10:00 – 11:00: Bộ ảnh chân dung cặp đôi nhanh tại không gian kiến trúc',
-        '17:30 – 21:00: Đón khách, First Look, Nghi thức lễ đường & Phóng sự tiệc tối',
-      ],
-    },
-    referenceAlbum: matchedAlbum
-      ? {
-          title: matchedAlbum.title,
-          slug: matchedAlbum.slug,
-          concept: matchedAlbum.concept,
-          location: matchedAlbum.location,
-          coverImage: matchedAlbum.coverImage,
-        }
-      : null,
-  };
 }
 
 export async function POST(request: Request) {
@@ -141,8 +79,8 @@ export async function POST(request: Request) {
 
     const cleanPrompt = sanitizePlainText(parsed.data.prompt, 800);
 
-    // 1. Fetch Grounded Context from PostgreSQL (Real Packages + Real Albums + Gemini Key)
-    const [dbPackages, dbAlbums, settings] = await Promise.all([
+    // 1. Fetch Grounded Context from PostgreSQL (Real Packages + Albums + Blogs + SystemSetting Gemini Key & Model)
+    const [dbPackages, dbAlbums, dbBlogs, settings] = await Promise.all([
       prisma.servicePackage.findMany({
         where: { published: true },
         orderBy: { orderIndex: 'asc' },
@@ -162,7 +100,7 @@ export async function POST(request: Request) {
       prisma.album.findMany({
         where: { published: true },
         orderBy: { createdAt: 'desc' },
-        take: 8,
+        take: 12,
         select: {
           id: true,
           title: true,
@@ -172,10 +110,22 @@ export async function POST(request: Request) {
           coverImage: true,
         },
       }),
+      prisma.blogPost.findMany({
+        where: { published: true },
+        orderBy: { publishedAt: 'desc' },
+        take: 8,
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          category: true,
+          summary: true,
+        },
+      }),
       prisma.systemSetting
         .findUnique({
           where: { id: 'default' },
-          select: { geminiApiKey: true },
+          select: { geminiApiKey: true, geminiModel: true },
         })
         .catch(() => null),
     ]);
@@ -186,155 +136,272 @@ export async function POST(request: Request) {
       originalPrice: p.originalPrice ? Number(p.originalPrice) : null,
     }));
 
-    const fallbackResult = buildDeterministicFallback(cleanPrompt, packages, dbAlbums);
-    const geminiApiKey = (settings?.geminiApiKey || process.env.GEMINI_API_KEY || '').trim();
+    const geminiApiKey = (
+      settings?.geminiApiKey?.trim() ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      ''
+    );
 
-    if (!geminiApiKey || packages.length === 0) {
-      return NextResponse.json({
-        success: true,
-        data: fallbackResult,
-      });
+    if (!geminiApiKey) {
+      console.error('[AI_CONCIERGE_ERROR] Missing GEMINI_API_KEY in both SystemSetting and process.env');
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Trợ lý AI hiện chưa được cấu hình khóa Gemini API trong Cài đặt Admin. Bạn vui lòng bấm "Đặt lịch tư vấn" để nhận hỗ trợ trực tiếp từ ekip PlusMoments.',
+        },
+        { status: 503 }
+      );
     }
 
-    // 2. Call Google Gemini API with strict Grounded JSON Schema instructions
+    if (packages.length === 0) {
+      console.error('[AI_CONCIERGE_ERROR] No published ServicePackage found in PostgreSQL');
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Hệ thống đang cập nhật danh sách gói dịch vụ. Bạn vui lòng thử lại sau ít phút.',
+        },
+        { status: 503 }
+      );
+    }
+
+    // 2. Build candidate models synced identically with Admin Auto-Blog & Social Auto-Pilot
+    const preferredModel = (settings?.geminiModel || 'gemini-3.1-flash-lite')
+      .replace(/^models\//, '')
+      .trim();
+
+    const candidateModels = [
+      preferredModel,
+      'gemini-3.1-flash-lite',
+      'gemini-3.5-flash',
+      'gemini-3-flash-preview',
+      'gemini-3.8-flash',
+      'gemini-2.5-flash',
+    ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+
+    // 3. Build Grounded Context Prompt (4-Factor Deep Contextual Analysis)
     const packagesContext = packages
-      .map(
-        (p) =>
-          `- slug="${p.slug}" | name="${p.name}" | category="${p.category}" | price=${p.price} VND | subtitle="${p.subtitle || ''}" | inclusions="${p.inclusions.slice(0, 260)}"`
-      )
+      .map((p, idx) => {
+        const priceLabel =
+          p.price > 0
+            ? `${new Intl.NumberFormat('vi-VN').format(p.price)} VND`
+            : 'Thiết kế báo giá riêng (Bespoke theo quy mô)';
+        return `${idx + 1}. slug="${p.slug}" | name="${p.name}" | category="${p.category}" | price="${priceLabel}" | subtitle="${p.subtitle || ''}" | inclusions="${p.inclusions.slice(0, 320)}"`;
+      })
       .join('\n');
 
     const albumsContext = dbAlbums
       .map(
-        (a) => `- slug="${a.slug}" | title="${a.title}" | concept="${a.concept}" | location="${a.location}"`
+        (a) =>
+          `- slug="${a.slug}" | title="${a.title}" | concept="${a.concept}" | location="${a.location}"`
       )
       .join('\n');
 
-    const systemInstruction = `Bạn là Chuyên viên Tư vấn Concept Cưới cao cấp (AI Wedding Concierge) của PlusMoments Studio (plusmoments.vn).
-QUY TẮC BẮT BUỘC (GROUNDING):
-1. CHỈ ĐƯỢC chọn recommendedPackageSlug từ danh sách gói dịch vụ thật dưới đây (TUYỆT ĐỐI KHÔNG tự bịa gói mới hay bịa giá khác).
-2. CHỈ ĐƯỢC chọn referenceAlbumSlug từ danh sách album thật dưới đây.
-3. Trả về DUY NHẤT 1 đối tượng JSON hợp lệ (không markdown code fence), đúng cấu trúc:
-{
-  "summary": "2-3 câu tư vấn ấm áp, tinh tế chuẩn Quiet Luxury bằng tiếng Việt",
-  "recommendedPackageSlug": "slug chính xác của 1 gói phù hợp nhất",
-  "packageReason": "1-2 câu lý do vì sao gói này khớp ngân sách & nhu cầu khách",
-  "lightingAndMood": "Gợi ý ánh sáng & tone màu ảnh/phim",
-  "attireSuggestion": "Gợi ý trang phục dâu rể phù hợp bối cảnh",
-  "timelineSuggestion": ["Mốc giờ 1", "Mốc giờ 2", "Mốc giờ 3"],
-  "referenceAlbumSlug": "slug chính xác của 1 album tham khảo phù hợp nhất"
-}
+    const blogsContext = dbBlogs
+      .map(
+        (b: GroundedBlog) =>
+          `- slug="${b.slug}" | title="${b.title}" | category="${b.category}" | summary="${(b.summary || '').slice(0, 140)}"`
+      )
+      .join('\n');
+
+    const systemInstruction = `Bạn là Giám đốc Tư vấn Concept Cưới cao cấp (AI Wedding Concierge) của PlusMoments Studio (plusmoments.vn).
+
+NHIỆM VỤ PHÂN TÍCH CHUYÊN SÂU 4 YẾU TỐ TỪ YÊU CẦU KHÁCH HÀNG:
+1. Địa điểm & Bối cảnh cụ thể khách nêu (VD: Đà Lạt ngoại cảnh, Tư gia TP.HCM, Sảnh tiệc nhà hàng 200 khách, Biển/Destination...). Phải nhắc đích danh địa điểm/bối cảnh đó trong phân tích!
+2. Quy mô & Thời lượng (VD: 1 ngày Pre-Wedding, Lễ gia tiên sáng + Tiệc tối 200 khách, Đám cưới tư gia ấm cúng 80 khách...).
+3. Ngân sách khách nêu (VD: dưới 15 triệu, khoảng 15 triệu, 20 triệu...):
+   - Chọn CHÍNH XÁC 1 gói phù hợp nhất trong DANH SÁCH GÓI DỊCH VỤ THẬT dưới đây (không chọn bừa gói đầu tiên: VD tiệc 200 khách + lễ gia tiên nên chọn gói tầm trung-cao như LUXURY/PREMIUM/DELUXE thay vì CLASSIC; tư gia 80 khách tinh gọn dưới 15 triệu chọn gói gọn như CLASSIC/ESSENTIAL; Pre-wedding ngoại cảnh chọn gói khớp bối cảnh).
+   - Nếu gói trong DB đang để "Thiết kế báo giá riêng (Bespoke)", hãy giải thích rõ cách PlusMoments tối ưu số lượng máy/hạng mục chụp-quay để vừa vặn với đúng mức ngân sách khách đã nêu.
+4. Ánh sáng & Tone màu + Trang phục + Lịch trình chụp (3–4 mốc giờ cụ thể):
+   - BẮT BUỘC cá nhân hóa 100% theo đúng địa điểm, thời tiết/ánh sáng và kịch bản khách vừa nhập (VD: Đà Lạt phải nói tới ánh nắng sớm xuyên sương mù, đồi thông, hoàng hôn vàng; Tư gia 80 khách nói tới tận dụng ánh sáng cửa sổ tự nhiên, khoảnh khắc gần gũi gia đình; Tiệc tối 200 khách nói tới ánh đèn sảnh ấm và đa góc máy bắt khoảnh khắc sân khấu).
+   - TUYỆT ĐỐI KHÔNG dùng văn mẫu chung chung lặp lại.
+
+QUY TẮC GROUNDING:
+- recommendedPackageSlug BẮT BUỘC là 1 slug có thật trong DANH SÁCH GÓI DỊCH VỤ THẬT.
+- referenceAlbumSlug BẮT BUỘC là 1 slug có thật trong DANH SÁCH ALBUM THẬT (nếu có).
+- referenceBlogSlug (tùy chọn) là 1 slug có thật trong DANH SÁCH CẨM NANG CƯỚI THẬT nếu liên quan trực tiếp.
 
 DANH SÁCH GÓI DỊCH VỤ THẬT:
 ${packagesContext}
 
 DANH SÁCH ALBUM THẬT:
-${albumsContext}`;
+${albumsContext || '(Chưa có album)'}
 
-    try {
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        geminiApiKey
-      )}`;
+DANH SÁCH CẨM NANG CƯỚI THẬT:
+${blogsContext || '(Chưa có bài viết)'}`;
 
-      const aiRes = await fetch(geminiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(12_000),
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: `${systemInstruction}\n\nYÊU CẦU CỦA KHÁCH HÀNG:\n"${cleanPrompt}"`,
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.4,
-            responseMimeType: 'application/json',
-          },
-        }),
-      });
-
-      if (!aiRes.ok) {
-        return NextResponse.json({ success: true, data: fallbackResult });
-      }
-
-      const aiJson = await aiRes.json();
-      const rawText: string =
-        aiJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const cleanedJson = rawText
-        .replace(/^```json\s*/i, '')
-        .replace(/```$/i, '')
-        .trim();
-
-      const aiParsed = JSON.parse(cleanedJson);
-      const matchedPkg =
-        packages.find((p) => p.slug === aiParsed.recommendedPackageSlug) ||
-        packages.find((p) => p.slug === fallbackResult.recommendedPackage?.slug) ||
-        packages[0];
-      const matchedAlbum =
-        dbAlbums.find((a) => a.slug === aiParsed.referenceAlbumSlug) ||
-        dbAlbums[0] ||
-        null;
-
-      return NextResponse.json({
-        success: true,
-        data: {
-          provider: 'GEMINI_AI' as const,
-          summary: String(aiParsed.summary || fallbackResult.summary),
-          recommendedPackage: matchedPkg
-            ? {
-                id: matchedPkg.id,
-                name: matchedPkg.name,
-                slug: matchedPkg.slug,
-                category: matchedPkg.category,
-                price: matchedPkg.price,
-                originalPrice: matchedPkg.originalPrice,
-                unit: matchedPkg.unit,
-                coverImage: matchedPkg.coverImage,
-                reason: String(
-                  aiParsed.packageReason ||
-                    fallbackResult.recommendedPackage?.reason ||
-                    ''
-                ),
-              }
-            : null,
-          conceptPlan: {
-            lightingAndMood: String(
-              aiParsed.lightingAndMood || fallbackResult.conceptPlan.lightingAndMood
-            ),
-            attireSuggestion: String(
-              aiParsed.attireSuggestion || fallbackResult.conceptPlan.attireSuggestion
-            ),
-            timelineSuggestion:
-              Array.isArray(aiParsed.timelineSuggestion) &&
-              aiParsed.timelineSuggestion.length > 0
-                ? aiParsed.timelineSuggestion.slice(0, 4).map(String)
-                : fallbackResult.conceptPlan.timelineSuggestion,
-          },
-          referenceAlbum: matchedAlbum
-            ? {
-                title: matchedAlbum.title,
-                slug: matchedAlbum.slug,
-                concept: matchedAlbum.concept,
-                location: matchedAlbum.location,
-                coverImage: matchedAlbum.coverImage,
-              }
-            : null,
+    const responseSchema = {
+      type: 'OBJECT',
+      properties: {
+        summary: { type: 'STRING' },
+        recommendedPackageSlug: {
+          type: 'STRING',
+          enum: packages.map((p) => p.slug),
         },
-      });
-    } catch (geminiErr) {
-      console.warn('[AI Concierge Gemini Fallback]:', geminiErr);
-      return NextResponse.json({
-        success: true,
-        data: fallbackResult,
-      });
+        packageReason: { type: 'STRING' },
+        lightingAndMood: { type: 'STRING' },
+        attireSuggestion: { type: 'STRING' },
+        timelineSuggestion: {
+          type: 'ARRAY',
+          items: { type: 'STRING' },
+        },
+        referenceAlbumSlug: { type: 'STRING' },
+        referenceBlogSlug: { type: 'STRING' },
+      },
+      required: [
+        'summary',
+        'recommendedPackageSlug',
+        'packageReason',
+        'lightingAndMood',
+        'attireSuggestion',
+        'timelineSuggestion',
+      ],
+    };
+
+    let lastErrorDetail = '';
+
+    for (const modelName of candidateModels) {
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+
+      const invokeGemini = async (disableThinking: boolean) => {
+        const generationConfig: Record<string, any> = {
+          temperature: 0.55,
+          maxOutputTokens: 2048,
+          responseMimeType: 'application/json',
+          responseSchema,
+        };
+        if (disableThinking) {
+          generationConfig.thinkingConfig = { thinkingBudget: 0 };
+        }
+
+        const res = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(18_000),
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: `YÊU CẦU THỰC TẾ CỦA KHÁCH HÀNG:\n"${cleanPrompt}"\n\nHãy phân tích chi tiết 4 yếu tố trên và trả về JSON chuẩn.`,
+                  },
+                ],
+              },
+            ],
+            generationConfig,
+          }),
+        });
+        const payload = await res.json().catch(() => null);
+        return { res, payload };
+      };
+
+      try {
+        let { res, payload } = await invokeGemini(true);
+
+        // Retry once without thinkingConfig if model rejects thinkingConfig parameter
+        if (
+          !res.ok &&
+          res.status === 400 &&
+          JSON.stringify(payload || '').toLowerCase().includes('thinking')
+        ) {
+          ({ res, payload } = await invokeGemini(false));
+        }
+
+        if (!res.ok) {
+          const apiErrMsg = payload?.error?.message || `HTTP ${res.status}`;
+          lastErrorDetail = `${modelName}: ${apiErrMsg}`;
+          console.error('[AI_CONCIERGE_ERROR]', lastErrorDetail);
+          continue;
+        }
+
+        const parts: any[] = payload?.candidates?.[0]?.content?.parts || [];
+        const rawText = parts
+          .filter((p) => !p?.thought && typeof p?.text === 'string')
+          .map((p) => p.text)
+          .join('\n')
+          .trim();
+
+        const aiParsed = parseJsonSafe(rawText);
+        if (!aiParsed || typeof aiParsed.summary !== 'string' || !aiParsed.summary.trim()) {
+          lastErrorDetail = `${modelName}: Invalid JSON output`;
+          console.error('[AI_CONCIERGE_ERROR]', lastErrorDetail, rawText.slice(0, 200));
+          continue;
+        }
+
+        const matchedPkg =
+          packages.find((p) => p.slug === aiParsed.recommendedPackageSlug) || packages[0];
+        const matchedAlbum =
+          dbAlbums.find((a) => a.slug === aiParsed.referenceAlbumSlug) ||
+          dbAlbums[0] ||
+          null;
+        const matchedBlog =
+          dbBlogs.find((b) => b.slug === aiParsed.referenceBlogSlug) || null;
+
+        return NextResponse.json({
+          success: true,
+          data: {
+            provider: 'GEMINI_AI' as const,
+            model: modelName,
+            summary: aiParsed.summary.trim(),
+            recommendedPackage: matchedPkg
+              ? {
+                  id: matchedPkg.id,
+                  name: matchedPkg.name,
+                  slug: matchedPkg.slug,
+                  category: matchedPkg.category,
+                  price: matchedPkg.price,
+                  originalPrice: matchedPkg.originalPrice,
+                  unit: matchedPkg.unit,
+                  coverImage: matchedPkg.coverImage,
+                  reason: String(aiParsed.packageReason || '').trim(),
+                }
+              : null,
+            conceptPlan: {
+              lightingAndMood: String(aiParsed.lightingAndMood || '').trim(),
+              attireSuggestion: String(aiParsed.attireSuggestion || '').trim(),
+              timelineSuggestion: Array.isArray(aiParsed.timelineSuggestion)
+                ? aiParsed.timelineSuggestion.slice(0, 5).map((s: any) => String(s).trim()).filter(Boolean)
+                : [],
+            },
+            referenceAlbum: matchedAlbum
+              ? {
+                  title: matchedAlbum.title,
+                  slug: matchedAlbum.slug,
+                  concept: matchedAlbum.concept,
+                  location: matchedAlbum.location,
+                  coverImage: matchedAlbum.coverImage,
+                }
+              : null,
+            referenceBlog: matchedBlog
+              ? {
+                  title: matchedBlog.title,
+                  slug: matchedBlog.slug,
+                  category: matchedBlog.category,
+                }
+              : null,
+          },
+        });
+      } catch (err: any) {
+        lastErrorDetail = `${modelName}: ${err?.message || 'Timeout/Network error'}`;
+        console.error('[AI_CONCIERGE_ERROR]', lastErrorDetail);
+      }
     }
+
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          'Trợ lý AI Gemini đang tạm thời quá tải hoặc gặp gián đoạn kết nối. Bạn vui lòng bấm thử lại sau vài giây hoặc chọn "Đặt Lịch Tư Vấn Trực Tiếp" với ekip PlusMoments nhé.',
+        detail: process.env.NODE_ENV === 'development' ? lastErrorDetail : undefined,
+      },
+      { status: 503 }
+    );
   } catch (error: any) {
-    console.error('[POST /api/ai/concierge ERROR]:', error);
+    console.error('[AI_CONCIERGE_ERROR]', error);
     return NextResponse.json(
       {
         success: false,
