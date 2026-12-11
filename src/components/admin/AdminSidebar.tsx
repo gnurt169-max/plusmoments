@@ -29,6 +29,7 @@ import {
   SearchCheck,
   MessageSquarePlus,
   Ticket,
+  Megaphone,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
 import {
@@ -78,6 +79,7 @@ const navItems: NavItem[] = [
 
   // Strict ADMIN_ONLY zones
   { name: 'Auto-Post Fanpage', href: '/admin/social-autopilot', icon: CalendarClock, scope: 'ADMIN_ONLY', badge: '3/NGÀY' },
+  { name: 'Trợ Thủ Quảng Cáo', href: '/admin/ads-copilot', icon: Megaphone, scope: 'ADMIN_ONLY', badge: 'ADS AI' },
   { name: 'Cấu Hình Thông Báo', href: '/admin/notifications', icon: BellRing, scope: 'ADMIN_ONLY' },
   { name: 'Kiểm Tra Google Index', href: '/admin/seo-index', icon: SearchCheck, scope: 'ADMIN_ONLY', badge: 'SEO' },
   { name: 'Cài Đặt & Tracking SEO', href: '/admin/settings', icon: SettingsIcon, scope: 'ADMIN_ONLY' },

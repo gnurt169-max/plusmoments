@@ -69,6 +69,8 @@ model SystemSetting {
   googleAdsConversionValue        Float?   @default(500000) // Default conversion value in VND (500,000đ)
   googleAdsEnhancedConversions    Boolean  @default(true) // Enable Enhanced Conversions
   metaPixelId                     String?  @default("") // Facebook Pixel ID (e.g., 123456789012345)
+  metaAdAccountId                 String?  @default("") // Meta Ads Account ID (e.g., act_1234567890)
+  metaAdsAccessToken              String?  @db.Text     // Meta Marketing API Access Token (ads_management, ads_read)
   tiktokPixelId                   String?  @default("") // TikTok Pixel ID (e.g., CXXXXXXXXXXXXX)
   customHeadScript                String?  @db.Text     // Raw custom scripts injected before </head>
   customBodyScript                String?  @db.Text     // Raw custom scripts injected after <body>
@@ -999,6 +1001,38 @@ model SocialCommentOpportunity {
   @@index([commentId])
   @@index([createdAt])
 }
+
+// -----------------------------------------------------------------------------
+// 19. META ADS COPILOT (AI CAMPAIGN ARCHITECT & PAUSED-MODE PUBLISHER)
+// -----------------------------------------------------------------------------
+model AdCampaignDraft {
+  id                  String   @id @default(cuid())
+  name                String
+  objective           String   // "MESSENGER_LEADS" | "WEBSITE_TRAFFIC" | "WEBSITE_LEADS"
+  totalBudgetVnd      Int
+  durationDays        Int
+  dailyBudgetVnd      Int
+  packageId           String?
+  packageName         String?
+  destinationUrl      String?
+  imageUrls           String[] @default([])
+  targeting           Json     // { ageMin, ageMax, location, radiusKm, interests[], placements[] }
+  variantA            Json     // { label, primaryText, headline, description, cta }
+  variantB            Json     // { label, primaryText, headline, description, cta }
+  icebreakers         String[] @default([])
+  status              String   @default("DRAFT") // "DRAFT" | "PUSHED_PAUSED" | "FAILED"
+  metaCampaignId      String?
+  metaAdSetId         String?
+  metaAdIds           String[] @default([])
+  metaError           String?  @db.Text
+  aiAdvice            String?  @db.Text
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
 
 
 
