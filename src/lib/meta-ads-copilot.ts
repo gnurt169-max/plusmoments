@@ -847,8 +847,30 @@ async function uploadImageToMetaAdAccount(
 }
 
 /**
- * Safely publishes a draft campaign to Meta Marketing API strictly in PAUSED status
- * across Campaign -> AdSet -> AdCreative -> Ad (Variants A & B).
+ * Formats Meta Marketing API errors with full diagnostic detail:
+ * step label, code/subcode, error_user_title, error_user_msg, and technical message.
+ */
+function formatMetaGraphError(stepLabel: string, payload: any, httpStatus: number): string {
+  const err = payload?.error;
+  if (!err) return `${stepLabel} thất bại (HTTP ${httpStatus}).`;
+  const codePart = err.code
+    ? `(#${err.code}${err.error_subcode ? `/${err.error_subcode}` : ''})`
+    : `(HTTP ${httpStatus})`;
+  const userTitle = err.error_user_title ? `${err.error_user_title}: ` : '';
+  const userMsg = err.error_user_msg ? String(err.error_user_msg).trim() : '';
+  const techMsg = err.message ? String(err.message).trim() : '';
+
+  if (userMsg) {
+    return `${stepLabel} lỗi ${codePart} — ${userTitle}${userMsg}${techMsg && techMsg !== userMsg ? ` [${techMsg}]` : ''}`;
+  }
+  return `${stepLabel} lỗi ${codePart} — ${techMsg || `HTTP ${httpStatus}`}`;
+}
+
+const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW', 'CLP', 'HUF', 'IDR', 'ISK', 'TWD']);
+
+/**
+ * Safely publishes a draft campaign to Meta Marketing API v21.0 (ODAX) strictly in PAUSED status
+ * across Campaign -> AdSet -> AdImage -> AdCreative -> Ad (Variants A & B).
  */
 export async function publishDraftToMetaAdsPaused(draftId: string) {
   const [draft, creds] = await Promise.all([
@@ -864,7 +886,7 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       ok: false,
       missingAdsPermission: true,
       error:
-        'Chưa cấu hình Meta Ad Account ID (act_...) hoặc Meta Ads Access Token. Bạn có thể cấu hình ở mục Kết Nối phía trên hoặc bấm "Copy Trọn Bộ Targeting & Nội Dung" để dán vào Ads Manager.',
+        'Chưa cấu hình Meta Ad Account ID (act_...) hoặc Meta Ads Access Token. Bạn có thể cấu hình ở mục Kết Nối phía trên hoặc bấm "Copy Trọn Bộ Chạy Tay" để dán vào Ads Manager.',
     };
   }
   if (!creds.fbPageId) {
@@ -881,6 +903,7 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
   const variantA = (draft.variantA as any) || {};
   const variantB = (draft.variantB as any) || {};
 
+  // Strict Meta API v21.0 ODAX objectives
   const metaObjective =
     draft.objective === 'MESSENGER_LEADS'
       ? 'OUTCOME_ENGAGEMENT'
@@ -888,10 +911,12 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       ? 'OUTCOME_LEADS'
       : 'OUTCOME_TRAFFIC';
 
+  const hasPixelForLeads = draft.objective === 'WEBSITE_LEADS' && Boolean(creds.pixelId);
+
   const optimizationGoal =
     draft.objective === 'MESSENGER_LEADS'
       ? 'CONVERSATIONS'
-      : draft.objective === 'WEBSITE_LEADS'
+      : hasPixelForLeads
       ? 'OFFSITE_CONVERSIONS'
       : 'LINK_CLICKS';
 
@@ -905,8 +930,36 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
   const destinationLink =
     draft.destinationUrl?.trim() || `${creds.baseUrl}/bang-gia`;
 
+  // Detect Ad Account currency (default VND — zero-decimal currency: pass raw VND integer, NEVER x100)
+  let accountCurrency = 'VND';
   try {
-    // 1. Create Campaign (STRICTLY PAUSED)
+    const accRes = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(
+        adAccountId
+      )}?fields=currency&access_token=${encodeURIComponent(accessToken)}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    const accJson = await accRes.json().catch(() => ({}));
+    if (accRes.ok && typeof accJson?.currency === 'string' && accJson.currency.trim()) {
+      accountCurrency = accJson.currency.trim().toUpperCase();
+    }
+  } catch {
+    // Keep VND default
+  }
+
+  const rawDailyVnd = Math.max(
+    26_000,
+    Math.round(draft.totalBudgetVnd / Math.max(1, draft.durationDays))
+  );
+  // Zero-decimal currencies (VND, JPY, KRW...) take direct integer units; USD/etc take minor units (cents)
+  const metaDailyBudget = ZERO_DECIMAL_CURRENCIES.has(accountCurrency)
+    ? rawDailyVnd
+    : Math.max(100, Math.round((rawDailyVnd / 25_000) * 100));
+
+  try {
+    // =========================================================================
+    // [Bước 1/4: Tạo Campaign] — ODAX v21.0 + is_adset_budget_sharing_enabled: false
+    // =========================================================================
     const campRes = await fetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(adAccountId)}/campaigns`,
       {
@@ -917,6 +970,7 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
           objective: metaObjective,
           status: 'PAUSED',
           special_ad_categories: [],
+          is_adset_budget_sharing_enabled: false,
           access_token: accessToken,
         }),
         signal: AbortSignal.timeout(20000),
@@ -925,47 +979,44 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     const campData = await campRes.json().catch(() => ({}));
     if (!campRes.ok || !campData?.id) {
       const errCode = campData?.error?.code;
-      const errMsg = campData?.error?.message || `HTTP ${campRes.status}`;
+      const detailedErr = formatMetaGraphError('[Bước 1/4: Tạo Campaign]', campData, campRes.status);
       const missingPerm =
-        errCode === 200 || errCode === 190 || /ads_management|permission|oauth/i.test(errMsg);
+        errCode === 200 || errCode === 190 || /ads_management|permission|oauth/i.test(detailedErr);
+      console.error('[META_ADS_STEP1_CAMPAIGN_ERROR]', JSON.stringify(campData));
       await prisma.adCampaignDraft.update({
         where: { id: draft.id },
-        data: { status: 'FAILED', metaError: errMsg },
+        data: { status: 'FAILED', metaError: detailedErr },
       });
       return {
         ok: false,
         missingAdsPermission: missingPerm,
-        error: `Lỗi tạo Campaign trên Meta Ads: ${errCode ? `(#${errCode}) ` : ''}${errMsg}`,
+        error: detailedErr,
       };
     }
     const metaCampaignId = String(campData.id);
 
-    // 2. Create Single AdSet (STRICTLY PAUSED, Feed & IG Reels only — synced Demographics & Advantage+ Audience)
+    // =========================================================================
+    // [Bước 2/4: Tạo AdSet] — Strictly PAUSED, verified Meta geo keys & ODAX goals
+    // =========================================================================
     const locKey = String(targeting.locationKey || 'hcm_20km');
     const geoLocations =
-      locKey === 'vietnam'
+      locKey === 'vietnam' || locKey === 'dalat' || locKey === 'vungtau' || locKey === 'bd_dn'
         ? { countries: ['VN'] }
-        : locKey === 'dalat'
-        ? { cities: [{ key: '2545724', radius: 25, distance_unit: 'kilometer' }] }
-        : locKey === 'vungtau'
-        ? { cities: [{ key: '2547961', radius: 25, distance_unit: 'kilometer' }] }
-        : locKey === 'bd_dn'
-        ? { cities: [{ key: '2546461', radius: 50, distance_unit: 'kilometer' }] }
         : locKey === 'hcm_all'
-        ? { cities: [{ key: '2546461', radius: 40, distance_unit: 'kilometer' }] }
+        ? { cities: [{ key: '2420605', radius: 40, distance_unit: 'kilometer' }] }
         : {
             cities: [
               {
-                key: '2546461', // Ho Chi Minh City, Vietnam
-                radius: Number(targeting.radiusKm) || 20,
+                key: '2420605', // Ho Chi Minh City, Vietnam (Official Meta Ads City Key)
+                radius: Math.max(17, Math.min(80, Number(targeting.radiusKm) || 20)),
                 distance_unit: 'kilometer',
               },
             ],
           };
 
     const metaTargeting: Record<string, any> = {
-      age_min: Number(targeting.ageMin) || 24,
-      age_max: Number(targeting.ageMax) || 34,
+      age_min: Math.max(18, Math.min(65, Number(targeting.ageMin) || 24)),
+      age_max: Math.max(18, Math.min(65, Number(targeting.ageMax) || 34)),
       geo_locations: geoLocations,
       publisher_platforms: ['facebook', 'instagram'],
       facebook_positions: ['feed'],
@@ -981,9 +1032,9 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     }
 
     const adSetPayload: Record<string, any> = {
-      name: `${draft.name} — ${targeting.location || 'TP.HCM'} (${targeting.ageMin || 24}-${targeting.ageMax || 34})`,
+      name: `${draft.name} — ${targeting.location || 'TP.HCM'} (${metaTargeting.age_min}-${metaTargeting.age_max})`,
       campaign_id: metaCampaignId,
-      daily_budget: Math.max(25_000, draft.dailyBudgetVnd),
+      daily_budget: metaDailyBudget,
       billing_event: 'IMPRESSIONS',
       optimization_goal: optimizationGoal,
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
@@ -995,11 +1046,14 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     if (draft.objective === 'MESSENGER_LEADS') {
       adSetPayload.destination_type = 'MESSENGER';
       adSetPayload.promoted_object = { page_id: creds.fbPageId };
-    } else if (draft.objective === 'WEBSITE_LEADS' && creds.pixelId) {
+    } else if (hasPixelForLeads) {
+      adSetPayload.destination_type = 'WEBSITE';
       adSetPayload.promoted_object = {
         pixel_id: creds.pixelId,
         custom_event_type: 'LEAD',
       };
+    } else {
+      adSetPayload.destination_type = 'WEBSITE';
     }
 
     const adSetRes = await fetch(
@@ -1013,30 +1067,36 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     );
     const adSetData = await adSetRes.json().catch(() => ({}));
     if (!adSetRes.ok || !adSetData?.id) {
-      const errMsg = adSetData?.error?.message || `HTTP ${adSetRes.status}`;
+      const detailedErr = formatMetaGraphError('[Bước 2/4: Tạo AdSet]', adSetData, adSetRes.status);
+      console.error('[META_ADS_STEP2_ADSET_ERROR]', JSON.stringify(adSetData));
       await prisma.adCampaignDraft.update({
         where: { id: draft.id },
-        data: { status: 'FAILED', metaCampaignId, metaError: errMsg },
+        data: { status: 'FAILED', metaCampaignId, metaError: detailedErr },
       });
       return {
         ok: false,
-        error: `Đã tạo Campaign (${metaCampaignId}) nhưng lỗi tạo AdSet: ${errMsg}`,
+        error: `Đã tạo Campaign (${metaCampaignId}) nhưng ${detailedErr}`,
       };
     }
     const metaAdSetId = String(adSetData.id);
 
-    // 3. Upload creative image(s) to get image_hash
+    // =========================================================================
+    // [Bước 3/4: Upload Ảnh Creative]
+    // =========================================================================
     const primaryImageUrl = draft.imageUrls?.[0] || '';
     const imageHash = primaryImageUrl
       ? await uploadImageToMetaAdAccount(adAccountId, accessToken, primaryImageUrl, creds.baseUrl)
       : null;
 
-    // 4. Create AdCreatives + Ads (A/B Test, STRICTLY PAUSED)
+    // =========================================================================
+    // [Bước 4/4: Tạo AdCreative & Ad (A/B Test, STRICTLY PAUSED)]
+    // =========================================================================
     const variants = [
       { key: 'A', data: variantA },
       { key: 'B', data: variantB },
     ];
     const createdAdIds: string[] = [];
+    const step4Errors: string[] = [];
 
     for (const v of variants) {
       if (!v.data?.primaryText) continue;
@@ -1045,10 +1105,16 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
         link: destinationLink,
         name: v.data.headline || draft.name,
         description: v.data.description || 'PlusMoments — Wedding Pictures & Films',
-        call_to_action: {
-          type: ctaType,
-          value: { link: destinationLink },
-        },
+        call_to_action:
+          ctaType === 'SEND_MESSAGE'
+            ? {
+                type: 'SEND_MESSAGE',
+                value: { app_destination: 'MESSENGER' },
+              }
+            : {
+                type: ctaType,
+                value: { link: destinationLink },
+              },
       };
       if (imageHash) {
         linkData.image_hash = imageHash;
@@ -1076,7 +1142,13 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       );
       const creativeData = await creativeRes.json().catch(() => ({}));
       if (!creativeRes.ok || !creativeData?.id) {
-        console.warn(`[META_ADS_CREATIVE_${v.key}]`, creativeData?.error?.message);
+        const cErr = formatMetaGraphError(
+          `[Bước 4/4: Tạo AdCreative ${v.key}]`,
+          creativeData,
+          creativeRes.status
+        );
+        console.warn('[META_ADS_CREATIVE_ERROR]', cErr);
+        step4Errors.push(cErr);
         continue;
       }
 
@@ -1098,7 +1170,29 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       const adData = await adRes.json().catch(() => ({}));
       if (adRes.ok && adData?.id) {
         createdAdIds.push(String(adData.id));
+      } else {
+        const aErr = formatMetaGraphError(`[Bước 4/4: Tạo Ad ${v.key}]`, adData, adRes.status);
+        console.warn('[META_ADS_AD_ERROR]', aErr);
+        step4Errors.push(aErr);
       }
+    }
+
+    if (createdAdIds.length === 0 && step4Errors.length > 0) {
+      const combinedErr = `Đã tạo Campaign (${metaCampaignId}) & AdSet (${metaAdSetId}) ở trạng thái PAUSED, nhưng ${step4Errors[0]}`;
+      await prisma.adCampaignDraft.update({
+        where: { id: draft.id },
+        data: {
+          status: 'PUSHED_PAUSED',
+          metaCampaignId,
+          metaAdSetId,
+          metaAdIds: [],
+          metaError: combinedErr,
+        },
+      });
+      return {
+        ok: false,
+        error: combinedErr,
+      };
     }
 
     const updatedDraft = await prisma.adCampaignDraft.update({
