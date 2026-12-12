@@ -27,6 +27,8 @@ import {
   EyeOff,
   X,
   TrendingUp,
+  Search,
+  Plus,
 } from 'lucide-react';
 import {
   MediaLibraryPickerModal,
@@ -45,6 +47,16 @@ interface ServicePackageLite {
   coverImage: string;
 }
 
+type TargetingPillar = 'DEMOGRAPHICS' | 'INTERESTS' | 'BEHAVIORS';
+
+interface CustomMetaTargetingItem {
+  id: string;
+  name: string;
+  category: TargetingPillar;
+  metaType: 'interests' | 'life_events' | 'behaviors' | 'relationship_statuses' | 'education_statuses';
+  audienceSize?: number | null;
+}
+
 interface AdsTargeting {
   ageMin: number;
   ageMax: number;
@@ -52,7 +64,11 @@ interface AdsTargeting {
   locationKey?: string;
   radiusKm: number;
   gender?: 'ALL' | 'FEMALE' | 'MALE';
+  demographics?: string[];
   interests: string[];
+  behaviors?: string[];
+  customMetaItems?: CustomMetaTargetingItem[];
+  targetingRationale?: string;
   placements: string[];
   excludedPlacements?: string[];
   advantageAudience?: boolean;
@@ -68,13 +84,28 @@ const LOCATION_PRESETS = [
   { key: 'vietnam', label: 'Toàn quốc', radiusKm: 0 },
 ] as const;
 
-const WEDDING_INTEREST_CHIPS = [
-  { id: 'newly_engaged', icon: '💍', label: 'Mới đính hôn (Newly Engaged)' },
-  { id: 'wedding_dress', icon: '👰', label: 'Váy cưới & Trang phục cưới' },
-  { id: 'wedding_venue', icon: '🏛️', label: 'Tiệc cưới & Nhà hàng tiệc cưới' },
-  { id: 'pre_wedding', icon: '📸', label: 'Chụp ảnh cưới & Pre-Wedding' },
-  { id: 'wedding_ring', icon: '💎', label: 'Nhẫn cưới & Trang sức' },
-  { id: 'honeymoon', icon: '✈️', label: 'Trăng mật & Du lịch cặp đôi' },
+const DEMOGRAPHICS_CHIPS = [
+  { id: 'newly_engaged_1y', icon: '💍', label: 'Mới đính hôn (1 năm)' },
+  { id: 'newly_engaged_6m', icon: '💍', label: 'Mới đính hôn (6 tháng)' },
+  { id: 'newly_engaged_3m', icon: '💍', label: 'Mới đính hôn (3 tháng)' },
+  { id: 'in_relationship', icon: '❤️', label: 'Đang hẹn hò (In a relationship)' },
+  { id: 'college_grad', icon: '🎓', label: 'Tốt nghiệp Đại học' },
+] as const;
+
+const INTERESTS_CHIPS = [
+  { id: 'weddings', icon: '🎊', label: 'Weddings (Đám cưới)' },
+  { id: 'wedding_photography', icon: '📸', label: 'Ảnh cưới (Wedding photography)' },
+  { id: 'wedding_dress', icon: '👰', label: 'Váy cưới (Wedding dress)' },
+  { id: 'bride', icon: '💐', label: 'Cô dâu (Bride)' },
+  { id: 'wedding_ring', icon: '💎', label: 'Nhẫn cưới (Wedding ring)' },
+  { id: 'wedding_reception', icon: '🏛️', label: 'Tiệc cưới & Nhà hàng (Wedding reception)' },
+  { id: 'honeymoon', icon: '✈️', label: 'Trăng mật (Honeymoon)' },
+] as const;
+
+const BEHAVIORS_CHIPS = [
+  { id: 'engaged_shoppers', icon: '⚡', label: 'Người mua sắm tương tác (Engaged Shoppers)' },
+  { id: 'ios_flagship', icon: '📱', label: 'Người dùng iOS / Thiết bị cao cấp' },
+  { id: 'frequent_travelers', icon: '🧳', label: 'Người thường xuyên du lịch (Frequent Travelers)' },
 ] as const;
 
 interface AdVariant {
@@ -177,11 +208,26 @@ export function AdsCopilotClient() {
   const [targetAgeMin, setTargetAgeMin] = useState<number>(24);
   const [targetAgeMax, setTargetAgeMax] = useState<number>(34);
   const [targetGender, setTargetGender] = useState<'ALL' | 'FEMALE' | 'MALE'>('ALL');
-  const [targetInterests, setTargetInterests] = useState<string[]>([
-    'Mới đính hôn (Newly Engaged)',
-    'Váy cưới & Trang phục cưới',
-    'Tiệc cưới & Nhà hàng tiệc cưới',
+  const [activeTargetingPillar, setActiveTargetingPillar] = useState<TargetingPillar>('DEMOGRAPHICS');
+  const [targetDemographics, setTargetDemographics] = useState<string[]>([
+    'Mới đính hôn (6 tháng)',
+    'Mới đính hôn (1 năm)',
   ]);
+  const [targetInterests, setTargetInterests] = useState<string[]>([
+    'Ảnh cưới (Wedding photography)',
+    'Váy cưới (Wedding dress)',
+    'Tiệc cưới & Nhà hàng (Wedding reception)',
+  ]);
+  const [targetBehaviors, setTargetBehaviors] = useState<string[]>([
+    'Người mua sắm tương tác (Engaged Shoppers)',
+  ]);
+  const [customMetaItems, setCustomMetaItems] = useState<CustomMetaTargetingItem[]>([]);
+  const [targetingRationale, setTargetingRationale] = useState<string>('');
+  const [recommendingTargeting, setRecommendingTargeting] = useState(false);
+  const [metaSearchQuery, setMetaSearchQuery] = useState('');
+  const [metaSearchResults, setMetaSearchResults] = useState<CustomMetaTargetingItem[]>([]);
+  const [metaSearchLoading, setMetaSearchLoading] = useState(false);
+  const [metaSearchError, setMetaSearchError] = useState('');
   const [advantageAudience, setAdvantageAudience] = useState<boolean>(true);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
@@ -200,6 +246,11 @@ export function AdsCopilotClient() {
     geoSummary: string;
     resolvedGeoSummary?: string;
     resolvedInterests?: string[];
+    resolvedTargetingBreakdown?: {
+      demographics: string[];
+      interests: string[];
+      behaviors: string[];
+    } | null;
     ageRange: string;
     formatLabel: string;
     publishedVariants: string[];
@@ -349,6 +400,83 @@ export function AdsCopilotClient() {
     }
   };
 
+  const handleRecommendTargeting = async () => {
+    setRecommendingTargeting(true);
+    setBanner(null);
+    try {
+      const locPreset =
+        LOCATION_PRESETS.find((l) => l.key === targetLocationKey) || LOCATION_PRESETS[0];
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'recommend_targeting',
+          objective,
+          totalBudgetVnd,
+          durationDays,
+          packageId: selectedPackageId || null,
+          locationLabel: locPreset.label,
+          customNote,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.recommendation) {
+        throw new Error(data.error || 'Không thể đề xuất bộ Nhắm Mục Tiêu 3 Lớp.');
+      }
+      const rec = data.recommendation;
+      setTargetDemographics(rec.demographics || []);
+      setTargetInterests(rec.interests || []);
+      setTargetBehaviors(rec.behaviors || []);
+      if (rec.ageMin) setTargetAgeMin(rec.ageMin);
+      if (rec.ageMax) setTargetAgeMax(rec.ageMax);
+      if (rec.gender) setTargetGender(rec.gender);
+      setTargetingRationale(rec.rationale || '');
+      setBanner({ type: 'success', text: data.message });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Lỗi AI đề xuất Nhắm Mục Tiêu 3 Lớp.' });
+    } finally {
+      setRecommendingTargeting(false);
+    }
+  };
+
+  useEffect(() => {
+    const q = metaSearchQuery.trim();
+    if (q.length < 2) {
+      setMetaSearchResults([]);
+      setMetaSearchError('');
+      setMetaSearchLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setMetaSearchLoading(true);
+      setMetaSearchError('');
+      try {
+        const res = await fetch(
+          `/api/admin/ads-copilot/targeting-search?q=${encodeURIComponent(q)}`,
+          { signal: controller.signal, cache: 'no-store' }
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setMetaSearchError(data.error || 'Không tìm thấy từ khóa trên Meta.');
+          setMetaSearchResults([]);
+        } else {
+          setMetaSearchResults(data.results || []);
+        }
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          setMetaSearchError('Lỗi kết nối Meta Targeting Search.');
+        }
+      } finally {
+        setMetaSearchLoading(false);
+      }
+    }, 380);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [metaSearchQuery]);
+
   const handleGeneratePlan = async () => {
     setGeneratingPlan(true);
     setBanner(null);
@@ -375,7 +503,11 @@ export function AdsCopilotClient() {
             ageMin: targetAgeMin,
             ageMax: targetAgeMax,
             gender: targetGender,
+            demographics: targetDemographics,
             interests: targetInterests,
+            behaviors: targetBehaviors,
+            customMetaItems,
+            targetingRationale,
             advantageAudience,
           },
         }),
@@ -383,6 +515,9 @@ export function AdsCopilotClient() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Lỗi sinh kế hoạch AI.');
       setActiveDraft(data.draft);
+      if (data.draft?.targeting?.targetingRationale) {
+        setTargetingRationale(data.draft.targeting.targetingRationale);
+      }
       if (Array.isArray(data.draft?.imageUrls) && data.draft.imageUrls.length > 0) {
         setSelectedImages(data.draft.imageUrls);
       }
@@ -1069,39 +1204,275 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                   </div>
                 </div>
 
-                {/* 4. Wedding Interests & Life Events Chips */}
-                <div>
-                  <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
-                    Nhân Khẩu Học &amp; Sở Thích Cưới ({targetInterests.length} đã chọn)
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {WEDDING_INTEREST_CHIPS.map((chip) => {
-                      const active = targetInterests.includes(chip.label);
-                      return (
+                {/* 4. 3-Pillar Meta Detailed Targeting Builder + Live Meta Search + AI 3-Pillar Recommender */}
+                <div className="space-y-2.5 pt-2 border-t border-[#E5DDD0]/80">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider text-[#161412]">
+                      Nhắm Mục Tiêu Chi Tiết (3 Lớp Meta)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleRecommendTargeting}
+                      disabled={recommendingTargeting}
+                      className="px-2.5 py-1 rounded-lg bg-[#A68256] hover:bg-[#8E6D45] text-white text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+                    >
+                      {recommendingTargeting ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                      <span>✦ AI Đề Xuất 3 Lớp</span>
+                    </button>
+                  </div>
+
+                  {/* AI Strategic Rationale */}
+                  {targetingRationale && (
+                    <div className="p-2.5 rounded-xl bg-white border border-[#A68256]/35 text-[11px] text-[#3F3A36] leading-relaxed">
+                      <span className="font-semibold text-[#8C6D46]">✦ Chiến lược AI: </span>
+                      {targetingRationale}
+                    </div>
+                  )}
+
+                  {/* Live Meta Graph API Targeting Search */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-medium uppercase tracking-wider text-[#57534E]">
+                      Tìm kiếm trực tiếp từ Meta Graph API (VD: cô dâu, studio, nhẫn cưới, iphone)
+                    </label>
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#A68256] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        value={metaSearchQuery}
+                        onChange={(e) => setMetaSearchQuery(e.target.value)}
+                        className="w-full pl-8 pr-8 py-2 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                      />
+                      {metaSearchLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 text-[#A68256] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+                      ) : metaSearchQuery ? (
                         <button
-                          key={chip.id}
                           type="button"
-                          onClick={() =>
-                            setTargetInterests((prev) =>
-                              prev.includes(chip.label)
-                                ? prev.length > 1
-                                  ? prev.filter((item) => item !== chip.label)
-                                  : prev
-                                : [...prev, chip.label]
-                            )
-                          }
-                          className={`px-2.5 py-1.5 rounded-full text-[11px] border transition-colors cursor-pointer inline-flex items-center gap-1 ${
-                            active
-                              ? 'bg-[#A68256] text-white border-[#A68256] font-medium'
-                              : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]/60'
+                          onClick={() => {
+                            setMetaSearchQuery('');
+                            setMetaSearchResults([]);
+                          }}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#161412] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                    {metaSearchError && (
+                      <p className="text-[11px] text-rose-700">{metaSearchError}</p>
+                    )}
+                    {metaSearchResults.length > 0 && (
+                      <div className="max-h-44 overflow-y-auto rounded-xl border border-[#E5DDD0] bg-white divide-y divide-[#F3EDE4] shadow-xs">
+                        {metaSearchResults.map((item) => {
+                          const exists = customMetaItems.some(
+                            (c) => c.id === item.id && c.metaType === item.metaType
+                          );
+                          const pillarLabel =
+                            item.category === 'DEMOGRAPHICS'
+                              ? 'Nhân khẩu học'
+                              : item.category === 'BEHAVIORS'
+                              ? 'Hành vi'
+                              : 'Mối quan tâm';
+                          return (
+                            <button
+                              key={`${item.metaType}:${item.id}`}
+                              type="button"
+                              onClick={() => {
+                                if (!exists) {
+                                  setCustomMetaItems((prev) => [...prev, item]);
+                                }
+                              }}
+                              className="w-full px-3 py-2 text-left hover:bg-[#FAF7F2] flex items-center justify-between gap-2 text-[11px] cursor-pointer transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-medium text-[#161412] truncate">{item.name}</p>
+                                <p className="text-[10px] text-[#78716C]">
+                                  {pillarLabel} • ID: <code className="font-mono">{item.id}</code>
+                                  {item.audienceSize
+                                    ? ` • ~${new Intl.NumberFormat('vi-VN').format(item.audienceSize)}`
+                                    : ''}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                                  exists
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-[#161412] text-[#FAF7F2]'
+                                }`}
+                              >
+                                {exists ? '✓ Đã thêm' : '+ Thêm'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3 Pillar Tabs */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      {
+                        key: 'DEMOGRAPHICS' as const,
+                        label: '👤 Nhân khẩu học',
+                        count:
+                          targetDemographics.length +
+                          customMetaItems.filter((i) => i.category === 'DEMOGRAPHICS').length,
+                      },
+                      {
+                        key: 'INTERESTS' as const,
+                        label: '💎 Mối quan tâm',
+                        count:
+                          targetInterests.length +
+                          customMetaItems.filter((i) => i.category === 'INTERESTS').length,
+                      },
+                      {
+                        key: 'BEHAVIORS' as const,
+                        label: '⚡ Hành vi',
+                        count:
+                          targetBehaviors.length +
+                          customMetaItems.filter((i) => i.category === 'BEHAVIORS').length,
+                      },
+                    ].map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setActiveTargetingPillar(tab.key)}
+                        className={`py-1.5 px-2 rounded-xl text-[11px] font-medium border transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                          activeTargetingPillar === tab.key
+                            ? 'bg-[#161412] text-[#FAF7F2] border-[#161412]'
+                            : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]/60'
+                        }`}
+                      >
+                        <span className="truncate">{tab.label}</span>
+                        <span
+                          className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                            activeTargetingPillar === tab.key
+                              ? 'bg-[#A68256] text-white'
+                              : 'bg-[#FAF7F2] text-[#57534E]'
                           }`}
                         >
-                          <span>{chip.icon}</span>
-                          <span>{chip.label}</span>
-                        </button>
-                      );
-                    })}
+                          {tab.count}
+                        </span>
+                      </button>
+                    ))}
                   </div>
+
+                  {/* Active Pillar Chips */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeTargetingPillar === 'DEMOGRAPHICS' &&
+                      DEMOGRAPHICS_CHIPS.map((chip) => {
+                        const active = targetDemographics.includes(chip.label);
+                        return (
+                          <button
+                            key={chip.id}
+                            type="button"
+                            onClick={() =>
+                              setTargetDemographics((prev) =>
+                                prev.includes(chip.label)
+                                  ? prev.filter((item) => item !== chip.label)
+                                  : [...prev, chip.label]
+                              )
+                            }
+                            className={`px-2.5 py-1.5 rounded-full text-[11px] border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                              active
+                                ? 'bg-[#A68256] text-white border-[#A68256] font-medium'
+                                : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]/60'
+                            }`}
+                          >
+                            <span>{chip.icon}</span>
+                            <span>{chip.label}</span>
+                          </button>
+                        );
+                      })}
+
+                    {activeTargetingPillar === 'INTERESTS' &&
+                      INTERESTS_CHIPS.map((chip) => {
+                        const active = targetInterests.includes(chip.label);
+                        return (
+                          <button
+                            key={chip.id}
+                            type="button"
+                            onClick={() =>
+                              setTargetInterests((prev) =>
+                                prev.includes(chip.label)
+                                  ? prev.filter((item) => item !== chip.label)
+                                  : [...prev, chip.label]
+                              )
+                            }
+                            className={`px-2.5 py-1.5 rounded-full text-[11px] border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                              active
+                                ? 'bg-[#A68256] text-white border-[#A68256] font-medium'
+                                : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]/60'
+                            }`}
+                          >
+                            <span>{chip.icon}</span>
+                            <span>{chip.label}</span>
+                          </button>
+                        );
+                      })}
+
+                    {activeTargetingPillar === 'BEHAVIORS' &&
+                      BEHAVIORS_CHIPS.map((chip) => {
+                        const active = targetBehaviors.includes(chip.label);
+                        return (
+                          <button
+                            key={chip.id}
+                            type="button"
+                            onClick={() =>
+                              setTargetBehaviors((prev) =>
+                                prev.includes(chip.label)
+                                  ? prev.filter((item) => item !== chip.label)
+                                  : [...prev, chip.label]
+                              )
+                            }
+                            className={`px-2.5 py-1.5 rounded-full text-[11px] border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                              active
+                                ? 'bg-[#A68256] text-white border-[#A68256] font-medium'
+                                : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]/60'
+                            }`}
+                          >
+                            <span>{chip.icon}</span>
+                            <span>{chip.label}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+
+                  {/* Selected Custom Meta Graph Items */}
+                  {customMetaItems.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-[#8C6D46]">
+                        Từ khóa Meta ID đã thêm từ tìm kiếm ({customMetaItems.length}):
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {customMetaItems.map((item) => (
+                          <span
+                            key={`${item.metaType}:${item.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#161412] text-[#FAF7F2] text-[10px]"
+                          >
+                            <Plus className="w-2.5 h-2.5 text-[#D4B996]" />
+                            <span>{item.name}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCustomMetaItems((prev) =>
+                                  prev.filter((c) => !(c.id === item.id && c.metaType === item.metaType))
+                                )
+                              }
+                              className="ml-0.5 text-[#D4B996] hover:text-white cursor-pointer"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* 5. Advantage+ Audience Toggle */}
@@ -1546,8 +1917,24 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                           : 'Nam & Nữ'}
                       </p>
                       <p className="text-[11px] text-[#57534E] leading-relaxed">
-                        <strong>Sở thích:</strong> {(activeDraft.targeting.interests || []).join(', ')}
+                        <strong>Nhân khẩu học &gt;</strong>{' '}
+                        {(activeDraft.targeting.demographics || []).join(', ') || 'Mới đính hôn'}
                       </p>
+                      <p className="text-[11px] text-[#57534E] leading-relaxed">
+                        <strong>Mối quan tâm &gt;</strong>{' '}
+                        {(activeDraft.targeting.interests || []).join(', ')}
+                      </p>
+                      {(activeDraft.targeting.behaviors || []).length > 0 && (
+                        <p className="text-[11px] text-[#57534E] leading-relaxed">
+                          <strong>Hành vi &gt;</strong>{' '}
+                          {(activeDraft.targeting.behaviors || []).join(', ')}
+                        </p>
+                      )}
+                      {activeDraft.targeting.targetingRationale && (
+                        <p className="text-[11px] italic text-[#8C6D46] leading-relaxed">
+                          ✦ {activeDraft.targeting.targetingRationale}
+                        </p>
+                      )}
                       <p className="text-[11px] text-emerald-800">
                         ✓ {(activeDraft.targeting.placements || []).join(' • ')} • Advantage+ Audience:{' '}
                         {activeDraft.targeting.advantageAudience !== false ? 'Bật' : 'Tắt'}
@@ -1591,13 +1978,34 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                             <strong>{lastPublishSummary.formatLabel}</strong> • Biến thể:{' '}
                             <strong>{lastPublishSummary.publishedVariants.join(' & ')}</strong>
                           </p>
-                          {Array.isArray(lastPublishSummary.resolvedInterests) &&
-                            lastPublishSummary.resolvedInterests.length > 0 && (
-                              <p>
-                                Nhắm mục tiêu chi tiết đã gắn lên AdSet:{' '}
-                                <strong>{lastPublishSummary.resolvedInterests.join(' • ')}</strong>
-                              </p>
-                            )}
+                          {lastPublishSummary.resolvedTargetingBreakdown ? (
+                            <div className="space-y-0.5 pt-0.5">
+                              {lastPublishSummary.resolvedTargetingBreakdown.demographics.length > 0 && (
+                                <p>
+                                  <strong>Nhân khẩu học &gt;</strong>{' '}
+                                  {lastPublishSummary.resolvedTargetingBreakdown.demographics.join(', ')}
+                                </p>
+                              )}
+                              {lastPublishSummary.resolvedTargetingBreakdown.interests.length > 0 && (
+                                <p>
+                                  <strong>Mối quan tâm &gt;</strong>{' '}
+                                  {lastPublishSummary.resolvedTargetingBreakdown.interests.join(', ')}
+                                </p>
+                              )}
+                              {lastPublishSummary.resolvedTargetingBreakdown.behaviors.length > 0 && (
+                                <p>
+                                  <strong>Hành vi &gt;</strong>{' '}
+                                  {lastPublishSummary.resolvedTargetingBreakdown.behaviors.join(', ')}
+                                </p>
+                              )}
+                            </div>
+                          ) : Array.isArray(lastPublishSummary.resolvedInterests) &&
+                            lastPublishSummary.resolvedInterests.length > 0 ? (
+                            <p>
+                              Nhắm mục tiêu chi tiết đã gắn lên AdSet:{' '}
+                              <strong>{lastPublishSummary.resolvedInterests.join(' • ')}</strong>
+                            </p>
+                          ) : null}
                         </div>
                       )}
                     </div>

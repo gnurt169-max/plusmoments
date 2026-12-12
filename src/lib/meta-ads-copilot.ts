@@ -19,6 +19,16 @@ export interface CuratedAdPhoto {
   score: number;
 }
 
+export type TargetingPillar = 'DEMOGRAPHICS' | 'INTERESTS' | 'BEHAVIORS';
+
+export interface CustomMetaTargetingItem {
+  id: string;
+  name: string;
+  category: TargetingPillar;
+  metaType: 'interests' | 'life_events' | 'behaviors' | 'relationship_statuses' | 'education_statuses';
+  audienceSize?: number | null;
+}
+
 export interface AdsTargetingConfig {
   ageMin: number;
   ageMax: number;
@@ -26,12 +36,40 @@ export interface AdsTargetingConfig {
   locationKey?: string;
   radiusKm: number;
   gender?: 'ALL' | 'FEMALE' | 'MALE';
+  demographics?: string[];
   interests: string[];
+  behaviors?: string[];
+  customMetaItems?: CustomMetaTargetingItem[];
+  targetingRationale?: string;
   placements: string[];
   excludedPlacements?: string[];
   advantageAudience?: boolean;
   curatedPhotos?: CuratedAdPhoto[];
 }
+
+export const DEMOGRAPHICS_PRESET_LABELS = [
+  'Mới đính hôn (1 năm)',
+  'Mới đính hôn (6 tháng)',
+  'Mới đính hôn (3 tháng)',
+  'Đang hẹn hò (In a relationship)',
+  'Tốt nghiệp Đại học',
+] as const;
+
+export const INTERESTS_PRESET_LABELS = [
+  'Weddings (Đám cưới)',
+  'Ảnh cưới (Wedding photography)',
+  'Váy cưới (Wedding dress)',
+  'Cô dâu (Bride)',
+  'Nhẫn cưới (Wedding ring)',
+  'Tiệc cưới & Nhà hàng (Wedding reception)',
+  'Trăng mật (Honeymoon)',
+] as const;
+
+export const BEHAVIORS_PRESET_LABELS = [
+  'Người mua sắm tương tác (Engaged Shoppers)',
+  'Người dùng iOS / Thiết bị cao cấp',
+  'Người thường xuyên du lịch (Frequent Travelers)',
+] as const;
 
 export interface AdVariantCopy {
   label: string;
@@ -664,10 +702,21 @@ KỶ LUẬT THƯƠNG HIỆU HAUTE COUTURE (BẮT BUỘC):
   const targetRadiusKm = Number(tIn.radiusKm ?? 20);
   const targetGender: 'ALL' | 'FEMALE' | 'MALE' =
     tIn.gender === 'FEMALE' || tIn.gender === 'MALE' ? tIn.gender : 'ALL';
-  const targetInterests =
+  const targetDemographics: string[] =
+    Array.isArray(tIn.demographics) && tIn.demographics.length > 0
+      ? tIn.demographics.map(String)
+      : ['Mới đính hôn (6 tháng)', 'Mới đính hôn (1 năm)'];
+  const targetInterests: string[] =
     Array.isArray(tIn.interests) && tIn.interests.length > 0
       ? tIn.interests.map(String)
-      : ['Mới đính hôn (Newly Engaged)', 'Váy cưới & Trang phục cưới', 'Tiệc cưới & Nhà hàng tiệc cưới'];
+      : ['Ảnh cưới (Wedding photography)', 'Váy cưới (Wedding dress)', 'Tiệc cưới & Nhà hàng (Wedding reception)'];
+  const targetBehaviors: string[] =
+    Array.isArray(tIn.behaviors) && tIn.behaviors.length > 0
+      ? tIn.behaviors.map(String)
+      : ['Người mua sắm tương tác (Engaged Shoppers)'];
+  const targetCustomMetaItems: CustomMetaTargetingItem[] = Array.isArray(tIn.customMetaItems)
+    ? tIn.customMetaItems
+    : [];
   const targetAdvantageAudience = tIn.advantageAudience !== false;
 
   const genderLabel =
@@ -692,22 +741,26 @@ KỶ LUẬT THƯƠNG HIỆU HAUTE COUTURE (BẮT BUỘC):
 - Tổng ngân sách: ${input.totalBudgetVnd.toLocaleString('vi-VN')} VNĐ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')} VNĐ/ngày)
 - Số ảnh quảng cáo: ${input.imageCount} ảnh
 - ${packageContext}
-- ĐỐI TƯỢNG & NHÂN KHẨU HỌC ĐÃ CHỌN (BẮT BUỘC VIẾT CAPTION & ICEBREAKERS KHỚP ĐÚNG TỆP NÀY):
+- BỘ NHẮM MỤC TIÊU 3 LỚP ĐÃ CHỌN (BẮT BUỘC VIẾT CAPTION & ICEBREAKERS KHỚP ĐÚNG TỆP NÀY):
   + Khu vực: ${targetLocation}
   + Độ tuổi: ${targetAgeMin} – ${targetAgeMax} tuổi
   + Giới tính: ${genderLabel}
-  + Sở thích & Nhân khẩu học: ${targetInterests.join(', ')}
+  + Lớp 1 — Nhân khẩu học (Demographics): ${targetDemographics.join(', ')}
+  + Lớp 2 — Mối quan tâm (Interests): ${targetInterests.join(', ')}
+  + Lớp 3 — Hành vi (Behaviors): ${targetBehaviors.join(', ')}
+  ${targetCustomMetaItems.length > 0 ? `+ Từ khóa Meta tùy chọn: ${targetCustomMetaItems.map((i) => i.name).join(', ')}` : ''}
   + Advantage+ Audience: ${targetAdvantageAudience ? 'Bật (Mở rộng đối tượng tương tự)' : 'Tắt (Khóa chặt tệp mục tiêu)'}${photoContextBlock}
 - Địa chỉ Studio: ${creds.setting?.studioAddress || '31 Hùng Vương, Phường An Đông, TP.HCM'} • Hotline/Zalo: ${creds.setting?.hotlineDisplay || '0903.768.871'}
 ${input.customNote?.trim() ? `- Ghi chú thêm từ Admin: ${input.customNote.trim()}` : ''}
 
-Hãy trả về JSON chuẩn theo schema (lưu ý: nội dung Primary Text của Biến thể A và Biến thể B phải ăn khớp tự nhiên với bối cảnh thật của bộ 4 ảnh trên và đúng nhân khẩu học đã chọn).`;
+Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 câu giải thích sắc bén vì sao bộ 3 lớp Nhân khẩu học + Mối quan tâm + Hành vi trên giúp tối ưu chuyển đổi cho chiến dịch này; đồng thời nội dung Primary Text của Biến thể A và Biến thể B phải ăn khớp tự nhiên với bối cảnh thật của bộ 4 ảnh trên).`;
 
   const responseSchema = {
     type: 'OBJECT',
     properties: {
       campaignName: { type: 'STRING' },
       budgetAdvice: { type: 'STRING' },
+      targetingRationale: { type: 'STRING' },
       targeting: {
         type: 'OBJECT',
         properties: {
@@ -744,7 +797,7 @@ Hãy trả về JSON chuẩn theo schema (lưu ý: nội dung Primary Text của
       },
       icebreakers: { type: 'ARRAY', items: { type: 'STRING' } },
     },
-    required: ['campaignName', 'budgetAdvice', 'targeting', 'variantA', 'variantB', 'icebreakers'],
+    required: ['campaignName', 'budgetAdvice', 'targetingRationale', 'targeting', 'variantA', 'variantB', 'icebreakers'],
   };
 
   const { parsed, model } = await callGeminiJson({
@@ -769,7 +822,15 @@ Hãy trả về JSON chuẩn theo schema (lưu ý: nội dung Primary Text của
       locationKey: targetLocationKey,
       radiusKm: targetRadiusKm,
       gender: targetGender,
+      demographics: targetDemographics,
       interests: targetInterests,
+      behaviors: targetBehaviors,
+      customMetaItems: targetCustomMetaItems,
+      targetingRationale: String(
+        parsed.targetingRationale ||
+          tIn.targetingRationale ||
+          `Kết hợp ${targetDemographics.slice(0, 2).join(' & ')} cùng sở thích ${targetInterests.slice(0, 2).join(', ')} và hành vi ${targetBehaviors[0] || 'Engaged Shoppers'} giúp tiếp cận đúng cặp đôi có nhu cầu chốt lịch chụp ngay.`
+      ).trim(),
       placements: ['Facebook Feed', 'Instagram Feed', 'Instagram Reels'],
       excludedPlacements: ['Audience Network', 'Messenger Stories'],
       advantageAudience: targetAdvantageAudience,
@@ -799,6 +860,127 @@ Hãy trả về JSON chuẩn theo schema (lưu ý: nội dung Primary Text của
   };
 
   return { plan, model, packageName: pkg?.name || 'Concept Riêng (Bespoke)' };
+}
+
+/**
+ * Gemini AI 3-Pillar Targeting Strategist:
+ * Analyzes campaign objective, budget, package/concept, location, and custom note to
+ * recommend the optimal combination of Demographics + Interests + Behaviors + strategic rationale.
+ */
+export async function recommendThreePillarTargetingWithAI(input: {
+  objective: AdsObjectiveKey;
+  totalBudgetVnd: number;
+  durationDays: number;
+  packageId?: string | null;
+  locationLabel?: string;
+  customNote?: string | null;
+}): Promise<{
+  demographics: string[];
+  interests: string[];
+  behaviors: string[];
+  ageMin: number;
+  ageMax: number;
+  gender: 'ALL' | 'FEMALE' | 'MALE';
+  rationale: string;
+  model: string;
+}> {
+  const pkg = input.packageId
+    ? await prisma.servicePackage.findUnique({
+        where: { id: input.packageId },
+        select: { name: true, category: true, subtitle: true, inclusions: true },
+      })
+    : null;
+
+  const dailyBudget = Math.round(input.totalBudgetVnd / Math.max(1, input.durationDays));
+  const objectiveLabel =
+    input.objective === 'MESSENGER_LEADS'
+      ? 'Nhắn Tin Tư Vấn (Messenger Leads)'
+      : input.objective === 'WEBSITE_TRAFFIC'
+      ? 'Lưu Lượng Truy Cập Web'
+      : 'Chuyển Đổi Đặt Lịch Website';
+
+  const systemInstruction = `Bạn là Senior Performance Media Buyer chuyên ngành cưới cao cấp tại Việt Nam (PlusMoments — Wedding Pictures & Films).
+Nhiệm vụ: Chọn bộ kết hợp tối ưu nhất gồm ĐỦ 3 LỚP (Nhân khẩu học + Mối quan tâm + Hành vi) từ ĐÚNG danh sách tùy chọn cho sẵn bên dưới, kèm 1–2 câu giải thích chiến lược sắc bén bằng tiếng Việt.
+CHỈ ĐƯỢC CHỌN CÁC CHUỖI CHÍNH XÁC TỪ DANH SÁCH ĐƯỢC CUNG CẤP (không tự bịa nhãn ngoài danh sách).`;
+
+  const userPrompt = `THÔNG SỐ CHIẾN DỊCH:
+- Mục tiêu: ${objectiveLabel}
+- Ngân sách: ${input.totalBudgetVnd.toLocaleString('vi-VN')} VNĐ / ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')} VNĐ/ngày)
+- Khu vực: ${input.locationLabel || 'TP.HCM + Bán kính 20km'}
+- Gói dịch vụ / Concept: ${pkg ? `${pkg.name} (${pkg.category}) — ${pkg.subtitle || ''}` : 'Concept Riêng (Bespoke) Phóng Sự Cưới & Pre-Wedding'}
+${input.customNote?.trim() ? `- Ghi chú định hướng từ Admin: ${input.customNote.trim()}` : ''}
+
+DANH SÁCH TÙY CHỌN HỢP LỆ CHO 3 LỚP:
+1. Nhân khẩu học (chọn 2–3 mục): ${JSON.stringify(DEMOGRAPHICS_PRESET_LABELS)}
+2. Mối quan tâm (chọn 3–4 mục): ${JSON.stringify(INTERESTS_PRESET_LABELS)}
+3. Hành vi (chọn 1–2 mục): ${JSON.stringify(BEHAVIORS_PRESET_LABELS)}
+
+Trả về JSON gồm: demographics, interests, behaviors, ageMin (22-28), ageMax (32-38), gender ("ALL" | "FEMALE" | "MALE"), và rationale (1–2 câu ngắn gọn giải thích chiến lược kết hợp 3 lớp này).`;
+
+  const responseSchema = {
+    type: 'OBJECT',
+    properties: {
+      demographics: { type: 'ARRAY', items: { type: 'STRING' } },
+      interests: { type: 'ARRAY', items: { type: 'STRING' } },
+      behaviors: { type: 'ARRAY', items: { type: 'STRING' } },
+      ageMin: { type: 'INTEGER' },
+      ageMax: { type: 'INTEGER' },
+      gender: { type: 'STRING' },
+      rationale: { type: 'STRING' },
+    },
+    required: ['demographics', 'interests', 'behaviors', 'ageMin', 'ageMax', 'gender', 'rationale'],
+  };
+
+  const { parsed, model } = await callGeminiJson({
+    systemInstruction,
+    userPrompt,
+    responseSchema,
+    maxOutputTokens: 700,
+  });
+
+  const validDemoSet = new Set<string>(DEMOGRAPHICS_PRESET_LABELS);
+  const validIntSet = new Set<string>(INTERESTS_PRESET_LABELS);
+  const validBehSet = new Set<string>(BEHAVIORS_PRESET_LABELS);
+
+  const demographics = (Array.isArray(parsed.demographics) ? parsed.demographics : [])
+    .map(String)
+    .filter((x: string) => validDemoSet.has(x));
+  const interests = (Array.isArray(parsed.interests) ? parsed.interests : [])
+    .map(String)
+    .filter((x: string) => validIntSet.has(x));
+  const behaviors = (Array.isArray(parsed.behaviors) ? parsed.behaviors : [])
+    .map(String)
+    .filter((x: string) => validBehSet.has(x));
+
+  const finalDemographics =
+    demographics.length > 0 ? demographics : ['Mới đính hôn (6 tháng)', 'Mới đính hôn (1 năm)'];
+  const finalInterests =
+    interests.length > 0
+      ? interests
+      : ['Ảnh cưới (Wedding photography)', 'Váy cưới (Wedding dress)', 'Tiệc cưới & Nhà hàng (Wedding reception)'];
+  const finalBehaviors =
+    behaviors.length > 0 ? behaviors : ['Người mua sắm tương tác (Engaged Shoppers)'];
+
+  const ageMin = Math.max(18, Math.min(45, Number(parsed.ageMin) || 24));
+  const ageMax = Math.max(ageMin, Math.min(65, Number(parsed.ageMax) || 34));
+  const gender: 'ALL' | 'FEMALE' | 'MALE' =
+    parsed.gender === 'FEMALE' || parsed.gender === 'MALE' ? parsed.gender : 'ALL';
+
+  const rationale = String(
+    parsed.rationale ||
+      `Kết hợp "${finalDemographics[0]}" + "${finalInterests[0]}" + hành vi "${finalBehaviors[0]}" để lọc chính xác cặp đôi đang lên kế hoạch cưới và có xu hướng bấm nhắn tin đặt lịch cao.`
+  ).trim();
+
+  return {
+    demographics: finalDemographics,
+    interests: finalInterests,
+    behaviors: finalBehaviors,
+    ageMin,
+    ageMax,
+    gender,
+    rationale,
+    model,
+  };
 }
 
 async function uploadImageToMetaAdAccount(
@@ -1077,76 +1259,258 @@ async function searchMetaInterest(
   }
 }
 
-async function searchMetaNewlyEngagedLifeEvents(
+async function fetchMetaTargetingCategory(
+  categoryClass: 'life_events' | 'behaviors',
   accessToken: string
-): Promise<ResolvedMetaEntity[]> {
+): Promise<Array<{ id: string; name: string; audience_size_lower_bound?: number; audience_size_upper_bound?: number }>> {
   try {
     const url =
       `https://graph.facebook.com/${GRAPH_VERSION}/search` +
       `?type=adTargetingCategory` +
-      `&class=life_events` +
+      `&class=${encodeURIComponent(categoryClass)}` +
       `&access_token=${encodeURIComponent(accessToken)}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !Array.isArray(json?.data)) return [];
-    const matched = json.data
-      .filter((item: any) => {
-        if (!item?.id || !item?.name) return false;
-        const n = String(item.name).toLowerCase();
-        return n.includes('newly engaged') || n.includes('engaged');
-      })
-      .slice(0, 3)
-      .map((item: any) => ({ id: String(item.id), name: String(item.name) }));
-    return matched;
+    return json.data.filter((item: any) => item?.id && item?.name);
   } catch {
     return [];
   }
 }
 
 /**
- * Resolves UI wedding interest/life-event chips into official Meta Marketing API
- * targeting IDs for targeting.flexible_spec.
+ * Live Meta Graph API Targeting Search for Admin UI:
+ * Searches Interests (adinterest), Life Events (adTargetingCategory&class=life_events),
+ * and Behaviors (adTargetingCategory&class=behaviors) in parallel.
+ */
+export async function searchMetaTargetingLive(query: string): Promise<{
+  ok: boolean;
+  results: CustomMetaTargetingItem[];
+  error?: string;
+}> {
+  const q = query.trim();
+  if (q.length < 2) {
+    return { ok: true, results: [] };
+  }
+  const creds = await resolveMetaAdsCredentials();
+  if (!creds.accessToken) {
+    return {
+      ok: false,
+      results: [],
+      error: 'Chưa cấu hình Meta Ads Access Token để tìm kiếm trực tiếp từ Meta.',
+    };
+  }
+
+  try {
+    const qNorm = stripVietnameseAccents(q);
+    const interestUrl =
+      `https://graph.facebook.com/${GRAPH_VERSION}/search` +
+      `?type=adinterest` +
+      `&q=${encodeURIComponent(q)}` +
+      `&limit=12` +
+      `&access_token=${encodeURIComponent(creds.accessToken)}`;
+
+    const [interestRes, lifeEventsRaw, behaviorsRaw] = await Promise.all([
+      fetch(interestUrl, { signal: AbortSignal.timeout(12000) })
+        .then((r) => r.json().catch(() => ({})))
+        .catch(() => ({})),
+      fetchMetaTargetingCategory('life_events', creds.accessToken),
+      fetchMetaTargetingCategory('behaviors', creds.accessToken),
+    ]);
+
+    const results: CustomMetaTargetingItem[] = [];
+    const seen = new Set<string>();
+
+    // 1. Matching Life Events (Demographics)
+    for (const ev of lifeEventsRaw) {
+      const nameNorm = stripVietnameseAccents(String(ev.name || ''));
+      if (nameNorm.includes(qNorm) || qNorm.split(/\s+/).every((tok) => tok.length >= 2 && nameNorm.includes(tok))) {
+        const key = `life_events:${ev.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          results.push({
+            id: String(ev.id),
+            name: String(ev.name),
+            category: 'DEMOGRAPHICS',
+            metaType: 'life_events',
+            audienceSize: Number(ev.audience_size_upper_bound || ev.audience_size_lower_bound || 0) || null,
+          });
+        }
+      }
+      if (results.length >= 4) break;
+    }
+
+    // 2. Matching Behaviors
+    let behCount = 0;
+    for (const beh of behaviorsRaw) {
+      const nameNorm = stripVietnameseAccents(String(beh.name || ''));
+      if (nameNorm.includes(qNorm) || qNorm.split(/\s+/).every((tok) => tok.length >= 2 && nameNorm.includes(tok))) {
+        const key = `behaviors:${beh.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          results.push({
+            id: String(beh.id),
+            name: String(beh.name),
+            category: 'BEHAVIORS',
+            metaType: 'behaviors',
+            audienceSize: Number(beh.audience_size_upper_bound || beh.audience_size_lower_bound || 0) || null,
+          });
+          behCount += 1;
+        }
+      }
+      if (behCount >= 4) break;
+    }
+
+    // 3. Matching Interests
+    if (Array.isArray(interestRes?.data)) {
+      for (const item of interestRes.data) {
+        if (!item?.id || !item?.name) continue;
+        const key = `interests:${item.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          results.push({
+            id: String(item.id),
+            name: String(item.name),
+            category: 'INTERESTS',
+            metaType: 'interests',
+            audienceSize: Number(item.audience_size_upper_bound || item.audience_size_lower_bound || item.audience_size || 0) || null,
+          });
+        }
+      }
+    }
+
+    return { ok: true, results: results.slice(0, 18) };
+  } catch (err: any) {
+    return {
+      ok: false,
+      results: [],
+      error: err?.message || 'Lỗi khi tìm kiếm từ khóa Meta Targeting.',
+    };
+  }
+}
+
+/**
+ * Resolves all 3 pillars (Demographics, Interests, Behaviors) + custom Meta items
+ * into official Meta Marketing API v21.0 flexible_spec fields.
  */
 async function resolveMetaDetailedTargeting(
-  selectedChips: string[],
+  input: {
+    demographics?: string[];
+    interests?: string[];
+    behaviors?: string[];
+    customMetaItems?: CustomMetaTargetingItem[];
+  },
   accessToken: string
 ): Promise<{
   interests: ResolvedMetaEntity[];
   lifeEvents: ResolvedMetaEntity[];
+  behaviors: ResolvedMetaEntity[];
+  relationshipStatuses: number[];
+  educationStatuses: number[];
   resolvedLabels: string[];
+  breakdown: {
+    demographics: string[];
+    interests: string[];
+    behaviors: string[];
+  };
 }> {
-  const chips = Array.isArray(selectedChips)
-    ? selectedChips.map((s) => String(s || '').trim()).filter(Boolean)
+  const demographicsChips = Array.isArray(input.demographics)
+    ? input.demographics.map((s) => String(s || '').trim()).filter(Boolean)
     : [];
-  if (chips.length === 0) {
-    return { interests: [], lifeEvents: [], resolvedLabels: [] };
-  }
+  const interestChips = Array.isArray(input.interests)
+    ? input.interests.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  const behaviorChips = Array.isArray(input.behaviors)
+    ? input.behaviors.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  const customItems = Array.isArray(input.customMetaItems) ? input.customMetaItems : [];
 
   const interestMap = new Map<string, ResolvedMetaEntity>();
   const lifeEventMap = new Map<string, ResolvedMetaEntity>();
+  const behaviorMap = new Map<string, ResolvedMetaEntity>();
+  const relationshipSet = new Set<number>();
+  const educationSet = new Set<number>();
+  const demoBreakdownLabels: string[] = [];
 
+  // Pre-seed any custom items that already carry real Meta IDs from live search
+  for (const item of customItems) {
+    if (!item?.id || !item?.name) continue;
+    if (item.metaType === 'life_events') {
+      lifeEventMap.set(item.id, { id: item.id, name: item.name });
+    } else if (item.metaType === 'behaviors') {
+      behaviorMap.set(item.id, { id: item.id, name: item.name });
+    } else if (item.metaType === 'interests') {
+      interestMap.set(item.id, { id: item.id, name: item.name });
+    }
+  }
+
+  // Fetch Meta category catalogs once if needed
+  const needLifeEvents =
+    demographicsChips.some((c) => {
+      const n = stripVietnameseAccents(c);
+      return n.includes('dinh hon') || n.includes('engaged') || n.includes('su kien');
+    }) ||
+    interestChips.some((c) => {
+      const n = stripVietnameseAccents(c);
+      return n.includes('dinh hon') || n.includes('newly engaged');
+    });
+  const needBehaviors = behaviorChips.length > 0;
+
+  const [lifeEventsCatalog, behaviorsCatalog] = await Promise.all([
+    needLifeEvents ? fetchMetaTargetingCategory('life_events', accessToken) : Promise.resolve([]),
+    needBehaviors ? fetchMetaTargetingCategory('behaviors', accessToken) : Promise.resolve([]),
+  ]);
+
+  // 1. Resolve Pillar 1: Demographics
+  for (const chip of demographicsChips) {
+    const norm = stripVietnameseAccents(chip);
+    if (norm.includes('1 nam') || norm.includes('1 year')) {
+      const hit = lifeEventsCatalog.find((e) => /newly engaged.*1\s*year/i.test(e.name));
+      if (hit) lifeEventMap.set(String(hit.id), { id: String(hit.id), name: String(hit.name) });
+    } else if (norm.includes('6 thang') || norm.includes('6 months')) {
+      const hit = lifeEventsCatalog.find((e) => /newly engaged.*6\s*months/i.test(e.name));
+      if (hit) lifeEventMap.set(String(hit.id), { id: String(hit.id), name: String(hit.name) });
+    } else if (norm.includes('3 thang') || norm.includes('3 months')) {
+      const hit = lifeEventsCatalog.find((e) => /newly engaged.*3\s*months/i.test(e.name));
+      if (hit) lifeEventMap.set(String(hit.id), { id: String(hit.id), name: String(hit.name) });
+    } else if (norm.includes('dinh hon') || norm.includes('engaged')) {
+      const hits = lifeEventsCatalog
+        .filter((e) => /newly engaged/i.test(e.name))
+        .slice(0, 2);
+      for (const h of hits) {
+        lifeEventMap.set(String(h.id), { id: String(h.id), name: String(h.name) });
+      }
+    } else if (norm.includes('hen ho') || norm.includes('in a relationship')) {
+      relationshipSet.add(2); // Meta Marketing API enum: 2 = In a relationship
+      demoBreakdownLabels.push('In a relationship');
+    } else if (norm.includes('dai hoc') || norm.includes('college')) {
+      educationSet.add(3); // Meta Marketing API enum: 3 = College grad
+      demoBreakdownLabels.push('College grad');
+    }
+  }
+
+  // 2. Resolve Pillar 2: Interests (parallel Meta adinterest search)
   await Promise.all(
-    chips.map(async (chip) => {
+    interestChips.map(async (chip) => {
       const norm = stripVietnameseAccents(chip);
 
-      if (norm.includes('dinh hon') || norm.includes('newly engaged') || norm.includes('engaged')) {
-        const events = await searchMetaNewlyEngagedLifeEvents(accessToken);
-        for (const ev of events) {
-          lifeEventMap.set(ev.id, ev);
-        }
-        const engagementInterest = await searchMetaInterest('Engagement', accessToken);
-        if (engagementInterest) {
-          interestMap.set(engagementInterest.id, engagementInterest);
-        }
+      if (norm.includes('dinh hon') || norm.includes('newly engaged')) {
+        const hits = lifeEventsCatalog.filter((e) => /newly engaged/i.test(e.name)).slice(0, 2);
+        for (const h of hits) lifeEventMap.set(String(h.id), { id: String(h.id), name: String(h.name) });
+        const hit = await searchMetaInterest('Engagement', accessToken);
+        if (hit) interestMap.set(hit.id, hit);
         return;
       }
-
+      if (norm.includes('co dau') || norm === 'bride' || norm.includes('(bride)')) {
+        const hit = await searchMetaInterest('Bride', accessToken);
+        if (hit) interestMap.set(hit.id, hit);
+        return;
+      }
       if (norm.includes('vay cuoi') || norm.includes('trang phuc') || norm.includes('wedding dress')) {
         const hit = await searchMetaInterest('Wedding dress', accessToken);
         if (hit) interestMap.set(hit.id, hit);
         return;
       }
-
       if (
         norm.includes('tiec cuoi') ||
         norm.includes('nha hang') ||
@@ -1159,9 +1523,8 @@ async function resolveMetaDetailedTargeting(
         if (hit) interestMap.set(hit.id, hit);
         return;
       }
-
       if (
-        norm.includes('chup anh cuoi') ||
+        norm.includes('anh cuoi') ||
         norm.includes('pre-wedding') ||
         norm.includes('pre wedding') ||
         norm.includes('phong su cuoi') ||
@@ -1171,15 +1534,18 @@ async function resolveMetaDetailedTargeting(
         if (hit) interestMap.set(hit.id, hit);
         return;
       }
-
       if (norm.includes('nhan cuoi') || norm.includes('trang suc') || norm.includes('wedding ring')) {
         const hit = await searchMetaInterest('Wedding ring', accessToken);
         if (hit) interestMap.set(hit.id, hit);
         return;
       }
-
       if (norm.includes('trang mat') || norm.includes('du lich cap doi') || norm.includes('honeymoon')) {
         const hit = await searchMetaInterest('Honeymoon', accessToken);
+        if (hit) interestMap.set(hit.id, hit);
+        return;
+      }
+      if (norm.includes('dam cuoi') || norm.includes('weddings')) {
+        const hit = await searchMetaInterest('Weddings', accessToken);
         if (hit) interestMap.set(hit.id, hit);
         return;
       }
@@ -1189,14 +1555,63 @@ async function resolveMetaDetailedTargeting(
     })
   );
 
+  // 3. Resolve Pillar 3: Behaviors (from Meta adTargetingCategory&class=behaviors)
+  for (const chip of behaviorChips) {
+    const norm = stripVietnameseAccents(chip);
+    if (norm.includes('engaged shoppers') || norm.includes('mua sam tuong tac')) {
+      const hit = behaviorsCatalog.find((b) => /engaged shoppers/i.test(b.name));
+      if (hit) {
+        behaviorMap.set(String(hit.id), { id: String(hit.id), name: String(hit.name) });
+      } else {
+        behaviorMap.set('6071631556783', { id: '6071631556783', name: 'Engaged Shoppers' });
+      }
+    } else if (norm.includes('ios') || norm.includes('thiet bi cao cap') || norm.includes('iphone')) {
+      const hit =
+        behaviorsCatalog.find((b) => /facebook access \(mobile\):.*ios/i.test(b.name)) ||
+        behaviorsCatalog.find((b) => /owns:.*iphone/i.test(b.name)) ||
+        behaviorsCatalog.find((b) => /ios/i.test(b.name));
+      if (hit) {
+        behaviorMap.set(String(hit.id), { id: String(hit.id), name: String(hit.name) });
+      }
+    } else if (norm.includes('du lich') || norm.includes('frequent travelers')) {
+      const hit =
+        behaviorsCatalog.find((b) => /^frequent travelers$/i.test(b.name)) ||
+        behaviorsCatalog.find((b) => /frequent.*traveler/i.test(b.name));
+      if (hit) {
+        behaviorMap.set(String(hit.id), { id: String(hit.id), name: String(hit.name) });
+      }
+    }
+  }
+
   const interests = Array.from(interestMap.values());
   const lifeEvents = Array.from(lifeEventMap.values());
+  const behaviors = Array.from(behaviorMap.values());
+  const relationshipStatuses = Array.from(relationshipSet.values());
+  const educationStatuses = Array.from(educationSet.values());
+
+  const demographicsSummary = [...lifeEvents.map((e) => e.name), ...demoBreakdownLabels];
+  const interestsSummary = interests.map((i) => i.name);
+  const behaviorsSummary = behaviors.map((b) => b.name);
+
   const resolvedLabels = [
-    ...lifeEvents.map((e) => `${e.name} (Life Event)`),
-    ...interests.map((i) => i.name),
+    ...demographicsSummary.map((d) => `Nhân khẩu học > ${d}`),
+    ...interestsSummary.map((i) => `Mối quan tâm > ${i}`),
+    ...behaviorsSummary.map((b) => `Hành vi > ${b}`),
   ];
 
-  return { interests, lifeEvents, resolvedLabels };
+  return {
+    interests,
+    lifeEvents,
+    behaviors,
+    relationshipStatuses,
+    educationStatuses,
+    resolvedLabels,
+    breakdown: {
+      demographics: demographicsSummary,
+      interests: interestsSummary,
+      behaviors: behaviorsSummary,
+    },
+  };
 }
 
 async function cleanupOrphanMetaCampaign(campaignId: string, accessToken: string): Promise<boolean> {
@@ -1347,19 +1762,36 @@ export async function publishDraftToMetaAdsPaused(
     createdMetaCampaignId = metaCampaignId;
 
     // =========================================================================
-    // [Bước 2/4: Tạo AdSet] — Dynamic Meta AdGeolocation City Keys & Detailed Targeting IDs
+    // [Bước 2/4: Tạo AdSet] — Dynamic Meta AdGeolocation City Keys & 3-Pillar Detailed Targeting IDs
     // =========================================================================
     const locKey = String(targeting.locationKey || 'hcm_20km');
+    const selectedDemographics: string[] = Array.isArray(targeting.demographics)
+      ? targeting.demographics.map(String)
+      : [];
     const selectedInterestChips: string[] = Array.isArray(targeting.interests)
       ? targeting.interests.map(String)
+      : [];
+    const selectedBehaviors: string[] = Array.isArray(targeting.behaviors)
+      ? targeting.behaviors.map(String)
+      : [];
+    const selectedCustomMetaItems: CustomMetaTargetingItem[] = Array.isArray(targeting.customMetaItems)
+      ? targeting.customMetaItems
       : [];
 
     const [
       { geoLocations, resolvedGeoSummary },
-      { interests: resolvedInterests, lifeEvents: resolvedLifeEvents, resolvedLabels: resolvedInterestLabels },
+      detailedTargeting,
     ] = await Promise.all([
       resolveMetaGeoLocations(locKey, targeting.radiusKm, accessToken),
-      resolveMetaDetailedTargeting(selectedInterestChips, accessToken),
+      resolveMetaDetailedTargeting(
+        {
+          demographics: selectedDemographics,
+          interests: selectedInterestChips,
+          behaviors: selectedBehaviors,
+          customMetaItems: selectedCustomMetaItems,
+        },
+        accessToken
+      ),
     ]);
 
     const resolvedAgeMin = Math.max(18, Math.min(65, Number(targeting.ageMin) || 24));
@@ -1379,13 +1811,24 @@ export async function publishDraftToMetaAdsPaused(
         advantage_audience: effectiveAdvantageAudience,
       },
     };
-    if (resolvedInterests.length > 0 || resolvedLifeEvents.length > 0) {
-      metaTargeting.flexible_spec = [
-        {
-          ...(resolvedInterests.length > 0 ? { interests: resolvedInterests } : {}),
-          ...(resolvedLifeEvents.length > 0 ? { life_events: resolvedLifeEvents } : {}),
-        },
-      ];
+    const flexibleSpecEntry: Record<string, any> = {};
+    if (detailedTargeting.interests.length > 0) {
+      flexibleSpecEntry.interests = detailedTargeting.interests;
+    }
+    if (detailedTargeting.lifeEvents.length > 0) {
+      flexibleSpecEntry.life_events = detailedTargeting.lifeEvents;
+    }
+    if (detailedTargeting.behaviors.length > 0) {
+      flexibleSpecEntry.behaviors = detailedTargeting.behaviors;
+    }
+    if (detailedTargeting.relationshipStatuses.length > 0) {
+      flexibleSpecEntry.relationship_statuses = detailedTargeting.relationshipStatuses;
+    }
+    if (detailedTargeting.educationStatuses.length > 0) {
+      flexibleSpecEntry.education_statuses = detailedTargeting.educationStatuses;
+    }
+    if (Object.keys(flexibleSpecEntry).length > 0) {
+      metaTargeting.flexible_spec = [flexibleSpecEntry];
     }
     if (targeting.gender === 'FEMALE') {
       metaTargeting.genders = [2];
@@ -1647,7 +2090,8 @@ export async function publishDraftToMetaAdsPaused(
         metaAdSetId,
         geoSummary: resolvedGeoSummary,
         resolvedGeoSummary,
-        resolvedInterests: resolvedInterestLabels,
+        resolvedInterests: detailedTargeting.resolvedLabels,
+        resolvedTargetingBreakdown: detailedTargeting.breakdown,
         ageRange: `${metaTargeting.age_min}–${metaTargeting.age_max} tuổi`,
         formatLabel,
         publishedVariants: publishedVariantLabels,

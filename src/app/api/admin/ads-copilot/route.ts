@@ -9,6 +9,7 @@ import {
   generateAiAdCampaignPlan,
   normalizeAdAccountId,
   publishDraftToMetaAdsPaused,
+  recommendThreePillarTargetingWithAI,
   resolveMetaAdsCredentials,
   sanitizeMetaAccessToken,
   testMetaAdAccountConnection,
@@ -319,6 +320,30 @@ export async function POST(request: Request) {
       });
     }
 
+    if (action === 'recommend_targeting') {
+      const objective: AdsObjectiveKey =
+        body.objective === 'WEBSITE_TRAFFIC' || body.objective === 'WEBSITE_LEADS'
+          ? body.objective
+          : 'MESSENGER_LEADS';
+      const totalBudgetVnd = Math.max(200_000, Number(body.totalBudgetVnd) || 3_000_000);
+      const durationDays = Math.max(1, Math.min(90, Number(body.durationDays) || 7));
+
+      const rec = await recommendThreePillarTargetingWithAI({
+        objective,
+        totalBudgetVnd,
+        durationDays,
+        packageId: body.packageId || null,
+        locationLabel: body.locationLabel || 'TP.HCM + Bán kính 20km',
+        customNote: body.customNote || null,
+      });
+
+      return NextResponse.json({
+        success: true,
+        recommendation: rec,
+        message: `✦ Gemini AI (${rec.model}) đã đề xuất bộ Nhắm Mục Tiêu 3 Lớp tối ưu gồm ${rec.demographics.length} Nhân khẩu học, ${rec.interests.length} Mối quan tâm & ${rec.behaviors.length} Hành vi!`,
+      });
+    }
+
     if (action === 'publish_paused') {
       const draftId = String(body.draftId || '').trim();
       if (!draftId) {
@@ -355,6 +380,7 @@ export async function POST(request: Request) {
         publishSummary: sum,
         resolvedGeoSummary: sum?.resolvedGeoSummary || sum?.geoSummary || '',
         resolvedInterests: sum?.resolvedInterests || [],
+        resolvedTargetingBreakdown: sum?.resolvedTargetingBreakdown || null,
         message: sum
           ? `🚀 Đã tạo chiến dịch nháp PAUSED trên Meta Ads (Campaign ID: ${sum.metaCampaignId}) • Khu vực: ${sum.resolvedGeoSummary} • Độ tuổi: ${sum.ageRange}${interestsPart} • Định dạng: ${sum.formatLabel} • Đã đẩy: ${sum.publishedVariants.join(' & ')}.`
           : `🚀 Đã tạo chiến dịch nháp ở trạng thái PAUSED trên Meta Ads Manager (Campaign ID: ${res.metaCampaignId})!`,
