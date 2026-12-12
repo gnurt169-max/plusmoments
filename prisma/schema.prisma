@@ -173,6 +173,11 @@ model SystemSetting {
   // Typography Logo & Customizer
   logoTextPrimary         String?  @default("PLUS MOMENTS")
   logoTextSecondary       String?  @default("LUXURY WEDDING STUDIO")
+
+  // Legal Pages CMS (Privacy Policy & Terms of Service)
+  legalPrivacyPolicyContent   String?  @db.Text
+  legalTermsOfServiceContent  String?  @db.Text
+  legalUpdatedAt              String?  @default("")
   logoFontFamily          String?  @default("Playfair Display")
   logoFontSize            Int?     @default(24)
   logoFontWeight          String?  @default("600")

@@ -30,6 +30,7 @@ import {
   MessageSquarePlus,
   Ticket,
   Megaphone,
+  Scale,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
 import {
@@ -84,6 +85,7 @@ const navItems: NavItem[] = [
   { name: 'Cấu Hình Thông Báo', href: '/admin/notifications', icon: BellRing, scope: 'ADMIN_ONLY' },
   { name: 'Kiểm Tra Google Index', href: '/admin/seo-index', icon: SearchCheck, scope: 'ADMIN_ONLY', badge: 'SEO' },
   { name: 'Cài Đặt & Tracking SEO', href: '/admin/settings', icon: SettingsIcon, scope: 'ADMIN_ONLY' },
+  { name: 'Chính Sách & Điều Khoản', href: '/admin/legal', icon: Scale, scope: 'ADMIN_ONLY' },
   { name: 'Quản Trị Người Dùng', href: '/admin/users', icon: ShieldCheck, scope: 'ADMIN_ONLY' },
 
   // Exclusive SUPER_ADMIN ONLY

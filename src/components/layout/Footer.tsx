@@ -492,8 +492,23 @@ export async function Footer(props: FooterProps) {
         </div>
 
         {/* BOTTOM BAR & COPYRIGHT */}
-        <div className="pt-8 border-t border-charcoal-800/80 text-center text-[11px] text-stone-400">
+        <div className="pt-8 border-t border-charcoal-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-stone-400">
           <p>{copyrightText}</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <Link
+              href="/chinh-sach-bao-mat"
+              className="hover:text-[#C5A070] transition-colors underline-offset-4 hover:underline"
+            >
+              Chính sách quyền riêng tư
+            </Link>
+            <span className="text-charcoal-700" aria-hidden="true">•</span>
+            <Link
+              href="/dieu-khoan-dich-vu"
+              className="hover:text-[#C5A070] transition-colors underline-offset-4 hover:underline"
+            >
+              Điều khoản dịch vụ
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

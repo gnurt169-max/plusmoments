@@ -118,6 +118,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.7,
       },
       {
+        url: `${baseUrl}/chinh-sach-bao-mat`,
+        lastModified: siteLastModified,
+        changeFrequency: 'monthly',
+        priority: 0.5,
+      },
+      {
+        url: `${baseUrl}/dieu-khoan-dich-vu`,
+        lastModified: siteLastModified,
+        changeFrequency: 'monthly',
+        priority: 0.5,
+      },
+      {
         url: `${baseUrl}/uu-dai`,
         lastModified: latestPackage?.updatedAt || siteLastModified,
         changeFrequency: 'daily',
