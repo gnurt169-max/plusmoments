@@ -198,6 +198,8 @@ export function AdsCopilotClient() {
     metaCampaignId: string;
     metaAdSetId: string;
     geoSummary: string;
+    resolvedGeoSummary?: string;
+    resolvedInterests?: string[];
     ageRange: string;
     formatLabel: string;
     publishedVariants: string[];
@@ -1582,12 +1584,21 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                         <code className="font-mono">{lastPublishSummary?.metaCampaignId || activeDraft.metaCampaignId}</code>
                       </p>
                       {lastPublishSummary && (
-                        <p className="text-[11px] text-emerald-800 leading-relaxed">
-                          Khu vực: <strong>{lastPublishSummary.geoSummary}</strong> • Độ tuổi:{' '}
-                          <strong>{lastPublishSummary.ageRange}</strong> • Định dạng:{' '}
-                          <strong>{lastPublishSummary.formatLabel}</strong> • Biến thể:{' '}
-                          <strong>{lastPublishSummary.publishedVariants.join(' & ')}</strong>
-                        </p>
+                        <div className="space-y-1 text-[11px] text-emerald-800 leading-relaxed">
+                          <p>
+                            Khu vực Meta: <strong>{lastPublishSummary.resolvedGeoSummary || lastPublishSummary.geoSummary}</strong> • Độ tuổi:{' '}
+                            <strong>{lastPublishSummary.ageRange}</strong> • Định dạng:{' '}
+                            <strong>{lastPublishSummary.formatLabel}</strong> • Biến thể:{' '}
+                            <strong>{lastPublishSummary.publishedVariants.join(' & ')}</strong>
+                          </p>
+                          {Array.isArray(lastPublishSummary.resolvedInterests) &&
+                            lastPublishSummary.resolvedInterests.length > 0 && (
+                              <p>
+                                Nhắm mục tiêu chi tiết đã gắn lên AdSet:{' '}
+                                <strong>{lastPublishSummary.resolvedInterests.join(' • ')}</strong>
+                              </p>
+                            )}
+                        </div>
                       )}
                     </div>
                   )}

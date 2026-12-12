@@ -342,6 +342,10 @@ export async function POST(request: Request) {
         );
       }
       const sum = res.publishSummary;
+      const interestsPart =
+        sum && Array.isArray(sum.resolvedInterests) && sum.resolvedInterests.length > 0
+          ? ` • Sở thích/Nhân khẩu học: ${sum.resolvedInterests.join(', ')}`
+          : '';
       return NextResponse.json({
         success: true,
         draft: res.draft,
@@ -349,8 +353,10 @@ export async function POST(request: Request) {
         metaAdSetId: res.metaAdSetId,
         metaAdIds: res.metaAdIds,
         publishSummary: sum,
+        resolvedGeoSummary: sum?.resolvedGeoSummary || sum?.geoSummary || '',
+        resolvedInterests: sum?.resolvedInterests || [],
         message: sum
-          ? `🚀 Đã tạo chiến dịch nháp PAUSED trên Meta Ads (Campaign ID: ${sum.metaCampaignId}) • Khu vực: ${sum.geoSummary} • Độ tuổi: ${sum.ageRange} • Định dạng: ${sum.formatLabel} • Đã đẩy: ${sum.publishedVariants.join(' & ')}.`
+          ? `🚀 Đã tạo chiến dịch nháp PAUSED trên Meta Ads (Campaign ID: ${sum.metaCampaignId}) • Khu vực: ${sum.resolvedGeoSummary} • Độ tuổi: ${sum.ageRange}${interestsPart} • Định dạng: ${sum.formatLabel} • Đã đẩy: ${sum.publishedVariants.join(' & ')}.`
           : `🚀 Đã tạo chiến dịch nháp ở trạng thái PAUSED trên Meta Ads Manager (Campaign ID: ${res.metaCampaignId})!`,
       });
     }

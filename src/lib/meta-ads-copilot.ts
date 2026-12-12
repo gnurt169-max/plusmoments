@@ -893,6 +893,312 @@ export function normalizeMetaCtaType(
 
 const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW', 'CLP', 'HUF', 'IDR', 'ISK', 'TWD']);
 
+interface ResolvedMetaEntity {
+  id: string;
+  name: string;
+}
+
+async function searchMetaVietnamCity(
+  cityQuery: string,
+  accessToken: string
+): Promise<{ key: string; name: string; region?: string } | null> {
+  try {
+    const url =
+      `https://graph.facebook.com/${GRAPH_VERSION}/search` +
+      `?type=adgeolocation` +
+      `&location_types=${encodeURIComponent('["city"]')}` +
+      `&q=${encodeURIComponent(cityQuery)}` +
+      `&country_code=VN` +
+      `&limit=10` +
+      `&access_token=${encodeURIComponent(accessToken)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(json?.data) || json.data.length === 0) return null;
+
+    const vnCities = json.data.filter(
+      (item: any) =>
+        item &&
+        item.key &&
+        String(item.country_code || '').toUpperCase() === 'VN'
+    );
+    if (vnCities.length === 0) return null;
+
+    const qNorm = stripVietnameseAccents(cityQuery);
+    const best =
+      vnCities.find((item: any) => stripVietnameseAccents(String(item.name || '')) === qNorm) ||
+      vnCities.find((item: any) => stripVietnameseAccents(String(item.name || '')).includes(qNorm)) ||
+      vnCities[0];
+
+    return {
+      key: String(best.key),
+      name: String(best.name || cityQuery),
+      region: best.region ? String(best.region) : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dynamically resolves official Meta AdGeolocation city keys for Vietnam via
+ * GET /v21.0/search?type=adgeolocation&location_types=["city"]&country_code=VN
+ * Never uses raw lat/lng custom_locations (which Meta reverse-geocodes inaccurately).
+ */
+async function resolveMetaGeoLocations(
+  locationChoice: string,
+  radiusKmInput: number | undefined,
+  accessToken: string
+): Promise<{ geoLocations: Record<string, any>; resolvedGeoSummary: string }> {
+  const locKey = String(locationChoice || 'hcm_20km').trim();
+
+  if (locKey === 'vietnam') {
+    return {
+      geoLocations: { countries: ['VN'] },
+      resolvedGeoSummary: 'Toàn quốc (Việt Nam)',
+    };
+  }
+
+  if (locKey === 'hcm_all') {
+    const city =
+      (await searchMetaVietnamCity('Ho Chi Minh City', accessToken)) ||
+      (await searchMetaVietnamCity('Ho Chi Minh', accessToken));
+    if (city) {
+      return {
+        geoLocations: {
+          cities: [{ key: city.key, radius: 40, distance_unit: 'kilometer' }],
+        },
+        resolvedGeoSummary: `${city.name} (+40 km)`,
+      };
+    }
+    return {
+      geoLocations: { countries: ['VN'] },
+      resolvedGeoSummary: 'Việt Nam (Fallback toàn quốc)',
+    };
+  }
+
+  if (locKey === 'dalat') {
+    const city = await searchMetaVietnamCity('Da Lat', accessToken);
+    if (city) {
+      return {
+        geoLocations: {
+          cities: [{ key: city.key, radius: 20, distance_unit: 'kilometer' }],
+        },
+        resolvedGeoSummary: `${city.name} (+20 km)`,
+      };
+    }
+    return {
+      geoLocations: { countries: ['VN'] },
+      resolvedGeoSummary: 'Việt Nam (Fallback toàn quốc)',
+    };
+  }
+
+  if (locKey === 'vungtau') {
+    const city = await searchMetaVietnamCity('Vung Tau', accessToken);
+    if (city) {
+      return {
+        geoLocations: {
+          cities: [{ key: city.key, radius: 20, distance_unit: 'kilometer' }],
+        },
+        resolvedGeoSummary: `${city.name} (+20 km)`,
+      };
+    }
+    return {
+      geoLocations: { countries: ['VN'] },
+      resolvedGeoSummary: 'Việt Nam (Fallback toàn quốc)',
+    };
+  }
+
+  if (locKey === 'bd_dn') {
+    const [tdm, bienHoa] = await Promise.all([
+      searchMetaVietnamCity('Thu Dau Mot', accessToken),
+      searchMetaVietnamCity('Bien Hoa', accessToken),
+    ]);
+    const cities: Array<{ key: string; radius: number; distance_unit: 'kilometer' }> = [];
+    const names: string[] = [];
+    if (tdm) {
+      cities.push({ key: tdm.key, radius: 20, distance_unit: 'kilometer' });
+      names.push(`${tdm.name} (+20 km)`);
+    }
+    if (bienHoa) {
+      cities.push({ key: bienHoa.key, radius: 20, distance_unit: 'kilometer' });
+      names.push(`${bienHoa.name} (+20 km)`);
+    }
+    if (cities.length > 0) {
+      return {
+        geoLocations: { cities },
+        resolvedGeoSummary: names.join(' & '),
+      };
+    }
+    return {
+      geoLocations: { countries: ['VN'] },
+      resolvedGeoSummary: 'Việt Nam (Fallback toàn quốc)',
+    };
+  }
+
+  // Default: hcm_20km
+  const radiusKm = Math.max(17, Math.min(80, Number(radiusKmInput) || 20));
+  const city =
+    (await searchMetaVietnamCity('Ho Chi Minh City', accessToken)) ||
+    (await searchMetaVietnamCity('Ho Chi Minh', accessToken));
+  if (city) {
+    return {
+      geoLocations: {
+        cities: [{ key: city.key, radius: radiusKm, distance_unit: 'kilometer' }],
+      },
+      resolvedGeoSummary: `${city.name} (+${radiusKm} km)`,
+    };
+  }
+
+  return {
+    geoLocations: { countries: ['VN'] },
+    resolvedGeoSummary: 'Việt Nam (Fallback toàn quốc)',
+  };
+}
+
+async function searchMetaInterest(
+  query: string,
+  accessToken: string
+): Promise<ResolvedMetaEntity | null> {
+  try {
+    const url =
+      `https://graph.facebook.com/${GRAPH_VERSION}/search` +
+      `?type=adinterest` +
+      `&q=${encodeURIComponent(query)}` +
+      `&limit=5` +
+      `&access_token=${encodeURIComponent(accessToken)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(json?.data) || json.data.length === 0) return null;
+    const first = json.data.find((item: any) => item?.id && item?.name);
+    if (!first) return null;
+    return { id: String(first.id), name: String(first.name) };
+  } catch {
+    return null;
+  }
+}
+
+async function searchMetaNewlyEngagedLifeEvents(
+  accessToken: string
+): Promise<ResolvedMetaEntity[]> {
+  try {
+    const url =
+      `https://graph.facebook.com/${GRAPH_VERSION}/search` +
+      `?type=adTargetingCategory` +
+      `&class=life_events` +
+      `&access_token=${encodeURIComponent(accessToken)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(json?.data)) return [];
+    const matched = json.data
+      .filter((item: any) => {
+        if (!item?.id || !item?.name) return false;
+        const n = String(item.name).toLowerCase();
+        return n.includes('newly engaged') || n.includes('engaged');
+      })
+      .slice(0, 3)
+      .map((item: any) => ({ id: String(item.id), name: String(item.name) }));
+    return matched;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Resolves UI wedding interest/life-event chips into official Meta Marketing API
+ * targeting IDs for targeting.flexible_spec.
+ */
+async function resolveMetaDetailedTargeting(
+  selectedChips: string[],
+  accessToken: string
+): Promise<{
+  interests: ResolvedMetaEntity[];
+  lifeEvents: ResolvedMetaEntity[];
+  resolvedLabels: string[];
+}> {
+  const chips = Array.isArray(selectedChips)
+    ? selectedChips.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  if (chips.length === 0) {
+    return { interests: [], lifeEvents: [], resolvedLabels: [] };
+  }
+
+  const interestMap = new Map<string, ResolvedMetaEntity>();
+  const lifeEventMap = new Map<string, ResolvedMetaEntity>();
+
+  await Promise.all(
+    chips.map(async (chip) => {
+      const norm = stripVietnameseAccents(chip);
+
+      if (norm.includes('dinh hon') || norm.includes('newly engaged') || norm.includes('engaged')) {
+        const events = await searchMetaNewlyEngagedLifeEvents(accessToken);
+        for (const ev of events) {
+          lifeEventMap.set(ev.id, ev);
+        }
+        const engagementInterest = await searchMetaInterest('Engagement', accessToken);
+        if (engagementInterest) {
+          interestMap.set(engagementInterest.id, engagementInterest);
+        }
+        return;
+      }
+
+      if (norm.includes('vay cuoi') || norm.includes('trang phuc') || norm.includes('wedding dress')) {
+        const hit = await searchMetaInterest('Wedding dress', accessToken);
+        if (hit) interestMap.set(hit.id, hit);
+        return;
+      }
+
+      if (
+        norm.includes('tiec cuoi') ||
+        norm.includes('nha hang') ||
+        norm.includes('wedding reception') ||
+        norm.includes('venue')
+      ) {
+        const hit =
+          (await searchMetaInterest('Wedding reception', accessToken)) ||
+          (await searchMetaInterest('Wedding', accessToken));
+        if (hit) interestMap.set(hit.id, hit);
+        return;
+      }
+
+      if (
+        norm.includes('chup anh cuoi') ||
+        norm.includes('pre-wedding') ||
+        norm.includes('pre wedding') ||
+        norm.includes('phong su cuoi') ||
+        norm.includes('wedding photography')
+      ) {
+        const hit = await searchMetaInterest('Wedding photography', accessToken);
+        if (hit) interestMap.set(hit.id, hit);
+        return;
+      }
+
+      if (norm.includes('nhan cuoi') || norm.includes('trang suc') || norm.includes('wedding ring')) {
+        const hit = await searchMetaInterest('Wedding ring', accessToken);
+        if (hit) interestMap.set(hit.id, hit);
+        return;
+      }
+
+      if (norm.includes('trang mat') || norm.includes('du lich cap doi') || norm.includes('honeymoon')) {
+        const hit = await searchMetaInterest('Honeymoon', accessToken);
+        if (hit) interestMap.set(hit.id, hit);
+        return;
+      }
+
+      const genericHit = await searchMetaInterest(chip, accessToken);
+      if (genericHit) interestMap.set(genericHit.id, genericHit);
+    })
+  );
+
+  const interests = Array.from(interestMap.values());
+  const lifeEvents = Array.from(lifeEventMap.values());
+  const resolvedLabels = [
+    ...lifeEvents.map((e) => `${e.name} (Life Event)`),
+    ...interests.map((i) => i.name),
+  ];
+
+  return { interests, lifeEvents, resolvedLabels };
+}
+
 async function cleanupOrphanMetaCampaign(campaignId: string, accessToken: string): Promise<boolean> {
   if (!campaignId || !accessToken) return false;
   try {
@@ -1041,83 +1347,20 @@ export async function publishDraftToMetaAdsPaused(
     createdMetaCampaignId = metaCampaignId;
 
     // =========================================================================
-    // [Bước 2/4: Tạo AdSet] — Exact Vietnam GPS custom_locations (ZERO Menlo Park fallback!)
+    // [Bước 2/4: Tạo AdSet] — Dynamic Meta AdGeolocation City Keys & Detailed Targeting IDs
     // =========================================================================
     const locKey = String(targeting.locationKey || 'hcm_20km');
-    let geoLocations: Record<string, any>;
-    let geoSummary: string;
+    const selectedInterestChips: string[] = Array.isArray(targeting.interests)
+      ? targeting.interests.map(String)
+      : [];
 
-    if (locKey === 'vietnam') {
-      geoLocations = { countries: ['VN'] };
-      geoSummary = 'Toàn quốc (Việt Nam)';
-    } else if (locKey === 'hcm_all') {
-      geoLocations = {
-        custom_locations: [
-          {
-            latitude: 10.7769,
-            longitude: 106.7009,
-            radius: 35,
-            distance_unit: 'kilometer',
-          },
-        ],
-      };
-      geoSummary = 'Toàn bộ TP.HCM — Tọa độ 10.7769, 106.7009 (+35km)';
-    } else if (locKey === 'dalat') {
-      geoLocations = {
-        custom_locations: [
-          {
-            latitude: 11.9404,
-            longitude: 108.4583,
-            radius: 20,
-            distance_unit: 'kilometer',
-          },
-        ],
-      };
-      geoSummary = 'Đà Lạt / Lâm Đồng — Tọa độ 11.9404, 108.4583 (+20km)';
-    } else if (locKey === 'vungtau') {
-      geoLocations = {
-        custom_locations: [
-          {
-            latitude: 10.346,
-            longitude: 107.0843,
-            radius: 20,
-            distance_unit: 'kilometer',
-          },
-        ],
-      };
-      geoSummary = 'Vũng Tàu / Bà Rịa — Tọa độ 10.3460, 107.0843 (+20km)';
-    } else if (locKey === 'bd_dn') {
-      geoLocations = {
-        custom_locations: [
-          {
-            latitude: 10.9804,
-            longitude: 106.6519,
-            radius: 20,
-            distance_unit: 'kilometer',
-          },
-          {
-            latitude: 10.9574,
-            longitude: 106.8427,
-            radius: 20,
-            distance_unit: 'kilometer',
-          },
-        ],
-      };
-      geoSummary = 'Bình Dương (Thủ Dầu Một +20km) & Đồng Nai (Biên Hòa +20km)';
-    } else {
-      const radiusKm = Math.max(10, Math.min(80, Number(targeting.radiusKm) || 20));
-      geoLocations = {
-        custom_locations: [
-          {
-            latitude: 10.7769,
-            longitude: 106.7009,
-            radius: radiusKm,
-            distance_unit: 'kilometer',
-          },
-        ],
-      };
-      geoSummary = `TP.HCM — Tọa độ 10.7769, 106.7009 (+${radiusKm}km)`;
-    }
+    const [
+      { geoLocations, resolvedGeoSummary },
+      { interests: resolvedInterests, lifeEvents: resolvedLifeEvents, resolvedLabels: resolvedInterestLabels },
+    ] = await Promise.all([
+      resolveMetaGeoLocations(locKey, targeting.radiusKm, accessToken),
+      resolveMetaDetailedTargeting(selectedInterestChips, accessToken),
+    ]);
 
     const resolvedAgeMin = Math.max(18, Math.min(65, Number(targeting.ageMin) || 24));
     const resolvedAgeMax = Math.max(resolvedAgeMin, Math.min(65, Number(targeting.ageMax) || 34));
@@ -1136,6 +1379,14 @@ export async function publishDraftToMetaAdsPaused(
         advantage_audience: effectiveAdvantageAudience,
       },
     };
+    if (resolvedInterests.length > 0 || resolvedLifeEvents.length > 0) {
+      metaTargeting.flexible_spec = [
+        {
+          ...(resolvedInterests.length > 0 ? { interests: resolvedInterests } : {}),
+          ...(resolvedLifeEvents.length > 0 ? { life_events: resolvedLifeEvents } : {}),
+        },
+      ];
+    }
     if (targeting.gender === 'FEMALE') {
       metaTargeting.genders = [2];
     } else if (targeting.gender === 'MALE') {
@@ -1394,7 +1645,9 @@ export async function publishDraftToMetaAdsPaused(
       publishSummary: {
         metaCampaignId,
         metaAdSetId,
-        geoSummary,
+        geoSummary: resolvedGeoSummary,
+        resolvedGeoSummary,
+        resolvedInterests: resolvedInterestLabels,
         ageRange: `${metaTargeting.age_min}–${metaTargeting.age_max} tuổi`,
         formatLabel,
         publishedVariants: publishedVariantLabels,
