@@ -43,6 +43,7 @@ export interface AdsTargetingConfig {
   targetingRationale?: string;
   placements: string[];
   excludedPlacements?: string[];
+  enableInstagram?: boolean;
   advantageAudience?: boolean;
   curatedPhotos?: CuratedAdPhoto[];
 }
@@ -140,6 +141,7 @@ export async function resolveMetaAdsCredentials() {
           metaAdAccountId: true,
           metaAdsAccessToken: true,
           metaPixelId: true,
+          instagramActorId: true,
           canonicalBaseUrl: true,
           geminiApiKey: true,
           geminiModel: true,
@@ -172,6 +174,11 @@ export async function resolveMetaAdsCredentials() {
     process.env.META_PIXEL_ID?.trim() ||
     ''
   );
+  const instagramActorId = (
+    setting?.instagramActorId?.trim() ||
+    process.env.INSTAGRAM_ACTOR_ID?.trim() ||
+    ''
+  );
   const fbPageId = (
     socialConfig?.fbPageId?.trim() ||
     process.env.FB_PAGE_ID?.trim() ||
@@ -187,6 +194,7 @@ export async function resolveMetaAdsCredentials() {
     adAccountId,
     accessToken,
     pixelId,
+    instagramActorId,
     fbPageId,
     baseUrl,
     tokenSource: setting?.metaAdsAccessToken?.trim()
@@ -717,6 +725,7 @@ KỶ LUẬT THƯƠNG HIỆU HAUTE COUTURE (BẮT BUỘC):
   const targetCustomMetaItems: CustomMetaTargetingItem[] = Array.isArray(tIn.customMetaItems)
     ? tIn.customMetaItems
     : [];
+  const targetEnableInstagram = Boolean(tIn.enableInstagram);
   const targetAdvantageAudience = tIn.advantageAudience !== false;
 
   const genderLabel =
@@ -831,8 +840,13 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
           tIn.targetingRationale ||
           `Kết hợp ${targetDemographics.slice(0, 2).join(' & ')} cùng sở thích ${targetInterests.slice(0, 2).join(', ')} và hành vi ${targetBehaviors[0] || 'Engaged Shoppers'} giúp tiếp cận đúng cặp đôi có nhu cầu chốt lịch chụp ngay.`
       ).trim(),
-      placements: ['Facebook Feed', 'Instagram Feed', 'Instagram Reels'],
-      excludedPlacements: ['Audience Network', 'Messenger Stories'],
+      placements: targetEnableInstagram
+        ? ['Facebook Feed', 'Facebook Reels', 'Facebook Story', 'Instagram Feed', 'Instagram Reels', 'Instagram Story']
+        : ['Facebook Feed', 'Facebook Reels', 'Facebook Story'],
+      excludedPlacements: targetEnableInstagram
+        ? ['Audience Network', 'Messenger Stories']
+        : ['Instagram', 'Audience Network', 'Messenger Stories'],
+      enableInstagram: targetEnableInstagram,
       advantageAudience: targetAdvantageAudience,
     },
     variantA: {
@@ -1800,13 +1814,18 @@ export async function publishDraftToMetaAdsPaused(
     const effectiveAdvantageAudience =
       resolvedAgeMax < 65 ? 0 : targeting.advantageAudience !== false ? 1 : 0;
 
+    const enableInstagram = Boolean(targeting.enableInstagram);
+    const placementSummary = enableInstagram
+      ? 'Facebook & Instagram (Feed, Reels, Story)'
+      : 'Chỉ Facebook (Feed, Reels, Story)';
+
     const metaTargeting: Record<string, any> = {
       age_min: resolvedAgeMin,
       age_max: effectiveAdvantageAudience === 1 ? 65 : resolvedAgeMax,
       geo_locations: geoLocations,
-      publisher_platforms: ['facebook', 'instagram'],
-      facebook_positions: ['feed'],
-      instagram_positions: ['stream', 'reels'],
+      publisher_platforms: enableInstagram ? ['facebook', 'instagram'] : ['facebook'],
+      facebook_positions: ['feed', 'facebook_reels', 'story'],
+      ...(enableInstagram ? { instagram_positions: ['stream', 'reels', 'story'] } : {}),
       targeting_automation: {
         advantage_audience: effectiveAdvantageAudience,
       },
@@ -2004,6 +2023,9 @@ export async function publishDraftToMetaAdsPaused(
             name: `${draft.name} — Creative ${v.key} (${isCarousel ? 'Carousel' : 'Single'})`,
             object_story_spec: {
               page_id: creds.fbPageId,
+              ...(enableInstagram && creds.instagramActorId
+                ? { instagram_actor_id: creds.instagramActorId }
+                : {}),
               link_data: linkData,
             },
             access_token: accessToken,
@@ -2092,6 +2114,8 @@ export async function publishDraftToMetaAdsPaused(
         resolvedGeoSummary,
         resolvedInterests: detailedTargeting.resolvedLabels,
         resolvedTargetingBreakdown: detailedTargeting.breakdown,
+        placementSummary,
+        enableInstagram,
         ageRange: `${metaTargeting.age_min}–${metaTargeting.age_max} tuổi`,
         formatLabel,
         publishedVariants: publishedVariantLabels,

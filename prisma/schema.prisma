@@ -71,6 +71,7 @@ model SystemSetting {
   metaPixelId                     String?  @default("") // Facebook Pixel ID (e.g., 123456789012345)
   metaAdAccountId                 String?  @default("") // Meta Ads Account ID (e.g., act_1234567890)
   metaAdsAccessToken              String?  @db.Text     // Meta Marketing API Access Token (ads_management, ads_read)
+  instagramActorId                String?  @default("") // Optional Instagram Business Actor ID (leave empty for Facebook-only)
   tiktokPixelId                   String?  @default("") // TikTok Pixel ID (e.g., CXXXXXXXXXXXXX)
   customHeadScript                String?  @db.Text     // Raw custom scripts injected before </head>
   customBodyScript                String?  @db.Text     // Raw custom scripts injected after <body>

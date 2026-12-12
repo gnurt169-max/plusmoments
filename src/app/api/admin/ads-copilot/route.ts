@@ -78,6 +78,7 @@ export async function GET() {
         hasAccessToken: Boolean(creds.accessToken),
         tokenSource: creds.tokenSource,
         metaPixelId: creds.pixelId,
+        instagramActorId: creds.instagramActorId,
         fbPageId: creds.fbPageId,
         baseUrl: creds.baseUrl,
       },
@@ -113,6 +114,8 @@ export async function PUT(request: Request) {
     }
 
     const metaPixelId = typeof body.metaPixelId === 'string' ? body.metaPixelId.trim() : undefined;
+    const instagramActorId =
+      typeof body.instagramActorId === 'string' ? body.instagramActorId.trim() : undefined;
     const rawTokenInput =
       typeof body.metaAdsAccessToken === 'string' ? body.metaAdsAccessToken.trim() : '';
     const validToken = rawTokenInput ? sanitizeMetaAccessToken(rawTokenInput) : '';
@@ -133,11 +136,13 @@ export async function PUT(request: Request) {
         id: 'default',
         metaAdAccountId: adAccountId,
         ...(metaPixelId !== undefined ? { metaPixelId } : {}),
+        ...(instagramActorId !== undefined ? { instagramActorId } : {}),
         ...(validToken ? { metaAdsAccessToken: validToken } : {}),
       },
       update: {
         metaAdAccountId: adAccountId,
         ...(metaPixelId !== undefined ? { metaPixelId } : {}),
+        ...(instagramActorId !== undefined ? { instagramActorId } : {}),
         ...(validToken ? { metaAdsAccessToken: validToken } : {}),
       },
     });
@@ -382,7 +387,7 @@ export async function POST(request: Request) {
         resolvedInterests: sum?.resolvedInterests || [],
         resolvedTargetingBreakdown: sum?.resolvedTargetingBreakdown || null,
         message: sum
-          ? `🚀 Đã tạo chiến dịch nháp PAUSED trên Meta Ads (Campaign ID: ${sum.metaCampaignId}) • Khu vực: ${sum.resolvedGeoSummary} • Độ tuổi: ${sum.ageRange}${interestsPart} • Định dạng: ${sum.formatLabel} • Đã đẩy: ${sum.publishedVariants.join(' & ')}.`
+          ? `🚀 Đã tạo chiến dịch nháp PAUSED trên Meta Ads (Campaign ID: ${sum.metaCampaignId}) • Khu vực: ${sum.resolvedGeoSummary} • Độ tuổi: ${sum.ageRange} • Vị trí hiển thị: ${sum.placementSummary}${interestsPart} • Định dạng: ${sum.formatLabel} • Đã đẩy: ${sum.publishedVariants.join(' & ')}.`
           : `🚀 Đã tạo chiến dịch nháp ở trạng thái PAUSED trên Meta Ads Manager (Campaign ID: ${res.metaCampaignId})!`,
       });
     }

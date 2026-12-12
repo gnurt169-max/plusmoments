@@ -71,6 +71,7 @@ interface AdsTargeting {
   targetingRationale?: string;
   placements: string[];
   excludedPlacements?: string[];
+  enableInstagram?: boolean;
   advantageAudience?: boolean;
   curatedPhotos?: AiCuratedMediaItem[];
 }
@@ -182,6 +183,7 @@ export function AdsCopilotClient() {
   const [metaAdsAccessToken, setMetaAdsAccessToken] = useState('');
   const [showToken, setShowToken] = useState(false);
   const [metaPixelId, setMetaPixelId] = useState('');
+  const [instagramActorId, setInstagramActorId] = useState('');
   const [hasAccessToken, setHasAccessToken] = useState(false);
   const [tokenSource, setTokenSource] = useState('none');
   const [baseUrl, setBaseUrl] = useState('https://plusmoments.vn');
@@ -228,6 +230,7 @@ export function AdsCopilotClient() {
   const [metaSearchResults, setMetaSearchResults] = useState<CustomMetaTargetingItem[]>([]);
   const [metaSearchLoading, setMetaSearchLoading] = useState(false);
   const [metaSearchError, setMetaSearchError] = useState('');
+  const [enableInstagram, setEnableInstagram] = useState<boolean>(false);
   const [advantageAudience, setAdvantageAudience] = useState<boolean>(true);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
@@ -251,6 +254,8 @@ export function AdsCopilotClient() {
       interests: string[];
       behaviors: string[];
     } | null;
+    placementSummary?: string;
+    enableInstagram?: boolean;
     ageRange: string;
     formatLabel: string;
     publishedVariants: string[];
@@ -277,6 +282,7 @@ export function AdsCopilotClient() {
       }
       setMetaAdAccountId(data.config?.metaAdAccountId || '');
       setMetaPixelId(data.config?.metaPixelId || '');
+      setInstagramActorId(data.config?.instagramActorId || '');
       setHasAccessToken(Boolean(data.config?.hasAccessToken));
       setTokenSource(data.config?.tokenSource || 'none');
       if (data.config?.baseUrl) {
@@ -309,6 +315,7 @@ export function AdsCopilotClient() {
           metaAdAccountId,
           metaAdsAccessToken,
           metaPixelId,
+          instagramActorId,
         }),
       });
       const data = await res.json();
@@ -508,6 +515,7 @@ export function AdsCopilotClient() {
             behaviors: targetBehaviors,
             customMetaItems,
             targetingRationale,
+            enableInstagram,
             advantageAudience,
           },
         }),
@@ -633,7 +641,7 @@ URL Đích: ${activeDraft.destinationUrl || `${baseUrl}/bang-gia`}
 • Giới tính: ${t.gender === 'FEMALE' ? 'Chỉ Nữ (Cô dâu)' : t.gender === 'MALE' ? 'Chỉ Nam (Chú rể)' : 'Tất cả (Nam & Nữ)'}
 • Sở thích & Nhân khẩu học: ${(t.interests || []).join(', ')}
 • Advantage+ Audience: ${t.advantageAudience !== false ? 'Bật' : 'Tắt'}
-• Vị trí hiển thị: ${(t.placements || []).join(', ')} (Loại bỏ Audience Network)
+• Vị trí hiển thị: ${t.enableInstagram ? 'Facebook & Instagram (Feed, Reels, Story)' : 'Chỉ Facebook (Feed, Reels, Story)'} (Loại bỏ Audience Network)
 
 --- 2. BIẾN THỂ A (${activeDraft.variantA.label}) ---
 • Primary Text:
@@ -870,7 +878,7 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label
                 htmlFor="meta_ad_account_identifier"
@@ -939,6 +947,27 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                 spellCheck={false}
                 value={metaPixelId}
                 onChange={(e) => setMetaPixelId(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="meta_instagram_actor_id"
+                className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5"
+              >
+                INSTAGRAM_ACTOR_ID (Tùy chọn)
+              </label>
+              <input
+                id="meta_instagram_actor_id"
+                name="meta_instagram_actor_id"
+                type="text"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                spellCheck={false}
+                value={instagramActorId}
+                onChange={(e) => setInstagramActorId(e.target.value)}
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
               />
             </div>
@@ -1475,7 +1504,73 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                   )}
                 </div>
 
-                {/* 5. Advantage+ Audience Toggle */}
+                {/* 5. Placement Channels Toggle (Facebook Only vs Facebook + Instagram) */}
+                <div className="space-y-2 pt-2 border-t border-[#E5DDD0]/80">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#161412]">
+                    Kênh Hiển Thị Quảng Cáo (Placement Channels)
+                  </label>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-[#E5DDD0]">
+                      <div className="text-[11px]">
+                        <p className="font-semibold text-[#161412]">📘 Facebook Feed &amp; Reels</p>
+                        <p className="text-[10px] text-[#78716C]">
+                          Feed, Facebook Reels &amp; Story (Luôn bật)
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold">
+                        Đang Bật
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white border border-[#E5DDD0]">
+                      <div className="text-[11px]">
+                        <p className="font-semibold text-[#161412]">📸 Instagram Feed &amp; Reels</p>
+                        <p className="text-[10px] text-[#78716C]">
+                          Chỉ bật khi Fanpage đã liên kết tài khoản Instagram Business
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enableInstagram}
+                        onClick={() => {
+                          const nextVal = !enableInstagram;
+                          setEnableInstagram(nextVal);
+                          if (activeDraft) {
+                            setActiveDraft({
+                              ...activeDraft,
+                              targeting: {
+                                ...activeDraft.targeting,
+                                enableInstagram: nextVal,
+                                placements: nextVal
+                                  ? [
+                                      'Facebook Feed',
+                                      'Facebook Reels',
+                                      'Facebook Story',
+                                      'Instagram Feed',
+                                      'Instagram Reels',
+                                      'Instagram Story',
+                                    ]
+                                  : ['Facebook Feed', 'Facebook Reels', 'Facebook Story'],
+                              },
+                            });
+                          }
+                        }}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          enableInstagram ? 'bg-[#A68256]' : 'bg-stone-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                            enableInstagram ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 6. Advantage+ Audience Toggle */}
                 <label className="flex items-start gap-2.5 pt-2 border-t border-[#E5DDD0]/80 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1698,7 +1793,9 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                     )}
                   </div>
                   <h2 className="font-serif text-lg font-normal text-[#161412]">
-                    Xem Trước Bài Quảng Cáo Facebook &amp; Instagram
+                    {(activeDraft ? Boolean(activeDraft.targeting.enableInstagram) : enableInstagram)
+                      ? 'Xem Trước Bài Quảng Cáo Facebook & Instagram'
+                      : 'Xem Trước Bài Quảng Cáo Facebook'}
                   </h2>
                 </div>
 
@@ -1974,8 +2071,14 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                         <div className="space-y-1 text-[11px] text-emerald-800 leading-relaxed">
                           <p>
                             Khu vực Meta: <strong>{lastPublishSummary.resolvedGeoSummary || lastPublishSummary.geoSummary}</strong> • Độ tuổi:{' '}
-                            <strong>{lastPublishSummary.ageRange}</strong> • Định dạng:{' '}
-                            <strong>{lastPublishSummary.formatLabel}</strong> • Biến thể:{' '}
+                            <strong>{lastPublishSummary.ageRange}</strong> • Vị trí hiển thị:{' '}
+                            <strong>
+                              {lastPublishSummary.placementSummary ||
+                                (lastPublishSummary.enableInstagram
+                                  ? 'Facebook & Instagram (Feed, Reels, Story)'
+                                  : 'Chỉ Facebook (Feed, Reels, Story)')}
+                            </strong>{' '}
+                            • Định dạng: <strong>{lastPublishSummary.formatLabel}</strong> • Biến thể:{' '}
                             <strong>{lastPublishSummary.publishedVariants.join(' & ')}</strong>
                           </p>
                           {lastPublishSummary.resolvedTargetingBreakdown ? (
