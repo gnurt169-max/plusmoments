@@ -1240,13 +1240,16 @@ export async function publishDraftToMetaAdsPaused(
 
     for (const v of variants) {
       if (!v.data?.primaryText) continue;
-      const effectiveCtaType = normalizeMetaCtaType(draft.objective, v.data.cta);
-      const isMessengerAd = effectiveCtaType === 'MESSAGE_PAGE';
-      const adLink = isMessengerAd ? `https://m.me/${creds.fbPageId}` : destinationLink;
-      const ctaObject = isMessengerAd
+      const isMessengerDestination = adSetPayload.destination_type === 'MESSENGER';
+      const effectiveCtaType = isMessengerDestination
+        ? 'MESSAGE_PAGE'
+        : normalizeMetaCtaType(draft.objective, v.data.cta);
+      const messengerDestinationUrl = `https://m.me/${creds.fbPageId}`;
+      const adLink = isMessengerDestination ? messengerDestinationUrl : destinationLink;
+      const ctaObject = isMessengerDestination
         ? {
-            type: 'MESSAGE_PAGE',
-            value: { app_destination: 'MESSENGER' },
+            type: 'MESSAGE_PAGE' as const,
+            value: { app_destination: 'MESSENGER' as const },
           }
         : {
             type: effectiveCtaType,
@@ -1256,18 +1259,32 @@ export async function publishDraftToMetaAdsPaused(
       const linkData: Record<string, any> = {
         message: v.data.primaryText,
         link: adLink,
+        call_to_action: ctaObject,
       };
 
       if (isCarousel) {
-        // Multi-card Carousel Ad (child_attachments) — displays ALL 2-4 selected wedding photos interactively
+        // Multi-card Carousel Ad (child_attachments) — displays ALL 2-4 selected wedding photos interactively.
+        // For MESSENGER destination_type, EVERY child_attachment MUST declare Messenger destination link + app_destination: 'MESSENGER' (#100/1815652).
         linkData.child_attachments = uploadedPhotos.map((photo, idx) => {
           const chunkMatch = curatedList.find((c) => c.url === photo.rawUrl);
           return {
-            link: adLink,
+            ...(photo.hash ? { image_hash: photo.hash } : { picture: photo.absoluteUrl }),
             name: chunkMatch?.chunkLabel || v.data.headline || `${draft.name} #${idx + 1}`,
             description: v.data.description || 'PlusMoments — Wedding Pictures & Films',
-            ...(photo.hash ? { image_hash: photo.hash } : { picture: photo.absoluteUrl }),
-            call_to_action: ctaObject,
+            link: adLink,
+            call_to_action: isMessengerDestination
+              ? {
+                  type: 'MESSAGE_PAGE',
+                  value: {
+                    app_destination: 'MESSENGER',
+                  },
+                }
+              : {
+                  type: effectiveCtaType,
+                  value: {
+                    link: destinationLink,
+                  },
+                },
           };
         });
         linkData.multi_share_optimized = true;
@@ -1276,7 +1293,6 @@ export async function publishDraftToMetaAdsPaused(
         // Single Hero Image Ad
         linkData.name = v.data.headline || draft.name;
         linkData.description = v.data.description || 'PlusMoments — Wedding Pictures & Films';
-        linkData.call_to_action = ctaObject;
         const single = uploadedPhotos[0];
         if (single?.hash) {
           linkData.image_hash = single.hash;
