@@ -324,7 +324,13 @@ export async function POST(request: Request) {
       if (!draftId) {
         return NextResponse.json({ success: false, error: 'Thiếu draftId.' }, { status: 400 });
       }
-      const res = await publishDraftToMetaAdsPaused(draftId);
+      const activeVariant = body.activeVariant === 'B' ? 'B' : 'A';
+      const publishMode = body.publishMode === 'AB_BOTH' ? 'AB_BOTH' : 'ACTIVE_ONLY';
+
+      const res = await publishDraftToMetaAdsPaused(draftId, {
+        activeVariant,
+        publishMode,
+      });
       if (!res.ok) {
         return NextResponse.json(
           {
@@ -335,13 +341,17 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const sum = res.publishSummary;
       return NextResponse.json({
         success: true,
         draft: res.draft,
         metaCampaignId: res.metaCampaignId,
         metaAdSetId: res.metaAdSetId,
         metaAdIds: res.metaAdIds,
-        message: `🚀 Đã tạo chiến dịch nháp ở trạng thái PAUSED trên Meta Ads Manager (Campaign ID: ${res.metaCampaignId})! Hãy mở Ads Manager kiểm tra lại trước khi bật chạy thật.`,
+        publishSummary: sum,
+        message: sum
+          ? `🚀 Đã tạo chiến dịch nháp PAUSED trên Meta Ads (Campaign ID: ${sum.metaCampaignId}) • Khu vực: ${sum.geoSummary} • Độ tuổi: ${sum.ageRange} • Định dạng: ${sum.formatLabel} • Đã đẩy: ${sum.publishedVariants.join(' & ')}.`
+          : `🚀 Đã tạo chiến dịch nháp ở trạng thái PAUSED trên Meta Ads Manager (Campaign ID: ${res.metaCampaignId})!`,
       });
     }
 

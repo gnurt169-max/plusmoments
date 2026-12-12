@@ -913,9 +913,15 @@ async function cleanupOrphanMetaCampaign(campaignId: string, accessToken: string
 
 /**
  * Safely publishes a draft campaign to Meta Marketing API v21.0 (ODAX) strictly in PAUSED status
- * across Campaign -> AdSet -> AdImage -> AdCreative -> Ad (Variants A & B).
+ * across Campaign -> AdSet -> AdImage(s) -> AdCreative (Carousel 4-card or Single Hero) -> Ad.
  */
-export async function publishDraftToMetaAdsPaused(draftId: string) {
+export async function publishDraftToMetaAdsPaused(
+  draftId: string,
+  options?: {
+    activeVariant?: 'A' | 'B';
+    publishMode?: 'ACTIVE_ONLY' | 'AB_BOTH';
+  }
+) {
   const [draft, creds] = await Promise.all([
     prisma.adCampaignDraft.findUnique({ where: { id: draftId } }),
     resolveMetaAdsCredentials(),
@@ -1035,25 +1041,83 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     createdMetaCampaignId = metaCampaignId;
 
     // =========================================================================
-    // [Bước 2/4: Tạo AdSet] — Strictly PAUSED, verified Meta geo keys & Advantage+ age_max rule
-    // Meta API v21.0 (#100/1870189): advantage_audience=1 forbids age_max < 65.
-    // For wedding couples (age_max < 65, e.g. 24-34), set advantage_audience=0 to honor exact age cap!
+    // [Bước 2/4: Tạo AdSet] — Exact Vietnam GPS custom_locations (ZERO Menlo Park fallback!)
     // =========================================================================
     const locKey = String(targeting.locationKey || 'hcm_20km');
-    const geoLocations =
-      locKey === 'vietnam' || locKey === 'dalat' || locKey === 'vungtau' || locKey === 'bd_dn'
-        ? { countries: ['VN'] }
-        : locKey === 'hcm_all'
-        ? { cities: [{ key: '2420605', radius: 40, distance_unit: 'kilometer' }] }
-        : {
-            cities: [
-              {
-                key: '2420605', // Ho Chi Minh City, Vietnam (Official Meta Ads City Key)
-                radius: Math.max(17, Math.min(80, Number(targeting.radiusKm) || 20)),
-                distance_unit: 'kilometer',
-              },
-            ],
-          };
+    let geoLocations: Record<string, any>;
+    let geoSummary: string;
+
+    if (locKey === 'vietnam') {
+      geoLocations = { countries: ['VN'] };
+      geoSummary = 'Toàn quốc (Việt Nam)';
+    } else if (locKey === 'hcm_all') {
+      geoLocations = {
+        custom_locations: [
+          {
+            latitude: 10.7769,
+            longitude: 106.7009,
+            radius: 35,
+            distance_unit: 'kilometer',
+          },
+        ],
+      };
+      geoSummary = 'Toàn bộ TP.HCM — Tọa độ 10.7769, 106.7009 (+35km)';
+    } else if (locKey === 'dalat') {
+      geoLocations = {
+        custom_locations: [
+          {
+            latitude: 11.9404,
+            longitude: 108.4583,
+            radius: 20,
+            distance_unit: 'kilometer',
+          },
+        ],
+      };
+      geoSummary = 'Đà Lạt / Lâm Đồng — Tọa độ 11.9404, 108.4583 (+20km)';
+    } else if (locKey === 'vungtau') {
+      geoLocations = {
+        custom_locations: [
+          {
+            latitude: 10.346,
+            longitude: 107.0843,
+            radius: 20,
+            distance_unit: 'kilometer',
+          },
+        ],
+      };
+      geoSummary = 'Vũng Tàu / Bà Rịa — Tọa độ 10.3460, 107.0843 (+20km)';
+    } else if (locKey === 'bd_dn') {
+      geoLocations = {
+        custom_locations: [
+          {
+            latitude: 10.9804,
+            longitude: 106.6519,
+            radius: 20,
+            distance_unit: 'kilometer',
+          },
+          {
+            latitude: 10.9574,
+            longitude: 106.8427,
+            radius: 20,
+            distance_unit: 'kilometer',
+          },
+        ],
+      };
+      geoSummary = 'Bình Dương (Thủ Dầu Một +20km) & Đồng Nai (Biên Hòa +20km)';
+    } else {
+      const radiusKm = Math.max(10, Math.min(80, Number(targeting.radiusKm) || 20));
+      geoLocations = {
+        custom_locations: [
+          {
+            latitude: 10.7769,
+            longitude: 106.7009,
+            radius: radiusKm,
+            distance_unit: 'kilometer',
+          },
+        ],
+      };
+      geoSummary = `TP.HCM — Tọa độ 10.7769, 106.7009 (+${radiusKm}km)`;
+    }
 
     const resolvedAgeMin = Math.max(18, Math.min(65, Number(targeting.ageMin) || 24));
     const resolvedAgeMax = Math.max(resolvedAgeMin, Math.min(65, Number(targeting.ageMax) || 34));
@@ -1130,21 +1194,48 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
     const metaAdSetId = String(adSetData.id);
 
     // =========================================================================
-    // [Bước 3/4: Upload Ảnh Creative]
+    // [Bước 3/4: Upload Bộ Ảnh Creative (1 ảnh đơn hoặc Carousel tối đa 4 thẻ)]
     // =========================================================================
-    const primaryImageUrl = draft.imageUrls?.[0] || '';
-    const imageHash = primaryImageUrl
-      ? await uploadImageToMetaAdAccount(adAccountId, accessToken, primaryImageUrl, creds.baseUrl)
-      : null;
+    const selectedUrls = (draft.imageUrls || []).filter(Boolean).slice(0, 4);
+    const uploadedPhotos = await Promise.all(
+      selectedUrls.map(async (rawUrl) => {
+        const hash = await uploadImageToMetaAdAccount(adAccountId, accessToken, rawUrl, creds.baseUrl);
+        const absoluteUrl = rawUrl.startsWith('http')
+          ? rawUrl
+          : `${creds.baseUrl}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+        return { rawUrl, absoluteUrl, hash };
+      })
+    );
+
+    const isCarousel = uploadedPhotos.length >= 2;
+    const formatLabel = isCarousel
+      ? `Carousel ${uploadedPhotos.length} thẻ ảnh`
+      : 'Ảnh đơn (Single Hero Image)';
 
     // =========================================================================
-    // [Bước 4/4: Tạo AdCreative & Ad (A/B Test, STRICTLY PAUSED)]
+    // [Bước 4/4: Tạo AdCreative & Ad (Đẩy đúng biến thể đang chọn hoặc cả A/B, STRICTLY PAUSED)]
     // =========================================================================
-    const variants = [
-      { key: 'A', data: variantA },
-      { key: 'B', data: variantB },
+    const activeVariantKey: 'A' | 'B' = options?.activeVariant === 'B' ? 'B' : 'A';
+    const publishMode: 'ACTIVE_ONLY' | 'AB_BOTH' =
+      options?.publishMode === 'AB_BOTH' ? 'AB_BOTH' : 'ACTIVE_ONLY';
+
+    const allVariants = [
+      { key: 'A' as const, data: variantA },
+      { key: 'B' as const, data: variantB },
     ];
+    const variants =
+      publishMode === 'ACTIVE_ONLY'
+        ? allVariants.filter((v) => v.key === activeVariantKey)
+        : [
+            ...allVariants.filter((v) => v.key === activeVariantKey),
+            ...allVariants.filter((v) => v.key !== activeVariantKey),
+          ];
+
+    const curatedList: CuratedAdPhoto[] = Array.isArray(targeting.curatedPhotos)
+      ? targeting.curatedPhotos
+      : [];
     const createdAdIds: string[] = [];
+    const publishedVariantLabels: string[] = [];
     const step4Errors: string[] = [];
 
     for (const v of variants) {
@@ -1152,28 +1243,46 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       const effectiveCtaType = normalizeMetaCtaType(draft.objective, v.data.cta);
       const isMessengerAd = effectiveCtaType === 'MESSAGE_PAGE';
       const adLink = isMessengerAd ? `https://m.me/${creds.fbPageId}` : destinationLink;
+      const ctaObject = isMessengerAd
+        ? {
+            type: 'MESSAGE_PAGE',
+            value: { app_destination: 'MESSENGER' },
+          }
+        : {
+            type: effectiveCtaType,
+            value: { link: destinationLink },
+          };
 
       const linkData: Record<string, any> = {
         message: v.data.primaryText,
         link: adLink,
-        name: v.data.headline || draft.name,
-        description: v.data.description || 'PlusMoments — Wedding Pictures & Films',
-        call_to_action: isMessengerAd
-          ? {
-              type: 'MESSAGE_PAGE',
-              value: { app_destination: 'MESSENGER' },
-            }
-          : {
-              type: effectiveCtaType,
-              value: { link: destinationLink },
-            },
       };
-      if (imageHash) {
-        linkData.image_hash = imageHash;
-      } else if (primaryImageUrl) {
-        linkData.picture = primaryImageUrl.startsWith('http')
-          ? primaryImageUrl
-          : `${creds.baseUrl}${primaryImageUrl.startsWith('/') ? '' : '/'}${primaryImageUrl}`;
+
+      if (isCarousel) {
+        // Multi-card Carousel Ad (child_attachments) — displays ALL 2-4 selected wedding photos interactively
+        linkData.child_attachments = uploadedPhotos.map((photo, idx) => {
+          const chunkMatch = curatedList.find((c) => c.url === photo.rawUrl);
+          return {
+            link: adLink,
+            name: chunkMatch?.chunkLabel || v.data.headline || `${draft.name} #${idx + 1}`,
+            description: v.data.description || 'PlusMoments — Wedding Pictures & Films',
+            ...(photo.hash ? { image_hash: photo.hash } : { picture: photo.absoluteUrl }),
+            call_to_action: ctaObject,
+          };
+        });
+        linkData.multi_share_optimized = true;
+        linkData.multi_share_end_card = false;
+      } else {
+        // Single Hero Image Ad
+        linkData.name = v.data.headline || draft.name;
+        linkData.description = v.data.description || 'PlusMoments — Wedding Pictures & Films';
+        linkData.call_to_action = ctaObject;
+        const single = uploadedPhotos[0];
+        if (single?.hash) {
+          linkData.image_hash = single.hash;
+        } else if (single?.absoluteUrl) {
+          linkData.picture = single.absoluteUrl;
+        }
       }
 
       const creativeRes = await fetch(
@@ -1182,7 +1291,7 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            name: `${draft.name} — Creative ${v.key}`,
+            name: `${draft.name} — Creative ${v.key} (${isCarousel ? 'Carousel' : 'Single'})`,
             object_story_spec: {
               page_id: creds.fbPageId,
               link_data: linkData,
@@ -1222,6 +1331,7 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       const adData = await adRes.json().catch(() => ({}));
       if (adRes.ok && adData?.id) {
         createdAdIds.push(String(adData.id));
+        publishedVariantLabels.push(`Biến thể ${v.key}`);
       } else {
         const aErr = formatMetaGraphError(`[Bước 4/4: Tạo Ad ${v.key}]`, adData, adRes.status);
         console.warn('[META_ADS_AD_ERROR]', aErr);
@@ -1265,6 +1375,14 @@ export async function publishDraftToMetaAdsPaused(draftId: string) {
       metaCampaignId,
       metaAdSetId,
       metaAdIds: createdAdIds,
+      publishSummary: {
+        metaCampaignId,
+        metaAdSetId,
+        geoSummary,
+        ageRange: `${metaTargeting.age_min}–${metaTargeting.age_max} tuổi`,
+        formatLabel,
+        publishedVariants: publishedVariantLabels,
+      },
     };
   } catch (err: any) {
     if (createdMetaCampaignId) {

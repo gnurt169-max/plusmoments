@@ -193,6 +193,15 @@ export function AdsCopilotClient() {
   // Builder Step 2 & 3 state
   const [activeDraft, setActiveDraft] = useState<AdCampaignDraft | null>(null);
   const [previewVariant, setPreviewVariant] = useState<'A' | 'B'>('A');
+  const [publishMode, setPublishMode] = useState<'ACTIVE_ONLY' | 'AB_BOTH'>('ACTIVE_ONLY');
+  const [lastPublishSummary, setLastPublishSummary] = useState<{
+    metaCampaignId: string;
+    metaAdSetId: string;
+    geoSummary: string;
+    ageRange: string;
+    formatLabel: string;
+    publishedVariants: string[];
+  } | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishingPaused, setPublishingPaused] = useState(false);
   const [copiedKit, setCopiedKit] = useState(false);
@@ -446,6 +455,8 @@ export function AdsCopilotClient() {
         body: JSON.stringify({
           action: 'publish_paused',
           draftId: activeDraft.id,
+          activeVariant: previewVariant,
+          publishMode,
         }),
       });
       const data = await res.json();
@@ -459,6 +470,9 @@ export function AdsCopilotClient() {
       }
       setActiveDraft(data.draft);
       setDrafts((prev) => prev.map((d) => (d.id === data.draft.id ? data.draft : d)));
+      if (data.publishSummary) {
+        setLastPublishSummary(data.publishSummary);
+      }
       setBanner({ type: 'success', text: data.message });
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Lỗi đẩy chiến dịch.' });
@@ -1400,23 +1414,108 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                         />
                       </div>
 
-                      {/* 4-Photo Wedding Grid */}
-                      {previewPhotos.length > 0 ? (
-                        <div
-                          className={`grid gap-0.5 bg-[#E5DDD0] ${
-                            previewPhotos.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
-                          }`}
-                        >
-                          {previewPhotos.slice(0, 4).map((url, idx) => (
-                            <div key={idx} className="aspect-square overflow-hidden bg-[#FAF7F2]">
-                              <img
-                                src={url}
-                                alt={`Sponsored creative ${idx + 1}`}
-                                className="w-full h-full object-cover object-[50%_18%]"
+                      {/* 100% SYNCED AD FORMAT: HORIZONTAL CAROUSEL (>=2 PHOTOS) OR SINGLE HERO IMAGE (1 PHOTO) */}
+                      {previewPhotos.length >= 2 ? (
+                        <div className="px-3 pb-3 space-y-2">
+                          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#8C6D46] px-1">
+                            <span>Carousel {Math.min(4, previewPhotos.length)} Thẻ Ảnh (Khớp 100% Meta Ads)</span>
+                            <span>← Lướt ngang →</span>
+                          </div>
+                          <div className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory pb-1.5">
+                            {previewPhotos.slice(0, 4).map((url, idx) => {
+                              const chunkMatch = (
+                                activeCuratedPhotos.length > 0
+                                  ? activeCuratedPhotos
+                                  : activeDraft.targeting?.curatedPhotos || []
+                              ).find((c) => c.url === url);
+                              return (
+                                <div
+                                  key={idx}
+                                  className="w-[230px] shrink-0 snap-start rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] overflow-hidden flex flex-col"
+                                >
+                                  <div className="relative aspect-square bg-stone-100 overflow-hidden">
+                                    <img
+                                      src={url}
+                                      alt={`Carousel card ${idx + 1}`}
+                                      className="w-full h-full object-cover object-[50%_18%]"
+                                    />
+                                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-[#161412]/75 text-[#E5C99B] text-[9px] font-mono">
+                                      Thẻ {idx + 1}/{Math.min(4, previewPhotos.length)}
+                                    </span>
+                                  </div>
+                                  <div className="p-2.5 flex items-center justify-between gap-2 bg-[#FAF7F2] border-t border-[#E5DDD0]">
+                                    <div className="min-w-0">
+                                      <p className="text-[11px] font-semibold text-[#161412] truncate">
+                                        {chunkMatch?.chunkLabel || currentVariantCopy.headline}
+                                      </p>
+                                      <p className="text-[10px] text-[#78716C] truncate">
+                                        {activeDraft.objective === 'MESSENGER_LEADS'
+                                          ? 'Chat trong Messenger'
+                                          : currentVariantCopy.description}
+                                      </p>
+                                    </div>
+                                    <span className="px-2.5 py-1.5 rounded-lg bg-[#161412] text-[#FAF7F2] text-[10px] font-medium shrink-0">
+                                      {activeDraft.objective === 'MESSENGER_LEADS'
+                                        ? '💬 Gửi tin nhắn'
+                                        : currentVariantCopy.cta}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {/* Editable shared Headline & Description */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={currentVariantCopy.headline}
+                              onChange={(e) => updateActiveVariant('headline', e.target.value)}
+                              className="w-full px-2.5 py-1.5 text-xs font-semibold text-[#161412] bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#A68256]"
+                            />
+                            <input
+                              type="text"
+                              value={currentVariantCopy.description}
+                              onChange={(e) => updateActiveVariant('description', e.target.value)}
+                              className="w-full px-2.5 py-1.5 text-xs text-[#57534E] bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#A68256]"
+                            />
+                          </div>
+                        </div>
+                      ) : previewPhotos.length === 1 ? (
+                        <>
+                          <div className="aspect-square overflow-hidden bg-[#FAF7F2]">
+                            <img
+                              src={previewPhotos[0]}
+                              alt="Single Hero Ad"
+                              className="w-full h-full object-cover object-[50%_18%]"
+                            />
+                          </div>
+                          <div className="px-4 py-3 bg-[#FAF7F2] border-t border-[#E5DDD0] flex items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p className="text-[10px] font-mono uppercase tracking-wider text-[#8C6D46]">
+                                {activeDraft.objective === 'MESSENGER_LEADS'
+                                  ? 'CHAT TRONG MESSENGER'
+                                  : 'PLUSMOMENTS.VN'}
+                              </p>
+                              <input
+                                type="text"
+                                value={currentVariantCopy.headline}
+                                onChange={(e) => updateActiveVariant('headline', e.target.value)}
+                                className="w-full text-xs sm:text-sm font-semibold text-[#161412] bg-transparent border-b border-transparent hover:border-[#D4B996] focus:border-[#A68256] focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                value={currentVariantCopy.description}
+                                onChange={(e) => updateActiveVariant('description', e.target.value)}
+                                className="w-full text-[11px] text-[#78716C] bg-transparent border-b border-transparent hover:border-[#D4B996] focus:border-[#A68256] focus:outline-none"
                               />
                             </div>
-                          ))}
-                        </div>
+                            <span className="px-3.5 py-2 rounded-lg bg-[#161412] text-[#FAF7F2] text-xs font-medium shrink-0">
+                              {activeDraft.objective === 'MESSENGER_LEADS'
+                                ? '💬 Gửi tin nhắn'
+                                : currentVariantCopy.cta}
+                            </span>
+                          </div>
+                        </>
                       ) : (
                         <button
                           type="button"
@@ -1424,33 +1523,9 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                           className="w-full aspect-[16/9] bg-[#FAF7F2] hover:bg-[#F3EDE4] flex flex-col items-center justify-center gap-1.5 text-xs text-[#78716C] cursor-pointer transition-colors"
                         >
                           <Images className="w-5 h-5 text-[#A68256]" />
-                          <span>Bấm để chọn bộ 4 ảnh cưới hiển thị trong bài quảng cáo</span>
+                          <span>Bấm để chọn bộ 4 ảnh cưới hiển thị Carousel quảng cáo</span>
                         </button>
                       )}
-
-                      {/* Sponsored Footer CTA Strip (Inline Editable Headline & Description) */}
-                      <div className="px-4 py-3 bg-[#FAF7F2] border-t border-[#E5DDD0] flex items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-[10px] font-mono uppercase tracking-wider text-[#8C6D46]">
-                            {activeDraft.objective === 'MESSENGER_LEADS' ? 'MESSENGER' : 'PLUSMOMENTS.VN'}
-                          </p>
-                          <input
-                            type="text"
-                            value={currentVariantCopy.headline}
-                            onChange={(e) => updateActiveVariant('headline', e.target.value)}
-                            className="w-full text-xs sm:text-sm font-semibold text-[#161412] bg-transparent border-b border-transparent hover:border-[#D4B996] focus:border-[#A68256] focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            value={currentVariantCopy.description}
-                            onChange={(e) => updateActiveVariant('description', e.target.value)}
-                            className="w-full text-[11px] text-[#78716C] bg-transparent border-b border-transparent hover:border-[#D4B996] focus:border-[#A68256] focus:outline-none"
-                          />
-                        </div>
-                        <span className="px-3.5 py-2 rounded-lg bg-[#161412] text-[#FAF7F2] text-xs font-medium shrink-0">
-                          {currentVariantCopy.cta}
-                        </span>
-                      </div>
                     </div>
                   )}
 
@@ -1499,42 +1574,84 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                     </div>
                   </div>
 
-                  {/* SAFE PAUSED PUBLISH & COPY KIT BAR */}
-                  {activeDraft.metaCampaignId && (
-                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-                      ✓ Đã đẩy thành công ở chế độ <strong>PAUSED</strong> — Campaign ID:{' '}
-                      <code className="font-mono font-semibold">{activeDraft.metaCampaignId}</code>
+                  {/* SAFE PAUSED PUBLISH MODE SELECTOR & CONFIRMATION SUMMARY */}
+                  {(lastPublishSummary || activeDraft.metaCampaignId) && (
+                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+                      <p className="font-semibold">
+                        ✓ Đã đẩy thành công ở trạng thái <strong>PAUSED</strong> — Campaign ID:{' '}
+                        <code className="font-mono">{lastPublishSummary?.metaCampaignId || activeDraft.metaCampaignId}</code>
+                      </p>
+                      {lastPublishSummary && (
+                        <p className="text-[11px] text-emerald-800 leading-relaxed">
+                          Khu vực: <strong>{lastPublishSummary.geoSummary}</strong> • Độ tuổi:{' '}
+                          <strong>{lastPublishSummary.ageRange}</strong> • Định dạng:{' '}
+                          <strong>{lastPublishSummary.formatLabel}</strong> • Biến thể:{' '}
+                          <strong>{lastPublishSummary.publishedVariants.join(' & ')}</strong>
+                        </p>
+                      )}
                     </div>
                   )}
 
-                  <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-[#E5DDD0]">
-                    <button
-                      type="button"
-                      onClick={handlePublishPaused}
-                      disabled={publishingPaused}
-                      className="flex-1 py-3 px-4 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-60 transition-colors"
-                    >
-                      {publishingPaused ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Đang đẩy Campaign &amp; A/B Ads (PAUSED)...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Rocket className="w-4 h-4" />
-                          <span>🚀 Đẩy Chiến Dịch Nháp (PAUSED)</span>
-                        </>
-                      )}
-                    </button>
+                  <div className="space-y-3 pt-2 border-t border-[#E5DDD0]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-[11px] font-medium uppercase tracking-wider text-[#57534E]">
+                        Chế độ đẩy:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPublishMode('ACTIVE_ONLY')}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
+                          publishMode === 'ACTIVE_ONLY'
+                            ? 'bg-[#161412] text-[#FAF7F2] border-[#161412]'
+                            : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]'
+                        }`}
+                      >
+                        Chỉ đẩy Biến thể {previewVariant} đang xem
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPublishMode('AB_BOTH')}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
+                          publishMode === 'AB_BOTH'
+                            ? 'bg-[#161412] text-[#FAF7F2] border-[#161412]'
+                            : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]'
+                        }`}
+                      >
+                        Đẩy cả 2 Biến thể (A/B Test)
+                      </button>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={handleCopyManualKit}
-                      className="py-3 px-4 rounded-xl bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                    >
-                      {copiedKit ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-[#D4B996]" />}
-                      <span>{copiedKit ? 'Đã Copy Bộ Kit!' : '📋 Copy Trọn Bộ Chạy Tay'}</span>
-                    </button>
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <button
+                        type="button"
+                        onClick={handlePublishPaused}
+                        disabled={publishingPaused}
+                        className="flex-1 py-3 px-4 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-60 transition-colors"
+                      >
+                        {publishingPaused ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Đang đẩy {publishMode === 'ACTIVE_ONLY' ? `Biến thể ${previewVariant}` : 'A/B Test'} (PAUSED)...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Rocket className="w-4 h-4" />
+                            <span>
+                              🚀 Đẩy {publishMode === 'ACTIVE_ONLY' ? `Biến Thể ${previewVariant}` : 'Cả 2 Biến Thể A/B'} (PAUSED)
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyManualKit}
+                        className="py-3 px-4 rounded-xl bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        {copiedKit ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-[#D4B996]" />}
+                        <span>{copiedKit ? 'Đã Copy Bộ Kit!' : '📋 Copy Trọn Bộ Chạy Tay'}</span>
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
