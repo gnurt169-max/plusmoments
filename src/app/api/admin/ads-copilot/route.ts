@@ -10,6 +10,7 @@ import {
   normalizeAdAccountId,
   publishDraftToMetaAdsPaused,
   recommendThreePillarTargetingWithAI,
+  regenerateCarouselCardsWithAI,
   resolveMetaAdsCredentials,
   sanitizeMetaAccessToken,
   testMetaAdAccountConnection,
@@ -346,6 +347,34 @@ export async function POST(request: Request) {
         success: true,
         recommendation: rec,
         message: `✦ Gemini AI (${rec.model}) đã đề xuất bộ Nhắm Mục Tiêu 3 Lớp tối ưu gồm ${rec.demographics.length} Nhân khẩu học, ${rec.interests.length} Mối quan tâm & ${rec.behaviors.length} Hành vi!`,
+      });
+    }
+
+    if (action === 'regenerate_carousel_cards') {
+      const objective: AdsObjectiveKey =
+        body.objective === 'WEBSITE_TRAFFIC' || body.objective === 'WEBSITE_LEADS'
+          ? body.objective
+          : 'MESSENGER_LEADS';
+      const imageUrls = Array.isArray(body.imageUrls)
+        ? body.imageUrls.map(String).filter(Boolean).slice(0, 4)
+        : [];
+      const curatedPhotos: CuratedAdPhoto[] = Array.isArray(body.curatedPhotos)
+        ? body.curatedPhotos
+        : [];
+
+      const res = await regenerateCarouselCardsWithAI({
+        objective,
+        campaignName: typeof body.campaignName === 'string' ? body.campaignName : undefined,
+        primaryText: typeof body.primaryText === 'string' ? body.primaryText : undefined,
+        imageUrls,
+        curatedPhotos,
+      });
+
+      return NextResponse.json({
+        success: true,
+        carouselCards: res.carouselCards,
+        model: res.model,
+        message: `✦ Gemini AI (${res.model}) đã viết lại bộ 4 Tiêu đề & Mô tả riêng cho từng thẻ Carousel theo bộ ảnh hiện tại!`,
       });
     }
 

@@ -72,12 +72,77 @@ export const BEHAVIORS_PRESET_LABELS = [
   'Người thường xuyên du lịch (Frequent Travelers)',
 ] as const;
 
+export interface CarouselCardCopy {
+  cardIndex: number;
+  headline: string;
+  description: string;
+}
+
+export const DEFAULT_CAROUSEL_CARDS: CarouselCardCopy[] = [
+  {
+    cardIndex: 1,
+    headline: 'Khoảnh Khắc Lễ Đường Tinh Khôi',
+    description: 'Phóng sự cưới Haute Couture TP.HCM',
+  },
+  {
+    cardIndex: 2,
+    headline: 'Ánh Nhìn Tự Nhiên Chuẩn Điện Ảnh',
+    description: 'Hậu kỳ màu phim thủ công tinh tế',
+  },
+  {
+    cardIndex: 3,
+    headline: 'Nhận Báo Giá & Catalog Chi Tiết',
+    description: 'Kiểm tra lịch trống ekip 2026',
+  },
+  {
+    cardIndex: 4,
+    headline: 'Tư Vấn Concept Cưới Riêng Tư',
+    description: 'Thiết kế lộ trình chụp theo sảnh tiệc',
+  },
+];
+
+export function normalizeCarouselCards(
+  rawCards: unknown,
+  curatedPhotos?: CuratedAdPhoto[],
+  fallbackHeadline?: string,
+  fallbackDescription?: string
+): CarouselCardCopy[] {
+  const arr = Array.isArray(rawCards) ? rawCards : [];
+  return [0, 1, 2, 3].map((idx) => {
+    const raw = (arr[idx] as any) || {};
+    const chunkLabel = curatedPhotos?.[idx]?.chunkLabel?.trim();
+    const headline = String(
+      raw.headline ||
+        chunkLabel ||
+        DEFAULT_CAROUSEL_CARDS[idx]?.headline ||
+        fallbackHeadline ||
+        `PlusMoments — Khoảnh Khắc #${idx + 1}`
+    )
+      .trim()
+      .slice(0, 60);
+    const description = String(
+      raw.description ||
+        DEFAULT_CAROUSEL_CARDS[idx]?.description ||
+        fallbackDescription ||
+        'Chụp ảnh cưới phong cách điện ảnh cao cấp'
+    )
+      .trim()
+      .slice(0, 80);
+    return {
+      cardIndex: idx + 1,
+      headline: headline || DEFAULT_CAROUSEL_CARDS[idx].headline,
+      description: description || DEFAULT_CAROUSEL_CARDS[idx].description,
+    };
+  });
+}
+
 export interface AdVariantCopy {
   label: string;
   primaryText: string;
   headline: string;
   description: string;
   cta: string;
+  carouselCards?: CarouselCardCopy[];
 }
 
 export interface GeneratedAdCampaignPlan {
@@ -790,8 +855,20 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
           headline: { type: 'STRING' },
           description: { type: 'STRING' },
           cta: { type: 'STRING' },
+          carouselCards: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                cardIndex: { type: 'INTEGER' },
+                headline: { type: 'STRING' },
+                description: { type: 'STRING' },
+              },
+              required: ['cardIndex', 'headline', 'description'],
+            },
+          },
         },
-        required: ['label', 'primaryText', 'headline', 'description', 'cta'],
+        required: ['label', 'primaryText', 'headline', 'description', 'cta', 'carouselCards'],
       },
       variantB: {
         type: 'OBJECT',
@@ -801,8 +878,20 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
           headline: { type: 'STRING' },
           description: { type: 'STRING' },
           cta: { type: 'STRING' },
+          carouselCards: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                cardIndex: { type: 'INTEGER' },
+                headline: { type: 'STRING' },
+                description: { type: 'STRING' },
+              },
+              required: ['cardIndex', 'headline', 'description'],
+            },
+          },
         },
-        required: ['label', 'primaryText', 'headline', 'description', 'cta'],
+        required: ['label', 'primaryText', 'headline', 'description', 'cta', 'carouselCards'],
       },
       icebreakers: { type: 'ARRAY', items: { type: 'STRING' } },
     },
@@ -810,11 +899,18 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
   };
 
   const { parsed, model } = await callGeminiJson({
-    systemInstruction,
+    systemInstruction:
+      systemInstruction +
+      `\n7. BẮT BUỘC sinh đủ 4 phần tử trong mảng carouselCards (cardIndex: 1, 2, 3, 4) cho cả variantA và variantB. Mỗi thẻ phải có headline riêng giàu cảm xúc (25–40 ký tự, khớp đúng khoảnh khắc của tấm ảnh tương ứng) và description riêng ngắn gọn (20–35 ký tự), tuyệt đối không để trống.`,
     userPrompt,
     responseSchema,
-    maxOutputTokens: 2048,
+    maxOutputTokens: 2800,
   });
+
+  const variantAHeadline = String(parsed.variantA?.headline || 'PlusMoments — Phóng Sự Cưới Điện Ảnh').trim();
+  const variantADesc = String(parsed.variantA?.description || 'Nhắn tin nhận Catalog & lịch trống 2026').trim();
+  const variantBHeadline = String(parsed.variantB?.headline || 'Giữ Trọn Cảm Xúc Ngày Cưới Tự Nhiên').trim();
+  const variantBDesc = String(parsed.variantB?.description || 'Tư vấn Concept riêng cùng Ekip PlusMoments').trim();
 
   const plan: GeneratedAdCampaignPlan = {
     campaignName: String(
@@ -852,16 +948,28 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
     variantA: {
       label: String(parsed.variantA?.label || 'Biến thể A — Album 4 Ảnh Cảm Xúc').trim(),
       primaryText: String(parsed.variantA?.primaryText || '').trim(),
-      headline: String(parsed.variantA?.headline || 'PlusMoments — Phóng Sự Cưới Điện Ảnh').trim(),
-      description: String(parsed.variantA?.description || 'Nhắn tin nhận Catalog & lịch trống 2026').trim(),
+      headline: variantAHeadline,
+      description: variantADesc,
       cta: String(parsed.variantA?.cta || defaultCta).trim(),
+      carouselCards: normalizeCarouselCards(
+        parsed.variantA?.carouselCards,
+        input.curatedPhotos,
+        variantAHeadline,
+        variantADesc
+      ),
     },
     variantB: {
       label: String(parsed.variantB?.label || 'Biến thể B — Storytelling Khung Giờ Vàng').trim(),
       primaryText: String(parsed.variantB?.primaryText || '').trim(),
-      headline: String(parsed.variantB?.headline || 'Giữ Trọn Cảm Xúc Ngày Cưới Tự Nhiên').trim(),
-      description: String(parsed.variantB?.description || 'Tư vấn Concept riêng cùng Ekip PlusMoments').trim(),
+      headline: variantBHeadline,
+      description: variantBDesc,
       cta: String(parsed.variantB?.cta || defaultCta).trim(),
+      carouselCards: normalizeCarouselCards(
+        parsed.variantB?.carouselCards,
+        input.curatedPhotos,
+        variantBHeadline,
+        variantBDesc
+      ),
     },
     icebreakers:
       Array.isArray(parsed.icebreakers) && parsed.icebreakers.length > 0
@@ -874,6 +982,93 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
   };
 
   return { plan, model, packageName: pkg?.name || 'Concept Riêng (Bespoke)' };
+}
+
+/**
+ * Regenerates 4 individual Carousel Card headlines (25-40 chars) & descriptions (20-35 chars)
+ * tailored to the current 4 photos / Knowledge Chunks.
+ */
+export async function regenerateCarouselCardsWithAI(input: {
+  objective: AdsObjectiveKey;
+  campaignName?: string;
+  primaryText?: string;
+  imageUrls: string[];
+  curatedPhotos?: CuratedAdPhoto[];
+}): Promise<{ carouselCards: CarouselCardCopy[]; model: string }> {
+  const urls = (input.imageUrls || []).filter(Boolean).slice(0, 4);
+  const mediaRecords =
+    urls.length > 0
+      ? await prisma.mediaFile
+          .findMany({
+            where: { url: { in: urls } },
+            select: {
+              url: true,
+              name: true,
+              chunkTitle: true,
+              aiContext: true,
+              aiContextChunk: true,
+              folder: { select: { name: true } },
+            },
+          })
+          .catch(() => [])
+      : [];
+
+  const photoDescriptions = [0, 1, 2, 3].map((idx) => {
+    const url = urls[idx] || '';
+    const curated = input.curatedPhotos?.find((c) => c.url === url) || input.curatedPhotos?.[idx];
+    const media = mediaRecords.find((m) => m.url === url);
+    const context =
+      curated?.chunkLabel ||
+      media?.chunkTitle ||
+      media?.aiContext ||
+      media?.aiContextChunk ||
+      media?.folder?.name ||
+      DEFAULT_CAROUSEL_CARDS[idx].headline;
+    return `Thẻ #${idx + 1}: ${context}${curated?.reason ? ` — ${curated.reason}` : ''}`;
+  });
+
+  const systemInstruction = `Bạn là Creative Copywriter của thương hiệu chụp ảnh cưới cao cấp PlusMoments (Haute Couture Wedding Editorial).
+Hãy viết 4 cặp Tiêu đề (headline: 25–40 ký tự) và Mô tả ngắn (description: 20–35 ký tự) cho 4 thẻ Carousel quảng cáo Facebook.
+Tuyệt đối không dùng từ khuyến mãi đại trà ("giảm 2 triệu", "sale sốc"). Mỗi thẻ phải khớp tinh tế với khoảnh khắc của ảnh và dẫn dắt cặp đôi nhắn tin tư vấn.`;
+
+  const userPrompt = `Chiến dịch: ${input.campaignName || 'PlusMoments — Phóng Sự Cưới'}
+Mục tiêu: ${input.objective}
+${input.primaryText ? `Nội dung bài chính: ${input.primaryText.slice(0, 350)}` : ''}
+4 Ảnh Carousel hiện tại:
+${photoDescriptions.join('\n')}
+
+Trả về JSON chứa mảng carouselCards gồm đúng 4 phần tử (cardIndex 1..4, headline, description).`;
+
+  const responseSchema = {
+    type: 'OBJECT',
+    properties: {
+      carouselCards: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            cardIndex: { type: 'INTEGER' },
+            headline: { type: 'STRING' },
+            description: { type: 'STRING' },
+          },
+          required: ['cardIndex', 'headline', 'description'],
+        },
+      },
+    },
+    required: ['carouselCards'],
+  };
+
+  const { parsed, model } = await callGeminiJson({
+    systemInstruction,
+    userPrompt,
+    responseSchema,
+    maxOutputTokens: 700,
+  });
+
+  return {
+    carouselCards: normalizeCarouselCards(parsed.carouselCards, input.curatedPhotos),
+    model,
+  };
 }
 
 /**
@@ -1977,13 +2172,32 @@ export async function publishDraftToMetaAdsPaused(
 
       if (isCarousel) {
         // Multi-card Carousel Ad (child_attachments) — displays ALL 2-4 selected wedding photos interactively.
-        // For MESSENGER destination_type, EVERY child_attachment MUST declare Messenger destination link + app_destination: 'MESSENGER' (#100/1815652).
-        linkData.child_attachments = uploadedPhotos.map((photo, idx) => {
+        // Every card MUST have a non-empty `name` (Headline) and `description` to prevent Meta "Xem lại lỗi trong thẻ 1".
+        const childAttachments = uploadedPhotos.map((photo, idx) => {
           const chunkMatch = curatedList.find((c) => c.url === photo.rawUrl);
+          const card = Array.isArray(v.data.carouselCards) ? v.data.carouselCards[idx] : undefined;
+          const safeCardHeadline = String(
+            card?.headline ||
+              chunkMatch?.chunkLabel ||
+              DEFAULT_CAROUSEL_CARDS[idx]?.headline ||
+              v.data.headline ||
+              'PlusMoments — Phóng Sự Cưới'
+          )
+            .trim()
+            .slice(0, 60);
+          const safeCardDescription = String(
+            card?.description ||
+              DEFAULT_CAROUSEL_CARDS[idx]?.description ||
+              v.data.description ||
+              'Chụp ảnh cưới phong cách điện ảnh cao cấp'
+          )
+            .trim()
+            .slice(0, 80);
+
           return {
             ...(photo.hash ? { image_hash: photo.hash } : { picture: photo.absoluteUrl }),
-            name: chunkMatch?.chunkLabel || v.data.headline || `${draft.name} #${idx + 1}`,
-            description: v.data.description || 'PlusMoments — Wedding Pictures & Films',
+            name: safeCardHeadline || DEFAULT_CAROUSEL_CARDS[idx]?.headline || 'PlusMoments — Phóng Sự Cưới',
+            description: safeCardDescription || 'Chụp ảnh cưới phong cách điện ảnh cao cấp',
             link: adLink,
             call_to_action: isMessengerDestination
               ? {
@@ -2000,6 +2214,14 @@ export async function publishDraftToMetaAdsPaused(
                 },
           };
         });
+
+        // Strict pre-flight validation: guarantee every Carousel card has non-empty name
+        if (childAttachments.some((item) => !item.name || item.name.trim().length === 0)) {
+          step4Errors.push(`[Bước 4/4: Tạo AdCreative ${v.key}] Thiếu tiêu đề (name) cho ít nhất 1 thẻ Carousel.`);
+          continue;
+        }
+
+        linkData.child_attachments = childAttachments;
         linkData.multi_share_optimized = true;
         linkData.multi_share_end_card = false;
       } else {

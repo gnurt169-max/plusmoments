@@ -109,12 +109,42 @@ const BEHAVIORS_CHIPS = [
   { id: 'frequent_travelers', icon: '🧳', label: 'Người thường xuyên du lịch (Frequent Travelers)' },
 ] as const;
 
+interface CarouselCardCopy {
+  cardIndex: number;
+  headline: string;
+  description: string;
+}
+
+const DEFAULT_CAROUSEL_CARDS: CarouselCardCopy[] = [
+  {
+    cardIndex: 1,
+    headline: 'Khoảnh Khắc Lễ Đường Tinh Khôi',
+    description: 'Phóng sự cưới Haute Couture TP.HCM',
+  },
+  {
+    cardIndex: 2,
+    headline: 'Ánh Nhìn Tự Nhiên Chuẩn Điện Ảnh',
+    description: 'Hậu kỳ màu phim thủ công tinh tế',
+  },
+  {
+    cardIndex: 3,
+    headline: 'Nhận Báo Giá & Catalog Chi Tiết',
+    description: 'Kiểm tra lịch trống ekip 2026',
+  },
+  {
+    cardIndex: 4,
+    headline: 'Tư Vấn Concept Cưới Riêng Tư',
+    description: 'Thiết kế lộ trình chụp theo sảnh tiệc',
+  },
+];
+
 interface AdVariant {
   label: string;
   primaryText: string;
   headline: string;
   description: string;
   cta: string;
+  carouselCards?: CarouselCardCopy[];
 }
 
 interface AdCampaignDraft {
@@ -262,6 +292,7 @@ export function AdsCopilotClient() {
   } | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishingPaused, setPublishingPaused] = useState(false);
+  const [regeneratingCards, setRegeneratingCards] = useState(false);
   const [copiedKit, setCopiedKit] = useState(false);
 
   // Tab 2: Insights & AI Analyzer
@@ -736,9 +767,108 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
     }
   };
 
+  const getResolvedCarouselCards = (variant: AdVariant | null): CarouselCardCopy[] => {
+    const curated =
+      activeCuratedPhotos.length > 0
+        ? activeCuratedPhotos
+        : activeDraft?.targeting?.curatedPhotos || [];
+    return [0, 1, 2, 3].map((idx) => {
+      const existing = variant?.carouselCards?.[idx];
+      if (existing) {
+        return {
+          cardIndex: idx + 1,
+          headline: existing.headline,
+          description: existing.description,
+        };
+      }
+      return {
+        cardIndex: idx + 1,
+        headline:
+          curated[idx]?.chunkLabel ||
+          DEFAULT_CAROUSEL_CARDS[idx].headline ||
+          variant?.headline ||
+          `PlusMoments — Khoảnh Khắc #${idx + 1}`,
+        description:
+          DEFAULT_CAROUSEL_CARDS[idx].description ||
+          variant?.description ||
+          'Chụp ảnh cưới phong cách điện ảnh cao cấp',
+      };
+    });
+  };
+
+  const updateCarouselCard = (
+    cardIdx: number,
+    field: 'headline' | 'description',
+    value: string
+  ) => {
+    if (!activeDraft) return;
+    const targetVariant = previewVariant === 'A' ? activeDraft.variantA : activeDraft.variantB;
+    const nextCards = getResolvedCarouselCards(targetVariant).map((c, idx) =>
+      idx === cardIdx ? { ...c, [field]: value } : c
+    );
+    if (previewVariant === 'A') {
+      setActiveDraft({
+        ...activeDraft,
+        variantA: { ...activeDraft.variantA, carouselCards: nextCards },
+      });
+    } else {
+      setActiveDraft({
+        ...activeDraft,
+        variantB: { ...activeDraft.variantB, carouselCards: nextCards },
+      });
+    }
+  };
+
+  const handleRegenerateCarouselCards = async () => {
+    if (!activeDraft) return;
+    setRegeneratingCards(true);
+    setBanner(null);
+    try {
+      const targetVariant = previewVariant === 'A' ? activeDraft.variantA : activeDraft.variantB;
+      const urls = (activeDraft.imageUrls?.length ? activeDraft.imageUrls : selectedImages).slice(0, 4);
+      const curated =
+        activeCuratedPhotos.length > 0
+          ? activeCuratedPhotos
+          : activeDraft.targeting?.curatedPhotos || [];
+      const res = await fetch('/api/admin/ads-copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'regenerate_carousel_cards',
+          objective: activeDraft.objective,
+          campaignName: activeDraft.name,
+          primaryText: targetVariant.primaryText,
+          imageUrls: urls,
+          curatedPhotos: curated,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !Array.isArray(data.carouselCards)) {
+        throw new Error(data.error || 'Không thể viết lại tiêu đề 4 thẻ Carousel.');
+      }
+      if (previewVariant === 'A') {
+        setActiveDraft({
+          ...activeDraft,
+          variantA: { ...activeDraft.variantA, carouselCards: data.carouselCards },
+        });
+      } else {
+        setActiveDraft({
+          ...activeDraft,
+          variantB: { ...activeDraft.variantB, carouselCards: data.carouselCards },
+        });
+      }
+      setBanner({ type: 'success', text: data.message });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Lỗi AI viết lại tiêu đề 4 thẻ.' });
+    } finally {
+      setRegeneratingCards(false);
+    }
+  };
+
   const previewPhotos = activeDraft?.imageUrls?.length
     ? activeDraft.imageUrls
     : selectedImages;
+  const resolvedPreviewCards = getResolvedCarouselCards(currentVariantCopy);
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] -m-4 sm:-m-6 p-4 sm:p-6 space-y-5 pb-16 text-[#161412]">
@@ -1893,11 +2023,7 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                           </div>
                           <div className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory pb-1.5">
                             {previewPhotos.slice(0, 4).map((url, idx) => {
-                              const chunkMatch = (
-                                activeCuratedPhotos.length > 0
-                                  ? activeCuratedPhotos
-                                  : activeDraft.targeting?.curatedPhotos || []
-                              ).find((c) => c.url === url);
+                              const cardCopy = resolvedPreviewCards[idx] || DEFAULT_CAROUSEL_CARDS[idx];
                               return (
                                 <div
                                   key={idx}
@@ -1916,12 +2042,13 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                                   <div className="p-2.5 flex items-center justify-between gap-2 bg-[#FAF7F2] border-t border-[#E5DDD0]">
                                     <div className="min-w-0">
                                       <p className="text-[11px] font-semibold text-[#161412] truncate">
-                                        {chunkMatch?.chunkLabel || currentVariantCopy.headline}
+                                        {cardCopy.headline || 'Chưa có tiêu đề thẻ'}
                                       </p>
                                       <p className="text-[10px] text-[#78716C] truncate">
-                                        {activeDraft.objective === 'MESSENGER_LEADS'
-                                          ? 'Chat trong Messenger'
-                                          : currentVariantCopy.description}
+                                        {cardCopy.description ||
+                                          (activeDraft.objective === 'MESSENGER_LEADS'
+                                            ? 'Chat trong Messenger'
+                                            : currentVariantCopy.description)}
                                       </p>
                                     </div>
                                     <span className="px-2.5 py-1.5 rounded-lg bg-[#161412] text-[#FAF7F2] text-[10px] font-medium shrink-0">
@@ -1934,20 +2061,111 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                               );
                             })}
                           </div>
-                          {/* Editable shared Headline & Description */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                            <input
-                              type="text"
-                              value={currentVariantCopy.headline}
-                              onChange={(e) => updateActiveVariant('headline', e.target.value)}
-                              className="w-full px-2.5 py-1.5 text-xs font-semibold text-[#161412] bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#A68256]"
-                            />
-                            <input
-                              type="text"
-                              value={currentVariantCopy.description}
-                              onChange={(e) => updateActiveVariant('description', e.target.value)}
-                              className="w-full px-2.5 py-1.5 text-xs text-[#57534E] bg-[#FAF7F2] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#A68256]"
-                            />
+
+                          {/* PER-CARD INLINE EDITOR (THẺ #1 - THẺ #4 — KHỚP 1-1 META ADS MANAGER) */}
+                          <div className="pt-2 border-t border-[#E5DDD0] space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-[10px] font-mono uppercase tracking-wider text-[#8C6D46] font-semibold">
+                                Tiêu Đề &amp; Mô Tả Từng Thẻ Quay Vòng ({Math.min(4, previewPhotos.length)} Thẻ)
+                              </p>
+                              <button
+                                type="button"
+                                onClick={handleRegenerateCarouselCards}
+                                disabled={regeneratingCards}
+                                className="px-2.5 py-1 rounded-lg bg-[#A68256] hover:bg-[#8E6D45] text-white text-[10px] font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+                              >
+                                {regeneratingCards ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3 h-3" />
+                                )}
+                                <span>✦ AI Viết Lại Tiêu Đề 4 Thẻ Theo Ảnh Mới</span>
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {previewPhotos.slice(0, 4).map((url, idx) => {
+                                const cardCopy = resolvedPreviewCards[idx] || DEFAULT_CAROUSEL_CARDS[idx];
+                                const headlineLen = (cardCopy.headline || '').trim().length;
+                                const descLen = (cardCopy.description || '').trim().length;
+                                return (
+                                  <div
+                                    key={idx}
+                                    className={`p-2.5 rounded-xl border bg-[#FAF7F2]/70 space-y-2 ${
+                                      headlineLen === 0 ? 'border-red-400 bg-red-50/40' : 'border-[#E5DDD0]'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <img
+                                        src={url}
+                                        alt={`Thumb ${idx + 1}`}
+                                        className="w-8 h-8 rounded-lg object-cover object-[50%_18%] border border-[#E5DDD0] shrink-0"
+                                      />
+                                      <span className="text-[11px] font-semibold text-[#161412]">
+                                        Thẻ #{idx + 1}
+                                      </span>
+                                      {headlineLen === 0 && (
+                                        <span className="text-[10px] text-red-700 font-medium">
+                                          (Bắt buộc có tiêu đề)
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="space-y-1">
+                                      <div className="flex items-center justify-between text-[10px]">
+                                        <label className="font-medium text-[#57534E]">
+                                          Tiêu đề thẻ (Headline) *
+                                        </label>
+                                        <span
+                                          className={
+                                            headlineLen > 40
+                                              ? 'text-amber-700 font-semibold'
+                                              : headlineLen === 0
+                                              ? 'text-red-700 font-semibold'
+                                              : 'text-[#8C8275]'
+                                          }
+                                        >
+                                          {headlineLen} / 40
+                                        </span>
+                                      </div>
+                                      <input
+                                        type="text"
+                                        maxLength={60}
+                                        value={cardCopy.headline}
+                                        onChange={(e) =>
+                                          updateCarouselCard(idx, 'headline', e.target.value)
+                                        }
+                                        className="w-full px-2.5 py-1.5 text-[11px] font-semibold text-[#161412] bg-white border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#A68256]"
+                                      />
+                                    </div>
+
+                                    <div className="space-y-1">
+                                      <div className="flex items-center justify-between text-[10px]">
+                                        <label className="font-medium text-[#57534E]">
+                                          Mô tả thẻ (Description)
+                                        </label>
+                                        <span
+                                          className={
+                                            descLen > 35 ? 'text-amber-700 font-semibold' : 'text-[#8C8275]'
+                                          }
+                                        >
+                                          {descLen} / 35
+                                        </span>
+                                      </div>
+                                      <input
+                                        type="text"
+                                        maxLength={80}
+                                        value={cardCopy.description}
+                                        onChange={(e) =>
+                                          updateCarouselCard(idx, 'description', e.target.value)
+                                        }
+                                        className="w-full px-2.5 py-1.5 text-[11px] text-[#57534E] bg-white border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#A68256]"
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
                         </div>
                       ) : previewPhotos.length === 1 ? (
