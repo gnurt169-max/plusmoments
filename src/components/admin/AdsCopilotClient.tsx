@@ -289,6 +289,7 @@ export function AdsCopilotClient() {
     ageRange: string;
     formatLabel: string;
     publishedVariants: string[];
+    publishedCarouselCards?: CarouselCardCopy[];
   } | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishingPaused, setPublishingPaused] = useState(false);
@@ -2018,8 +2019,8 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                       {previewPhotos.length >= 2 ? (
                         <div className="px-3 pb-3 space-y-2">
                           <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#8C6D46] px-1">
-                            <span>Carousel {Math.min(4, previewPhotos.length)} Thẻ Ảnh (Khớp 100% Meta Ads)</span>
-                            <span>← Lướt ngang →</span>
+                            <span>Carousel {Math.min(4, previewPhotos.length)} Thẻ Ảnh • Khóa Thứ Tự Thẻ 1 → {Math.min(4, previewPhotos.length)}</span>
+                            <span>Thẻ 1/{Math.min(4, previewPhotos.length)} đầu tiên</span>
                           </div>
                           <div className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory pb-1.5">
                             {previewPhotos.slice(0, 4).map((url, idx) => {
@@ -2327,6 +2328,29 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                               <strong>{lastPublishSummary.resolvedInterests.join(' • ')}</strong>
                             </p>
                           ) : null}
+                          {Array.isArray(lastPublishSummary.publishedCarouselCards) &&
+                            lastPublishSummary.publishedCarouselCards.length > 0 && (
+                              <div className="pt-1.5 mt-1.5 border-t border-emerald-200/80 space-y-1">
+                                <p className="font-semibold text-emerald-950">
+                                  Thứ tự 4 thẻ Carousel đã gửi lên Meta (Khóa cố định Thẻ 1 → Thẻ {lastPublishSummary.publishedCarouselCards.length}):
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  {lastPublishSummary.publishedCarouselCards.map((c) => (
+                                    <div
+                                      key={c.cardIndex}
+                                      className="px-2 py-1 rounded-lg bg-white/80 border border-emerald-200/70"
+                                    >
+                                      <p className="font-semibold text-emerald-950 truncate">
+                                        Thẻ {c.cardIndex}/{lastPublishSummary.publishedCarouselCards?.length}: {c.headline}
+                                      </p>
+                                      <p className="text-[10px] text-emerald-800 truncate">
+                                        {c.description}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                         </div>
                       )}
                     </div>

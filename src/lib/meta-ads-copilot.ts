@@ -2159,6 +2159,7 @@ export async function publishDraftToMetaAdsPaused(
       : [];
     const createdAdIds: string[] = [];
     const publishedVariantLabels: string[] = [];
+    let publishedCarouselCards: CarouselCardCopy[] = [];
     const step4Errors: string[] = [];
 
     for (const v of variants) {
@@ -2186,14 +2187,13 @@ export async function publishDraftToMetaAdsPaused(
       };
 
       if (isCarousel) {
-        // Multi-card Carousel Ad (child_attachments) — displays ALL 2-4 selected wedding photos interactively.
-        // Every card MUST have a non-empty `name` (Headline) and `description` to prevent Meta "Xem lại lỗi trong thẻ 1".
+        // Multi-card Carousel Ad (child_attachments) — displays ALL 2-4 selected wedding photos in strict 1 -> 4 conversion arc.
+        // Every card carries explicit non-empty `name` & `description`; parent link_data also sets card #1 `name` & `description`
+        // and `multi_share_optimized: false` so Meta preserves individual headlines & card order instead of overriding with "Chat trên Messenger".
         const childAttachments = uploadedPhotos.map((photo, idx) => {
-          const chunkMatch = curatedList.find((c) => c.url === photo.rawUrl);
           const card = Array.isArray(v.data.carouselCards) ? v.data.carouselCards[idx] : undefined;
           const safeCardHeadline = String(
             card?.headline ||
-              chunkMatch?.chunkLabel ||
               DEFAULT_CAROUSEL_CARDS[idx]?.headline ||
               v.data.headline ||
               'PlusMoments — Phóng Sự Cưới'
@@ -2204,7 +2204,7 @@ export async function publishDraftToMetaAdsPaused(
             card?.description ||
               DEFAULT_CAROUSEL_CARDS[idx]?.description ||
               v.data.description ||
-              'Chụp ảnh cưới phong cách điện ảnh cao cấp'
+              'Phóng sự cưới tự nhiên chuẩn điện ảnh'
           )
             .trim()
             .slice(0, 80);
@@ -2212,7 +2212,7 @@ export async function publishDraftToMetaAdsPaused(
           return {
             ...(photo.hash ? { image_hash: photo.hash } : { picture: photo.absoluteUrl }),
             name: safeCardHeadline || DEFAULT_CAROUSEL_CARDS[idx]?.headline || 'PlusMoments — Phóng Sự Cưới',
-            description: safeCardDescription || 'Chụp ảnh cưới phong cách điện ảnh cao cấp',
+            description: safeCardDescription || 'Phóng sự cưới tự nhiên chuẩn điện ảnh',
             link: adLink,
             call_to_action: isMessengerDestination
               ? {
@@ -2236,9 +2236,19 @@ export async function publishDraftToMetaAdsPaused(
           continue;
         }
 
+        linkData.name = childAttachments[0].name;
+        linkData.description = childAttachments[0].description;
         linkData.child_attachments = childAttachments;
-        linkData.multi_share_optimized = true;
+        linkData.multi_share_optimized = false;
         linkData.multi_share_end_card = false;
+
+        if (publishedCarouselCards.length === 0) {
+          publishedCarouselCards = childAttachments.map((item, idx) => ({
+            cardIndex: idx + 1,
+            headline: item.name,
+            description: item.description,
+          }));
+        }
       } else {
         // Single Hero Image Ad
         linkData.name = v.data.headline || draft.name;
@@ -2356,6 +2366,7 @@ export async function publishDraftToMetaAdsPaused(
         ageRange: `${metaTargeting.age_min}–${metaTargeting.age_max} tuổi`,
         formatLabel,
         publishedVariants: publishedVariantLabels,
+        publishedCarouselCards,
       },
     };
   } catch (err: any) {
