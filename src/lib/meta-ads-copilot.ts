@@ -5,7 +5,11 @@ import { prisma } from '@/lib/prisma';
 const GRAPH_VERSION = 'v21.0';
 const DEFAULT_BASE_URL = 'https://plusmoments.vn';
 
-export type AdsObjectiveKey = 'MESSENGER_LEADS' | 'WEBSITE_TRAFFIC' | 'WEBSITE_LEADS';
+export type AdsObjectiveKey =
+  | 'MESSENGER_LEADS'
+  | 'WEBSITE_TRAFFIC'
+  | 'WEBSITE_LEADS'
+  | 'BRAND_AWARENESS';
 
 export interface CuratedAdPhoto {
   id: string;
@@ -738,6 +742,8 @@ export async function generateAiAdCampaignPlan(input: {
   const objectiveLabel =
     input.objective === 'MESSENGER_LEADS'
       ? 'Nhắn Tin Tư Vấn (Messenger Leads)'
+      : input.objective === 'BRAND_AWARENESS'
+      ? 'Mức Độ Nhận Biết & Phủ Thương Hiệu (Brand Awareness)'
       : input.objective === 'WEBSITE_TRAFFIC'
       ? 'Lưu Lượng Truy Cập Web (/bo-suu-tap, /bang-gia)'
       : 'Chuyển Đổi Đặt Lịch (Website Leads)';
@@ -745,7 +751,7 @@ export async function generateAiAdCampaignPlan(input: {
   const defaultCta =
     input.objective === 'MESSENGER_LEADS'
       ? 'Gửi tin nhắn'
-      : input.objective === 'WEBSITE_TRAFFIC'
+      : input.objective === 'BRAND_AWARENESS' || input.objective === 'WEBSITE_TRAFFIC'
       ? 'Tìm hiểu thêm'
       : 'Đặt lịch ngay';
 
@@ -775,7 +781,13 @@ CÔNG THỨC "QUIET LUXURY CONVERSION COPY" (BẮT BUỘC TUÂN THỦ 100%):
    - Thẻ #3 (Tangible Offer — Quyền lợi & Bảng giá minh bạch): VD "Nhận Full Bảng Giá & Album Gốc" / "Gói Gia Tiên & Tiệc thiết kế riêng" | Description: "Báo giá rõ ràng • Không phát sinh"
    - Thẻ #4 (Urgency & Action — Lý do bấm Gửi tin nhắn ngay): VD "Check lịch trống ngày cưới của bạn" / "Tư vấn Concept & Báo giá trong 3p" | Description: "Giới hạn 2 ekip/ngày • Nhắn ngay"
 6. Tạo đúng 3 câu hỏi mở đầu Messenger (Icebreakers) ngắn gọn, thực tế để cô dâu chú rể chạm 1 lần nhận bảng giá & check lịch trống ngay.
-7. Đưa ra lời khuyên phân bổ ngân sách sắc bén dựa trên tổng ngân sách ${input.totalBudgetVnd.toLocaleString('vi-VN')}đ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).`;
+7. Đưa ra lời khuyên phân bổ ngân sách sắc bén dựa trên tổng ngân sách ${input.totalBudgetVnd.toLocaleString('vi-VN')}đ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).${
+    input.objective === 'BRAND_AWARENESS'
+      ? `\n8. CHỈ THỊ RIÊNG CHO MỤC TIÊU NHẬN BIẾT & PHỦ THƯƠNG HIỆU (BRAND AWARENESS):
+   - Thiên về kể chuyện thương hiệu "PlusMoments — Phóng Sự Cưới Điện Ảnh", tôn vinh gu thẩm mỹ Quiet Luxury, ánh sáng tự nhiên và cảm xúc chân thật bên gia đình để ghi dấu ấn sâu sắc với các cặp đôi tại TP.HCM.
+   - Không thúc ép chốt đơn vội vàng; mời cặp đôi ghé xem Bộ Sưu Tập thực tế tại plusmoments.vn/bo-suu-tap với nút CTA "Tìm hiểu thêm".`
+      : ''
+  }`;
 
   const tIn = input.targetingInput || {};
   const targetAgeMin = Math.max(18, Math.min(65, Number(tIn.ageMin) || 24));
@@ -1119,6 +1131,8 @@ export async function recommendThreePillarTargetingWithAI(input: {
   const objectiveLabel =
     input.objective === 'MESSENGER_LEADS'
       ? 'Nhắn Tin Tư Vấn (Messenger Leads)'
+      : input.objective === 'BRAND_AWARENESS'
+      ? 'Mức Độ Nhận Biết & Phủ Thương Hiệu (Brand Awareness)'
       : input.objective === 'WEBSITE_TRAFFIC'
       ? 'Lưu Lượng Truy Cập Web'
       : 'Chuyển Đổi Đặt Lịch Website';
@@ -1282,6 +1296,9 @@ export function normalizeMetaCtaType(
 ): 'MESSAGE_PAGE' | 'LEARN_MORE' | 'BOOK_NOW' | 'GET_QUOTE' | 'CONTACT_US' {
   if (objective === 'MESSENGER_LEADS' || objective === 'OUTCOME_ENGAGEMENT') {
     return 'MESSAGE_PAGE';
+  }
+  if (objective === 'BRAND_AWARENESS' || objective === 'OUTCOME_AWARENESS') {
+    return 'LEARN_MORE';
   }
   const normalized = stripVietnameseAccents(rawCta || '');
   const upper = (rawCta || '').trim().toUpperCase();
@@ -1901,6 +1918,8 @@ export async function publishDraftToMetaAdsPaused(
   const metaObjective =
     draft.objective === 'MESSENGER_LEADS'
       ? 'OUTCOME_ENGAGEMENT'
+      : draft.objective === 'BRAND_AWARENESS'
+      ? 'OUTCOME_AWARENESS'
       : draft.objective === 'WEBSITE_LEADS'
       ? 'OUTCOME_LEADS'
       : 'OUTCOME_TRAFFIC';
@@ -1910,12 +1929,17 @@ export async function publishDraftToMetaAdsPaused(
   const optimizationGoal =
     draft.objective === 'MESSENGER_LEADS'
       ? 'CONVERSATIONS'
+      : draft.objective === 'BRAND_AWARENESS'
+      ? 'REACH'
       : hasPixelForLeads
       ? 'OFFSITE_CONVERSIONS'
       : 'LINK_CLICKS';
 
   const destinationLink =
-    draft.destinationUrl?.trim() || `${creds.baseUrl}/bang-gia`;
+    draft.destinationUrl?.trim() ||
+    (draft.objective === 'BRAND_AWARENESS'
+      ? `${creds.baseUrl}/bo-suu-tap`
+      : `${creds.baseUrl}/bang-gia`);
 
   // Detect Ad Account currency (default VND — zero-decimal currency: pass raw VND integer, NEVER x100)
   let accountCurrency = 'VND';
@@ -2079,6 +2103,9 @@ export async function publishDraftToMetaAdsPaused(
 
     if (draft.objective === 'MESSENGER_LEADS') {
       adSetPayload.destination_type = 'MESSENGER';
+      adSetPayload.promoted_object = { page_id: creds.fbPageId };
+    } else if (draft.objective === 'BRAND_AWARENESS') {
+      // OUTCOME_AWARENESS + REACH: do NOT force MESSENGER destination_type; promote Page/Website with LEARN_MORE CTA
       adSetPayload.promoted_object = { page_id: creds.fbPageId };
     } else if (hasPixelForLeads) {
       adSetPayload.destination_type = 'WEBSITE';

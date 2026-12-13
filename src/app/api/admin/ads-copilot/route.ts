@@ -328,7 +328,9 @@ export async function POST(request: Request) {
 
     if (action === 'recommend_targeting') {
       const objective: AdsObjectiveKey =
-        body.objective === 'WEBSITE_TRAFFIC' || body.objective === 'WEBSITE_LEADS'
+        body.objective === 'WEBSITE_TRAFFIC' ||
+        body.objective === 'WEBSITE_LEADS' ||
+        body.objective === 'BRAND_AWARENESS'
           ? body.objective
           : 'MESSENGER_LEADS';
       const totalBudgetVnd = Math.max(200_000, Number(body.totalBudgetVnd) || 3_000_000);
@@ -352,7 +354,9 @@ export async function POST(request: Request) {
 
     if (action === 'regenerate_carousel_cards') {
       const objective: AdsObjectiveKey =
-        body.objective === 'WEBSITE_TRAFFIC' || body.objective === 'WEBSITE_LEADS'
+        body.objective === 'WEBSITE_TRAFFIC' ||
+        body.objective === 'WEBSITE_LEADS' ||
+        body.objective === 'BRAND_AWARENESS'
           ? body.objective
           : 'MESSENGER_LEADS';
       const imageUrls = Array.isArray(body.imageUrls)

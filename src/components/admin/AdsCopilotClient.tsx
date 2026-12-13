@@ -35,7 +35,11 @@ import {
   type AiCuratedMediaItem,
 } from '@/components/admin/MediaLibraryPickerModal';
 
-type AdsObjectiveKey = 'MESSENGER_LEADS' | 'WEBSITE_TRAFFIC' | 'WEBSITE_LEADS';
+type AdsObjectiveKey =
+  | 'MESSENGER_LEADS'
+  | 'WEBSITE_TRAFFIC'
+  | 'WEBSITE_LEADS'
+  | 'BRAND_AWARENESS';
 
 interface ServicePackageLite {
   id: string;
@@ -1171,6 +1175,13 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                       desc: 'Tối ưu lượt đăng ký tư vấn trên website (kết hợp Meta Pixel).',
                       icon: CalendarHeart,
                     },
+                    {
+                      key: 'BRAND_AWARENESS' as AdsObjectiveKey,
+                      title: '📢 Mức Độ Nhận Biết & Phủ Thương Hiệu (Awareness)',
+                      desc: 'Tối ưu số người tiếp cận (REACH) với CPM thấp nhất để phủ thương hiệu PlusMoments tại TP.HCM.',
+                      icon: Megaphone,
+                      badge: 'PHỦ THƯƠNG HIỆU',
+                    },
                   ].map((opt) => {
                     const Icon = opt.icon;
                     const active = objective === opt.key;
@@ -1178,7 +1189,15 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                       <button
                         key={opt.key}
                         type="button"
-                        onClick={() => setObjective(opt.key)}
+                        onClick={() => {
+                          setObjective(opt.key);
+                          if (
+                            opt.key === 'BRAND_AWARENESS' &&
+                            (!destinationUrl || destinationUrl.endsWith('/bang-gia'))
+                          ) {
+                            setDestinationUrl(`${baseUrl}/bo-suu-tap`);
+                          }
+                        }}
                         className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
                           active
                             ? 'bg-[#FAF7F2] border-[#A68256] ring-1 ring-[#A68256]/30'
