@@ -81,42 +81,40 @@ export interface CarouselCardCopy {
 export const DEFAULT_CAROUSEL_CARDS: CarouselCardCopy[] = [
   {
     cardIndex: 1,
-    headline: 'Khoảnh Khắc Lễ Đường Tinh Khôi',
-    description: 'Phóng sự cưới Haute Couture TP.HCM',
+    headline: 'Không diễn xuất, chỉ giữ cảm xúc thật',
+    description: 'Phóng sự cưới tự nhiên chuẩn điện ảnh',
   },
   {
     cardIndex: 2,
-    headline: 'Ánh Nhìn Tự Nhiên Chuẩn Điện Ảnh',
-    description: 'Hậu kỳ màu phim thủ công tinh tế',
+    headline: 'Màu phim điện ảnh, 10 năm vẫn sang',
+    description: 'Hậu kỳ thủ công từng khung hình',
   },
   {
     cardIndex: 3,
-    headline: 'Nhận Báo Giá & Catalog Chi Tiết',
-    description: 'Kiểm tra lịch trống ekip 2026',
+    headline: 'Nhận Full Bảng Giá & Album Gốc',
+    description: 'Báo giá rõ ràng • Không phát sinh',
   },
   {
     cardIndex: 4,
-    headline: 'Tư Vấn Concept Cưới Riêng Tư',
-    description: 'Thiết kế lộ trình chụp theo sảnh tiệc',
+    headline: 'Check lịch trống ngày cưới của bạn',
+    description: 'Giới hạn 2 ekip/ngày • Nhắn ngay',
   },
 ];
 
 export function normalizeCarouselCards(
   rawCards: unknown,
-  curatedPhotos?: CuratedAdPhoto[],
+  _curatedPhotos?: CuratedAdPhoto[],
   fallbackHeadline?: string,
   fallbackDescription?: string
 ): CarouselCardCopy[] {
   const arr = Array.isArray(rawCards) ? rawCards : [];
   return [0, 1, 2, 3].map((idx) => {
     const raw = (arr[idx] as any) || {};
-    const chunkLabel = curatedPhotos?.[idx]?.chunkLabel?.trim();
     const headline = String(
       raw.headline ||
-        chunkLabel ||
         DEFAULT_CAROUSEL_CARDS[idx]?.headline ||
         fallbackHeadline ||
-        `PlusMoments — Khoảnh Khắc #${idx + 1}`
+        `PlusMoments — Phóng Sự Cưới #${idx + 1}`
     )
       .trim()
       .slice(0, 60);
@@ -124,7 +122,7 @@ export function normalizeCarouselCards(
       raw.description ||
         DEFAULT_CAROUSEL_CARDS[idx]?.description ||
         fallbackDescription ||
-        'Chụp ảnh cưới phong cách điện ảnh cao cấp'
+        'Phóng sự cưới tự nhiên chuẩn điện ảnh'
     )
       .trim()
       .slice(0, 80);
@@ -755,17 +753,29 @@ export async function generateAiAdCampaignPlan(input: {
     ? `Gói trọng tâm: ${pkg.name} (${pkg.category}) — ${pkg.subtitle || ''} — Hạng mục: ${(pkg.inclusions || '').slice(0, 350)}`
     : 'Concept trọng tâm: Phóng sự cưới & Pre-Wedding phong cách điện ảnh tự nhiên PlusMoments';
 
-  const systemInstruction = `Bạn là Senior Performance Marketing & Creative Director của thương hiệu chụp ảnh/quay phim cưới cao cấp PlusMoments — Wedding Pictures & Films (TP. Hồ Chí Minh, plusmoments.vn).
+  const systemInstruction = `Bạn là Senior Performance Copywriter & Creative Director của thương hiệu chụp ảnh/quay phim cưới cao cấp PlusMoments — Wedding Pictures & Films (TP. Hồ Chí Minh, plusmoments.vn).
 
-KỶ LUẬT THƯƠNG HIỆU HAUTE COUTURE (BẮT BUỘC):
-1. TUYỆT ĐỐI KHÔNG dùng ngôn từ khuyến mãi đại trà rẻ tiền ("giảm giá 2 triệu", "sale sốc", "chốt đơn ngay kẻo lỡ", "giá siêu rẻ").
-2. Giọng văn ấm áp, giàu cảm xúc điện ảnh, tôn vinh khoảnh khắc tự nhiên & ánh sáng tinh tế.
-3. Targeting mặc định tối ưu cho cặp đôi chuẩn bị cưới tại TP.HCM: Độ tuổi 24–34, TP. Hồ Chí Minh bán kính 20km, sở thích chuẩn (Mới đính hôn, Váy cưới, Tiệc cưới, Studio chụp ảnh cưới), vị trí hiển thị CHỈ chọn Facebook Feed, Instagram Feed, Instagram Reels (loại bỏ hoàn toàn Audience Network).
-4. Tạo đúng 2 biến thể quảng cáo A/B Test khác biệt rõ góc tiếp cận:
-   - Biến thể A ("Album 4 Ảnh Cảm Xúc"): mở đầu bằng 1 lát cắt cảm xúc chân thật từ bộ ảnh, ngắn gọn thoáng mắt (3–4 đoạn ngắn), dẫn dắt nhẹ nhàng tới CTA "${defaultCta}".
-   - Biến thể B ("Storytelling / Khung Giờ Vàng"): kể câu chuyện ánh sáng/hậu trường tạo nên khung hình cưới bền vững 10 năm sau, khơi gợi cặp đôi nhắn tin nhận Catalog riêng.
-5. Tạo đúng 3 câu hỏi mở đầu Messenger (Icebreakers) ngắn gọn, tự nhiên để cô dâu chú rể chạm 1 lần hỏi bảng giá & lịch trống ngay.
-6. Đưa ra lời khuyên phân bổ ngân sách sắc bén dựa trên tổng ngân sách ${input.totalBudgetVnd.toLocaleString('vi-VN')}đ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).`;
+CÔNG THỨC "QUIET LUXURY CONVERSION COPY" (BẮT BUỘC TUÂN THỦ 100%):
+1. CẤM TUYỆT ĐỐI VĂN MẪU SÁO RỖNG & SẾN SÚA:
+   - Cấm tuyệt đối các cụm từ: "chạm vào vĩnh cửu", "nàng thơ trong lễ đường mơ", "trọn một đời", "lưu giữ thanh xuân", "ngưng đọng thời gian", "chuyện tình cổ tích".
+   - Cấm tuyệt đối ngôn từ khuyến mãi đại trà rẻ tiền ("giảm giá 2 triệu", "sale sốc", "chốt đơn ngay kẻo lỡ", "giá siêu rẻ").
+2. GIỌNG VĂN CHUẨN PLUSMOMENTS:
+   - Tinh tế, sắc sảo, thực tế và đồng cảm sâu sắc với tâm lý cô dâu chú rể hiện đại tại TP.HCM: họ sợ phải tạo dáng gượng gạo như người mẫu, sợ ekip chụp ồn ào làm gián đoạn cảm xúc bên gia đình, muốn ảnh cưới 10–20 năm sau xem lại vẫn sang trọng và cần báo giá rõ ràng, minh bạch.
+3. CẤU TRÚC BẮT BUỘC 4 PHẦN SẮC GỌN CHO primaryText:
+   - Phần 1 (Scroll-Stopping Hook): Đánh trúng trực diện nỗi băn khoăn lớn nhất ngày cưới (VD: ngại diễn trước ống kính, sợ đánh mất khoảnh khắc thật bên ba mẹ, hoặc lo ảnh cưới nhanh lỗi mốt).
+   - Phần 2 (Giải pháp & Chất riêng PlusMoments): Ekip phóng sự cưới điềm tĩnh, góc máy kín đáo, bắt trọn ánh mắt, cái ôm và ánh sáng tự nhiên chuẩn điện ảnh, hậu kỳ màu phim thủ công từng khung hình.
+   - Phần 3 (Lợi ích cụ thể khi nhắn tin): Nhận ngay Full Bảng Giá minh bạch (không phát sinh), xem Album gốc thực tế theo từng bối cảnh (Lễ Gia Tiên, Tiệc Nhà hàng, Ngoại cảnh) và được tư vấn lịch trình ngày cưới miễn phí.
+   - Phần 4 (CTA tự nhiên, thôi thúc): Nhắc nhẹ PlusMoments giới hạn nhận tối đa 2 ekip/ngày để đảm bảo chất lượng hậu kỳ, mời bấm "${defaultCta}" để check lịch trống ngày cưới ngay.
+4. PHÂN TÁCH RÕ RỆT 2 BIẾN THỂ A/B TEST THỰC CHẤT:
+   - Biến thể A ("Cảm Xúc Tự Nhiên & Gia Đình"): Tập trung nỗi sợ phải diễn gượng gạo, tôn vinh khoảnh khắc chân thật bên ba mẹ và người thân trong ngày cưới.
+   - Biến thể B ("Gu Điện Ảnh, Bảng Giá Minh Bạch & Giữ Lịch"): Tập trung chất lượng ánh sáng/màu phim bền vững 10–20 năm, bảng giá rõ ràng không phát sinh và giữ lịch ekip ngày đẹp.
+5. PHỄU CHUYỂN ĐỔI 4 BƯỚC CHO MẢNG carouselCards (BẮT BUỘC ĐỦ 4 THẺ, MỖI TIÊU ĐỀ 24–38 KÝ TỰ — NGẮN GỌN, DỨT KHOÁT, KHÔNG BỊ CẮT CHỮ TRÊN MOBILE):
+   - Thẻ #1 (Hook — Đánh trúng nỗi đau / Sự khác biệt): VD "Không diễn xuất, chỉ giữ cảm xúc thật" / "Cưới một lần, đừng để ảnh bị đơ" | Description: "Phóng sự cưới tự nhiên chuẩn điện ảnh"
+   - Thẻ #2 (Visual Proof — Chất lượng ánh sáng & Màu phim): VD "Màu phim điện ảnh, 10 năm vẫn sang" / "Ánh sáng tinh tế, góc máy kín đáo" | Description: "Hậu kỳ thủ công từng khung hình"
+   - Thẻ #3 (Tangible Offer — Quyền lợi & Bảng giá minh bạch): VD "Nhận Full Bảng Giá & Album Gốc" / "Gói Gia Tiên & Tiệc thiết kế riêng" | Description: "Báo giá rõ ràng • Không phát sinh"
+   - Thẻ #4 (Urgency & Action — Lý do bấm Gửi tin nhắn ngay): VD "Check lịch trống ngày cưới của bạn" / "Tư vấn Concept & Báo giá trong 3p" | Description: "Giới hạn 2 ekip/ngày • Nhắn ngay"
+6. Tạo đúng 3 câu hỏi mở đầu Messenger (Icebreakers) ngắn gọn, thực tế để cô dâu chú rể chạm 1 lần nhận bảng giá & check lịch trống ngay.
+7. Đưa ra lời khuyên phân bổ ngân sách sắc bén dựa trên tổng ngân sách ${input.totalBudgetVnd.toLocaleString('vi-VN')}đ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).`;
 
   const tIn = input.targetingInput || {};
   const targetAgeMin = Math.max(18, Math.min(65, Number(tIn.ageMin) || 24));
@@ -1027,9 +1037,14 @@ export async function regenerateCarouselCardsWithAI(input: {
     return `Thẻ #${idx + 1}: ${context}${curated?.reason ? ` — ${curated.reason}` : ''}`;
   });
 
-  const systemInstruction = `Bạn là Creative Copywriter của thương hiệu chụp ảnh cưới cao cấp PlusMoments (Haute Couture Wedding Editorial).
-Hãy viết 4 cặp Tiêu đề (headline: 25–40 ký tự) và Mô tả ngắn (description: 20–35 ký tự) cho 4 thẻ Carousel quảng cáo Facebook.
-Tuyệt đối không dùng từ khuyến mãi đại trà ("giảm 2 triệu", "sale sốc"). Mỗi thẻ phải khớp tinh tế với khoảnh khắc của ảnh và dẫn dắt cặp đôi nhắn tin tư vấn.`;
+  const systemInstruction = `Bạn là Senior Performance Copywriter của thương hiệu chụp ảnh cưới cao cấp PlusMoments (TP.HCM).
+Hãy viết đúng 4 cặp Tiêu đề (headline: 24–38 ký tự, ngắn gọn, sắc bén, không bị cắt trên mobile) và Mô tả (description: 20–35 ký tự) theo PHỄU CHUYỂN ĐỔI 4 BƯỚC:
+- Thẻ #1 (Hook — Đánh trúng tâm lý / Sự khác biệt): VD "Không diễn xuất, chỉ giữ cảm xúc thật" | "Phóng sự cưới tự nhiên chuẩn điện ảnh"
+- Thẻ #2 (Visual Proof — Ánh sáng & Màu phim): VD "Màu phim điện ảnh, 10 năm vẫn sang" | "Hậu kỳ thủ công từng khung hình"
+- Thẻ #3 (Tangible Offer — Bảng giá & Album gốc): VD "Nhận Full Bảng Giá & Album Gốc" | "Báo giá rõ ràng • Không phát sinh"
+- Thẻ #4 (Urgency & Action — Check lịch trống ngay): VD "Check lịch trống ngày cưới của bạn" | "Giới hạn 2 ekip/ngày • Nhắn ngay"
+
+CẤM TUYỆT ĐỐI văn mẫu sáo rỗng ("chạm vào vĩnh cửu", "nàng thơ", "trọn một đời", "lưu giữ thanh xuân", "ngưng đọng thời gian") và cấm ngôn từ giảm giá đại trà ("giảm 2 triệu", "sale sốc").`;
 
   const userPrompt = `Chiến dịch: ${input.campaignName || 'PlusMoments — Phóng Sự Cưới'}
 Mục tiêu: ${input.objective}

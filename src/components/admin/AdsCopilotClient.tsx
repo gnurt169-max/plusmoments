@@ -118,23 +118,23 @@ interface CarouselCardCopy {
 const DEFAULT_CAROUSEL_CARDS: CarouselCardCopy[] = [
   {
     cardIndex: 1,
-    headline: 'Khoảnh Khắc Lễ Đường Tinh Khôi',
-    description: 'Phóng sự cưới Haute Couture TP.HCM',
+    headline: 'Không diễn xuất, chỉ giữ cảm xúc thật',
+    description: 'Phóng sự cưới tự nhiên chuẩn điện ảnh',
   },
   {
     cardIndex: 2,
-    headline: 'Ánh Nhìn Tự Nhiên Chuẩn Điện Ảnh',
-    description: 'Hậu kỳ màu phim thủ công tinh tế',
+    headline: 'Màu phim điện ảnh, 10 năm vẫn sang',
+    description: 'Hậu kỳ thủ công từng khung hình',
   },
   {
     cardIndex: 3,
-    headline: 'Nhận Báo Giá & Catalog Chi Tiết',
-    description: 'Kiểm tra lịch trống ekip 2026',
+    headline: 'Nhận Full Bảng Giá & Album Gốc',
+    description: 'Báo giá rõ ràng • Không phát sinh',
   },
   {
     cardIndex: 4,
-    headline: 'Tư Vấn Concept Cưới Riêng Tư',
-    description: 'Thiết kế lộ trình chụp theo sảnh tiệc',
+    headline: 'Check lịch trống ngày cưới của bạn',
+    description: 'Giới hạn 2 ekip/ngày • Nhắn ngay',
   },
 ];
 
@@ -784,14 +784,14 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
       return {
         cardIndex: idx + 1,
         headline:
-          curated[idx]?.chunkLabel ||
           DEFAULT_CAROUSEL_CARDS[idx].headline ||
+          curated[idx]?.chunkLabel ||
           variant?.headline ||
-          `PlusMoments — Khoảnh Khắc #${idx + 1}`,
+          `PlusMoments — Phóng Sự Cưới #${idx + 1}`,
         description:
           DEFAULT_CAROUSEL_CARDS[idx].description ||
           variant?.description ||
-          'Chụp ảnh cưới phong cách điện ảnh cao cấp',
+          'Phóng sự cưới tự nhiên chuẩn điện ảnh',
       };
     });
   };
