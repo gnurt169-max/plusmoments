@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { getGeminiConfig } from '@/lib/gemini-config';
 import { sanitizePlainText } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
@@ -165,19 +166,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Build candidate models synced identically with Admin Auto-Blog & Social Auto-Pilot
-    const preferredModel = (settings?.geminiModel || 'gemini-3.1-flash-lite')
-      .replace(/^models\//, '')
-      .trim();
-
-    const candidateModels = [
-      preferredModel,
-      'gemini-3.1-flash-lite',
-      'gemini-3.5-flash',
-      'gemini-3-flash-preview',
-      'gemini-3.8-flash',
-      'gemini-2.5-flash',
-    ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+    // 2. Build candidate models via unified getGeminiConfig() (SystemSetting -> env -> gemini-3.5-flash-lite)
+    const { candidateModels } = await getGeminiConfig();
 
     // 3. Build Grounded Context Prompt (4-Factor Deep Contextual Analysis)
     const packagesContext = packages

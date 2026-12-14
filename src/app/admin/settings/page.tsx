@@ -289,7 +289,7 @@ export default function AdminSettingsPage() {
 
     // Google Gemini AI Assistant Integration
     geminiApiKey: '',
-    geminiModel: 'gemini-2.5-flash',
+    geminiModel: 'gemini-3.5-flash-lite',
     geminiTemperature: 0.7,
     geminiTone: 'LUXURY_CINEMATIC',
 
@@ -459,7 +459,7 @@ export default function AdminSettingsPage() {
             googleDriveApiKey: s.googleDriveApiKey || '',
 
             geminiApiKey: s.geminiApiKey || '',
-            geminiModel: s.geminiModel || 'gemini-2.5-flash',
+            geminiModel: s.geminiModel || 'gemini-3.5-flash-lite',
             geminiTemperature: s.geminiTemperature !== undefined ? Number(s.geminiTemperature) : 0.7,
             geminiTone: s.geminiTone || 'LUXURY_CINEMATIC',
 
@@ -736,7 +736,7 @@ export default function AdminSettingsPage() {
         setAvailableGeminiModels(data.models);
         setModelsSyncSuccess(`Đã kết nối thành công với Google AI! Tìm thấy ${data.models.length} model khả dụng.`);
         if (!data.models.some((m: any) => m.id === formData.geminiModel) || formData.geminiModel.includes('3.1-pro')) {
-          const topFlash = data.models.find((m: any) => m.id.toLowerCase().includes('flash'))?.id || data.models[0]?.id || 'gemini-2.5-flash';
+          const topFlash = data.models.find((m: any) => m.id.toLowerCase().includes('flash'))?.id || data.models[0]?.id || 'gemini-3.5-flash-lite';
           setFormData((prev) => ({ ...prev, geminiModel: topFlash }));
         }
       } else {
@@ -4029,16 +4029,16 @@ export default function AdminSettingsPage() {
                         <option value={formData.geminiModel}>
                           {formData.geminiModel} (Hiện tại)
                         </option>
-                        <option value="gemini-2.5-flash">⚡ [Khuyên Dùng Free Tier] Gemini 2.5 Flash</option>
-                        <option value="gemini-2.0-flash">⚡ [Khuyên Dùng Free Tier] Gemini 2.0 Flash</option>
-                        <option value="gemini-1.5-flash">⚡ [Khuyên Dùng Free Tier] Gemini 1.5 Flash</option>
-                        <option value="gemini-2.5-pro">Gemini 2.5 Pro (Hạn mức Free Tier hạn chế)</option>
+                        <option value="gemini-3.5-flash-lite">⚡ [Khuyên Dùng] Gemini 3.5 Flash Lite</option>
+                        <option value="gemini-3.5-flash">⚡ [Khuyên Dùng] Gemini 3.5 Flash</option>
+                        <option value="gemini-3.1-flash-lite">⚡ Gemini 3.1 Flash Lite</option>
+                        <option value="gemini-3-flash-preview">Gemini 3 Flash Preview</option>
                       </>
                     )}
                   </select>
                   <div className="p-2.5 bg-amber-50/80 border border-amber-200/80 rounded-xl text-[11px] text-amber-900 flex items-start gap-2">
                     <span className="text-amber-600 font-bold shrink-0">💡 Khuyến nghị:</span>
-                    <span>Chọn các dòng <strong>Flash</strong> (ví dụ: <em>gemini-2.5-flash</em>, <em>gemini-2.0-flash</em>) để sử dụng ổn định trên gói Free Tier không bị giới hạn quota (tránh các model Pro bị limit 0).</span>
+                    <span>Chọn các dòng <strong>Flash</strong> mới nhất (ví dụ: <em>gemini-3.5-flash-lite</em>, <em>gemini-3.5-flash</em>) để sử dụng ổn định với tốc độ cao và không bị giới hạn quota.</span>
                   </div>
                   <p className="text-[11px] text-stone-400 font-light">
                     {availableGeminiModels.length > 0

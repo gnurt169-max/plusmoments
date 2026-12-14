@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { getGeminiConfig } from '@/lib/gemini-config';
 import {
   compositeHeroOfferOverlay,
   DEFAULT_HERO_OVERLAY_CONFIG,
@@ -375,23 +376,10 @@ async function callGeminiJson(params: {
   maxOutputTokens?: number;
   temperature?: number;
 }) {
-  const { setting } = await resolveMetaAdsCredentials();
-  const apiKey = (setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || '');
+  const { apiKey, candidateModels } = await getGeminiConfig();
   if (!apiKey) {
     throw new Error('Chưa cấu hình Gemini API Key trong Cài đặt Admin hoặc biến môi trường .env.');
   }
-
-  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
-    .replace(/^models\//, '')
-    .trim();
-  const candidateModels = [
-    preferredModel,
-    'gemini-3.1-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3.8-flash',
-    'gemini-2.5-flash',
-  ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
   let lastErr = '';
   for (const modelName of candidateModels) {

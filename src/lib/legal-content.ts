@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { getGeminiConfig } from '@/lib/gemini-config';
 
 export type LegalDocType = 'privacy' | 'terms';
 
@@ -280,32 +281,15 @@ export async function refreshLegalContentWithGemini(type: LegalDocType): Promise
   content: string;
   model: string;
 }> {
-  const [ctx, setting] = await Promise.all([
+  const [ctx, geminiCfg] = await Promise.all([
     getLegalStudioContext(),
-    prisma.systemSetting
-      .findUnique({
-        where: { id: 'default' },
-        select: { geminiApiKey: true, geminiModel: true },
-      })
-      .catch(() => null),
+    getGeminiConfig(),
   ]);
 
-  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || '';
+  const { apiKey, candidateModels } = geminiCfg;
   if (!apiKey) {
     throw new Error('Chưa cấu hình Gemini API Key trong Cài đặt Admin hoặc .env.');
   }
-
-  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
-    .replace(/^models\//, '')
-    .trim();
-  const candidateModels = [
-    preferredModel,
-    'gemini-3.1-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3.8-flash',
-    'gemini-2.5-flash',
-  ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
   const baseDraft =
     type === 'privacy' ? buildDefaultPrivacyPolicy(ctx) : buildDefaultTermsOfService(ctx);
