@@ -29,6 +29,12 @@ import {
   TrendingUp,
   Search,
   Plus,
+  Smartphone,
+  Newspaper,
+  Type,
+  Heart,
+  Share2,
+  MoreHorizontal,
 } from 'lucide-react';
 import {
   MediaLibraryPickerModal,
@@ -61,6 +67,25 @@ interface CustomMetaTargetingItem {
   audienceSize?: number | null;
 }
 
+type AdFormatMode = 'REELS_PUBLIC_POST' | 'CAROUSEL_DARK_POST';
+type HeroOverlayTemplate = 'OFFER_PRICE' | 'EDITORIAL_CONCEPT' | 'PURE_PHOTO';
+
+interface HeroOverlayConfig {
+  template: HeroOverlayTemplate;
+  topEyebrow: string;
+  mainHeadline: string;
+  subLine: string;
+  priceBadge: string;
+}
+
+const DEFAULT_HERO_OVERLAY: HeroOverlayConfig = {
+  template: 'OFFER_PRICE',
+  topEyebrow: 'PLUS MOMENTS • HAUTE COUTURE',
+  mainHeadline: 'PHÓNG SỰ CƯỚI ĐIỆN ẢNH',
+  subLine: 'TỰ NHIÊN KHÔNG DIỄN XUẤT • MÀU PHIM THỦ CÔNG',
+  priceBadge: 'TRỌN GÓI TỪ 12.900K',
+};
+
 interface AdsTargeting {
   ageMin: number;
   ageMax: number;
@@ -77,6 +102,8 @@ interface AdsTargeting {
   excludedPlacements?: string[];
   enableInstagram?: boolean;
   advantageAudience?: boolean;
+  adFormatMode?: AdFormatMode;
+  heroOverlay?: HeroOverlayConfig;
   curatedPhotos?: AiCuratedMediaItem[];
 }
 
@@ -266,6 +293,9 @@ export function AdsCopilotClient() {
   const [metaSearchError, setMetaSearchError] = useState('');
   const [enableInstagram, setEnableInstagram] = useState<boolean>(false);
   const [advantageAudience, setAdvantageAudience] = useState<boolean>(true);
+  const [adFormatMode, setAdFormatMode] = useState<AdFormatMode>('REELS_PUBLIC_POST');
+  const [heroOverlay, setHeroOverlay] = useState<HeroOverlayConfig>(DEFAULT_HERO_OVERLAY);
+  const [previewSurface, setPreviewSurface] = useState<'REELS' | 'FEED'>('REELS');
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
   const [curatingMedia, setCuratingMedia] = useState(false);
@@ -553,6 +583,8 @@ export function AdsCopilotClient() {
             targetingRationale,
             enableInstagram,
             advantageAudience,
+            adFormatMode,
+            heroOverlay,
           },
         }),
       });
@@ -1265,7 +1297,32 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                 </label>
                 <select
                   value={selectedPackageId}
-                  onChange={(e) => setSelectedPackageId(e.target.value)}
+                  onChange={(e) => {
+                    const pkgId = e.target.value;
+                    setSelectedPackageId(pkgId);
+                    const matched = packages.find((p) => p.id === pkgId);
+                    if (matched) {
+                      const nextOverlay: HeroOverlayConfig = {
+                        ...heroOverlay,
+                        mainHeadline: `GÓI ${matched.name.toUpperCase()}`,
+                        subLine: matched.subtitle
+                          ? matched.subtitle.toUpperCase()
+                          : DEFAULT_HERO_OVERLAY.subLine,
+                        priceBadge:
+                          matched.price > 0
+                            ? `TRỌN GÓI ${Math.round(matched.price / 1000).toLocaleString('vi-VN')}K`
+                            : 'THIẾT KẾ RIÊNG (BESPOKE)',
+                      };
+                      setHeroOverlay(nextOverlay);
+                    } else {
+                      setHeroOverlay((prev) => ({
+                        ...prev,
+                        mainHeadline: DEFAULT_HERO_OVERLAY.mainHeadline,
+                        subLine: DEFAULT_HERO_OVERLAY.subLine,
+                        priceBadge: DEFAULT_HERO_OVERLAY.priceBadge,
+                      }));
+                    }
+                  }}
                   className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256] cursor-pointer"
                 >
                   <option value="">Tất cả Concept Phóng Sự Cưới &amp; Pre-Wedding</option>
@@ -1839,6 +1896,196 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                 )}
               </div>
 
+              {/* MODULE: HERO COVER DESIGNER (EDITORIAL OFFER OVERLAY) */}
+              <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Type className="w-3.5 h-3.5 text-[#A68256]" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#161412]">
+                      Thiết Kế Ảnh Bìa #1 (Editorial Offer Overlay)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { key: 'OFFER_PRICE' as const, label: 'Mẫu 1: Giá & Ưu Đãi' },
+                    { key: 'EDITORIAL_CONCEPT' as const, label: 'Mẫu 2: Editorial' },
+                    { key: 'PURE_PHOTO' as const, label: 'Mẫu 3: Ảnh Gốc' },
+                  ].map((tpl) => (
+                    <button
+                      key={tpl.key}
+                      type="button"
+                      onClick={() => {
+                        const nextOverlay = { ...heroOverlay, template: tpl.key };
+                        setHeroOverlay(nextOverlay);
+                        if (activeDraft) {
+                          setActiveDraft({
+                            ...activeDraft,
+                            targeting: { ...activeDraft.targeting, heroOverlay: nextOverlay },
+                          });
+                        }
+                      }}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-medium border transition-colors cursor-pointer ${
+                        heroOverlay.template === tpl.key
+                          ? 'bg-[#161412] text-[#FAF7F2] border-[#161412]'
+                          : 'bg-white text-[#57534E] border-[#E5DDD0] hover:border-[#A68256]'
+                      }`}
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+
+                {heroOverlay.template !== 'PURE_PHOTO' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-medium text-[#57534E] mb-1">
+                        Nhãn thương hiệu (Trên)
+                      </label>
+                      <input
+                        type="text"
+                        value={heroOverlay.topEyebrow}
+                        onChange={(e) => {
+                          const nextOverlay = { ...heroOverlay, topEyebrow: e.target.value };
+                          setHeroOverlay(nextOverlay);
+                          if (activeDraft) {
+                            setActiveDraft({
+                              ...activeDraft,
+                              targeting: { ...activeDraft.targeting, heroOverlay: nextOverlay },
+                            });
+                          }
+                        }}
+                        className="w-full px-2.5 py-1.5 text-[11px] bg-white border border-[#E5DDD0] rounded-lg text-[#161412] focus:outline-none focus:border-[#A68256]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-medium text-[#57534E] mb-1">
+                        Thẻ giá góc dưới trái (Tránh nút Reels)
+                      </label>
+                      <input
+                        type="text"
+                        value={heroOverlay.priceBadge}
+                        onChange={(e) => {
+                          const nextOverlay = { ...heroOverlay, priceBadge: e.target.value };
+                          setHeroOverlay(nextOverlay);
+                          if (activeDraft) {
+                            setActiveDraft({
+                              ...activeDraft,
+                              targeting: { ...activeDraft.targeting, heroOverlay: nextOverlay },
+                            });
+                          }
+                        }}
+                        className="w-full px-2.5 py-1.5 text-[11px] font-semibold bg-white border border-[#E5DDD0] rounded-lg text-[#161412] focus:outline-none focus:border-[#A68256]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-medium text-[#57534E] mb-1">
+                        Tiêu đề chính trên ảnh Hero
+                      </label>
+                      <input
+                        type="text"
+                        value={heroOverlay.mainHeadline}
+                        onChange={(e) => {
+                          const nextOverlay = { ...heroOverlay, mainHeadline: e.target.value };
+                          setHeroOverlay(nextOverlay);
+                          if (activeDraft) {
+                            setActiveDraft({
+                              ...activeDraft,
+                              targeting: { ...activeDraft.targeting, heroOverlay: nextOverlay },
+                            });
+                          }
+                        }}
+                        className="w-full px-2.5 py-1.5 text-[11px] font-semibold bg-white border border-[#E5DDD0] rounded-lg text-[#161412] focus:outline-none focus:border-[#A68256]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-medium text-[#57534E] mb-1">
+                        Dòng cam kết phụ
+                      </label>
+                      <input
+                        type="text"
+                        value={heroOverlay.subLine}
+                        onChange={(e) => {
+                          const nextOverlay = { ...heroOverlay, subLine: e.target.value };
+                          setHeroOverlay(nextOverlay);
+                          if (activeDraft) {
+                            setActiveDraft({
+                              ...activeDraft,
+                              targeting: { ...activeDraft.targeting, heroOverlay: nextOverlay },
+                            });
+                          }
+                        }}
+                        className="w-full px-2.5 py-1.5 text-[11px] bg-white border border-[#E5DDD0] rounded-lg text-[#57534E] focus:outline-none focus:border-[#A68256]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* AD FORMAT MODE SELECTOR: REELS PUBLIC POST (OBJECT_STORY_ID) VS CAROUSEL DARK POST */}
+              <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#161412]">
+                  Định Dạng Xuất Bản Quảng Cáo Meta
+                </label>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdFormatMode('REELS_PUBLIC_POST');
+                      if (activeDraft) {
+                        setActiveDraft({
+                          ...activeDraft,
+                          targeting: { ...activeDraft.targeting, adFormatMode: 'REELS_PUBLIC_POST' },
+                        });
+                      }
+                    }}
+                    className={`w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                      adFormatMode === 'REELS_PUBLIC_POST'
+                        ? 'bg-white border-[#A68256] ring-1 ring-[#A68256]/30'
+                        : 'bg-white/60 border-[#E5DDD0] hover:border-[#A68256]/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#161412]">
+                        🎬 Bài Viết Công Khai 4 Ảnh (Full-Screen Reels + Messenger CTA)
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[9px] font-semibold">
+                        KHUYÊN DÙNG
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-[#78716C] mt-0.5">
+                      Bung tràn màn hình dọc 9:16 trên Reels, giữ 4 ảnh nhỏ bên dưới, nút Gửi tin nhắn 100% chiều ngang &amp; lưu toàn bộ Like/Comment lên Fanpage.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdFormatMode('CAROUSEL_DARK_POST');
+                      if (activeDraft) {
+                        setActiveDraft({
+                          ...activeDraft,
+                          targeting: { ...activeDraft.targeting, adFormatMode: 'CAROUSEL_DARK_POST' },
+                        });
+                      }
+                    }}
+                    className={`w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                      adFormatMode === 'CAROUSEL_DARK_POST'
+                        ? 'bg-white border-[#A68256] ring-1 ring-[#A68256]/30'
+                        : 'bg-white/60 border-[#E5DDD0] hover:border-[#A68256]/50'
+                    }`}
+                  >
+                    <span className="text-[11px] font-semibold text-[#161412]">
+                      🃏 Carousel 4 Thẻ Quay Vòng (Dark Post)
+                    </span>
+                    <p className="text-[10px] text-[#78716C] mt-0.5">
+                      Chạy ẩn không đăng lên tường Fanpage, mỗi thẻ có tiêu đề &amp; mô tả riêng.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
               {/* AI Guidance Note (ZERO placeholder) */}
               <div>
                 <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
@@ -1882,7 +2129,15 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                   {drafts.map((d) => (
                     <div
                       key={d.id}
-                      onClick={() => setActiveDraft(d)}
+                      onClick={() => {
+                        setActiveDraft(d);
+                        if (d.targeting?.adFormatMode) {
+                          setAdFormatMode(d.targeting.adFormatMode);
+                        }
+                        if (d.targeting?.heroOverlay) {
+                          setHeroOverlay(d.targeting.heroOverlay);
+                        }
+                      }}
                       className={`p-3 rounded-xl border cursor-pointer transition-colors flex items-center justify-between gap-2 ${
                         activeDraft?.id === d.id
                           ? 'bg-[#FAF7F2] border-[#A68256]'
@@ -1950,7 +2205,34 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                 </div>
 
                 {activeDraft && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-xl bg-[#FAF7F2] p-1 border border-[#E5DDD0]">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewSurface('REELS')}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1 ${
+                          previewSurface === 'REELS'
+                            ? 'bg-[#A68256] text-white'
+                            : 'text-[#57534E] hover:text-[#161412]'
+                        }`}
+                      >
+                        <Smartphone className="w-3.5 h-3.5" />
+                        <span>Reels 9:16</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewSurface('FEED')}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1 ${
+                          previewSurface === 'FEED'
+                            ? 'bg-[#A68256] text-white'
+                            : 'text-[#57534E] hover:text-[#161412]'
+                        }`}
+                      >
+                        <Newspaper className="w-3.5 h-3.5" />
+                        <span>Bảng Tin Feed</span>
+                      </button>
+                    </div>
+
                     <div className="inline-flex rounded-xl bg-[#FAF7F2] p-1 border border-[#E5DDD0]">
                       <button
                         type="button"
@@ -2003,8 +2285,154 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                 </div>
               ) : (
                 <>
-                  {/* LIVE SPONSORED POST CARD (INLINE EDITABLE) */}
-                  {currentVariantCopy && (
+                  {/* LIVE REELS 9:16 SIMULATION OR FACEBOOK FEED PREVIEW */}
+                  {currentVariantCopy && previewSurface === 'REELS' && (
+                    <div className="space-y-4">
+                      <div className="mx-auto w-full max-w-[340px] aspect-[9/16] rounded-[28px] overflow-hidden relative bg-[#0B0A0A] border-4 border-[#161412] shadow-xl flex flex-col justify-between">
+                        {/* Full-bleed Hero #1 Photo */}
+                        {previewPhotos[0] ? (
+                          <img
+                            src={previewPhotos[0]}
+                            alt="Reels Hero Preview"
+                            className="absolute inset-0 w-full h-full object-cover object-[50%_20%]"
+                          />
+                        ) : (
+                          <div className="absolute inset-0 bg-stone-900 flex items-center justify-center text-xs text-stone-400">
+                            Chọn ảnh Hero #1 để xem trước Reels 9:16
+                          </div>
+                        )}
+
+                        {/* Top & Bottom Scrims */}
+                        <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-black/75 via-black/30 to-transparent pointer-events-none" />
+                        <div className="absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-black/90 via-black/55 to-transparent pointer-events-none" />
+
+                        {/* Live Editorial Offer Overlay Typography */}
+                        {heroOverlay.template !== 'PURE_PHOTO' && (
+                          <div
+                            className={`relative z-10 px-5 pt-6 ${
+                              heroOverlay.template === 'EDITORIAL_CONCEPT' ? 'text-center' : 'text-left'
+                            }`}
+                          >
+                            <p className="text-[9px] font-sans font-semibold uppercase tracking-[0.26em] text-[#E5C99B]">
+                              {heroOverlay.topEyebrow}
+                            </p>
+                            <p className="mt-1.5 font-serif text-xl leading-tight font-semibold tracking-wide text-[#FAF7F2] uppercase drop-shadow">
+                              {heroOverlay.mainHeadline}
+                            </p>
+                            {heroOverlay.template === 'OFFER_PRICE' && (
+                              <div className="mt-2 w-12 h-[1px] bg-[#A68256]" />
+                            )}
+                            {heroOverlay.subLine && (
+                              <p className="mt-1.5 text-[9px] font-medium uppercase tracking-[0.18em] text-[#FAF7F2]/90">
+                                {heroOverlay.subLine}
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Bottom Reels Overlay (Price Badge Bottom-Left + 4-Photo Strip + 1-Line Hook + Full-Width Blue CTA + Right-Side Reels Icons) */}
+                        <div className="relative z-10 mt-auto p-3.5 space-y-2.5">
+                          {heroOverlay.template !== 'PURE_PHOTO' && heroOverlay.priceBadge && (
+                            <div className="pr-12">
+                              <span
+                                className={`inline-block px-3.5 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                                  heroOverlay.template === 'EDITORIAL_CONCEPT'
+                                    ? 'bg-[#FAF7F2]/95 text-[#161412] border-[#A68256]'
+                                    : 'bg-[#161412]/90 text-[#E5C99B] border-[#A68256]'
+                                }`}
+                              >
+                                {heroOverlay.priceBadge}
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="flex items-end justify-between gap-2">
+                            {/* Bottom-Left: Page Identity + 1-Line Hook + 4-Photo Strip */}
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <div className="flex items-center gap-2">
+                                <div className="w-7 h-7 rounded-full bg-[#161412] text-[#E5C99B] font-serif font-semibold text-[10px] flex items-center justify-center border border-[#A68256]/50 shrink-0">
+                                  PM
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-[11px] font-semibold text-white truncate">
+                                    Plus Moments - Phóng Sự Cưới
+                                  </p>
+                                  <p className="text-[9px] text-white/75">Được tài trợ</p>
+                                </div>
+                              </div>
+
+                              <p className="text-[11px] font-semibold text-white line-clamp-2 leading-snug">
+                                {currentVariantCopy.primaryText.split('\n')[0] || currentVariantCopy.headline}
+                              </p>
+
+                              {previewPhotos.length > 1 && (
+                                <div className="flex items-center gap-1.5">
+                                  {previewPhotos.slice(0, 4).map((url, idx) => (
+                                    <div
+                                      key={idx}
+                                      className={`w-10 h-10 rounded-md overflow-hidden border ${
+                                        idx === 0 ? 'border-[#E5C99B] ring-1 ring-[#E5C99B]' : 'border-white/40'
+                                      }`}
+                                    >
+                                      <img
+                                        src={url}
+                                        alt={`Reels thumb ${idx + 1}`}
+                                        className="w-full h-full object-cover object-[50%_18%]"
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Right-Side Reels Engagement Icons (Kept clear of Price Badge) */}
+                            <div className="flex flex-col items-center gap-3 text-white/90 pb-1 shrink-0">
+                              <div className="flex flex-col items-center gap-0.5">
+                                <Heart className="w-5 h-5" />
+                                <span className="text-[9px]">1,2K</span>
+                              </div>
+                              <div className="flex flex-col items-center gap-0.5">
+                                <MessageCircle className="w-5 h-5" />
+                                <span className="text-[9px]">86</span>
+                              </div>
+                              <div className="flex flex-col items-center gap-0.5">
+                                <Share2 className="w-5 h-5" />
+                                <span className="text-[9px]">Chia sẻ</span>
+                              </div>
+                              <MoreHorizontal className="w-4 h-4 opacity-80" />
+                            </div>
+                          </div>
+
+                          {/* Full-Width 100% Facebook Blue Messenger CTA Button */}
+                          <div className="w-full py-2.5 px-3 rounded-lg bg-[#1877F2] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm">
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>
+                              {activeDraft.objective === 'MESSENGER_LEADS'
+                                ? 'Gửi tin nhắn'
+                                : currentVariantCopy.cta || 'Tìm hiểu thêm'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Inline Editable Reels Caption */}
+                      <div className="max-w-xl mx-auto p-3.5 rounded-2xl border border-[#E5DDD0] bg-white space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#8C6D46]">
+                          <span>Caption 1-Line Reels Hook (Dòng 1: ≤ 48 ký tự IN HOA)</span>
+                          <span>{(currentVariantCopy.primaryText.split('\n')[0] || '').length} ký tự dòng 1</span>
+                        </div>
+                        <textarea
+                          rows={6}
+                          value={currentVariantCopy.primaryText}
+                          onChange={(e) => updateActiveVariant('primaryText', e.target.value)}
+                          className="w-full text-xs sm:text-[13px] text-[#1C1917] leading-relaxed bg-[#FAF7F2]/40 hover:bg-[#FAF7F2] focus:bg-white border border-transparent hover:border-[#E5DDD0] focus:border-[#A68256] rounded-xl p-2.5 focus:outline-none transition-colors resize-y"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* LIVE SPONSORED POST CARD (FEED MODE — INLINE EDITABLE) */}
+                  {currentVariantCopy && previewSurface === 'FEED' && (
                     <div className="max-w-xl mx-auto rounded-2xl border border-[#E5DDD0] bg-white overflow-hidden shadow-xs">
                       {/* Fanpage Header */}
                       <div className="px-4 py-3 flex items-center justify-between">

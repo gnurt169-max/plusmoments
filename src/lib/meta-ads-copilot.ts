@@ -1,9 +1,16 @@
-import fs from 'fs';
-import path from 'path';
 import { prisma } from '@/lib/prisma';
+import {
+  compositeHeroOfferOverlay,
+  DEFAULT_HERO_OVERLAY_CONFIG,
+  loadAdImageBuffer,
+  type HeroOverlayConfig,
+} from '@/lib/ad-overlay-compositor';
+import { resolvePageAccessToken } from '@/lib/social-autopilot';
 
 const GRAPH_VERSION = 'v21.0';
 const DEFAULT_BASE_URL = 'https://plusmoments.vn';
+
+export type AdFormatMode = 'REELS_PUBLIC_POST' | 'CAROUSEL_DARK_POST';
 
 export type AdsObjectiveKey =
   | 'MESSENGER_LEADS'
@@ -49,6 +56,8 @@ export interface AdsTargetingConfig {
   excludedPlacements?: string[];
   enableInstagram?: boolean;
   advantageAudience?: boolean;
+  adFormatMode?: AdFormatMode;
+  heroOverlay?: HeroOverlayConfig;
   curatedPhotos?: CuratedAdPhoto[];
 }
 
@@ -251,6 +260,11 @@ export async function resolveMetaAdsCredentials() {
     process.env.FB_PAGE_ID?.trim() ||
     ''
   );
+  const fbPageToken =
+    sanitizeMetaAccessToken(socialConfig?.fbAccessToken) ||
+    sanitizeMetaAccessToken(process.env.FB_ACCESS_TOKEN) ||
+    sanitizeMetaAccessToken(process.env.FB_PAGE_ACCESS_TOKEN) ||
+    accessToken;
   const baseUrl = (
     setting?.canonicalBaseUrl?.trim() ||
     process.env.NEXT_PUBLIC_SITE_URL ||
@@ -263,6 +277,7 @@ export async function resolveMetaAdsCredentials() {
     pixelId,
     instagramActorId,
     fbPageId,
+    fbPageToken,
     baseUrl,
     tokenSource: setting?.metaAdsAccessToken?.trim()
       ? 'ads_config'
@@ -767,11 +782,10 @@ CÔNG THỨC "QUIET LUXURY CONVERSION COPY" (BẮT BUỘC TUÂN THỦ 100%):
    - Cấm tuyệt đối ngôn từ khuyến mãi đại trà rẻ tiền ("giảm giá 2 triệu", "sale sốc", "chốt đơn ngay kẻo lỡ", "giá siêu rẻ").
 2. GIỌNG VĂN CHUẨN PLUSMOMENTS:
    - Tinh tế, sắc sảo, thực tế và đồng cảm sâu sắc với tâm lý cô dâu chú rể hiện đại tại TP.HCM: họ sợ phải tạo dáng gượng gạo như người mẫu, sợ ekip chụp ồn ào làm gián đoạn cảm xúc bên gia đình, muốn ảnh cưới 10–20 năm sau xem lại vẫn sang trọng và cần báo giá rõ ràng, minh bạch.
-3. CẤU TRÚC BẮT BUỘC 4 PHẦN SẮC GỌN CHO primaryText:
-   - Phần 1 (Scroll-Stopping Hook): Đánh trúng trực diện nỗi băn khoăn lớn nhất ngày cưới (VD: ngại diễn trước ống kính, sợ đánh mất khoảnh khắc thật bên ba mẹ, hoặc lo ảnh cưới nhanh lỗi mốt).
-   - Phần 2 (Giải pháp & Chất riêng PlusMoments): Ekip phóng sự cưới điềm tĩnh, góc máy kín đáo, bắt trọn ánh mắt, cái ôm và ánh sáng tự nhiên chuẩn điện ảnh, hậu kỳ màu phim thủ công từng khung hình.
-   - Phần 3 (Lợi ích cụ thể khi nhắn tin): Nhận ngay Full Bảng Giá minh bạch (không phát sinh), xem Album gốc thực tế theo từng bối cảnh (Lễ Gia Tiên, Tiệc Nhà hàng, Ngoại cảnh) và được tư vấn lịch trình ngày cưới miễn phí.
-   - Phần 4 (CTA tự nhiên, thôi thúc): Nhắc nhẹ PlusMoments giới hạn nhận tối đa 2 ekip/ngày để đảm bảo chất lượng hậu kỳ, mời bấm "${defaultCta}" để check lịch trống ngày cưới ngay.
+3. CẤU TRÚC BẮT BUỘC CHO primaryText CHUẨN "1-LINE REELS HOOK":
+   - DÒNG ĐẦU TIÊN (BẮT BUỘC): Đúng 1 dòng tiêu đề IN HOA sắc lẹm, 30–48 ký tự để không bị cắt chữ trên mobile Facebook Reels (VD: "PHÓNG SỰ CƯỚI ĐIỆN ẢNH • TRỌN GÓI TỪ 12.900K" hoặc "CHỤP LỄ GIA TIÊN & TIỆC CƯỚI • BÁO GIÁ MINH BẠCH").
+   - Theo sau là 1 dòng trống, rồi 3 gạch đầu dòng ngắn gọn (dùng ký tự "•") nêu rõ chất riêng (ekip điềm tĩnh không bắt diễn gượng gạo, màu phim thủ công 10 năm vẫn sang) và quyền lợi cụ thể khi nhắn tin (nhận Full Bảng Giá + xem Album gốc thực tế).
+   - Dòng cuối cùng: Lời kêu gọi hành động tự nhiên nhắc nhẹ giới hạn 2 ekip/ngày, mời bấm "${defaultCta}" để check lịch trống ngày cưới ngay.
 4. PHÂN TÁCH RÕ RỆT 2 BIẾN THỂ A/B TEST THỰC CHẤT:
    - Biến thể A ("Cảm Xúc Tự Nhiên & Gia Đình"): Tập trung nỗi sợ phải diễn gượng gạo, tôn vinh khoảnh khắc chân thật bên ba mẹ và người thân trong ngày cưới.
    - Biến thể B ("Gu Điện Ảnh, Bảng Giá Minh Bạch & Giữ Lịch"): Tập trung chất lượng ánh sáng/màu phim bền vững 10–20 năm, bảng giá rõ ràng không phát sinh và giữ lịch ekip ngày đẹp.
@@ -814,6 +828,25 @@ CÔNG THỨC "QUIET LUXURY CONVERSION COPY" (BẮT BUỘC TUÂN THỦ 100%):
     : [];
   const targetEnableInstagram = Boolean(tIn.enableInstagram);
   const targetAdvantageAudience = tIn.advantageAudience !== false;
+  const targetAdFormatMode: AdFormatMode =
+    tIn.adFormatMode === 'CAROUSEL_DARK_POST' ? 'CAROUSEL_DARK_POST' : 'REELS_PUBLIC_POST';
+  const targetHeroOverlay: HeroOverlayConfig = {
+    template:
+      tIn.heroOverlay?.template === 'EDITORIAL_CONCEPT' ||
+      tIn.heroOverlay?.template === 'PURE_PHOTO'
+        ? tIn.heroOverlay.template
+        : DEFAULT_HERO_OVERLAY_CONFIG.template,
+    topEyebrow: String(tIn.heroOverlay?.topEyebrow || DEFAULT_HERO_OVERLAY_CONFIG.topEyebrow).trim(),
+    mainHeadline: String(
+      tIn.heroOverlay?.mainHeadline ||
+        (pkg?.name ? `GÓI ${pkg.name.toUpperCase()}` : DEFAULT_HERO_OVERLAY_CONFIG.mainHeadline)
+    ).trim(),
+    subLine: String(tIn.heroOverlay?.subLine || DEFAULT_HERO_OVERLAY_CONFIG.subLine).trim(),
+    priceBadge: String(
+      tIn.heroOverlay?.priceBadge ||
+        (pkg?.price ? `TRỌN GÓI ${Math.round(Number(pkg.price) / 1000).toLocaleString('vi-VN')}K` : DEFAULT_HERO_OVERLAY_CONFIG.priceBadge)
+    ).trim(),
+  };
 
   const genderLabel =
     targetGender === 'FEMALE'
@@ -966,6 +999,8 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
         : ['Instagram', 'Audience Network', 'Messenger Stories'],
       enableInstagram: targetEnableInstagram,
       advantageAudience: targetAdvantageAudience,
+      adFormatMode: targetAdFormatMode,
+      heroOverlay: targetHeroOverlay,
     },
     variantA: {
       label: String(parsed.variantA?.label || 'Biến thể A — Album 4 Ảnh Cảm Xúc').trim(),
@@ -1225,23 +1260,14 @@ async function uploadImageToMetaAdAccount(
   adAccountId: string,
   accessToken: string,
   imageUrl: string,
-  baseUrl: string
+  baseUrl: string,
+  bufferOverride?: Buffer | null
 ): Promise<string | null> {
   try {
-    let buffer: Buffer | null = null;
-    if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-      const r = await fetch(imageUrl, { signal: AbortSignal.timeout(15000) });
-      if (r.ok) buffer = Buffer.from(await r.arrayBuffer());
-    } else {
-      const cleanRel = imageUrl.replace(/^\/+/, '').split('?')[0];
-      const localPath = path.join(process.cwd(), 'public', cleanRel);
-      if (fs.existsSync(localPath)) {
-        buffer = await fs.promises.readFile(localPath);
-      } else {
-        const r = await fetch(`${baseUrl}/${cleanRel}`, { signal: AbortSignal.timeout(15000) });
-        if (r.ok) buffer = Buffer.from(await r.arrayBuffer());
-      }
-    }
+    const buffer =
+      bufferOverride && bufferOverride.length > 0
+        ? bufferOverride
+        : await loadAdImageBuffer(imageUrl, baseUrl);
     if (!buffer || buffer.length === 0) return null;
 
     const form = new URLSearchParams();
@@ -1264,6 +1290,99 @@ async function uploadImageToMetaAdAccount(
   } catch {
     return null;
   }
+}
+
+async function uploadPhotoBufferToFacebookPage(
+  pageId: string,
+  pageAccessToken: string,
+  buffer: Buffer,
+  fileName: string
+): Promise<{ mediaFbid?: string; error?: string }> {
+  try {
+    const formData = new FormData();
+    formData.append('source', new Blob([new Uint8Array(buffer)], { type: 'image/jpeg' }), fileName);
+    formData.append('published', 'false');
+    formData.append('access_token', pageAccessToken);
+
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(pageId)}/photos`,
+      {
+        method: 'POST',
+        body: formData,
+        signal: AbortSignal.timeout(25000),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.id) {
+      return {
+        error: formatMetaGraphError('[Upload ảnh lên Fanpage]', data, res.status),
+      };
+    }
+    return { mediaFbid: String(data.id) };
+  } catch (err: any) {
+    return { error: err?.message || 'Lỗi mạng khi upload ảnh lên Fanpage.' };
+  }
+}
+
+async function createPublicReelsFeedPost(params: {
+  pageId: string;
+  pageAccessToken: string;
+  message: string;
+  mediaFbIds: string[];
+  isMessenger: boolean;
+  ctaType: string;
+  destinationLink: string;
+}): Promise<{ storyId?: string; error?: string }> {
+  const baseBody: Record<string, any> = {
+    message: params.message,
+    attached_media: params.mediaFbIds.map((id) => ({ media_fbid: id })),
+    access_token: params.pageAccessToken,
+  };
+
+  const ctaPayload = params.isMessenger
+    ? {
+        type: 'MESSAGE_PAGE',
+        value: { link: `https://m.me/${params.pageId}` },
+      }
+    : {
+        type: params.ctaType,
+        value: { link: params.destinationLink },
+      };
+
+  const res = await fetch(
+    `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(params.pageId)}/feed`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...baseBody, call_to_action: ctaPayload }),
+      signal: AbortSignal.timeout(25000),
+    }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (res.ok && (data?.id || data?.post_id)) {
+    const rawId = String(data.post_id || data.id);
+    return { storyId: rawId.includes('_') ? rawId : `${params.pageId}_${rawId}` };
+  }
+
+  // Fallback if Page CTA on /feed is rejected by Meta permissions: create public multi-photo post without explicit CTA field
+  const fallbackRes = await fetch(
+    `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(params.pageId)}/feed`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(baseBody),
+      signal: AbortSignal.timeout(25000),
+    }
+  );
+  const fallbackData = await fallbackRes.json().catch(() => ({}));
+  if (fallbackRes.ok && (fallbackData?.id || fallbackData?.post_id)) {
+    const rawId = String(fallbackData.post_id || fallbackData.id);
+    return { storyId: rawId.includes('_') ? rawId : `${params.pageId}_${rawId}` };
+  }
+
+  return {
+    error: formatMetaGraphError('[Đăng bài công khai Fanpage]', data, res.status),
+  };
 }
 
 /**
@@ -2144,26 +2263,100 @@ export async function publishDraftToMetaAdsPaused(
     const metaAdSetId = String(adSetData.id);
 
     // =========================================================================
-    // [Bước 3/4: Upload Bộ Ảnh Creative (1 ảnh đơn hoặc Carousel tối đa 4 thẻ)]
+    // [Bước 3/4: Chuẩn bị Ảnh (gồm Ảnh #1 thiết kế Editorial Offer Overlay nếu bật) & Upload]
     // =========================================================================
     const selectedUrls = (draft.imageUrls || []).filter(Boolean).slice(0, 4);
-    const uploadedPhotos = await Promise.all(
-      selectedUrls.map(async (rawUrl) => {
-        const hash = await uploadImageToMetaAdAccount(adAccountId, accessToken, rawUrl, creds.baseUrl);
-        const absoluteUrl = rawUrl.startsWith('http')
-          ? rawUrl
-          : `${creds.baseUrl}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
-        return { rawUrl, absoluteUrl, hash };
+    const adFormatMode: AdFormatMode =
+      targeting.adFormatMode === 'CAROUSEL_DARK_POST' ? 'CAROUSEL_DARK_POST' : 'REELS_PUBLIC_POST';
+    const heroOverlayConfig: HeroOverlayConfig | null = targeting.heroOverlay || null;
+    const hasHeroOverlay = Boolean(
+      heroOverlayConfig && heroOverlayConfig.template && heroOverlayConfig.template !== 'PURE_PHOTO'
+    );
+
+    const preparedBuffers = await Promise.all(
+      selectedUrls.map(async (rawUrl, idx) => {
+        const rawBuf = await loadAdImageBuffer(rawUrl, creds.baseUrl);
+        if (!rawBuf) return { rawUrl, buffer: null as Buffer | null };
+        if (idx === 0 && hasHeroOverlay && heroOverlayConfig) {
+          try {
+            const composited = await compositeHeroOfferOverlay(rawBuf, heroOverlayConfig);
+            return { rawUrl, buffer: composited };
+          } catch (overlayErr) {
+            console.warn('[ADS_COPILOT_OVERLAY_FALLBACK]', overlayErr);
+            return { rawUrl, buffer: rawBuf };
+          }
+        }
+        return { rawUrl, buffer: rawBuf };
       })
     );
 
-    const isCarousel = uploadedPhotos.length >= 2;
-    const formatLabel = isCarousel
-      ? `Carousel ${uploadedPhotos.length} thẻ ảnh`
-      : 'Ảnh đơn (Single Hero Image)';
+    const uploadedPhotos =
+      adFormatMode === 'CAROUSEL_DARK_POST'
+        ? await Promise.all(
+            preparedBuffers.map(async ({ rawUrl, buffer }) => {
+              const hash = await uploadImageToMetaAdAccount(
+                adAccountId,
+                accessToken,
+                rawUrl,
+                creds.baseUrl,
+                buffer
+              );
+              const absoluteUrl = rawUrl.startsWith('http')
+                ? rawUrl
+                : `${creds.baseUrl}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+              return { rawUrl, absoluteUrl, hash };
+            })
+          )
+        : [];
+
+    // For REELS_PUBLIC_POST, upload all 4 photos unpublished to Fanpage to obtain attached_media IDs
+    let pageMediaFbIds: string[] = [];
+    let resolvedPageToken = '';
+    if (adFormatMode === 'REELS_PUBLIC_POST') {
+      const tokenRes = await resolvePageAccessToken(creds.fbPageId, creds.fbPageToken || accessToken);
+      if (!tokenRes.ok || !tokenRes.effectiveToken) {
+        const cleaned = await cleanupOrphanMetaCampaign(metaCampaignId, accessToken);
+        const errMsg = `[Bước 3/4: Lấy Page Access Token] ${tokenRes.error || 'Không thể lấy Page Token cho Fanpage.'}${cleaned ? ' (Đã tự động xóa Campaign rỗng vừa tạo.)' : ''}`;
+        await prisma.adCampaignDraft.update({
+          where: { id: draft.id },
+          data: { status: 'FAILED', metaCampaignId: null, metaAdSetId: null, metaError: errMsg },
+        });
+        return { ok: false, error: errMsg };
+      }
+      resolvedPageToken = tokenRes.effectiveToken;
+
+      for (let i = 0; i < preparedBuffers.length; i++) {
+        const item = preparedBuffers[i];
+        if (!item.buffer) continue;
+        const up = await uploadPhotoBufferToFacebookPage(
+          creds.fbPageId,
+          resolvedPageToken,
+          item.buffer,
+          `plusmoments-ad-${i + 1}.jpg`
+        );
+        if (!up.mediaFbid) {
+          const cleaned = await cleanupOrphanMetaCampaign(metaCampaignId, accessToken);
+          const errMsg = `${up.error || '[Bước 3/4: Upload ảnh lên Fanpage] Thất bại.'}${cleaned ? ' (Đã tự động xóa Campaign rỗng vừa tạo.)' : ''}`;
+          await prisma.adCampaignDraft.update({
+            where: { id: draft.id },
+            data: { status: 'FAILED', metaCampaignId: null, metaAdSetId: null, metaError: errMsg },
+          });
+          return { ok: false, error: errMsg };
+        }
+        pageMediaFbIds.push(up.mediaFbid);
+      }
+    }
+
+    const isCarousel = adFormatMode === 'CAROUSEL_DARK_POST' && uploadedPhotos.length >= 2;
+    const formatLabel =
+      adFormatMode === 'REELS_PUBLIC_POST'
+        ? `Reels Công Khai ${pageMediaFbIds.length} Ảnh (object_story_id${hasHeroOverlay ? ' + Typography Offer' : ''})`
+        : isCarousel
+        ? `Carousel ${uploadedPhotos.length} thẻ ảnh${hasHeroOverlay ? ' + Typography Offer' : ''}`
+        : 'Ảnh đơn (Single Hero Image)';
 
     // =========================================================================
-    // [Bước 4/4: Tạo AdCreative & Ad (Đẩy đúng biến thể đang chọn hoặc cả A/B, STRICTLY PAUSED)]
+    // [Bước 4/4: Tạo AdCreative & Ad (REELS_PUBLIC_POST object_story_id hoặc CAROUSEL_DARK_POST, STRICTLY PAUSED)]
     // =========================================================================
     const activeVariantKey: 'A' | 'B' = options?.activeVariant === 'B' ? 'B' : 'A';
     const publishMode: 'ACTIVE_ONLY' | 'AB_BOTH' =
@@ -2181,12 +2374,10 @@ export async function publishDraftToMetaAdsPaused(
             ...allVariants.filter((v) => v.key !== activeVariantKey),
           ];
 
-    const curatedList: CuratedAdPhoto[] = Array.isArray(targeting.curatedPhotos)
-      ? targeting.curatedPhotos
-      : [];
     const createdAdIds: string[] = [];
     const publishedVariantLabels: string[] = [];
     let publishedCarouselCards: CarouselCardCopy[] = [];
+    let publishedStoryId: string | null = null;
     const step4Errors: string[] = [];
 
     for (const v of variants) {
@@ -2197,95 +2388,128 @@ export async function publishDraftToMetaAdsPaused(
         : normalizeMetaCtaType(draft.objective, v.data.cta);
       const messengerDestinationUrl = `https://m.me/${creds.fbPageId}`;
       const adLink = isMessengerDestination ? messengerDestinationUrl : destinationLink;
-      const ctaObject = isMessengerDestination
-        ? {
-            type: 'MESSAGE_PAGE' as const,
-            value: { app_destination: 'MESSENGER' as const },
-          }
-        : {
-            type: effectiveCtaType,
-            value: { link: destinationLink },
-          };
 
-      const linkData: Record<string, any> = {
-        message: v.data.primaryText,
-        link: adLink,
-        call_to_action: ctaObject,
-      };
+      let creativePayload: Record<string, any>;
 
-      if (isCarousel) {
-        // Multi-card Carousel Ad (child_attachments) — displays ALL 2-4 selected wedding photos in strict 1 -> 4 conversion arc.
-        // Every card carries explicit non-empty `name` & `description`; parent link_data also sets card #1 `name` & `description`
-        // and `multi_share_optimized: false` so Meta preserves individual headlines & card order instead of overriding with "Chat trên Messenger".
-        const childAttachments = uploadedPhotos.map((photo, idx) => {
-          const card = Array.isArray(v.data.carouselCards) ? v.data.carouselCards[idx] : undefined;
-          const safeCardHeadline = String(
-            card?.headline ||
-              DEFAULT_CAROUSEL_CARDS[idx]?.headline ||
-              v.data.headline ||
-              'PlusMoments — Phóng Sự Cưới'
-          )
-            .trim()
-            .slice(0, 60);
-          const safeCardDescription = String(
-            card?.description ||
-              DEFAULT_CAROUSEL_CARDS[idx]?.description ||
-              v.data.description ||
-              'Phóng sự cưới tự nhiên chuẩn điện ảnh'
-          )
-            .trim()
-            .slice(0, 80);
-
-          return {
-            ...(photo.hash ? { image_hash: photo.hash } : { picture: photo.absoluteUrl }),
-            name: safeCardHeadline || DEFAULT_CAROUSEL_CARDS[idx]?.headline || 'PlusMoments — Phóng Sự Cưới',
-            description: safeCardDescription || 'Phóng sự cưới tự nhiên chuẩn điện ảnh',
-            link: adLink,
-            call_to_action: isMessengerDestination
-              ? {
-                  type: 'MESSAGE_PAGE',
-                  value: {
-                    app_destination: 'MESSENGER',
-                  },
-                }
-              : {
-                  type: effectiveCtaType,
-                  value: {
-                    link: destinationLink,
-                  },
-                },
-          };
+      if (adFormatMode === 'REELS_PUBLIC_POST') {
+        const postRes = await createPublicReelsFeedPost({
+          pageId: creds.fbPageId,
+          pageAccessToken: resolvedPageToken,
+          message: v.data.primaryText,
+          mediaFbIds: pageMediaFbIds,
+          isMessenger: isMessengerDestination,
+          ctaType: effectiveCtaType,
+          destinationLink,
         });
-
-        // Strict pre-flight validation: guarantee every Carousel card has non-empty name
-        if (childAttachments.some((item) => !item.name || item.name.trim().length === 0)) {
-          step4Errors.push(`[Bước 4/4: Tạo AdCreative ${v.key}] Thiếu tiêu đề (name) cho ít nhất 1 thẻ Carousel.`);
+        if (!postRes.storyId) {
+          step4Errors.push(postRes.error || `[Bước 4/4: Đăng bài công khai ${v.key}] Không tạo được bài viết Fanpage.`);
           continue;
         }
+        if (!publishedStoryId) publishedStoryId = postRes.storyId;
 
-        linkData.name = childAttachments[0].name;
-        linkData.description = childAttachments[0].description;
-        linkData.child_attachments = childAttachments;
-        linkData.multi_share_optimized = false;
-        linkData.multi_share_end_card = false;
-
-        if (publishedCarouselCards.length === 0) {
-          publishedCarouselCards = childAttachments.map((item, idx) => ({
-            cardIndex: idx + 1,
-            headline: item.name,
-            description: item.description,
-          }));
-        }
+        creativePayload = {
+          name: `${draft.name} — Creative ${v.key} (Reels Multi-Photo)`,
+          object_story_id: postRes.storyId,
+          access_token: accessToken,
+        };
       } else {
-        // Single Hero Image Ad
-        linkData.name = v.data.headline || draft.name;
-        linkData.description = v.data.description || 'PlusMoments — Wedding Pictures & Films';
-        const single = uploadedPhotos[0];
-        if (single?.hash) {
-          linkData.image_hash = single.hash;
-        } else if (single?.absoluteUrl) {
-          linkData.picture = single.absoluteUrl;
+        const ctaObject = isMessengerDestination
+          ? {
+              type: 'MESSAGE_PAGE' as const,
+              value: { app_destination: 'MESSENGER' as const },
+            }
+          : {
+              type: effectiveCtaType,
+              value: { link: destinationLink },
+            };
+
+        const linkData: Record<string, any> = {
+          message: v.data.primaryText,
+          link: adLink,
+          call_to_action: ctaObject,
+        };
+
+        if (isCarousel) {
+          const childAttachments = uploadedPhotos.map((photo, idx) => {
+            const card = Array.isArray(v.data.carouselCards) ? v.data.carouselCards[idx] : undefined;
+            const safeCardHeadline = String(
+              card?.headline ||
+                DEFAULT_CAROUSEL_CARDS[idx]?.headline ||
+                v.data.headline ||
+                'PlusMoments — Phóng Sự Cưới'
+            )
+              .trim()
+              .slice(0, 60);
+            const safeCardDescription = String(
+              card?.description ||
+                DEFAULT_CAROUSEL_CARDS[idx]?.description ||
+                v.data.description ||
+                'Phóng sự cưới tự nhiên chuẩn điện ảnh'
+            )
+              .trim()
+              .slice(0, 80);
+
+            return {
+              ...(photo.hash ? { image_hash: photo.hash } : { picture: photo.absoluteUrl }),
+              name: safeCardHeadline || DEFAULT_CAROUSEL_CARDS[idx]?.headline || 'PlusMoments — Phóng Sự Cưới',
+              description: safeCardDescription || 'Phóng sự cưới tự nhiên chuẩn điện ảnh',
+              link: adLink,
+              call_to_action: isMessengerDestination
+                ? {
+                    type: 'MESSAGE_PAGE',
+                    value: {
+                      app_destination: 'MESSENGER',
+                    },
+                  }
+                : {
+                    type: effectiveCtaType,
+                    value: {
+                      link: destinationLink,
+                    },
+                  },
+            };
+          });
+
+          if (childAttachments.some((item) => !item.name || item.name.trim().length === 0)) {
+            step4Errors.push(`[Bước 4/4: Tạo AdCreative ${v.key}] Thiếu tiêu đề (name) cho ít nhất 1 thẻ Carousel.`);
+            continue;
+          }
+
+          linkData.name = childAttachments[0].name;
+          linkData.description = childAttachments[0].description;
+          linkData.child_attachments = childAttachments;
+          linkData.multi_share_optimized = false;
+          linkData.multi_share_end_card = false;
+
+          if (publishedCarouselCards.length === 0) {
+            publishedCarouselCards = childAttachments.map((item, idx) => ({
+              cardIndex: idx + 1,
+              headline: item.name,
+              description: item.description,
+            }));
+          }
+        } else {
+          linkData.name = v.data.headline || draft.name;
+          linkData.description = v.data.description || 'PlusMoments — Wedding Pictures & Films';
+          const single = uploadedPhotos[0];
+          if (single?.hash) {
+            linkData.image_hash = single.hash;
+          } else if (single?.absoluteUrl) {
+            linkData.picture = single.absoluteUrl;
+          }
         }
+
+        creativePayload = {
+          name: `${draft.name} — Creative ${v.key} (${isCarousel ? 'Carousel' : 'Single'})`,
+          object_story_spec: {
+            page_id: creds.fbPageId,
+            ...(enableInstagram && creds.instagramActorId
+              ? { instagram_actor_id: creds.instagramActorId }
+              : {}),
+            link_data: linkData,
+          },
+          access_token: accessToken,
+        };
       }
 
       const creativeRes = await fetch(
@@ -2293,17 +2517,7 @@ export async function publishDraftToMetaAdsPaused(
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: `${draft.name} — Creative ${v.key} (${isCarousel ? 'Carousel' : 'Single'})`,
-            object_story_spec: {
-              page_id: creds.fbPageId,
-              ...(enableInstagram && creds.instagramActorId
-                ? { instagram_actor_id: creds.instagramActorId }
-                : {}),
-              link_data: linkData,
-            },
-            access_token: accessToken,
-          }),
+          body: JSON.stringify(creativePayload),
           signal: AbortSignal.timeout(20000),
         }
       );
@@ -2392,6 +2606,8 @@ export async function publishDraftToMetaAdsPaused(
         enableInstagram,
         ageRange: `${metaTargeting.age_min}–${metaTargeting.age_max} tuổi`,
         formatLabel,
+        adFormatMode,
+        publishedStoryId,
         publishedVariants: publishedVariantLabels,
         publishedCarouselCards,
       },
