@@ -1,5 +1,10 @@
 import { prisma } from '@/lib/prisma';
-import { getGeminiConfig, isGeminiQuotaOrUnavailableError } from '@/lib/gemini-config';
+import {
+  GEMINI_QUOTA_EXHAUSTED_VI_MSG,
+  getGeminiConfig,
+  isGeminiQuotaExceededOnly,
+  isGeminiQuotaOrUnavailableError,
+} from '@/lib/gemini-config';
 import {
   compositeHeroOfferOverlay,
   DEFAULT_HERO_OVERLAY_CONFIG,
@@ -382,6 +387,7 @@ async function callGeminiJson(params: {
   }
 
   let lastErr = '';
+  let sawQuota429 = false;
   for (const modelName of candidateModels) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       modelName
@@ -427,8 +433,11 @@ async function callGeminiJson(params: {
       if (!res.ok) {
         const msg = payload?.error?.message || `HTTP ${res.status}`;
         lastErr = `${modelName}: ${msg}`;
+        if (isGeminiQuotaExceededOnly(res.status, payload)) {
+          sawQuota429 = true;
+        }
         if (isGeminiQuotaOrUnavailableError(res.status, payload)) {
-          console.warn(`[GEMINI_429_FALLBACK] ${modelName} quota/unavailable (${res.status}), switching to next fallback model...`);
+          console.warn(`[GEMINI_FALLBACK] ${modelName} quota/unavailable (${res.status}), switching to next Lite model...`);
         }
         continue;
       }
@@ -451,6 +460,9 @@ async function callGeminiJson(params: {
     }
   }
 
+  if (sawQuota429) {
+    throw new Error(GEMINI_QUOTA_EXHAUSTED_VI_MSG);
+  }
   throw new Error(`Không thể gọi Gemini AI lúc này (${lastErr || 'Unknown error'}).`);
 }
 

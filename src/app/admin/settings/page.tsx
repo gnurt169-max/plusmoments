@@ -460,7 +460,7 @@ export default function AdminSettingsPage() {
 
             geminiApiKey: s.geminiApiKey || '',
             geminiModel:
-              !s.geminiModel || s.geminiModel === 'gemini-3.5' || /gemini-(?:1\.5|2\.0|2\.5)/i.test(s.geminiModel)
+              !s.geminiModel || s.geminiModel === 'gemini-3.5'
                 ? 'gemini-3.5-flash-lite'
                 : s.geminiModel,
             geminiTemperature: s.geminiTemperature !== undefined ? Number(s.geminiTemperature) : 0.7,
@@ -4037,6 +4037,7 @@ export default function AdminSettingsPage() {
                       <>
                         {formData.geminiModel &&
                           formData.geminiModel !== 'gemini-3.5-flash-lite' &&
+                          formData.geminiModel !== 'gemini-2.5-flash-lite' &&
                           formData.geminiModel !== 'gemini-3.8-flash' &&
                           formData.geminiModel !== 'gemini-flash-lite-latest' && (
                             <option value={formData.geminiModel}>
@@ -4045,6 +4046,9 @@ export default function AdminSettingsPage() {
                           )}
                         <option value="gemini-3.5-flash-lite">
                           ⚡ gemini-3.5-flash-lite (Khuyên dùng — Hạn mức Free Tier cao, ổn định cho Ads &amp; Vision)
+                        </option>
+                        <option value="gemini-2.5-flash-lite">
+                          ⚡ gemini-2.5-flash-lite (Free Tier Lite ổn định)
                         </option>
                         <option value="gemini-flash-lite-latest">
                           ⚡ gemini-flash-lite-latest (Dự phòng Free Tier tự động)
