@@ -89,9 +89,14 @@ interface MediaItem {
   aiStatus?: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
   chunkName?: string;
   chunkStatus?: 'NOT_CHUNKED' | 'PROCESSING' | 'CHUNKED' | 'FAILED';
+  isChunked?: boolean;
   chunkTitle?: string | null;
   chunkGroup?: string | null;
   aiContext?: string | null;
+  chunkSummary?: string | null;
+  semanticChunks?: any;
+  aestheticScore?: number;
+  isBestHero?: boolean;
   pineconeSynced?: boolean;
 }
 
@@ -238,7 +243,8 @@ export default function AdminMediaPage() {
   const [isStartingAi, setIsStartingAi] = useState<boolean>(false);
   const [processingMediaIds, setProcessingMediaIds] = useState<string[]>([]);
   const [selectedChunkFilter, setSelectedChunkFilter] = useState<string>('ALL');
-  const [chunkStatusFilter, setChunkStatusFilter] = useState<'ALL' | 'CHUNKED' | 'NOT_CHUNKED'>('ALL');
+  const [chunkStatusFilter, setChunkStatusFilter] = useState<'ALL' | 'CHUNKED' | 'NOT_CHUNKED' | 'BEST_HERO'>('ALL');
+  const autoBackfillTriggeredRef = useRef<boolean>(false);
   const aiPollTimerRef = useRef<NodeJS.Timeout | null>(null);
   const prevJobProgressRef = useRef<{ processed: number; status: string }>({ processed: 0, status: 'IDLE' });
   const currentFolderRef = useRef<FolderItem | null>(null);
@@ -1463,20 +1469,68 @@ export default function AdminMediaPage() {
   const chunkCounts = useMemo(() => {
     let chunked = 0;
     let notChunked = 0;
+    let bestHero = 0;
     for (const m of displayImages) {
-      const isDone = m.chunkStatus === 'CHUNKED' || Boolean(m.chunkTitle) || m.aiStatus === 'DONE';
+      const isDone = Boolean(m.isChunked) || m.chunkStatus === 'CHUNKED' || Boolean(m.chunkTitle) || m.aiStatus === 'DONE';
       if (isDone) {
         chunked++;
       } else {
         notChunked++;
+      }
+      if (m.isBestHero || (Number(m.aestheticScore || 0) >= 88)) {
+        bestHero++;
       }
     }
     return {
       all: displayImages.length,
       chunked,
       notChunked,
+      bestHero,
     };
   }, [displayImages]);
+
+  const handleBackfillAllLegacyChunks = useCallback(async (silent = false) => {
+    setIsStartingAi(true);
+    if (!silent) {
+      showToast('Đang quét toàn bộ ảnh cũ chưa xử lý để phân tích ngữ nghĩa & chấm điểm Hero...');
+    }
+    try {
+      const res = await fetch('/api/admin/media/ai-chunk-jobs/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backfillAll: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (!silent) showToast(`Lỗi: ${data.message || data.error || 'Không thể khởi chạy Backfill AI.'}`);
+        return;
+      }
+      if (data.job) {
+        setAiJob(data.job);
+        setIsAiDrawerExpanded(true);
+        prevJobProgressRef.current = { processed: data.job.processed, status: data.job.status };
+        if (data.job.total > 0) {
+          showToast(`🚀 Đang tự động chunk & chấm điểm Hero cho ${data.job.total} ảnh cũ...`);
+          onRefreshMediaList();
+        } else if (!silent) {
+          showToast('100% ảnh trong hệ thống đã được Chunk và chấm điểm Hero!');
+        }
+      }
+    } catch (err: any) {
+      if (!silent) showToast(`Không thể chạy Backfill AI: ${err.message}`);
+    } finally {
+      setIsStartingAi(false);
+    }
+  }, [showToast, onRefreshMediaList]);
+
+  useEffect(() => {
+    if (autoBackfillTriggeredRef.current) return;
+    if (loading || isStartingAi || aiJob?.status === 'RUNNING') return;
+    if (chunkCounts.notChunked > 0) {
+      autoBackfillTriggeredRef.current = true;
+      handleBackfillAllLegacyChunks(true);
+    }
+  }, [loading, isStartingAi, aiJob?.status, chunkCounts.notChunked, handleBackfillAllLegacyChunks]);
 
   const handleBulkConvertChunks = useCallback(async () => {
     const unchunkedItems = displayImages
@@ -1526,11 +1580,13 @@ export default function AdminMediaPage() {
   const filteredAndSortedMedia = useMemo(() => {
     let result = [...baseFilteredMedia];
 
-    // Chunk status filter (ALL | CHUNKED | NOT_CHUNKED)
+    // Chunk status filter (ALL | CHUNKED | NOT_CHUNKED | BEST_HERO)
     if (chunkStatusFilter === 'CHUNKED') {
-      result = result.filter((m) => m.chunkStatus === 'CHUNKED' || Boolean(m.chunkTitle) || m.aiStatus === 'DONE');
+      result = result.filter((m) => Boolean(m.isChunked) || m.chunkStatus === 'CHUNKED' || Boolean(m.chunkTitle) || m.aiStatus === 'DONE');
     } else if (chunkStatusFilter === 'NOT_CHUNKED') {
-      result = result.filter((m) => m.chunkStatus !== 'CHUNKED' && !m.chunkTitle && m.aiStatus !== 'DONE');
+      result = result.filter((m) => !m.isChunked && m.chunkStatus !== 'CHUNKED' && !m.chunkTitle && m.aiStatus !== 'DONE');
+    } else if (chunkStatusFilter === 'BEST_HERO') {
+      result = result.filter((m) => Boolean(m.isBestHero) || Number(m.aestheticScore || 0) >= 88);
     }
 
     // Chunk grouping filter (kết hợp đối soát cả tên chunk lẫn imageIds của cluster)
@@ -2396,6 +2452,17 @@ export default function AdminMediaPage() {
                     </>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleBackfillAllLegacyChunks(false)}
+                  disabled={isStartingAi || aiJob?.status === 'RUNNING'}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+                  title="Quét và tạo Semantic Chunks + chấm điểm Hero cho toàn bộ ảnh cũ chưa xử lý trên toàn hệ thống"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#E5C99B]" />
+                  <span>✦ Tự Động Chunk Tất Cả Ảnh Cũ Chưa Xử Lý</span>
+                </button>
               </div>
             ) : (
               <button
@@ -2541,6 +2608,19 @@ export default function AdminMediaPage() {
                   <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
                   <span>Chưa Chunk</span>
                   <span className="text-[10px] text-amber-700 font-mono font-bold">({chunkCounts.notChunked})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setChunkStatusFilter('BEST_HERO')}
+                  className={`px-3 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${chunkStatusFilter === 'BEST_HERO'
+                    ? 'bg-[#161412] text-[#E5C99B] shadow-2xs font-semibold ring-1 ring-[#A68256]'
+                    : 'text-stone-700 hover:text-[#8C6D46]'
+                    }`}
+                  title="Chỉ hiển thị những ảnh đạt điểm thẩm mỹ cao nhất (Hero Shot >= 88đ)"
+                >
+                  <span>★ Chỉ Xem Ảnh Đẹp Nhất</span>
+                  <span className="text-[10px] font-mono font-bold">({chunkCounts.bestHero})</span>
                 </button>
               </div>
 
@@ -3032,20 +3112,24 @@ export default function AdminMediaPage() {
                               <Loader2 className="w-2.5 h-2.5 animate-spin" />
                               <span>⟳ Đang xử lý...</span>
                             </span>
-                          ) : (item.chunkStatus === 'CHUNKED' || Boolean(item.chunkTitle) || item.aiStatus === 'DONE') ? (
+                          ) : (Boolean(item.isChunked) || item.chunkStatus === 'CHUNKED' || Boolean(item.chunkTitle) || item.aiStatus === 'DONE') ? (
                             <div className="flex flex-col items-start gap-1">
                               <span
                                 className="px-2 py-0.5 rounded-md bg-emerald-700/95 backdrop-blur-xs text-white text-[9px] font-semibold flex items-center gap-1 shadow-xs"
-                                title={`Đã chunk: ${item.chunkTitle || item.chunkName || 'Ảnh cưới'}${item.aiContext ? `\nNgữ cảnh: ${item.aiContext}` : ''}${item.pineconeSynced ? '\n🌲 Đã đồng bộ Pinecone Vector DB' : ''}`}
+                                title={`Đã chunk: ${item.chunkTitle || item.chunkName || 'Ảnh cưới'}${item.chunkSummary ? `\n${item.chunkSummary}` : item.aiContext ? `\nNgữ cảnh: ${item.aiContext}` : ''}${item.pineconeSynced ? '\n🌲 Đã đồng bộ Pinecone Vector DB' : ''}`}
                               >
-                                <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                <span>✓ Đã Chunk</span>
+                                <span>✦ Đã Chunk{Number(item.aestheticScore || 0) > 0 ? ` • ${item.aestheticScore}đ` : ''}</span>
                                 {item.pineconeSynced && (
                                   <span title="Đã lưu vector vào Pinecone Vector DB" className="text-[10px]">
                                     🌲
                                   </span>
                                 )}
                               </span>
+                              {(item.isBestHero || Number(item.aestheticScore || 0) >= 88) && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-[#161412]/90 border border-[#A68256] text-[#E5C99B] text-[8.5px] font-semibold shadow-xs">
+                                  ★ Ảnh Đẹp Nhất (Hero)
+                                </span>
+                              )}
                               {(item.chunkTitle || item.chunkName) && (
                                 <span
                                   className="px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-xs text-emerald-200 text-[8.5px] font-medium max-w-[160px] truncate shadow-2xs"

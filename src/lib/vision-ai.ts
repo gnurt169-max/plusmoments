@@ -3,6 +3,13 @@ import path from 'path';
 import sharp from 'sharp';
 import { prisma } from '@/lib/prisma';
 
+export interface SemanticChunkDetail {
+  settingCeremony: string;
+  emotionMoment: string;
+  lightingComposition: string;
+  semanticTags: string[];
+}
+
 export interface VisionAIChunk {
   visualDescription: string;
   mainSubject: string;
@@ -11,6 +18,14 @@ export interface VisionAIChunk {
   suggestedCaption?: string;
   tags?: string[];
   chunkName?: string;
+  settingCeremony?: string;
+  emotionMoment?: string;
+  lightingComposition?: string;
+  semanticChunks?: SemanticChunkDetail;
+  chunkSummary?: string;
+  aestheticScore?: number;
+  isBestHero?: boolean;
+  isPricingOrTextGraphic?: boolean;
   aiStatus?: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
   analyzedAt?: string;
   error?: string;
@@ -159,80 +174,131 @@ export async function analyzeImageWithVisionAI(imageUrl: string): Promise<Vision
       return null;
     }
 
-    const prompt = `Bạn là chuyên gia thị giác và biên tập viên cao cấp cho PlusMoments Wedding Studio (plusmoments.vn).
-Hãy quan sát và phân tích thật chi tiết bức ảnh cưới này:
-- Chi tiết trang phục/phụ kiện (Váy cưới ren/lụa, vest tuxedo, hoa cưới cầm tay, thiệp cưới dập nổi thủ công, nhẫn cưới, khăn voan, layout makeup...).
-- Ánh sáng, bối cảnh, màu sắc chủ đạo (Tone ấm áp, studio phong cách Hàn Quốc tối giản, ánh sáng điện ảnh cinematic, ngoại cảnh...).
-- Cảm xúc và hành động của nhân vật (Cái nắm tay dịu dàng, trao nhẫn thiêng liêng, ánh mắt tình tứ, nụ cười ngọt ngào...).
+    const prompt = `Bạn là Giám đốc Hình ảnh & Chuyên gia Thị giác cho PlusMoments Wedding Studio (plusmoments.vn).
+Hãy phân tích sâu bức ảnh cưới này theo 4 tầng ngữ nghĩa và chấm điểm thẩm mỹ/chuyển đổi:
+1. Bối cảnh & Nghi thức (settingCeremony): VD "Lễ Gia Tiên áo dài đỏ truyền thống", "Lễ đường nhà hàng sang trọng", "Pre-wedding ngoại cảnh Đà Lạt".
+2. Cảm xúc & Khoảnh khắc (emotionMoment): VD "Cô dâu cầm quạt hoa sen mỉm cười rạng rỡ", "Nghi thức trao nhẫn xúc động", "Khoảnh khắc cặp đôi nhận bao lì xì vui vẻ".
+3. Ánh sáng, Bố cục & Góc máy (lightingComposition): VD "Ánh sáng tự nhiên mềm mại, bokeh ấm, khung dọc 9:16 chuẩn Reels/Story".
+4. Chấm điểm thẩm mỹ & thu hút (aestheticScore từ 1 đến 100):
+   - 88–98: Ảnh sắc nét, biểu cảm gương mặt tự nhiên rạng rỡ, ánh sáng điện ảnh, bố cục sạch đẹp, có sức hút dừng lướt (scroll-stopping) cho Quảng cáo & Ảnh bìa Fanpage.
+   - 65–87: Ảnh đẹp ổn định, tự nhiên nhưng góc máy hoặc biểu cảm ở mức khá.
+   - 1–55: Ảnh mờ nhòe, nhắm mắt, ngược sáng hỏng nét, HOẶC ảnh chụp bảng giá / chữ text / QR code / poster thô (isPricingOrTextGraphic = true).
 
 Trả về DUY NHẤT một khối JSON hợp lệ theo định dạng:
 {
-  "visualDescription": "Mô tả cụ thể và đầy đủ về đối tượng, người, trang phục và hành động nổi bật trong ảnh",
-  "mainSubject": "Chủ thể chính (vd: Chi tiết váy cưới đuôi cá đính kết, bộ thiệp cưới thủ công tông kem, cô dâu chú rể trao nhẫn)",
-  "colorMood": "Tone màu và ánh sáng (vd: Phong cách tối giản ấm áp, ánh sáng điện ảnh dịu nhẹ)",
-  "suggestedAlt": "Alt text mô tả ngắn gọn, sang trọng chuẩn Google Image SEO dưới 100 ký tự",
-  "suggestedCaption": "Chú thích ảnh lãng mạn, ngắn gọn (dưới 120 ký tự)",
-  "tags": ["ảnh cưới", "váy cưới", "studio"],
-  "chunkName": "Cụm chủ đề phù hợp nhất (chọn 1 trong các nhóm: Lễ Gia Tiên Truyền Thống | Nghi Thức Trao Nhẫn & Lễ Đường | Váy Cưới & Phụ Kiện Chi Tiết | Chân Dung Cô Dâu Chú Rể | Pre-Wedding Ngoại Cảnh | Studio Tối Giản Hàn Quốc | Tiệc Cưới & Không Gian Sang Trọng | Khoảnh Khắc Cảm Xúc & Phóng Sự)"
+  "settingCeremony": "Bối cảnh & Nghi thức cụ thể",
+  "emotionMoment": "Cảm xúc & Khoảnh khắc nổi bật của nhân vật",
+  "lightingComposition": "Ánh sáng, màu sắc, bố cục & góc máy",
+  "visualDescription": "Mô tả tổng hợp tự nhiên, đầy đủ về bối cảnh, trang phục, cảm xúc và ánh sáng trong ảnh",
+  "mainSubject": "Chủ thể chính (ngắn gọn 5-10 từ)",
+  "colorMood": "Tone màu và ánh sáng",
+  "suggestedAlt": "Alt text mô tả sang trọng chuẩn Google Image SEO dưới 100 ký tự",
+  "suggestedCaption": "Chú thích ảnh tinh tế, ngắn gọn (dưới 120 ký tự)",
+  "tags": ["từ khóa ngữ nghĩa 1", "từ khóa ngữ nghĩa 2", "từ khóa ngữ nghĩa 3"],
+  "chunkName": "Cụm chủ đề phù hợp nhất (1 trong: Lễ Gia Tiên Truyền Thống | Nghi Thức Trao Nhẫn & Lễ Đường | Váy Cưới & Phụ Kiện Chi Tiết | Chân Dung Cô Dâu Chú Rể | Pre-Wedding Ngoại Cảnh | Studio Tối Giản Hàn Quốc | Tiệc Cưới & Không Gian Sang Trọng | Khoảnh Khắc Cảm Xúc & Phóng Sự)",
+  "aestheticScore": 90,
+  "isPricingOrTextGraphic": false
 }`;
 
     for (const modelName of candidateModels) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  { text: prompt },
-                  {
-                    inlineData: {
-                      mimeType: imgData.mimeType,
-                      data: imgData.base64,
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    { text: prompt },
+                    {
+                      inlineData: {
+                        mimeType: imgData.mimeType,
+                        data: imgData.base64,
+                      },
                     },
-                  },
-                ],
+                  ],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.2,
+                responseMimeType: 'application/json',
               },
-            ],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: 'application/json',
-            },
-          }),
-          signal: AbortSignal.timeout(12000),
-        });
+            }),
+            signal: AbortSignal.timeout(15000),
+          });
 
-        if (!res.ok) {
-          const errText = await res.text().catch(() => '');
-          console.warn(`[VISION_AI_WARN] Model ${modelName} returned HTTP ${res.status}: ${errText.slice(0, 120)}. Trying fallback...`);
-          continue;
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            console.warn(`[VISION_AI_WARN] Model ${modelName} (attempt ${attempt + 1}) HTTP ${res.status}: ${errText.slice(0, 120)}`);
+            if (res.status === 429 && attempt === 0) {
+              await new Promise((r) => setTimeout(r, 1200));
+              continue;
+            }
+            break;
+          }
+
+          const data = await res.json();
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const parsed = extractJson(rawText);
+
+          if (parsed && (parsed.visualDescription || parsed.suggestedAlt || parsed.settingCeremony)) {
+            const isPricing = Boolean(parsed.isPricingOrTextGraphic);
+            const rawScore = Number(parsed.aestheticScore);
+            const aestheticScore = isPricing
+              ? Math.min(45, Number.isFinite(rawScore) ? Math.max(1, Math.round(rawScore)) : 35)
+              : Number.isFinite(rawScore)
+              ? Math.max(1, Math.min(100, Math.round(rawScore)))
+              : 78;
+            const isBestHero = aestheticScore >= 88 && !isPricing;
+            const semanticTags = Array.isArray(parsed.tags) ? parsed.tags.map(String).filter(Boolean) : [];
+            const settingCeremony = String(parsed.settingCeremony || '').trim();
+            const emotionMoment = String(parsed.emotionMoment || '').trim();
+            const lightingComposition = String(parsed.lightingComposition || '').trim();
+            const chunkSummary = [settingCeremony, emotionMoment, lightingComposition]
+              .filter(Boolean)
+              .join(' • ');
+
+            const rawChunk: VisionAIChunk = {
+              visualDescription:
+                parsed.visualDescription ||
+                chunkSummary ||
+                'Khoảnh khắc chụp ảnh cưới nghệ thuật tại PlusMoments Studio',
+              mainSubject: parsed.mainSubject || 'Ảnh cưới nghệ thuật',
+              colorMood: parsed.colorMood || lightingComposition || 'Phong cách sang trọng, tối giản',
+              suggestedAlt: parsed.suggestedAlt || 'Ảnh cưới nghệ thuật sang trọng tại PlusMoments Studio',
+              suggestedCaption: parsed.suggestedCaption || '',
+              tags: semanticTags,
+              chunkName: parsed.chunkName || undefined,
+              settingCeremony,
+              emotionMoment,
+              lightingComposition,
+              semanticChunks: {
+                settingCeremony,
+                emotionMoment,
+                lightingComposition,
+                semanticTags,
+              },
+              chunkSummary,
+              aestheticScore,
+              isBestHero,
+              isPricingOrTextGraphic: isPricing,
+              aiStatus: 'DONE',
+              analyzedAt: new Date().toISOString(),
+            };
+            rawChunk.chunkName = inferChunkName(rawChunk);
+            return rawChunk;
+          }
+          break;
+        } catch (err: any) {
+          console.warn(`[VISION_AI_WARN] Model ${modelName} (attempt ${attempt + 1}) failed:`, err.message);
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 800));
+          }
         }
-
-        const data = await res.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const parsed = extractJson(rawText);
-
-        if (parsed && (parsed.visualDescription || parsed.suggestedAlt)) {
-          const rawChunk: VisionAIChunk = {
-            visualDescription: parsed.visualDescription || 'Khoảnh khắc chụp ảnh cưới nghệ thuật tại PlusMoments Studio',
-            mainSubject: parsed.mainSubject || 'Ảnh cưới nghệ thuật',
-            colorMood: parsed.colorMood || 'Phong cách sang trọng, tối giản',
-            suggestedAlt: parsed.suggestedAlt || 'Ảnh cưới nghệ thuật sang trọng tại PlusMoments Studio',
-            suggestedCaption: parsed.suggestedCaption || '',
-            tags: Array.isArray(parsed.tags) ? parsed.tags : [],
-            chunkName: parsed.chunkName || undefined,
-            aiStatus: 'DONE',
-            analyzedAt: new Date().toISOString(),
-          };
-          rawChunk.chunkName = inferChunkName(rawChunk);
-          return rawChunk;
-        }
-      } catch (err: any) {
-        console.warn(`[VISION_AI_WARN] Model ${modelName} call failed:`, err.message);
       }
     }
 

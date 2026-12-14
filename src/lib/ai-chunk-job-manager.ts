@@ -60,6 +60,7 @@ export async function syncJobResultsToMediaDatabase(job: AiChunkJob): Promise<nu
           ],
         },
         data: {
+          isChunked: true,
           chunkStatus: 'CHUNKED',
           chunkTitle: cluster.name,
           chunkGroup: cluster.name,
@@ -421,22 +422,19 @@ export async function startAiChunkJob(params: {
       targetMedia = dbFiles;
     }
   } else {
-    // Recent pending images in system
-    const recent = await prisma.mediaFile.findMany({
-      select: { id: true, name: true, url: true, folderId: true, aiContextChunk: true, chunkStatus: true, chunkTitle: true },
-      take: 60,
+    // Full Backfill: ALL unchunked legacy images across the entire Media Library
+    const unchunked = await prisma.mediaFile.findMany({
+      where: {
+        OR: [
+          { isChunked: false },
+          { chunkStatus: { not: 'CHUNKED' } },
+          { aestheticScore: 0 },
+        ],
+      },
+      select: { id: true, name: true, url: true, folderId: true, aiContextChunk: true, chunkStatus: true, chunkTitle: true, isChunked: true, aestheticScore: true },
       orderBy: { createdAt: 'desc' },
     });
-    targetMedia = recent
-      .filter((f) => {
-        const chunk = f.aiContextChunk as any;
-        const isDone =
-          f.chunkStatus === 'CHUNKED' ||
-          (Boolean(f.chunkTitle) && f.chunkStatus !== 'FAILED') ||
-          chunk?.aiStatus === 'DONE';
-        return !isDone;
-      })
-      .slice(0, 48);
+    targetMedia = unchunked.filter((f) => !f.isChunked || f.chunkStatus !== 'CHUNKED' || (f.aestheticScore || 0) === 0);
   }
 
   const jobId = `job_ai_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
@@ -545,9 +543,27 @@ export async function startAiChunkJob(params: {
               if (analyzed) {
                 const chunkName = analyzed.chunkName || inferChunkName(analyzed);
                 const contextText = analyzed.visualDescription || analyzed.mainSubject || '';
+                const chunkSummary =
+                  analyzed.chunkSummary ||
+                  [analyzed.settingCeremony, analyzed.emotionMoment, analyzed.lightingComposition]
+                    .filter(Boolean)
+                    .join(' • ') ||
+                  contextText;
+                const aestheticScore = Math.max(1, Math.min(100, Number(analyzed.aestheticScore) || 78));
+                const isBestHero = Boolean(analyzed.isBestHero ?? (aestheticScore >= 88 && !analyzed.isPricingOrTextGraphic));
+                const semanticChunksPayload = analyzed.semanticChunks || {
+                  settingCeremony: analyzed.settingCeremony || chunkName,
+                  emotionMoment: analyzed.emotionMoment || analyzed.mainSubject || '',
+                  lightingComposition: analyzed.lightingComposition || analyzed.colorMood || '',
+                  semanticTags: Array.isArray(analyzed.tags) ? analyzed.tags : [],
+                };
                 const enrichedChunk: VisionAIChunk = {
                   ...analyzed,
                   chunkName,
+                  chunkSummary,
+                  aestheticScore,
+                  isBestHero,
+                  semanticChunks: semanticChunksPayload,
                   aiStatus: 'DONE',
                   analyzedAt: new Date().toISOString(),
                 };
@@ -572,10 +588,15 @@ export async function startAiChunkJob(params: {
                     OR: [{ id: file.id }, { url: file.url }],
                   },
                   data: {
+                    isChunked: true,
                     chunkStatus: 'CHUNKED',
                     chunkTitle: chunkName,
                     chunkGroup: chunkName,
                     aiContext: contextText,
+                    chunkSummary,
+                    semanticChunks: semanticChunksPayload as any,
+                    aestheticScore,
+                    isBestHero,
                     aiContextChunk: enrichedChunk as any,
                     pineconeSynced: Boolean(isPineconeUpserted),
                   },
@@ -604,9 +625,10 @@ export async function startAiChunkJob(params: {
 
                 newJob.chunksCreated = Array.from(chunksMap.values());
                 newJob.successCount += 1;
-                const pineconeTag = isPineconeUpserted ? ' [🌲 Đã đồng bộ Pinecone Vector DB]' : '';
+                const pineconeTag = isPineconeUpserted ? ' [🌲 Pinecone]' : '';
+                const heroTag = isBestHero ? ' ★ HERO' : '';
                 newJob.logs = [
-                  `[${new Date().toLocaleTimeString('vi-VN')}] ✨ Đã gom nhóm (${currentItemIdx + 1}/${newJob.total}): "${file.name}" → [${chunkName}]${pineconeTag}`,
+                  `[${new Date().toLocaleTimeString('vi-VN')}] ✨ (${currentItemIdx + 1}/${newJob.total}): "${file.name}" → [${chunkName}] • ${aestheticScore}đ${heroTag}${pineconeTag}`,
                   ...newJob.logs.slice(0, 39),
                 ];
               } else {
@@ -715,4 +737,161 @@ export async function retryAiChunkJob(params: { jobId?: string; folderId?: strin
   const folderSlug = prevJob?.folderSlug || undefined;
 
   return startAiChunkJob({ folderId, folderSlug });
+}
+
+// =============================================================================
+// NON-BLOCKING AUTO-CHUNKING BACKGROUND QUEUE (ZERO MANUAL ACTION)
+// Automatically triggered immediately after WebP conversion on upload / Drive sync
+// =============================================================================
+const autoVisionQueue: string[] = [];
+const queuedTargetSet = new Set<string>();
+let isAutoVisionWorkerRunning = false;
+
+async function processSingleAutoVisionItem(target: string): Promise<void> {
+  const file = await prisma.mediaFile.findFirst({
+    where: { OR: [{ id: target }, { url: target }] },
+    select: {
+      id: true,
+      name: true,
+      url: true,
+      folderId: true,
+      isChunked: true,
+      chunkStatus: true,
+      aestheticScore: true,
+    },
+  });
+  if (!file) return;
+  if (file.isChunked && file.chunkStatus === 'CHUNKED' && (file.aestheticScore || 0) > 0) {
+    return;
+  }
+
+  await prisma.mediaFile
+    .update({
+      where: { id: file.id },
+      data: { chunkStatus: 'PROCESSING' },
+    })
+    .catch(() => null);
+
+  let analyzed = await analyzeImageWithVisionAI(file.url);
+  if (!analyzed) {
+    const fallbackChunkName = inferChunkName({ mainSubject: file.name, tags: [file.name] });
+    analyzed = {
+      visualDescription: `Ảnh cưới thuộc cụm "${fallbackChunkName}" (${file.name}).`,
+      mainSubject: file.name.replace(/\.[^/.]+$/, ''),
+      colorMood: 'Tươi sáng & Tự nhiên',
+      suggestedAlt: `Ảnh cưới ${fallbackChunkName} - PlusMoments Studio`,
+      chunkName: fallbackChunkName,
+      settingCeremony: fallbackChunkName,
+      emotionMoment: 'Khoảnh khắc cưới tự nhiên',
+      lightingComposition: 'Ánh sáng mềm mại, bố cục cân đối',
+      aestheticScore: 76,
+      isBestHero: false,
+      isPricingOrTextGraphic: false,
+      tags: [fallbackChunkName, 'PlusMoments'],
+      aiStatus: 'DONE',
+      analyzedAt: new Date().toISOString(),
+    };
+  }
+
+  const chunkName = analyzed.chunkName || inferChunkName(analyzed);
+  const contextText = analyzed.visualDescription || analyzed.mainSubject || '';
+  const chunkSummary =
+    analyzed.chunkSummary ||
+    [analyzed.settingCeremony, analyzed.emotionMoment, analyzed.lightingComposition]
+      .filter(Boolean)
+      .join(' • ') ||
+    contextText;
+  const aestheticScore = Math.max(1, Math.min(100, Number(analyzed.aestheticScore) || 76));
+  const isBestHero = Boolean(
+    analyzed.isBestHero ?? (aestheticScore >= 88 && !analyzed.isPricingOrTextGraphic)
+  );
+  const semanticChunksPayload = analyzed.semanticChunks || {
+    settingCeremony: analyzed.settingCeremony || chunkName,
+    emotionMoment: analyzed.emotionMoment || analyzed.mainSubject || '',
+    lightingComposition: analyzed.lightingComposition || analyzed.colorMood || '',
+    semanticTags: Array.isArray(analyzed.tags) ? analyzed.tags : [],
+  };
+
+  let isPineconeUpserted = false;
+  try {
+    isPineconeUpserted = await syncMediaVectorToPinecone({
+      id: file.id,
+      folderId: file.folderId,
+      url: file.url,
+      chunkTitle: chunkName,
+      aiContext: contextText,
+    });
+  } catch {
+    // non-fatal
+  }
+
+  await prisma.mediaFile.update({
+    where: { id: file.id },
+    data: {
+      isChunked: true,
+      chunkStatus: 'CHUNKED',
+      chunkTitle: chunkName,
+      chunkGroup: chunkName,
+      aiContext: contextText,
+      chunkSummary,
+      semanticChunks: semanticChunksPayload as any,
+      aestheticScore,
+      isBestHero,
+      aiContextChunk: {
+        ...analyzed,
+        chunkName,
+        chunkSummary,
+        aestheticScore,
+        isBestHero,
+        semanticChunks: semanticChunksPayload,
+        aiStatus: 'DONE',
+        analyzedAt: new Date().toISOString(),
+      } as any,
+      pineconeSynced: Boolean(isPineconeUpserted),
+    },
+  });
+}
+
+async function runAutoVisionWorker(): Promise<void> {
+  if (isAutoVisionWorkerRunning) return;
+  isAutoVisionWorkerRunning = true;
+  try {
+    const BATCH_SIZE = 3;
+    while (autoVisionQueue.length > 0) {
+      const batch = autoVisionQueue.splice(0, BATCH_SIZE);
+      await Promise.all(
+        batch.map(async (target) => {
+          queuedTargetSet.delete(target);
+          try {
+            await processSingleAutoVisionItem(target);
+          } catch (err) {
+            console.warn('[AUTO_VISION_ITEM_ERR]:', target, err);
+          }
+        })
+      );
+      if (autoVisionQueue.length > 0) {
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    }
+  } finally {
+    isAutoVisionWorkerRunning = false;
+  }
+}
+
+/**
+ * Fire-and-forget queue: immediately schedules semantic Vision chunking + Hero scoring
+ * for newly uploaded or Drive-synced WebP images without blocking HTTP responses.
+ */
+export function enqueueAutoVisionChunking(mediaIdsOrUrls: string[]): void {
+  const items = (mediaIdsOrUrls || []).map((s) => String(s || '').trim()).filter(Boolean);
+  if (items.length === 0) return;
+  for (const item of items) {
+    if (!queuedTargetSet.has(item)) {
+      queuedTargetSet.add(item);
+      autoVisionQueue.push(item);
+    }
+  }
+  setTimeout(() => {
+    runAutoVisionWorker().catch((err) => console.error('[AUTO_VISION_WORKER_CRASH]:', err));
+  }, 50);
 }

@@ -9,6 +9,7 @@ import {
   downloadDriveImageBuffer,
   convertBufferToOptimizedWebP,
 } from '@/lib/drive';
+import { enqueueAutoVisionChunking } from '@/lib/ai-chunk-job-manager';
 
 export const dynamic = 'force-dynamic';
 
@@ -190,6 +191,7 @@ export async function POST(request: Request) {
               },
             });
             dbId = dbFile.id;
+            enqueueAutoVisionChunking([dbFile.id]);
           } catch {
             // In case of any concurrent collision, proceed with converted file
           }

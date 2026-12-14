@@ -749,24 +749,40 @@ export async function generateSingleAutoPost(
     selectedAlbum = picked.album;
     const candidateSource = picked.unused.length >= 5 ? picked.unused : picked.allAlbumUrls;
 
-    // Fetch MediaFile chunks/dimensions for candidate images
+    // Fetch MediaFile chunks/dimensions & Hero aesthetic scores for candidate images
     const mediaMetaRows = await prisma.mediaFile.findMany({
       where: { url: { in: candidateSource.map((c) => c.url) } },
-      select: { url: true, width: true, height: true, chunkTitle: true, aiContext: true },
+      select: {
+        url: true,
+        width: true,
+        height: true,
+        chunkTitle: true,
+        aiContext: true,
+        isBestHero: true,
+        aestheticScore: true,
+      },
     });
     const metaMap = new Map(mediaMetaRows.map((m) => [m.url, m]));
 
-    const enrichedCandidates = candidateSource.map((c) => {
-      const m = metaMap.get(c.url);
-      return {
-        url: c.url,
-        orderIndex: c.orderIndex,
-        width: m?.width ?? null,
-        height: m?.height ?? null,
-        chunkTitle: m?.chunkTitle ?? null,
-        aiContext: m?.aiContext ?? null,
-      };
-    });
+    const enrichedCandidates = candidateSource
+      .map((c) => {
+        const m = metaMap.get(c.url);
+        return {
+          url: c.url,
+          orderIndex: c.orderIndex,
+          width: m?.width ?? null,
+          height: m?.height ?? null,
+          chunkTitle: m?.chunkTitle ?? null,
+          aiContext: m?.aiContext ?? null,
+          isBestHero: Boolean(m?.isBestHero),
+          aestheticScore: Number(m?.aestheticScore || 0),
+        };
+      })
+      .sort((a, b) => {
+        if (a.isBestHero !== b.isBestHero) return a.isBestHero ? -1 : 1;
+        if (b.aestheticScore !== a.aestheticScore) return b.aestheticScore - a.aestheticScore;
+        return (a.orderIndex ?? 0) - (b.orderIndex ?? 0);
+      });
 
     chosenImageUrls = selectAndOrderAutopilotPhotos(enrichedCandidates);
   }

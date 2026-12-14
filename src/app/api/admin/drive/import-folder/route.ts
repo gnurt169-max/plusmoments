@@ -12,6 +12,7 @@ import {
   ScannedFolderItem,
 } from '@/lib/drive';
 import { createMediaJob, startGoogleDriveImportJob } from '@/lib/media-job-queue';
+import { enqueueAutoVisionChunking } from '@/lib/ai-chunk-job-manager';
 
 export const dynamic = 'force-dynamic';
 
@@ -262,6 +263,7 @@ export async function POST(request: Request) {
 
               savedFolderIds.add(dbFolder.id);
               importedCount++;
+              enqueueAutoVisionChunking([dbFile.id]);
 
               const item = {
                 id: dbFile.id,
@@ -410,6 +412,7 @@ export async function POST(request: Request) {
 
         savedFolderIds.add(dbFolder.id);
         importedCount++;
+        enqueueAutoVisionChunking([dbFile.id]);
         results.push({
           id: dbFile.id,
           driveId: fileId,

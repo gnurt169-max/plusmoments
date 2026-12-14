@@ -538,10 +538,15 @@ model MediaFile {
   aiContextChunk Json?      // { visualDescription, mainSubject, colorMood, suggestedAlt, tags: [] }
 
   // Trạng thái Chunk ngữ cảnh & Pinecone Vector Sync
+  isChunked       Boolean      @default(false)
   chunkStatus     String       @default("NOT_CHUNKED") // "NOT_CHUNKED" | "PROCESSING" | "CHUNKED" | "FAILED"
   chunkTitle      String?      // Tên cụm/chunk: "Lễ Gia Tiên Truyền Thống", "Váy Cưới & Phụ Kiện", v.v.
   chunkGroup      String?      // Alias nhóm phân loại
   aiContext       String?      @db.Text // Mô tả chi tiết ngữ cảnh thị giác do AI phân tích
+  chunkSummary    String?      @db.Text // Tóm tắt ngữ cảnh 3 lớp (Bối cảnh, Cảm xúc, Ánh sáng)
+  semanticChunks  Json?        // { settingCeremony, emotionMoment, lightingComposition, semanticTags: [] }
+  aestheticScore  Int          @default(0) // Thang điểm thẩm mỹ & thu hút 1-100
+  isBestHero      Boolean      @default(false) // Cờ Ảnh Đẹp Nhất / Hero Shot cho Ads & Auto-Post
   pineconeSynced  Boolean      @default(false) // Đã đồng bộ vector lên Pinecone
 
   uploadedById  String?
@@ -557,7 +562,9 @@ model MediaFile {
   @@index([folderId])
   @@index([url])
   @@index([createdAt])
+  @@index([isChunked])
   @@index([chunkStatus])
+  @@index([isBestHero, aestheticScore])
   @@index([pineconeSynced])
   @@index([driveFileId])
   @@index([md5Checksum])

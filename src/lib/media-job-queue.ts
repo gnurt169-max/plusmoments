@@ -17,6 +17,7 @@ import {
   ScannedImageItem,
 } from '@/lib/drive';
 import { getOrientation } from '@/lib/image-dimensions';
+import { enqueueAutoVisionChunking } from '@/lib/ai-chunk-job-manager';
 
 export interface MediaJob {
   id: string;
@@ -392,6 +393,8 @@ export function startGoogleDriveImportJob(
             },
           });
 
+          enqueueAutoVisionChunking([dbFile.id]);
+
           savedFolderIds.add(dbFolder.id);
 
           success++;
@@ -562,6 +565,8 @@ export function startLocalUploadJob(
               aiContextChunk: { blurDataUrl, aiStatus: 'PENDING' } as any,
             },
           });
+
+          enqueueAutoVisionChunking([mediaFile.id]);
 
           // Delete temp file after successful processing
           try {

@@ -538,7 +538,7 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
       include: {
         folder: { select: { name: true, slug: true } },
       },
-      orderBy: [{ chunkStatus: 'asc' }, { createdAt: 'desc' }],
+      orderBy: [{ isBestHero: 'desc' }, { aestheticScore: 'desc' }, { isChunked: 'desc' }, { createdAt: 'desc' }],
       take: 450,
     }),
   ]);
@@ -576,7 +576,16 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
       const haystack = stripVietnameseAccents(
         `${chunk.title} ${chunk.summary} ${f.folder?.name || ''} ${f.name}`
       );
-      let score = f.chunkStatus === 'CHUNKED' || Boolean(f.aiContext) || Boolean(f.aiContextChunk) ? 30 : 10;
+      let score =
+        Boolean(f.isChunked) || f.chunkStatus === 'CHUNKED' || Boolean(f.aiContext) || Boolean(f.aiContextChunk)
+          ? 30
+          : 10;
+
+      // Prioritize AI-scored Best Hero shots & high aestheticScore for Photo #1 / Hero Cover
+      if (f.isBestHero) score += 60;
+      if (Number(f.aestheticScore || 0) > 0) {
+        score += Math.round(Number(f.aestheticScore) * 0.45);
+      }
 
       // Boost matching campaign keywords
       for (const tok of tokens) {

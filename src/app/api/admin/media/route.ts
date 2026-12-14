@@ -31,9 +31,14 @@ export interface MediaItemMetadata {
   aiStatus?: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
   chunkName?: string;
   chunkStatus?: 'NOT_CHUNKED' | 'PROCESSING' | 'CHUNKED' | 'FAILED';
+  isChunked?: boolean;
   chunkTitle?: string | null;
   chunkGroup?: string | null;
   aiContext?: string | null;
+  chunkSummary?: string | null;
+  semanticChunks?: any;
+  aestheticScore?: number;
+  isBestHero?: boolean;
   pineconeSynced?: boolean;
 }
 
@@ -150,10 +155,15 @@ export async function GET(request: Request) {
           id: true,
           url: true,
           folderId: true,
+          isChunked: true,
           chunkStatus: true,
           chunkTitle: true,
           chunkGroup: true,
           aiContext: true,
+          chunkSummary: true,
+          semanticChunks: true,
+          aestheticScore: true,
+          isBestHero: true,
           pineconeSynced: true,
           aiContextChunk: true,
           uploadedById: true,
@@ -175,10 +185,12 @@ export async function GET(request: Request) {
             (chunk?.visualDescription || chunk?.mainSubject ? 'DONE' : 'PENDING');
           item.chunkName = match.chunkTitle || chunk?.chunkName || undefined;
           const isChunked =
+            Boolean(match.isChunked) ||
             match.chunkStatus === 'CHUNKED' ||
             Boolean(match.chunkTitle) ||
             Boolean(item.chunkName) ||
             item.aiStatus === 'DONE';
+          item.isChunked = isChunked;
           item.chunkStatus = isChunked
             ? 'CHUNKED'
             : (match.chunkStatus as any) ||
@@ -186,6 +198,10 @@ export async function GET(request: Request) {
           item.chunkTitle = match.chunkTitle || item.chunkName || null;
           item.chunkGroup = match.chunkGroup || item.chunkTitle || null;
           item.aiContext = match.aiContext || chunk?.visualDescription || null;
+          item.chunkSummary = match.chunkSummary || chunk?.chunkSummary || null;
+          item.semanticChunks = match.semanticChunks || chunk?.semanticChunks || null;
+          item.aestheticScore = Number(match.aestheticScore || chunk?.aestheticScore || 0);
+          item.isBestHero = Boolean(match.isBestHero || chunk?.isBestHero);
           item.pineconeSynced = Boolean(match.pineconeSynced);
         }
       }

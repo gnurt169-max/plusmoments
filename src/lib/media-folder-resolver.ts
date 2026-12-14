@@ -25,9 +25,14 @@ export interface FolderImageItem {
   aiStatus?: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
   chunkName?: string;
   chunkStatus?: 'NOT_CHUNKED' | 'PROCESSING' | 'CHUNKED' | 'FAILED';
+  isChunked?: boolean;
   chunkTitle?: string | null;
   chunkGroup?: string | null;
   aiContext?: string | null;
+  chunkSummary?: string | null;
+  semanticChunks?: any;
+  aestheticScore?: number;
+  isBestHero?: boolean;
   pineconeSynced?: boolean;
 }
 
@@ -537,6 +542,7 @@ export async function readFolderImages(resolved: ResolvedFolder): Promise<Folder
         (chunk?.visualDescription || chunk?.mainSubject ? 'DONE' : 'PENDING');
       const chunkName: string | undefined = file.chunkTitle || chunk?.chunkName || undefined;
       const isChunked =
+        Boolean(file.isChunked) ||
         file.chunkStatus === 'CHUNKED' ||
         Boolean(file.chunkTitle) ||
         Boolean(chunkName) ||
@@ -569,10 +575,15 @@ export async function readFolderImages(resolved: ResolvedFolder): Promise<Folder
         aiContextChunk: chunk,
         aiStatus,
         chunkName,
+        isChunked,
         chunkStatus,
         chunkTitle,
         chunkGroup: file.chunkGroup || chunkTitle,
         aiContext,
+        chunkSummary: file.chunkSummary || chunk?.chunkSummary || null,
+        semanticChunks: file.semanticChunks || chunk?.semanticChunks || null,
+        aestheticScore: Number(file.aestheticScore || chunk?.aestheticScore || 0),
+        isBestHero: Boolean(file.isBestHero || chunk?.isBestHero),
         pineconeSynced,
       });
     }

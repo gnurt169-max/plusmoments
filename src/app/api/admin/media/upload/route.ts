@@ -11,6 +11,7 @@ import { getAdminSession } from '@/lib/auth';
 import { analyzeAndCacheImageChunk, getOrAnalyzeImageChunk } from '@/lib/vision-ai';
 import { getOrientation } from '@/lib/image-dimensions';
 import { resolveValidFolderId } from '@/lib/media-folder-resolver';
+import { enqueueAutoVisionChunking } from '@/lib/ai-chunk-job-manager';
 
 export const dynamic = 'force-dynamic';
 
@@ -125,6 +126,9 @@ export async function POST(request: Request) {
     });
 
     const orientation = getOrientation(imageWidth, imageHeight);
+
+    // Zero manual action: auto-trigger semantic Vision chunking & Hero scoring in background
+    enqueueAutoVisionChunking([mediaFile.id]);
 
     return NextResponse.json({
       success: true,
