@@ -181,6 +181,7 @@ export default function AdminSocialAutopilotPage() {
   const [testingFb, setTestingFb] = useState(false);
   const [generatingToday, setGeneratingToday] = useState(false);
   const [rebalancingToday, setRebalancingToday] = useState(false);
+  const [rewritingPending, setRewritingPending] = useState(false);
   const [busyPostAction, setBusyPostAction] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -434,6 +435,28 @@ export default function AdminSocialAutopilotPage() {
       showBanner('error', err?.message || 'Lỗi khi đồng bộ lại lịch hôm nay.');
     } finally {
       setRebalancingToday(false);
+    }
+  };
+
+  const handleRewritePendingPosts = async () => {
+    setRewritingPending(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/social/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rewrite_pending_posts' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể viết lại các bài chờ đăng.');
+      }
+      showBanner('success', data.message || 'Đã viết lại toàn bộ bài chờ đăng!');
+      await fetchData();
+    } catch (err: any) {
+      showBanner('error', err?.message || 'Lỗi khi AI viết lại các bài chờ đăng.');
+    } finally {
+      setRewritingPending(false);
     }
   };
 
@@ -817,6 +840,22 @@ export default function AdminSocialAutopilotPage() {
                 <CalendarClock className="w-3.5 h-3.5" />
               )}
               <span>Đồng Bộ Lại Lịch Hôm Nay</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleRewritePendingPosts}
+              disabled={rewritingPending || loading}
+              title="Dùng Gemini AI viết lại toàn bộ bài đang chờ đăng (READY / SCHEDULED / DRAFT) theo 5 góc độ biên tập mới, loại bỏ hoàn toàn câu văn lặp lại"
+              className="px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-amber-500/40 bg-stone-900/90 hover:bg-stone-800 text-amber-200 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {rewritingPending ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Đang viết lại...</span>
+                </>
+              ) : (
+                <span>✦ AI Viết Lại Toàn Bộ Bài Chờ Đăng</span>
+              )}
             </button>
             <button
               type="button"

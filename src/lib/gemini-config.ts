@@ -118,3 +118,153 @@ export async function getGeminiConfig(): Promise<ResolvedGeminiConfig> {
     candidateModels,
   };
 }
+
+export interface GeminiPartInput {
+  text?: string;
+  inlineData?: {
+    mimeType: string;
+    data: string;
+  };
+  inline_data?: {
+    mime_type: string;
+    data: string;
+  };
+}
+
+export interface CallGeminiPartsOptions {
+  parts: GeminiPartInput[];
+  systemInstruction?: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  responseMimeType?: string;
+  timeoutMs?: number;
+}
+
+export interface CallGeminiPartsResult {
+  text: string;
+  modelUsed: string;
+}
+
+/**
+ * Shared quota-safe Gemini REST caller for all modules (Social Auto-Pilot, Blog Auto-Pilot, Ads Copilot, etc.).
+ * - Uses getGeminiConfig() (trimmed API key + exact SystemSetting model + Lite fallback chain).
+ * - Never sends unsupported thinkingConfig or complex responseSchema.
+ * - Retries once without responseMimeType if a Lite model rejects JSON mime type with HTTP 400.
+ * - Automatically falls back across candidateModels on 429 / 404 / quota errors.
+ */
+export async function callGeminiPartsWithFallback(
+  options: CallGeminiPartsOptions
+): Promise<CallGeminiPartsResult> {
+  const { apiKey, candidateModels } = await getGeminiConfig();
+  if (!apiKey) {
+    throw new Error('Chưa cấu hình Gemini API Key trong Cài đặt Admin hoặc biến môi trường.');
+  }
+
+  const validParts = (options.parts || []).filter(
+    (p) =>
+      (typeof p.text === 'string' && p.text.trim().length > 0) ||
+      Boolean(p.inlineData?.data) ||
+      Boolean(p.inline_data?.data)
+  );
+  if (validParts.length === 0) {
+    throw new Error('Nội dung gửi lên Gemini AI đang trống.');
+  }
+
+  let lastErrorMsg = 'Không thể gọi Gemini AI.';
+  let sawQuotaLimit = false;
+
+  for (const model of candidateModels) {
+    const attemptModes = options.responseMimeType ? [true, false] : [false];
+
+    for (const useJsonMime of attemptModes) {
+      const generationConfig: Record<string, any> = {
+        temperature: typeof options.temperature === 'number' ? options.temperature : 0.8,
+        maxOutputTokens: typeof options.maxOutputTokens === 'number' ? options.maxOutputTokens : 2048,
+      };
+      if (useJsonMime && options.responseMimeType) {
+        generationConfig.responseMimeType = options.responseMimeType;
+      }
+
+      const bodyPayload: Record<string, any> = {
+        contents: [{ role: 'user', parts: validParts }],
+        generationConfig,
+      };
+
+      if (options.systemInstruction && options.systemInstruction.trim().length > 0) {
+        bodyPayload.systemInstruction = {
+          parts: [{ text: options.systemInstruction.trim() }],
+        };
+      }
+
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            model
+          )}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bodyPayload),
+            signal: AbortSignal.timeout(options.timeoutMs ?? 45000),
+          }
+        );
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const detail = data?.error?.message || `HTTP ${res.status}`;
+          lastErrorMsg = `${model}: ${detail}`;
+          console.warn('[GEMINI_SHARED_CALL_WARN]', {
+            model,
+            status: res.status,
+            useJsonMime,
+            detail,
+          });
+
+          if (res.status === 400 && useJsonMime) {
+            // Retry same model as plain text without responseMimeType
+            continue;
+          }
+          if (isGeminiQuotaOrUnavailableError(res.status, data)) {
+            if (isGeminiQuotaExceededOnly(res.status, data)) {
+              sawQuotaLimit = true;
+            }
+            break; // try next candidate model
+          }
+          throw new Error(lastErrorMsg);
+        }
+
+        const candidateText =
+          data?.candidates?.[0]?.content?.parts
+            ?.map((p: any) => p?.text || '')
+            .join('')
+            .trim() || '';
+
+        if (!candidateText) {
+          lastErrorMsg = `${model}: Gemini trả về phản hồi rỗng.`;
+          break;
+        }
+
+        return {
+          text: candidateText,
+          modelUsed: model,
+        };
+      } catch (err: any) {
+        lastErrorMsg = err?.message || String(err);
+        const lower = lastErrorMsg.toLowerCase();
+        if (lower.includes('quota') || lower.includes('429') || lower.includes('resource_exhausted')) {
+          sawQuotaLimit = true;
+          continue;
+        }
+        if (lower.includes('aborted') || lower.includes('timeout') || lower.includes('fetch')) {
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+
+  if (sawQuotaLimit) {
+    throw new Error(`${GEMINI_QUOTA_EXHAUSTED_VI_MSG} (${lastErrorMsg})`);
+  }
+  throw new Error(lastErrorMsg);
+}

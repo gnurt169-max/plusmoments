@@ -9,7 +9,7 @@ import {
 import {
   buildVietnamScheduledDate,
   findNextAvailableSocialSlot,
-  generateContextFirstCommentWithGemini,
+  generateBlogToSocialPostWithGemini,
   getVietnamDayBounds,
 } from '@/lib/social-autopilot';
 import {
@@ -1017,18 +1017,21 @@ ${photoBlocks[3] || ''}`,
         const nextSlot = await findNextAvailableSocialSlot({
           preferFutureOnStartDay: true,
         });
-        const socialCaption = stripLinksFromFacebookCaption(
-          `Nhiều cặp đôi hay băn khoăn trước ngày trọng đại, và đây là góc nhìn thực chiến từ ekip PlusMoments về chủ đề "${created.title}".\n\n${(created.summary || '').trim()}\n\nCòn hai bạn đang chuẩn bị cưới vào tháng mấy năm nay? Để lại bình luận hoặc tag người thương vào đây cùng tham khảo nhé.\n\nPlusMoments — Wedding Pictures & Films\n${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}\n#PlusMoments #CamNangCuoi #ChupAnhCuoiTPHCM #PhongSuCuoi`
-        );
-        const socialFirstComment = await generateContextFirstCommentWithGemini({
-          caption: socialCaption,
-          url: publicUrl,
-          type: 'blog',
-          title: created.title,
-        });
         const shareImages = Array.from(
           new Set([coverPhoto.url, ...inlinePhotos.map((p) => p.url)].filter(Boolean))
         ).slice(0, 4);
+        const generatedSocial = await generateBlogToSocialPostWithGemini({
+          title: created.title,
+          summary: created.summary,
+          content: created.content,
+          category: created.category,
+          keywords: finalKeywords,
+          url: publicUrl,
+          imageUrls: shareImages,
+          slotIndex: nextSlot.slotIndex,
+        });
+        const socialCaption = stripLinksFromFacebookCaption(generatedSocial.caption);
+        const socialFirstComment = generatedSocial.firstComment;
 
         const queued = await prisma.scheduledSocialPost.create({
           data: {
@@ -1041,7 +1044,7 @@ ${photoBlocks[3] || ''}`,
             firstComment: socialFirstComment,
             imageUrls: shareImages,
             chunksUsed: [created.category, ...finalKeywords.slice(0, 3)],
-            styleLabel: 'Blog SEO Auto-Share',
+            styleLabel: `Blog SEO • ${generatedSocial.angleLabel}`,
             status: 'READY',
             triggerSource: 'CRON',
           },

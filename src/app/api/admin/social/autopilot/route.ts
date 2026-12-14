@@ -12,6 +12,7 @@ import {
   rebalanceTodaySocialSchedule,
   regenerateFirstCommentForPost,
   resolveFacebookCredentials,
+  rewritePendingSocialPosts,
   runDailyAutopilotTick,
   sanitizeCorruptedQueuedSocialPosts,
   testFacebookConnection,
@@ -286,6 +287,22 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}));
     const { action } = body;
+
+    if (action === 'rewrite_pending_posts') {
+      const result = await rewritePendingSocialPosts();
+      const warningNote =
+        result.fallbackCount > 0
+          ? ` (Lưu ý: ${result.fallbackCount} bài dùng mẫu xoay vòng do Gemini API chạm hạn mức)`
+          : '';
+      return NextResponse.json({
+        success: true,
+        ...result,
+        message:
+          result.totalFound === 0
+            ? 'Hiện không có bài chờ đăng nào (READY / SCHEDULED / DRAFT) để viết lại.'
+            : `✦ Đã AI viết lại ${result.rewrittenCount}/${result.totalFound} bài chờ đăng với góc độ biên tập mới!${warningNote}`,
+      });
+    }
 
     if (action === 'rebalance_today') {
       const rebalance = await rebalanceTodaySocialSchedule();
