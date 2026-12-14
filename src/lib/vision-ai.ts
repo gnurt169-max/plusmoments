@@ -213,7 +213,8 @@ Trả về DUY NHẤT một khối JSON hợp lệ theo định dạng:
               ],
               generationConfig: {
                 temperature: 0.2,
-                responseMimeType: 'application/json',
+                maxOutputTokens: 2048,
+                ...(attempt === 0 ? { responseMimeType: 'application/json' } : {}),
               },
             }),
             signal: AbortSignal.timeout(15000),

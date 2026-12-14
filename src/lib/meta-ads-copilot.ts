@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import {
+  extractGeminiJson,
   GEMINI_QUOTA_EXHAUSTED_VI_MSG,
   getGeminiConfig,
   isGeminiQuotaExceededOnly,
@@ -386,6 +387,11 @@ async function callGeminiJson(params: {
     throw new Error('Chưa cấu hình Gemini API Key trong Cài đặt Admin hoặc biến môi trường .env.');
   }
 
+  const sysText = String(params.systemInstruction || '').trim();
+  const userText = String(params.userPrompt || '').trim() || 'Hãy trả về JSON hợp lệ theo yêu cầu.';
+  const safeMaxTokens = Math.max(512, Math.min(4096, Number(params.maxOutputTokens) || 2048));
+  const safeTemp = typeof params.temperature === 'number' ? params.temperature : 0.65;
+
   let lastErr = '';
   let sawQuota429 = false;
   for (const modelName of candidateModels) {
@@ -393,28 +399,29 @@ async function callGeminiJson(params: {
       modelName
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    const invoke = async (disableThinking: boolean) => {
+    const invoke = async (useJsonMime: boolean) => {
+      // Strictly compatible generationConfig for all Flash & Flash-Lite models (NO thinkingConfig, NO complex responseSchema)
       const generationConfig: Record<string, any> = {
-        temperature: params.temperature ?? 0.65,
-        maxOutputTokens: params.maxOutputTokens || 2048,
-        responseMimeType: 'application/json',
+        temperature: safeTemp,
+        maxOutputTokens: safeMaxTokens,
       };
-      if (params.responseSchema) {
-        generationConfig.responseSchema = params.responseSchema;
+      if (useJsonMime) {
+        generationConfig.responseMimeType = 'application/json';
       }
-      if (disableThinking) {
-        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+
+      const bodyPayload: Record<string, any> = {
+        contents: [{ role: 'user', parts: [{ text: userText }] }],
+        generationConfig,
+      };
+      if (sysText) {
+        bodyPayload.system_instruction = { parts: [{ text: sysText }] };
       }
 
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(22000),
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: params.systemInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: params.userPrompt }] }],
-          generationConfig,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const payload = await res.json().catch(() => null);
       return { res, payload };
@@ -422,17 +429,19 @@ async function callGeminiJson(params: {
 
     try {
       let { res, payload } = await invoke(true);
-      if (
-        !res.ok &&
-        res.status === 400 &&
-        JSON.stringify(payload || '').toLowerCase().includes('thinking')
-      ) {
+      // If responseMimeType: "application/json" triggers 400 INVALID_ARGUMENT, retry same model in plain-text mode
+      if (!res.ok && res.status === 400) {
+        console.warn(`[GEMINI_400_JSON_RETRY] ${modelName} payload:`, JSON.stringify(payload));
         ({ res, payload } = await invoke(false));
       }
 
       if (!res.ok) {
         const msg = payload?.error?.message || `HTTP ${res.status}`;
-        lastErr = `${modelName}: ${msg}`;
+        const details = payload?.error?.details ? ` (${JSON.stringify(payload.error.details)})` : '';
+        lastErr = `${modelName}: ${msg}${details}`;
+        if (res.status === 400) {
+          console.error(`[GEMINI_400_ERROR] ${modelName}:`, JSON.stringify(payload));
+        }
         if (isGeminiQuotaExceededOnly(res.status, payload)) {
           sawQuota429 = true;
         }
@@ -449,11 +458,7 @@ async function callGeminiJson(params: {
         .join('\n')
         .trim();
 
-      const cleaned = rawText
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-      const parsed = JSON.parse(cleaned);
+      const parsed = extractGeminiJson(rawText);
       return { parsed, model: modelName };
     } catch (err: any) {
       lastErr = `${modelName}: ${err?.message || 'Parse/Network error'}`;

@@ -11,6 +11,17 @@ export interface ResolvedGeminiConfig {
   candidateModels: string[];
 }
 
+export function sanitizeGeminiApiKey(raw?: string | null): string {
+  return String(raw || '').trim().replace(/[\r\n\s]+/g, '');
+}
+
+export function sanitizeGeminiModelName(raw?: string | null): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^(?:models\/)+/i, '')
+    .trim();
+}
+
 export function isGeminiQuotaOrUnavailableError(status: number, payload: any): boolean {
   if (status === 429 || status === 404) return true;
   const msg = JSON.stringify(payload || '').toLowerCase();
@@ -34,8 +45,37 @@ export function isGeminiQuotaExceededOnly(status: number, payload: any): boolean
 }
 
 /**
+ * Safely extracts and parses JSON from Gemini text output (handles ```json fences or surrounding prose).
+ */
+export function extractGeminiJson(rawText: string): any {
+  const cleaned = String(rawText || '')
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) {
+    throw new Error('Gemini trả về chuỗi rỗng.');
+  }
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+    const firstBracket = cleaned.indexOf('[');
+    const lastBracket = cleaned.lastIndexOf(']');
+    if (firstBracket !== -1 && lastBracket > firstBracket) {
+      return JSON.parse(cleaned.slice(firstBracket, lastBracket + 1));
+    }
+    throw new Error('Không thể parse JSON từ phản hồi của Gemini.');
+  }
+}
+
+/**
  * Unified Gemini configuration loader for all AI endpoints.
- * - Passes the exact model saved in SystemSetting directly to Google Gemini API (no forced remap to gemini-3-flash-preview).
+ * - Trims & strips whitespace/newlines from stored API keys.
+ * - Passes the exact model saved in SystemSetting directly to Google Gemini API.
  * - Lite fallback chain on 429/404:
  *   1. Exact SystemSetting.geminiModel
  *   2. gemini-3.5-flash-lite
@@ -53,23 +93,15 @@ export async function getGeminiConfig(): Promise<ResolvedGeminiConfig> {
     })
     .catch(() => null);
 
-  const apiKey = (
-    setting?.geminiApiKey?.trim() ||
-    process.env.GEMINI_API_KEY?.trim() ||
-    ''
-  );
+  const apiKey =
+    sanitizeGeminiApiKey(setting?.geminiApiKey) ||
+    sanitizeGeminiApiKey(process.env.GEMINI_API_KEY);
 
-  const envModel = (
-    process.env.GEMINI_MODEL ||
-    process.env.AI_MODEL ||
-    DEFAULT_GEMINI_MODEL
-  )
-    .replace(/^models\//, '')
-    .trim();
+  const envModel =
+    sanitizeGeminiModelName(process.env.GEMINI_MODEL || process.env.AI_MODEL) ||
+    DEFAULT_GEMINI_MODEL;
 
-  const rawDbModel = (setting?.geminiModel || '')
-    .replace(/^models\//, '')
-    .trim();
+  const rawDbModel = sanitizeGeminiModelName(setting?.geminiModel);
 
   const preferredModel = rawDbModel || envModel || DEFAULT_GEMINI_MODEL;
 
