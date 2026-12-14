@@ -83,7 +83,7 @@ const DEFAULT_HERO_OVERLAY: HeroOverlayConfig = {
   topEyebrow: 'PLUS MOMENTS • HAUTE COUTURE',
   mainHeadline: 'PHÓNG SỰ CƯỚI ĐIỆN ẢNH',
   subLine: 'TỰ NHIÊN KHÔNG DIỄN XUẤT • MÀU PHIM THỦ CÔNG',
-  priceBadge: 'TRỌN GÓI TỪ 12.900K',
+  priceBadge: 'BÁO GIÁ THIẾT KẾ RIÊNG',
 };
 
 interface AdsTargeting {
@@ -104,6 +104,8 @@ interface AdsTargeting {
   advantageAudience?: boolean;
   adFormatMode?: AdFormatMode;
   heroOverlay?: HeroOverlayConfig;
+  publishedStoryId?: string | null;
+  targetingSummary?: string;
   curatedPhotos?: AiCuratedMediaItem[];
 }
 
@@ -357,9 +359,7 @@ export function AdsCopilotClient() {
       }
       setPackages(data.packages || []);
       setDrafts(data.drafts || []);
-      if (data.drafts?.length > 0) {
-        setActiveDraft((prev) => prev || data.drafts[0]);
-      }
+      // Always start on a clean new campaign builder by default (never auto-load published drafts on F5)
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Lỗi tải dữ liệu.' });
     }
@@ -594,6 +594,9 @@ export function AdsCopilotClient() {
       if (data.draft?.targeting?.targetingRationale) {
         setTargetingRationale(data.draft.targeting.targetingRationale);
       }
+      if (data.draft?.targeting?.heroOverlay) {
+        setHeroOverlay(data.draft.targeting.heroOverlay);
+      }
       if (Array.isArray(data.draft?.imageUrls) && data.draft.imageUrls.length > 0) {
         setSelectedImages(data.draft.imageUrls);
       }
@@ -641,6 +644,25 @@ export function AdsCopilotClient() {
     }
   };
 
+  const handleResetNewCampaign = (keepBanner = false) => {
+    setActiveTab('builder');
+    setActiveDraft(null);
+    setObjective('MESSENGER_LEADS');
+    setTotalBudgetVnd(1_000_000);
+    setDurationDays(7);
+    setSelectedPackageId('');
+    setDestinationUrl(`${baseUrl}/bang-gia`);
+    setCustomNote('');
+    setSelectedImages([]);
+    setActiveCuratedPhotos([]);
+    setHeroOverlay(DEFAULT_HERO_OVERLAY);
+    setLastPublishSummary(null);
+    setPreviewVariant('A');
+    if (!keepBanner) {
+      setBanner(null);
+    }
+  };
+
   const handlePublishPaused = async () => {
     if (!activeDraft) return;
     setPublishingPaused(true);
@@ -681,12 +703,20 @@ export function AdsCopilotClient() {
         });
         return;
       }
-      setActiveDraft(data.draft);
-      setDrafts((prev) => prev.map((d) => (d.id === data.draft.id ? data.draft : d)));
+      setDrafts((prev) => [data.draft, ...prev.filter((d) => d.id !== data.draft.id)]);
       if (data.publishSummary) {
         setLastPublishSummary(data.publishSummary);
       }
-      setBanner({ type: 'success', text: data.message });
+      // Reset builder cleanly so the next campaign starts fresh without overwriting the published record
+      setActiveDraft(null);
+      setSelectedImages([]);
+      setActiveCuratedPhotos([]);
+      setCustomNote('');
+      setHeroOverlay(DEFAULT_HERO_OVERLAY);
+      setBanner({
+        type: 'success',
+        text: data.message,
+      });
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Lỗi đẩy chiến dịch.' });
     } finally {
@@ -934,6 +964,15 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleResetNewCampaign(false)}
+              className="px-3.5 py-2 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>+ Tạo Chiến Dịch Mới</span>
+            </button>
+
             <div className="inline-flex rounded-xl bg-white/5 p-1 border border-white/10">
               <button
                 type="button"
@@ -1005,6 +1044,27 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
               Đóng
             </button>
           </div>
+          {banner.type === 'success' && lastPublishSummary && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('insights');
+                  handleFetchInsights();
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs font-medium cursor-pointer transition-colors"
+              >
+                Xem Danh Sách Chiến Dịch Đã Tạo
+              </button>
+              <button
+                type="button"
+                onClick={() => handleResetNewCampaign(false)}
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#161412] border border-emerald-300 text-xs font-medium cursor-pointer transition-colors"
+              >
+                + Tạo Chiến Dịch Mới Khác
+              </button>
+            </div>
+          )}
           {banner.missingPermission && (
             <div className="p-3 rounded-lg bg-white/85 border border-red-200 text-xs text-stone-700 space-y-1">
               <p className="font-semibold text-[#161412]">
@@ -2876,6 +2936,92 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
       ===================================================================== */}
       {activeTab === 'insights' && (
         <div className="space-y-5">
+          {/* DISTINCT PUBLISHED CAMPAIGNS CREATED FROM STUDIO */}
+          <div className="bg-[#FDFBF7] rounded-2xl border border-[#E5DDD0] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-lg font-normal text-[#161412]">
+                  Danh Sách Chiến Dịch Đã Xuất Bản Từ Studio ({drafts.filter((d) => d.status === 'PUSHED_PAUSED').length})
+                </h2>
+                <p className="text-xs text-[#78716C]">
+                  Mỗi lần đẩy chiến dịch lên Meta Ads được lưu thành một bản ghi độc lập hoàn toàn.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleResetNewCampaign(false)}
+                className="px-3.5 py-2 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Tạo Chiến Dịch Mới</span>
+              </button>
+            </div>
+
+            {drafts.filter((d) => d.status === 'PUSHED_PAUSED').length === 0 ? (
+              <p className="text-xs text-[#78716C] py-3">
+                Chưa có chiến dịch nào được đẩy lên Meta Ads từ Studio.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#E5DDD0] text-[11px] uppercase text-[#78716C]">
+                      <th className="py-2 pr-3">Tên chiến dịch</th>
+                      <th className="py-2 px-2">Mục tiêu</th>
+                      <th className="py-2 px-2">Ngân sách</th>
+                      <th className="py-2 px-2">Meta IDs</th>
+                      <th className="py-2 px-2">Ngày tạo</th>
+                      <th className="py-2 pl-2 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5DDD0]/60">
+                    {drafts
+                      .filter((d) => d.status === 'PUSHED_PAUSED')
+                      .map((d) => (
+                        <tr key={d.id} className="hover:bg-[#FAF7F2]">
+                          <td className="py-2.5 pr-3">
+                            <p className="font-semibold text-[#161412]">{d.name}</p>
+                            {d.targeting?.targetingSummary && (
+                              <p className="text-[10px] text-[#78716C]">{d.targeting.targetingSummary}</p>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2 text-[11px]">{d.objective}</td>
+                          <td className="py-2.5 px-2 font-mono">
+                            {formatVnd(d.totalBudgetVnd)} / {d.durationDays} ngày
+                          </td>
+                          <td className="py-2.5 px-2 font-mono text-[10px] text-[#57534E]">
+                            <div>Camp: {d.metaCampaignId || '—'}</div>
+                            <div>AdSet: {d.metaAdSetId || '—'}</div>
+                            {d.targeting?.publishedStoryId && (
+                              <div>Post: {d.targeting.publishedStoryId}</div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2 text-[11px] text-[#78716C]">
+                            {new Date(d.createdAt).toLocaleString('vi-VN')}
+                          </td>
+                          <td className="py-2.5 pl-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveDraft(d);
+                                if (d.imageUrls?.length) setSelectedImages(d.imageUrls);
+                                if (d.targeting?.heroOverlay) setHeroOverlay(d.targeting.heroOverlay);
+                                if (d.targeting?.adFormatMode) setAdFormatMode(d.targeting.adFormatMode);
+                                setActiveTab('builder');
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#E5DDD0] hover:border-[#A68256] text-[11px] font-medium text-[#161412] cursor-pointer"
+                            >
+                              Mở Xem / Nhân Bản
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           <div className="bg-[#FDFBF7] rounded-2xl border border-[#E5DDD0] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>

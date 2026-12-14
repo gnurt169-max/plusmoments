@@ -17,7 +17,7 @@ export const DEFAULT_HERO_OVERLAY_CONFIG: HeroOverlayConfig = {
   topEyebrow: 'PLUS MOMENTS • HAUTE COUTURE',
   mainHeadline: 'PHÓNG SỰ CƯỚI ĐIỆN ẢNH',
   subLine: 'TỰ NHIÊN KHÔNG DIỄN XUẤT • MÀU PHIM THỦ CÔNG',
-  priceBadge: 'TRỌN GÓI TỪ 12.900K',
+  priceBadge: 'BÁO GIÁ THIẾT KẾ RIÊNG',
 };
 
 function escapeXml(str: string): string {

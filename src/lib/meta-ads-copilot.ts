@@ -743,13 +743,40 @@ export async function generateAiAdCampaignPlan(input: {
   curatedPhotos?: CuratedAdPhoto[];
   targetingInput?: Partial<AdsTargetingConfig>;
 }): Promise<{ plan: GeneratedAdCampaignPlan; model: string; packageName: string }> {
-  const [pkg, creds] = await Promise.all([
+  const [pkg, activeVouchers, creds] = await Promise.all([
     input.packageId
       ? prisma.servicePackage.findUnique({
           where: { id: input.packageId },
-          select: { id: true, name: true, slug: true, category: true, subtitle: true, price: true, inclusions: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            category: true,
+            subtitle: true,
+            price: true,
+            originalPrice: true,
+            unit: true,
+            inclusions: true,
+            deliverables: true,
+          },
         })
       : Promise.resolve(null),
+    prisma.voucher
+      .findMany({
+        where: {
+          isActive: true,
+          endDate: { gte: new Date() },
+        },
+        orderBy: { discountValue: 'desc' },
+        take: 3,
+        select: {
+          code: true,
+          description: true,
+          discountType: true,
+          discountValue: true,
+        },
+      })
+      .catch(() => []),
     resolveMetaAdsCredentials(),
   ]);
 
@@ -770,36 +797,62 @@ export async function generateAiAdCampaignPlan(input: {
       ? 'Tìm hiểu thêm'
       : 'Đặt lịch ngay';
 
+  const pkgPriceNum = pkg ? Number(pkg.price || 0) : 0;
+  const pkgOriginalPriceNum = pkg?.originalPrice ? Number(pkg.originalPrice) : 0;
+  const formattedDbPrice =
+    pkgPriceNum > 0
+      ? `${pkgPriceNum.toLocaleString('vi-VN')}đ (${Math.round(pkgPriceNum / 1000).toLocaleString('vi-VN')}K)`
+      : 'BÁO GIÁ THIẾT KẾ RIÊNG (BESPOKE — KHÔNG CÓ GIÁ SỐ CỐ ĐỊNH)';
+  const voucherContext =
+    activeVouchers.length > 0
+      ? `\n- Voucher đang hoạt động trong DB: ${activeVouchers
+          .map(
+            (v) =>
+              `${v.code} (${v.discountType === 'PERCENT' ? `giảm ${v.discountValue}%` : `giảm ${v.discountValue.toLocaleString('vi-VN')}đ`}${v.description ? ` — ${v.description}` : ''})`
+          )
+          .join('; ')}`
+      : '';
+
   const packageContext = pkg
-    ? `Gói trọng tâm: ${pkg.name} (${pkg.category}) — ${pkg.subtitle || ''} — Hạng mục: ${(pkg.inclusions || '').slice(0, 350)}`
-    : 'Concept trọng tâm: Phóng sự cưới & Pre-Wedding phong cách điện ảnh tự nhiên PlusMoments';
+    ? `DỮ LIỆU THẬT TỪ POSTGRESQL SERVICEPACKAGE:
+- Tên gói: ${pkg.name} (${pkg.category}) — ${pkg.subtitle || ''}
+- Giá niêm yết thật trong DB: ${formattedDbPrice}${pkgOriginalPriceNum > pkgPriceNum ? ` (Giá gốc: ${pkgOriginalPriceNum.toLocaleString('vi-VN')}đ)` : ''} / ${pkg.unit || 'trọn gói'}
+- Hạng mục: ${(pkg.inclusions || '').slice(0, 350)}
+- Bàn giao: ${(pkg.deliverables || '').slice(0, 220)}${voucherContext}`
+    : `CHƯA CHỌN GÓI CỐ ĐỊNH (Tư vấn Concept Riêng / Bespoke):
+- Không có mức giá số cố định trong DB — BẮT BUỘC dùng "BÁO GIÁ THIẾT KẾ RIÊNG" hoặc "TƯ VẤN GÓI CHỤP RIÊNG" (trừ khi Admin ghi mức giá cụ thể trong Ghi chú định hướng).${voucherContext}`;
 
   const systemInstruction = `Bạn là Senior Performance Copywriter & Creative Director của thương hiệu chụp ảnh/quay phim cưới cao cấp PlusMoments — Wedding Pictures & Films (TP. Hồ Chí Minh, plusmoments.vn).
 
-CÔNG THỨC "QUIET LUXURY CONVERSION COPY" (BẮT BUỘC TUÂN THỦ 100%):
-1. CẤM TUYỆT ĐỐI VĂN MẪU SÁO RỖNG & SẾN SÚA:
-   - Cấm tuyệt đối các cụm từ: "chạm vào vĩnh cửu", "nàng thơ trong lễ đường mơ", "trọn một đời", "lưu giữ thanh xuân", "ngưng đọng thời gian", "chuyện tình cổ tích".
-   - Cấm tuyệt đối ngôn từ khuyến mãi đại trà rẻ tiền ("giảm giá 2 triệu", "sale sốc", "chốt đơn ngay kẻo lỡ", "giá siêu rẻ").
-2. GIỌNG VĂN CHUẨN PLUSMOMENTS:
-   - Tinh tế, sắc sảo, thực tế và đồng cảm sâu sắc với tâm lý cô dâu chú rể hiện đại tại TP.HCM: họ sợ phải tạo dáng gượng gạo như người mẫu, sợ ekip chụp ồn ào làm gián đoạn cảm xúc bên gia đình, muốn ảnh cưới 10–20 năm sau xem lại vẫn sang trọng và cần báo giá rõ ràng, minh bạch.
-3. CẤU TRÚC BẮT BUỘC CHO primaryText CHUẨN "1-LINE REELS HOOK":
-   - DÒNG ĐẦU TIÊN (BẮT BUỘC): Đúng 1 dòng tiêu đề IN HOA sắc lẹm, 30–48 ký tự để không bị cắt chữ trên mobile Facebook Reels (VD: "PHÓNG SỰ CƯỚI ĐIỆN ẢNH • TRỌN GÓI TỪ 12.900K" hoặc "CHỤP LỄ GIA TIÊN & TIỆC CƯỚI • BÁO GIÁ MINH BẠCH").
-   - Theo sau là 1 dòng trống, rồi 3 gạch đầu dòng ngắn gọn (dùng ký tự "•") nêu rõ chất riêng (ekip điềm tĩnh không bắt diễn gượng gạo, màu phim thủ công 10 năm vẫn sang) và quyền lợi cụ thể khi nhắn tin (nhận Full Bảng Giá + xem Album gốc thực tế).
-   - Dòng cuối cùng: Lời kêu gọi hành động tự nhiên nhắc nhẹ giới hạn 2 ekip/ngày, mời bấm "${defaultCta}" để check lịch trống ngày cưới ngay.
-4. PHÂN TÁCH RÕ RỆT 2 BIẾN THỂ A/B TEST THỰC CHẤT:
-   - Biến thể A ("Cảm Xúc Tự Nhiên & Gia Đình"): Tập trung nỗi sợ phải diễn gượng gạo, tôn vinh khoảnh khắc chân thật bên ba mẹ và người thân trong ngày cưới.
-   - Biến thể B ("Gu Điện Ảnh, Bảng Giá Minh Bạch & Giữ Lịch"): Tập trung chất lượng ánh sáng/màu phim bền vững 10–20 năm, bảng giá rõ ràng không phát sinh và giữ lịch ekip ngày đẹp.
-5. PHỄU CHUYỂN ĐỔI 4 BƯỚC CHO MẢNG carouselCards (BẮT BUỘC ĐỦ 4 THẺ, MỖI TIÊU ĐỀ 24–38 KÝ TỰ — NGẮN GỌN, DỨT KHOÁT, KHÔNG BỊ CẮT CHỮ TRÊN MOBILE):
-   - Thẻ #1 (Hook — Đánh trúng nỗi đau / Sự khác biệt): VD "Không diễn xuất, chỉ giữ cảm xúc thật" / "Cưới một lần, đừng để ảnh bị đơ" | Description: "Phóng sự cưới tự nhiên chuẩn điện ảnh"
-   - Thẻ #2 (Visual Proof — Chất lượng ánh sáng & Màu phim): VD "Màu phim điện ảnh, 10 năm vẫn sang" / "Ánh sáng tinh tế, góc máy kín đáo" | Description: "Hậu kỳ thủ công từng khung hình"
-   - Thẻ #3 (Tangible Offer — Quyền lợi & Bảng giá minh bạch): VD "Nhận Full Bảng Giá & Album Gốc" / "Gói Gia Tiên & Tiệc thiết kế riêng" | Description: "Báo giá rõ ràng • Không phát sinh"
-   - Thẻ #4 (Urgency & Action — Lý do bấm Gửi tin nhắn ngay): VD "Check lịch trống ngày cưới của bạn" / "Tư vấn Concept & Báo giá trong 3p" | Description: "Giới hạn 2 ekip/ngày • Nhắn ngay"
-6. Tạo đúng 3 câu hỏi mở đầu Messenger (Icebreakers) ngắn gọn, thực tế để cô dâu chú rể chạm 1 lần nhận bảng giá & check lịch trống ngay.
-7. Đưa ra lời khuyên phân bổ ngân sách sắc bén dựa trên tổng ngân sách ${input.totalBudgetVnd.toLocaleString('vi-VN')}đ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).${
+CÔNG THỨC "QUIET LUXURY REELS CONVERSION COPY" (BẮT BUỘC TUÂN THỦ 100%):
+1. KỶ LUẬT DỮ LIỆU THẬT TỪ DATABASE (ZERO FAKE PRICE):
+   - TUYỆT ĐỐI KHÔNG tự bịa bất kỳ con số giá nào (như "12.900K", "15 triệu") nếu không có trong dữ liệu ServicePackage DB hoặc Ghi chú định hướng của Admin.
+   - Nếu gói có giá thật trong DB (VD: 15.000.000đ) -> dùng chính xác con số đó (VD: "TRỌN GÓI 15.000K"). Nếu gói là Bespoke / chưa chọn gói cụ thể -> dùng "BÁO GIÁ THIẾT KẾ RIÊNG" hoặc "TƯ VẤN GÓI CHỤP RIÊNG".
+2. CẤM TUYỆT ĐỐI VĂN MẪU SÁO RỖNG:
+   - Cấm tuyệt đối các câu mở đầu dài dòng kiểu cũ ("Bạn lo lắng ảnh cưới bị gượng gạo...", "chạm vào vĩnh cửu", "nàng thơ", "trọn một đời", "lưu giữ thanh xuân", "ngưng đọng thời gian").
+   - Cấm ngôn từ khuyến mãi đại trà ("giảm giá 2 triệu", "sale sốc", "chốt đơn ngay kẻo lỡ").
+3. ÉP CẤU TRÚC CHÍNH XÁC 5 DÒNG CHUẨN REELS CHO primaryText (CẢ BIẾN THỂ A & BIẾN THỂ B):
+   - DÒNG 1 (BẮT BUỘC IN HOA, 28–45 KÝ TỰ — KHÔNG VƯỢT QUÁ 45 KÝ TỰ): Nêu trực diện Tên Concept + Quyền lợi/Mức giá thật từ DB (VD: "PHÓNG SỰ CƯỚI ĐIỆN ẢNH • BÁO GIÁ RIÊNG" hoặc "GÓI CLASSIC • TRỌN GÓI 15.000K").
+   - DÒNG 2, 3, 4 (3 gạch đầu dòng ngắn gọn bắt đầu bằng "• "): Điểm khác biệt cốt lõi của PlusMoments (ánh sáng điện ảnh tự nhiên, không diễn xuất gượng gạo, bàn giao ảnh chất lượng cao đúng hẹn).
+   - DÒNG 5 (CTA ngắn gọn 1 dòng): Mời bấm "${defaultCta}" nhận bảng giá chi tiết & kiểm tra lịch trống ngày cưới.
+4. PHÂN TÁCH 2 BIẾN THỂ A/B TEST THỰC CHẤT:
+   - Biến thể A ("Cảm Xúc Tự Nhiên & Gia Đình"): Nhấn mạnh bắt trọn khoảnh khắc thật bên ba mẹ & người thân, không bắt diễn gượng gạo.
+   - Biến thể B ("Gu Điện Ảnh, Bảng Giá Minh Bạch & Giữ Lịch"): Nhấn mạnh ánh sáng tinh tế, màu phim bền vững 10–20 năm & bảng giá rõ ràng không phát sinh.
+5. SINH DỮ LIỆU heroOverlay (CHỮ IN TRÊN ẢNH BÌA #1) ĐỒNG BỘ 100% VỚI DB & CAPTION:
+   - heroOverlay.mainHeadline: 2–5 từ IN HOA (VD: "PHÓNG SỰ CƯỚI ĐIỆN ẢNH" hoặc "GÓI LUXURY").
+   - heroOverlay.subLine: Cam kết ngắn gọn IN HOA (VD: "TỰ NHIÊN KHÔNG DIỄN XUẤT • MÀU PHIM THỦ CÔNG").
+   - heroOverlay.priceBadge: Đúng giá thật từ DB (VD: "TRỌN GÓI 15.000K") hoặc "BÁO GIÁ THIẾT KẾ RIÊNG".
+6. PHỄU CHUYỂN ĐỔI 4 BƯỚC CHO MẢNG carouselCards (BẮT BUỘC ĐỦ 4 THẺ, MỖI TIÊU ĐỀ 24–38 KÝ TỰ):
+   - Thẻ #1 (Hook): Đánh trúng tâm lý sợ bị đơ/gượng | Description: "Phóng sự cưới tự nhiên chuẩn điện ảnh"
+   - Thẻ #2 (Visual Proof): Chất lượng ánh sáng & Màu phim | Description: "Hậu kỳ thủ công từng khung hình"
+   - Thẻ #3 (Tangible Offer): Bảng giá minh bạch & Album gốc | Description: "Báo giá rõ ràng • Không phát sinh"
+   - Thẻ #4 (Urgency & Action): Check lịch trống ngày cưới | Description: "Giới hạn 2 ekip/ngày • Nhắn ngay"
+7. Tạo đúng 3 câu hỏi mở đầu Messenger (Icebreakers) ngắn gọn, thực tế để cô dâu chú rể chạm 1 lần nhận bảng giá & check lịch trống ngay.
+8. Đưa ra lời khuyên phân bổ ngân sách sắc bén dựa trên tổng ngân sách ${input.totalBudgetVnd.toLocaleString('vi-VN')}đ trong ${input.durationDays} ngày (~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).${
     input.objective === 'BRAND_AWARENESS'
-      ? `\n8. CHỈ THỊ RIÊNG CHO MỤC TIÊU NHẬN BIẾT & PHỦ THƯƠNG HIỆU (BRAND AWARENESS):
+      ? `\n9. CHỈ THỊ RIÊNG CHO MỤC TIÊU NHẬN BIẾT & PHỦ THƯƠNG HIỆU (BRAND AWARENESS):
    - Thiên về kể chuyện thương hiệu "PlusMoments — Phóng Sự Cưới Điện Ảnh", tôn vinh gu thẩm mỹ Quiet Luxury, ánh sáng tự nhiên và cảm xúc chân thật bên gia đình để ghi dấu ấn sâu sắc với các cặp đôi tại TP.HCM.
-   - Không thúc ép chốt đơn vội vàng; mời cặp đôi ghé xem Bộ Sưu Tập thực tế tại plusmoments.vn/bo-suu-tap với nút CTA "Tìm hiểu thêm".`
+   - Mời cặp đôi ghé xem Bộ Sưu Tập thực tế tại plusmoments.vn/bo-suu-tap với nút CTA "Tìm hiểu thêm".`
       : ''
   }`;
 
@@ -890,6 +943,15 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
       campaignName: { type: 'STRING' },
       budgetAdvice: { type: 'STRING' },
       targetingRationale: { type: 'STRING' },
+      heroOverlay: {
+        type: 'OBJECT',
+        properties: {
+          mainHeadline: { type: 'STRING' },
+          subLine: { type: 'STRING' },
+          priceBadge: { type: 'STRING' },
+        },
+        required: ['mainHeadline', 'subLine', 'priceBadge'],
+      },
       targeting: {
         type: 'OBJECT',
         properties: {
@@ -950,7 +1012,7 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
       },
       icebreakers: { type: 'ARRAY', items: { type: 'STRING' } },
     },
-    required: ['campaignName', 'budgetAdvice', 'targetingRationale', 'targeting', 'variantA', 'variantB', 'icebreakers'],
+    required: ['campaignName', 'budgetAdvice', 'targetingRationale', 'heroOverlay', 'targeting', 'variantA', 'variantB', 'icebreakers'],
   };
 
   const { parsed, model } = await callGeminiJson({
@@ -966,6 +1028,20 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
   const variantADesc = String(parsed.variantA?.description || 'Nhắn tin nhận Catalog & lịch trống 2026').trim();
   const variantBHeadline = String(parsed.variantB?.headline || 'Giữ Trọn Cảm Xúc Ngày Cưới Tự Nhiên').trim();
   const variantBDesc = String(parsed.variantB?.description || 'Tư vấn Concept riêng cùng Ekip PlusMoments').trim();
+
+  const aiOverlay: HeroOverlayConfig = {
+    template: targetHeroOverlay.template,
+    topEyebrow: targetHeroOverlay.topEyebrow,
+    mainHeadline: String(parsed.heroOverlay?.mainHeadline || targetHeroOverlay.mainHeadline)
+      .trim()
+      .toUpperCase(),
+    subLine: String(parsed.heroOverlay?.subLine || targetHeroOverlay.subLine)
+      .trim()
+      .toUpperCase(),
+    priceBadge: String(parsed.heroOverlay?.priceBadge || targetHeroOverlay.priceBadge)
+      .trim()
+      .toUpperCase(),
+  };
 
   const plan: GeneratedAdCampaignPlan = {
     campaignName: String(
@@ -1000,7 +1076,7 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
       enableInstagram: targetEnableInstagram,
       advantageAudience: targetAdvantageAudience,
       adFormatMode: targetAdFormatMode,
-      heroOverlay: targetHeroOverlay,
+      heroOverlay: aiOverlay,
     },
     variantA: {
       label: String(parsed.variantA?.label || 'Biến thể A — Album 4 Ảnh Cảm Xúc').trim(),
@@ -2578,16 +2654,50 @@ export async function publishDraftToMetaAdsPaused(
       };
     }
 
-    const updatedDraft = await prisma.adCampaignDraft.update({
-      where: { id: draft.id },
-      data: {
-        status: 'PUSHED_PAUSED',
-        metaCampaignId,
-        metaAdSetId,
-        metaAdIds: createdAdIds,
-        metaError: null,
-      },
-    });
+    const enrichedTargeting = {
+      ...targeting,
+      publishedStoryId,
+      adFormatMode,
+      targetingSummary: `${resolvedGeoSummary} • ${metaTargeting.age_min}–${metaTargeting.age_max} tuổi • ${placementSummary}`,
+    };
+
+    // Always isolate each published campaign as a distinct DB record (never overwrite an already pushed campaign)
+    const updatedDraft =
+      draft.status === 'PUSHED_PAUSED'
+        ? await prisma.adCampaignDraft.create({
+            data: {
+              name: draft.name,
+              objective: draft.objective,
+              totalBudgetVnd: draft.totalBudgetVnd,
+              durationDays: draft.durationDays,
+              dailyBudgetVnd: draft.dailyBudgetVnd,
+              packageId: draft.packageId,
+              packageName: draft.packageName,
+              destinationUrl: draft.destinationUrl,
+              imageUrls: draft.imageUrls,
+              targeting: enrichedTargeting as any,
+              variantA: draft.variantA as any,
+              variantB: draft.variantB as any,
+              icebreakers: draft.icebreakers,
+              aiAdvice: draft.aiAdvice,
+              status: 'PUSHED_PAUSED',
+              metaCampaignId,
+              metaAdSetId,
+              metaAdIds: createdAdIds,
+              metaError: null,
+            },
+          })
+        : await prisma.adCampaignDraft.update({
+            where: { id: draft.id },
+            data: {
+              status: 'PUSHED_PAUSED',
+              targeting: enrichedTargeting as any,
+              metaCampaignId,
+              metaAdSetId,
+              metaAdIds: createdAdIds,
+              metaError: null,
+            },
+          });
 
     return {
       ok: true,
