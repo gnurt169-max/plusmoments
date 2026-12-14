@@ -459,7 +459,10 @@ export default function AdminSettingsPage() {
             googleDriveApiKey: s.googleDriveApiKey || '',
 
             geminiApiKey: s.geminiApiKey || '',
-            geminiModel: s.geminiModel || 'gemini-3.5-flash-lite',
+            geminiModel:
+              !s.geminiModel || s.geminiModel === 'gemini-3.5' || /gemini-(?:1\.5|2\.0|2\.5)/i.test(s.geminiModel)
+                ? 'gemini-3.5-flash-lite'
+                : s.geminiModel,
             geminiTemperature: s.geminiTemperature !== undefined ? Number(s.geminiTemperature) : 0.7,
             geminiTone: s.geminiTone || 'LUXURY_CINEMATIC',
 
@@ -4016,29 +4019,45 @@ export default function AdminSettingsPage() {
                   >
                     {availableGeminiModels.length > 0 ? (
                       availableGeminiModels.map((m) => {
-                        const isFlash = m.id.toLowerCase().includes('flash');
+                        const idLower = m.id.toLowerCase();
+                        const is38 = idLower.includes('3.8-flash');
+                        const isFlashLite = idLower.includes('3.5-flash-lite') || idLower.includes('flash-lite');
                         return (
                           <option key={m.id} value={m.id}>
-                            {isFlash ? '⚡ [Khuyên Dùng Free Tier] ' : ''}
+                            {isFlashLite
+                              ? '⚡ [Khuyên dùng — Free Tier cao] '
+                              : is38
+                              ? '✨ [20 lượt/ngày Free Tier] '
+                              : ''}
                             {m.displayName || m.id} ({m.id})
                           </option>
                         );
                       })
                     ) : (
                       <>
-                        <option value={formData.geminiModel}>
-                          {formData.geminiModel} (Hiện tại)
+                        {formData.geminiModel &&
+                          formData.geminiModel !== 'gemini-3.5-flash-lite' &&
+                          formData.geminiModel !== 'gemini-3.8-flash' &&
+                          formData.geminiModel !== 'gemini-flash-lite-latest' && (
+                            <option value={formData.geminiModel}>
+                              {formData.geminiModel} (Hiện tại)
+                            </option>
+                          )}
+                        <option value="gemini-3.5-flash-lite">
+                          ⚡ gemini-3.5-flash-lite (Khuyên dùng — Hạn mức Free Tier cao, ổn định cho Ads &amp; Vision)
                         </option>
-                        <option value="gemini-3.5-flash-lite">⚡ [Khuyên Dùng] Gemini 3.5 Flash Lite</option>
-                        <option value="gemini-3.5-flash">⚡ [Khuyên Dùng] Gemini 3.5 Flash</option>
-                        <option value="gemini-3.1-flash-lite">⚡ Gemini 3.1 Flash Lite</option>
-                        <option value="gemini-3-flash-preview">Gemini 3 Flash Preview</option>
+                        <option value="gemini-flash-lite-latest">
+                          ⚡ gemini-flash-lite-latest (Dự phòng Free Tier tự động)
+                        </option>
+                        <option value="gemini-3.8-flash">
+                          ✨ gemini-3.8-flash (Chất lượng suy luận cao — Giới hạn 20 lượt/ngày trên Free Tier)
+                        </option>
                       </>
                     )}
                   </select>
                   <div className="p-2.5 bg-amber-50/80 border border-amber-200/80 rounded-xl text-[11px] text-amber-900 flex items-start gap-2">
                     <span className="text-amber-600 font-bold shrink-0">💡 Khuyến nghị:</span>
-                    <span>Chọn các dòng <strong>Flash</strong> mới nhất (ví dụ: <em>gemini-3.5-flash-lite</em>, <em>gemini-3.5-flash</em>) để sử dụng ổn định với tốc độ cao và không bị giới hạn quota.</span>
+                    <span>Chọn <strong>gemini-3.5-flash-lite</strong> để sử dụng ổn định cho Ads Copilot, Auto-Post &amp; Vision Chunking. Nếu gặp lỗi 429 hết hạn mức trên <em>gemini-3.8-flash</em>, hệ thống sẽ tự động chuyển dự phòng sang <em>gemini-3.5-flash-lite</em>.</span>
                   </div>
                   <p className="text-[11px] text-stone-400 font-light">
                     {availableGeminiModels.length > 0

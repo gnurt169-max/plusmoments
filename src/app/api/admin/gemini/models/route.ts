@@ -120,7 +120,12 @@ export async function GET(request: Request) {
           displayName: m.displayName || cleanId,
           description: m.description || '',
           isRecommended: isFlash,
-          tierNote: isFlash ? 'Khuyên dùng cho Free Tier (Ổn định, hạn mức cao)' : 'Hạn mức Free Tier giới hạn',
+          tierNote:
+            cleanId.toLowerCase().includes('3.8-flash')
+              ? 'Chất lượng suy luận cao — Giới hạn 20 lượt/ngày trên Free Tier'
+              : isFlash
+              ? 'Khuyên dùng — Hạn mức Free Tier cao, tốc độ nhanh & ổn định'
+              : 'Hạn mức Free Tier giới hạn',
           inputTokenLimit: m.inputTokenLimit,
           outputTokenLimit: m.outputTokenLimit,
         };
@@ -129,14 +134,14 @@ export async function GET(request: Request) {
     // Custom sorting: Prioritize safe Free Tier Flash models on top
     const priorityScore = (id: string): number => {
       const lower = id.toLowerCase();
-      // Primary Flash models with high free tier limits
-      if (lower === 'gemini-3.1-flash-lite') return 100;
-      if (lower === 'gemini-3.5-flash-lite') return 98;
-      if (lower === 'gemini-flash-lite-latest') return 96;
+      // Primary Flash Lite models with high free tier limits
+      if (lower === 'gemini-3.5-flash-lite') return 100;
+      if (lower === 'gemini-flash-lite-latest') return 98;
+      if (lower === 'gemini-3.1-flash-lite') return 96;
       if (lower === 'gemini-3-flash-preview') return 94;
-      if (lower.includes('3.8-flash')) return 92;
       if (lower.includes('3.5-flash')) return 90;
-      if (lower.includes('flash') && !lower.includes('pro')) return 85;
+      if (lower.includes('3.8-flash')) return 86;
+      if (lower.includes('flash') && !lower.includes('pro')) return 84;
       if (lower.includes('flash-lite')) return 80;
       // Pro models lower down
       if (lower.includes('pro')) return 50;

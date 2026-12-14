@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
 import { prisma } from '@/lib/prisma';
+import { getGeminiConfig, isGeminiQuotaOrUnavailableError } from '@/lib/gemini-config';
 
 export interface SemanticChunkDetail {
   settingCeremony: string;
@@ -149,24 +150,11 @@ async function getImageBase64(imageUrl: string): Promise<{ base64: string; mimeT
  */
 export async function analyzeImageWithVisionAI(imageUrl: string): Promise<VisionAIChunk | null> {
   try {
-    const setting = await prisma.systemSetting.findUnique({
-      where: { id: 'default' },
-    });
-    const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+    const { apiKey, candidateModels } = await getGeminiConfig();
     if (!apiKey) {
       console.warn('[VISION_AI_WARN]: Chưa cấu hình Gemini API Key.');
       return null;
     }
-
-    const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite').replace(/^models\//, '').trim();
-    const candidateModels = [
-      preferredModel,
-      'gemini-3.1-flash-lite',
-      'gemini-3.5-flash-lite',
-      'gemini-flash-lite-latest',
-      'gemini-3-flash-preview',
-      'gemini-3.8-flash',
-    ].filter((m, idx, arr) => m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx);
 
     const imgData = await getImageBase64(imageUrl);
     if (!imgData) {
@@ -234,8 +222,12 @@ Trả về DUY NHẤT một khối JSON hợp lệ theo định dạng:
           if (!res.ok) {
             const errText = await res.text().catch(() => '');
             console.warn(`[VISION_AI_WARN] Model ${modelName} (attempt ${attempt + 1}) HTTP ${res.status}: ${errText.slice(0, 120)}`);
-            if (res.status === 429 && attempt === 0) {
-              await new Promise((r) => setTimeout(r, 1200));
+            if (isGeminiQuotaOrUnavailableError(res.status, errText)) {
+              console.warn(`[VISION_429_FALLBACK] ${modelName} quota/unavailable (${res.status}), switching immediately to next fallback model...`);
+              break;
+            }
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 800));
               continue;
             }
             break;

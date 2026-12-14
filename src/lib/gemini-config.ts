@@ -10,11 +10,22 @@ export interface ResolvedGeminiConfig {
   candidateModels: string[];
 }
 
+export function isGeminiQuotaOrUnavailableError(status: number, payload: any): boolean {
+  if (status === 429 || status === 404) return true;
+  const msg = JSON.stringify(payload || '').toLowerCase();
+  return (
+    msg.includes('quota exceeded') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('no longer available') ||
+    msg.includes('rate limit')
+  );
+}
+
 /**
- * Unified Gemini configuration loader for all AI endpoints (Ads Copilot, Concierge, Legal, etc.).
- * Priority 1: SystemSetting (PostgreSQL)
+ * Unified Gemini configuration loader for all AI endpoints (Ads Copilot, Vision AI, Concierge, Legal).
+ * Priority 1: SystemSetting (PostgreSQL) — auto-migrates legacy "gemini-3.5" or retired 1.5/2.0/2.5 strings
  * Priority 2: process.env.GEMINI_MODEL / process.env.AI_MODEL / "gemini-3.5-flash-lite"
- * Never includes deprecated gemini-1.5 / 2.0 / 2.5 models in fallback candidates.
+ * Includes automatic 429 quota fallback chain: gemini-3.5-flash-lite -> gemini-flash-lite-latest -> gemini-3.1-flash-lite
  */
 export async function getGeminiConfig(): Promise<ResolvedGeminiConfig> {
   const setting = await prisma.systemSetting
@@ -45,10 +56,13 @@ export async function getGeminiConfig(): Promise<ResolvedGeminiConfig> {
     .replace(/^models\//, '')
     .trim();
 
-  // If DB still holds a retired 1.5/2.0/2.5 model, promote directly to env/3.5-flash-lite
+  // Auto-migrate legacy "gemini-3.5" alias or retired 1.5/2.0/2.5 models to gemini-3.5-flash-lite
+  const normalizedDbModel =
+    rawDbModel.toLowerCase() === 'gemini-3.5' ? DEFAULT_GEMINI_MODEL : rawDbModel;
+
   const preferredModel =
-    rawDbModel && !DEPRECATED_GEMINI_PATTERN.test(rawDbModel)
-      ? rawDbModel
+    normalizedDbModel && !DEPRECATED_GEMINI_PATTERN.test(normalizedDbModel)
+      ? normalizedDbModel
       : !DEPRECATED_GEMINI_PATTERN.test(envModel)
       ? envModel
       : DEFAULT_GEMINI_MODEL;
@@ -56,10 +70,9 @@ export async function getGeminiConfig(): Promise<ResolvedGeminiConfig> {
   const candidateModels = [
     preferredModel,
     DEFAULT_GEMINI_MODEL,
-    'gemini-3.5-flash',
+    'gemini-flash-lite-latest',
     'gemini-3.1-flash-lite',
     'gemini-3-flash-preview',
-    'gemini-3.8-flash',
   ].filter(
     (m, idx, arr) =>
       Boolean(m) &&

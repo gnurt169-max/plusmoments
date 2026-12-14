@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { getGeminiConfig } from '@/lib/gemini-config';
+import { getGeminiConfig, isGeminiQuotaOrUnavailableError } from '@/lib/gemini-config';
 import {
   compositeHeroOfferOverlay,
   DEFAULT_HERO_OVERLAY_CONFIG,
@@ -425,7 +425,11 @@ async function callGeminiJson(params: {
       }
 
       if (!res.ok) {
-        lastErr = `${modelName}: ${payload?.error?.message || `HTTP ${res.status}`}`;
+        const msg = payload?.error?.message || `HTTP ${res.status}`;
+        lastErr = `${modelName}: ${msg}`;
+        if (isGeminiQuotaOrUnavailableError(res.status, payload)) {
+          console.warn(`[GEMINI_429_FALLBACK] ${modelName} quota/unavailable (${res.status}), switching to next fallback model...`);
+        }
         continue;
       }
 
