@@ -373,6 +373,7 @@ async function callGeminiJson(params: {
   userPrompt: string;
   responseSchema?: Record<string, any>;
   maxOutputTokens?: number;
+  temperature?: number;
 }) {
   const { setting } = await resolveMetaAdsCredentials();
   const apiKey = (setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || '');
@@ -400,7 +401,7 @@ async function callGeminiJson(params: {
 
     const invoke = async (disableThinking: boolean) => {
       const generationConfig: Record<string, any> = {
-        temperature: 0.65,
+        temperature: params.temperature ?? 0.65,
         maxOutputTokens: params.maxOutputTokens || 2048,
         responseMimeType: 'application/json',
       };
@@ -519,7 +520,12 @@ function extractChunkSummary(file: {
 export async function curateAdPhotosFromKnowledgeChunks(input: {
   objective: AdsObjectiveKey;
   packageId?: string | null;
+  selectedPackageName?: string | null;
+  selectedPackageDescription?: string | null;
+  targetGender?: 'ALL' | 'FEMALE' | 'MALE';
+  targetInterests?: string[];
   customNote?: string | null;
+  excludeMediaIds?: string[];
   limit?: number;
 }): Promise<{
   top4: CuratedAdPhoto[];
@@ -531,7 +537,7 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
     input.packageId
       ? prisma.servicePackage.findUnique({
           where: { id: input.packageId },
-          select: { name: true, category: true, subtitle: true },
+          select: { name: true, category: true, subtitle: true, inclusions: true },
         })
       : Promise.resolve(null),
     prisma.mediaFile.findMany({
@@ -539,19 +545,26 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
         folder: { select: { name: true, slug: true } },
       },
       orderBy: [{ isBestHero: 'desc' }, { aestheticScore: 'desc' }, { isChunked: 'desc' }, { createdAt: 'desc' }],
-      take: 450,
+      take: 500,
     }),
   ]);
 
+  const excludeSet = new Set(
+    (input.excludeMediaIds || []).map((id) => String(id || '').trim()).filter(Boolean)
+  );
+
   const queryRaw = [
-    pkg?.name || '',
+    pkg?.name || input.selectedPackageName || '',
     pkg?.category || '',
-    pkg?.subtitle || '',
+    pkg?.subtitle || input.selectedPackageDescription || '',
+    ...(input.targetInterests || []),
     input.customNote || '',
     input.objective === 'MESSENGER_LEADS'
       ? 'phóng sự cưới cảm xúc lễ đường gia tiên'
       : input.objective === 'WEBSITE_TRAFFIC'
       ? 'bộ sưu tập ngoại cảnh ánh sáng điện ảnh'
+      : input.objective === 'BRAND_AWARENESS'
+      ? 'phóng sự cưới nghệ thuật cảm xúc gia đình'
       : 'đặt lịch chụp ảnh cưới cao cấp',
   ].join(' ');
 
@@ -569,59 +582,68 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
   );
 
   // Filter out non-ad assets & score every photo
-  const scoredPool = allMedia
+  const rawPool = allMedia
     .filter((f) => !isNonAdAsset(f.url, f.name, f.folder?.name || '', allowTextGraphics))
     .map((f) => {
       const chunk = extractChunkSummary(f);
       const haystack = stripVietnameseAccents(
-        `${chunk.title} ${chunk.summary} ${f.folder?.name || ''} ${f.name}`
+        `${chunk.title} ${chunk.summary} ${f.chunkSummary || ''} ${f.folder?.name || ''} ${f.name}`
       );
       let score =
         Boolean(f.isChunked) || f.chunkStatus === 'CHUNKED' || Boolean(f.aiContext) || Boolean(f.aiContextChunk)
           ? 30
           : 10;
 
-      // Prioritize AI-scored Best Hero shots & high aestheticScore for Photo #1 / Hero Cover
-      if (f.isBestHero) score += 60;
-      if (Number(f.aestheticScore || 0) > 0) {
-        score += Math.round(Number(f.aestheticScore) * 0.45);
-      }
+      // Prioritize AI-scored Best Hero shots & high aestheticScore (>= 75)
+      if (f.isBestHero) score += 50;
+      const aes = Number(f.aestheticScore || 0);
+      if (aes >= 75) score += Math.round(aes * 0.45);
+      else if (aes > 0) score += Math.round(aes * 0.2);
 
       // Boost matching campaign keywords
       for (const tok of tokens) {
         if (haystack.includes(tok)) score += 12;
       }
       // Phrase boosts for core wedding concepts
-      if (queryNorm.includes('gia tien') && haystack.includes('gia tien')) score += 35;
-      if (queryNorm.includes('phong su') && (haystack.includes('phong su') || haystack.includes('le duong') || haystack.includes('tiec'))) score += 28;
-      if (queryNorm.includes('pre-wedding') && (haystack.includes('pre-wedding') || haystack.includes('ngoai canh') || haystack.includes('da lat'))) score += 32;
-      if (queryNorm.includes('da lat') && haystack.includes('da lat')) score += 40;
-      if (queryNorm.includes('ao dai') && haystack.includes('ao dai')) score += 25;
+      if (queryNorm.includes('gia tien') && haystack.includes('gia tien')) score += 40;
+      if (queryNorm.includes('phong su') && (haystack.includes('phong su') || haystack.includes('le duong') || haystack.includes('tiec'))) score += 32;
+      if ((queryNorm.includes('pre-wedding') || queryNorm.includes('pre wedding') || queryNorm.includes('ngoai canh')) && (haystack.includes('pre-wedding') || haystack.includes('ngoai canh') || haystack.includes('da lat'))) score += 38;
+      if (queryNorm.includes('da lat') && haystack.includes('da lat')) score += 45;
+      if (queryNorm.includes('ao dai') && haystack.includes('ao dai')) score += 28;
       if (queryNorm.includes('anh sang') && haystack.includes('anh sang')) score += 18;
-      if (haystack.includes('cam xuc') || haystack.includes('nu cuoi') || haystack.includes('hon') || haystack.includes('khoc')) score += 10;
+      if (haystack.includes('cam xuc') || haystack.includes('nu cuoi') || haystack.includes('hon') || haystack.includes('khoc')) score += 12;
 
       return {
         file: f,
         chunk,
         score,
+        // Small jitter so equally relevant folders rotate naturally on re-click
+        sortScore: score + Math.random() * 8,
       };
-    })
-    .sort((a, b) => b.score - a.score);
+    });
 
-  const totalChunkedPool = scoredPool.filter(
-    (s) => s.file.chunkStatus === 'CHUNKED' || Boolean(s.file.aiContext) || Boolean(s.file.aiContextChunk)
+  // Apply excludeMediaIds when enough alternative candidates remain (>= 8)
+  const nonExcluded = rawPool.filter(
+    (item) => !excludeSet.has(item.file.id) && !excludeSet.has(item.file.url)
+  );
+  const scoredPool = (nonExcluded.length >= 8 ? nonExcluded : rawPool).sort(
+    (a, b) => b.sortScore - a.sortScore
+  );
+
+  const totalChunkedPool = rawPool.filter(
+    (s) => Boolean(s.file.isChunked) || s.file.chunkStatus === 'CHUNKED' || Boolean(s.file.aiContext) || Boolean(s.file.aiContextChunk)
   ).length;
 
-  // Diversify top 30 candidates (max 4 per folder) for Gemini AI curation
+  // Diversify 45-55 candidates across many folders (max 3 per folder) so Gemini has rich visual variety
   const folderCounts = new Map<string, number>();
   const candidates: typeof scoredPool = [];
   for (const item of scoredPool) {
     const fKey = item.file.folder?.slug || 'root';
     const count = folderCounts.get(fKey) || 0;
-    if (count >= 4) continue;
+    if (count >= 3) continue;
     folderCounts.set(fKey, count + 1);
     candidates.push(item);
-    if (candidates.length >= 30) break;
+    if (candidates.length >= 50) break;
   }
 
   if (candidates.length === 0) {
@@ -635,16 +657,23 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
     const candidateLines = candidates
       .map(
         (c, idx) =>
-          `${idx + 1}. id="${c.file.id}" | folder="${c.file.folder?.name || 'Root'}" | chunkTitle="${c.chunk.title}" | context="${c.chunk.summary}"`
+          `${idx + 1}. id="${c.file.id}" | folder="${c.file.folder?.name || 'Root'}" | score=${Number(c.file.aestheticScore || 75)}${c.file.isBestHero ? ' [HERO]' : ''} | chunk="${c.chunk.title}" | context="${c.file.chunkSummary || c.chunk.summary}"`
       )
       .join('\n');
 
-    const systemInstruction = `Bạn là Giám đốc Hình ảnh (Creative Director) của PlusMoments — Wedding Pictures & Films.
-Hãy đọc kỹ Knowledge Chunks (mô tả thị giác & cảm xúc) của danh sách ảnh dưới đây và tuyển chọn ra ${targetCount} ảnh xuất sắc nhất, khớp ngữ cảnh chiến dịch quảng cáo Facebook/Instagram nhất:
-- Ảnh #1 BẮT BUỘC là ảnh HERO giàu cảm xúc, ánh sáng đẹp, thu hút ánh nhìn dừng cuộn (scroll-stopper) trên Facebook Feed.
-- Ảnh #2, #3, #4 là 3 ảnh bổ trợ tạo thành bộ lưới 4 ảnh hài hòa (cận cảnh chi tiết, tương tác cặp đôi, không gian lễ/bối cảnh).
-- Ảnh #5 trở đi là các ảnh dự phòng xuất sắc để Admin có thể thay thế nếu muốn.
-- Với mỗi ảnh chọn, viết 1 nhãn ngắn gọn (chunkLabel, 6–12 từ) và 1 câu lý do ngắn gọn (reason) dựa ĐÚNG vào Knowledge Chunk của ảnh đó.`;
+    const systemInstruction = `Bạn là Giám Đốc Nghệ Thuật (Creative Director) của PlusMoments — Wedding Pictures & Films.
+Hãy phân tích ngữ cảnh chiến dịch hiện tại và tuyển chọn từ danh sách ứng viên bên dưới đúng ${targetCount} ID ảnh KHÁC NHAU (4 ảnh đầu tiên là bộ 4 ảnh chính của quảng cáo) tuân thủ 3 QUY TẮC BẮT BUỘC:
+1. KHỚP SÁT NGỮ CẢNH CHIẾN DỊCH:
+   - Nếu chọn gói Pre-Wedding / Ngoại cảnh -> ưu tiên ảnh ngoại cảnh/váy cưới.
+   - Nếu chọn Lễ Gia Tiên -> ưu tiên áo dài/nghi thức gia tiên.
+   - Nếu chọn Phóng sự cưới tổng hợp -> kết hợp hài hòa lễ gia tiên, lễ đường và khoảnh khắc cảm xúc.
+   - Tôn trọng giới tính mục tiêu, sở thích và ghi chú định hướng của Super Admin.
+2. ĐA DẠNG GÓC MÁY & KHOẢNH KHẮC (TUYỆT ĐỐI KHÔNG CHỌN 3–4 ẢNH GIỐNG HỆT NHAU TỪ CÙNG 1 GÓC):
+   - Ảnh #1 (role: HERO): Ảnh toàn cảnh hoặc trung cảnh đắt giá nhất, ánh sáng điện ảnh, biểu cảm rạng rỡ thu hút ánh nhìn ngay 1 giây đầu tiên (scroll-stopper).
+   - Ảnh #2 (role: SUPPORT): Ảnh cận cảnh chi tiết tinh tế (nhẫn cưới, hoa cưới, cái nắm tay, tà váy/áo dài).
+   - Ảnh #3 (role: SUPPORT): Ảnh khoảnh khắc tương tác tự nhiên đầy cảm xúc (nụ cười tự nhiên, ánh mắt cô dâu chú rể hoặc khoảnh khắc xúc động bên gia đình).
+   - Ảnh #4 (role: SUPPORT): Ảnh không gian lễ đường / tiệc cưới hoặc toàn cảnh nghệ thuật sang trọng để khẳng định đẳng cấp ekip.
+3. VIẾT LÝ DO RIÊNG BIỆT CHO TỪNG TẤM (reason — 1 câu sắc gọn, KHÔNG ĐƯỢC LẶP LẠI NHAU): Giải thích rõ vì sao tấm ảnh đó khớp đúng vai trò (#1 HERO / #2 CẬN CẢNH / #3 CẢM XÚC / #4 KHÔNG GIAN) trong chiến dịch này.`;
 
     const responseSchema = {
       type: 'OBJECT',
@@ -666,11 +695,28 @@ Hãy đọc kỹ Knowledge Chunks (mô tả thị giác & cảm xúc) của danh
       required: ['selected'],
     };
 
+    const genderDesc =
+      input.targetGender === 'FEMALE'
+        ? 'Chỉ Nữ (Cô dâu)'
+        : input.targetGender === 'MALE'
+        ? 'Chỉ Nam (Chú rể)'
+        : 'Tất cả (Nam & Nữ)';
+
     const { parsed, model } = await callGeminiJson({
       systemInstruction,
-      userPrompt: `NGỮ CẢNH CHIẾN DỊCH:\n- Mục tiêu: ${input.objective}\n- Gói dịch vụ: ${pkg ? `${pkg.name} (${pkg.category})` : 'Phóng Sự Cưới & Pre-Wedding'}\n- Định hướng Admin: ${input.customNote || 'Cảm xúc tự nhiên, ánh sáng điện ảnh sang trọng'}\n\nKHO ẢNH KNOWLEDGE CHUNKS (${candidates.length} ứng viên):\n${candidateLines}`,
-      responseSchema,
+      temperature: 0.7,
       maxOutputTokens: 2048,
+      userPrompt: `NGỮ CẢNH CHIẾN DỊCH HIỆN TẠI:
+- Mục tiêu: ${input.objective}
+- Gói dịch vụ: ${pkg ? `${pkg.name} (${pkg.category}) — ${pkg.subtitle || ''}` : input.selectedPackageName || 'Phóng Sự Cưới & Pre-Wedding'}
+- Mô tả gói: ${pkg?.inclusions?.slice(0, 220) || input.selectedPackageDescription || 'Tư vấn Concept cưới cao cấp'}
+- Giới tính mục tiêu: ${genderDesc}
+- Sở thích / Nhắm mục tiêu: ${(input.targetInterests || []).join(', ') || 'Chụp ảnh cưới & Phóng sự cưới'}
+- Ghi chú định hướng Admin: ${input.customNote || 'Cảm xúc tự nhiên, ánh sáng điện ảnh sang trọng'}
+
+KHO ẢNH KNOWLEDGE CHUNKS (${candidates.length} ứng viên đa dạng thư mục):
+${candidateLines}`,
+      responseSchema,
     });
 
     const seen = new Set<string>();

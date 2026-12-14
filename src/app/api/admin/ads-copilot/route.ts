@@ -196,7 +196,12 @@ export async function POST(request: Request) {
       const result = await curateAdPhotosFromKnowledgeChunks({
         objective,
         packageId: body.packageId || null,
+        selectedPackageName: body.selectedPackageName || null,
+        selectedPackageDescription: body.selectedPackageDescription || null,
+        targetGender: body.targetGender === 'FEMALE' || body.targetGender === 'MALE' ? body.targetGender : 'ALL',
+        targetInterests: Array.isArray(body.targetInterests) ? body.targetInterests.map(String) : [],
         customNote: body.customNote || null,
+        excludeMediaIds: Array.isArray(body.excludeMediaIds) ? body.excludeMediaIds.map(String) : [],
         limit: 12,
       });
       return NextResponse.json({
@@ -228,6 +233,13 @@ export async function POST(request: Request) {
         const curated = await curateAdPhotosFromKnowledgeChunks({
           objective,
           packageId: body.packageId || null,
+          selectedPackageName: body.selectedPackageName || null,
+          selectedPackageDescription: body.selectedPackageDescription || null,
+          targetGender: body.targeting?.gender,
+          targetInterests: [
+            ...(Array.isArray(body.targeting?.demographics) ? body.targeting.demographics : []),
+            ...(Array.isArray(body.targeting?.interests) ? body.targeting.interests : []),
+          ],
           customNote: body.customNote || null,
           limit: 10,
         });

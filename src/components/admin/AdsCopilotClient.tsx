@@ -431,8 +431,17 @@ export function AdsCopilotClient() {
 
   const handleCurateMedia = async (): Promise<string[] | void> => {
     setCuratingMedia(true);
-    setBanner(null);
+    setBanner({
+      type: 'info',
+      text: 'Gemini AI đang đọc Knowledge Chunks & phân tích bối cảnh chiến dịch để chọn 4 khung hình đa dạng góc máy...',
+    });
     try {
+      const selectedPkg = packages.find((p) => p.id === selectedPackageId) || null;
+      const excludeMediaIds = [
+        ...activeCuratedPhotos.map((c) => c.id),
+        ...selectedImages,
+      ].filter(Boolean);
+
       const res = await fetch('/api/admin/ads-copilot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -440,7 +449,12 @@ export function AdsCopilotClient() {
           action: 'curate_media',
           objective,
           packageId: selectedPackageId || null,
+          selectedPackageName: selectedPkg?.name || null,
+          selectedPackageDescription: selectedPkg?.subtitle || null,
+          targetGender,
+          targetInterests: [...targetDemographics, ...targetInterests, ...targetBehaviors],
           customNote,
+          excludeMediaIds,
         }),
       });
       const data = await res.json();
@@ -455,9 +469,41 @@ export function AdsCopilotClient() {
       setActiveCuratedPhotos(top4);
       setSelectedImages(top4Urls);
       if (activeDraft && top4Urls.length > 0) {
+        let updatedVariantA = activeDraft.variantA;
+        let updatedVariantB = activeDraft.variantB;
+        try {
+          const regenRes = await fetch('/api/admin/ads-copilot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'regenerate_carousel_cards',
+              objective: activeDraft.objective,
+              campaignName: activeDraft.name,
+              primaryText:
+                previewVariant === 'A'
+                  ? activeDraft.variantA.primaryText
+                  : activeDraft.variantB.primaryText,
+              imageUrls: top4Urls,
+              curatedPhotos: top4,
+            }),
+          });
+          const regenData = await regenRes.json();
+          if (regenRes.ok && regenData.success && Array.isArray(regenData.carouselCards)) {
+            if (previewVariant === 'A') {
+              updatedVariantA = { ...updatedVariantA, carouselCards: regenData.carouselCards };
+            } else {
+              updatedVariantB = { ...updatedVariantB, carouselCards: regenData.carouselCards };
+            }
+          }
+        } catch {
+          // non-fatal
+        }
+
         setActiveDraft({
           ...activeDraft,
           imageUrls: top4Urls,
+          variantA: updatedVariantA,
+          variantB: updatedVariantB,
           targeting: {
             ...activeDraft.targeting,
             curatedPhotos: top4,
@@ -1931,14 +1977,17 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                     </div>
                     {(activeCuratedPhotos.length > 0 || (activeDraft?.targeting?.curatedPhotos?.length ?? 0) > 0) && (
                       <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1 text-[11px] text-[#57534E]">
-                        {(activeCuratedPhotos.length > 0 ? activeCuratedPhotos : activeDraft?.targeting?.curatedPhotos || []).slice(0, 4).map((c, idx) => (
-                          <p key={c.id || idx} className="truncate">
-                            <span className="font-mono text-[10px] font-semibold text-[#A68256]">
-                              {idx === 0 ? '#1 HERO' : `#${idx + 1}`}:
-                            </span>{' '}
-                            <strong className="text-[#161412]">{c.chunkLabel}</strong> — {c.reason}
-                          </p>
-                        ))}
+                        {(activeCuratedPhotos.length > 0 ? activeCuratedPhotos : activeDraft?.targeting?.curatedPhotos || []).slice(0, 4).map((c, idx) => {
+                          const roleLabels = ['#1 HERO', '#2 CẬN CẢNH', '#3 CẢM XÚC', '#4 KHÔNG GIAN'];
+                          return (
+                            <p key={c.id || idx} className="leading-snug">
+                              <span className="font-mono text-[10px] font-semibold text-[#A68256]">
+                                {roleLabels[idx] || `#${idx + 1}`}:
+                              </span>{' '}
+                              <strong className="text-[#161412]">{c.chunkLabel}</strong> — {c.reason}
+                            </p>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
