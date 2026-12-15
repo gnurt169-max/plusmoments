@@ -140,18 +140,62 @@ export function enforcePlusMomentsBrandFooter(
 }
 
 /**
- * Matches up to `limit` context-appropriate photos from MediaFile Knowledge Chunks
- * for a Blog SEO Auto-Share post (preventing red áo dài Gia Tiên photos from leaking into Studio/Lighting posts).
+ * Album-Cohesive & Context-Matched Dynamic Photo Selection (3 to 8 photos):
+ * 1. Scores all chunked WEBP MediaFiles for semantic relevance (0..1) + aestheticScore.
+ * 2. Excludes folders/URLs used in Today's Queue and the last 10 ScheduledSocialPosts.
+ * 3. Groups by same folderId / couple shoot (Album Cohesion First) and picks the highest-scoring folder.
+ * 4. Dynamically selects 3–8 qualifying photos (relevanceScore >= 0.72 & aestheticScore >= 75)
+ *    ordered as #1–#2 Hero shots + #3–#8 narrative progression (no hardcoded 4-photo limit).
  */
 export async function matchContextImagesFromKnowledgeChunks(params: {
   title: string;
   category?: string;
   keywords?: string[];
-  limit?: number;
+  minPhotos?: number;
+  maxPhotos?: number;
   excludeUrls?: string[];
-}): Promise<{ urls: string[]; chunkNotes: string[] }> {
-  const limit = params.limit ?? 4;
-  const excludeSet = new Set((params.excludeUrls || []).map((u) => u.trim()).filter(Boolean));
+  excludeSourceNames?: string[];
+  excludePostId?: string;
+}): Promise<{
+  urls: string[];
+  chunkNotes: string[];
+  albumOrFolderName: string;
+  folderId: string | null;
+}> {
+  const minPhotos = params.minPhotos ?? 3;
+  const maxPhotos = params.maxPhotos ?? 8;
+
+  const recentPosts = await prisma.scheduledSocialPost
+    .findMany({
+      where: params.excludePostId ? { id: { not: params.excludePostId } } : undefined,
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: { imageUrls: true, albumTitle: true, chunksUsed: true },
+    })
+    .catch(() => []);
+
+  const excludeUrlSet = new Set<string>(
+    (params.excludeUrls || []).map((u) => u.trim()).filter(Boolean)
+  );
+  const excludeFolderNameSet = new Set<string>(
+    (params.excludeSourceNames || []).map((n) => n.trim().toLowerCase()).filter(Boolean)
+  );
+
+  for (const rp of recentPosts) {
+    for (const u of rp.imageUrls || []) {
+      if (u) excludeUrlSet.add(u.trim());
+    }
+    const srcTag = (rp.chunksUsed || []).find((c) => c.startsWith('__ALBUM_SOURCE__:'));
+    if (srcTag) {
+      excludeFolderNameSet.add(srcTag.replace('__ALBUM_SOURCE__:', '').trim().toLowerCase());
+    }
+    if (rp.albumTitle) {
+      excludeFolderNameSet.add(
+        rp.albumTitle.replace(/^\[Blog SEO\]\s*/i, '').trim().toLowerCase()
+      );
+    }
+  }
+
   const queryText = `${params.title} ${params.category || ''} ${(params.keywords || []).join(' ')}`
     .toLowerCase()
     .normalize('NFD')
@@ -195,9 +239,13 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
         NOT: [{ url: { contains: 'invitation-' } }],
       },
       orderBy: [{ isBestHero: 'desc' }, { aestheticScore: 'desc' }, { createdAt: 'desc' }],
-      take: 140,
+      take: 350,
       select: {
         url: true,
+        width: true,
+        height: true,
+        folderId: true,
+        folder: { select: { id: true, name: true } },
         chunkTitle: true,
         chunkGroup: true,
         chunkSummary: true,
@@ -208,24 +256,44 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
     })
     .catch(() => []);
 
-  const scored = candidates
-    .filter((item) => Boolean(item.url) && !excludeSet.has(item.url))
+  interface ScoredMediaItem {
+    url: string;
+    folderId: string | null;
+    folderName: string;
+    note: string;
+    relevanceScore: number;
+    aestheticScore: number;
+    isBestHero: boolean;
+    heroSuitability: number;
+    combinedScore: number;
+  }
+
+  const scoredItems: ScoredMediaItem[] = candidates
+    .filter((item) => Boolean(item.url) && !excludeUrlSet.has(item.url))
     .map((item) => {
-      const metaRaw = `${item.chunkTitle || ''} ${item.chunkGroup || ''} ${item.chunkSummary || ''} ${
-        item.aiContext || ''
-      }`;
+      const folderName = (
+        item.folder?.name ||
+        item.chunkGroup ||
+        item.chunkTitle ||
+        'PlusMoments Studio'
+      ).trim();
+
+      const metaRaw = `${folderName} ${item.chunkTitle || ''} ${item.chunkGroup || ''} ${
+        item.chunkSummary || ''
+      } ${item.aiContext || ''}`;
       const metaNorm = metaRaw
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
 
-      let score = (item.aestheticScore || 50) * 0.25 + (item.isBestHero ? 15 : 0);
-
+      let relevance = 0.52;
+      let tokenHits = 0;
       for (const tok of topicTokens) {
         if (metaNorm.includes(tok)) {
-          score += 18;
+          tokenHits += 1;
         }
       }
+      relevance += Math.min(0.28, tokenHits * 0.09);
 
       const imgIsGiaTien =
         metaNorm.includes('gia tien') ||
@@ -245,44 +313,150 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
         metaNorm.includes('san vuon');
 
       if (!topicIsGiaTien && imgIsGiaTien) {
-        score -= 45;
+        relevance -= 0.42;
       }
       if (topicIsStudioOrDress && imgIsStudioOrDress) {
-        score += 35;
+        relevance += 0.24;
       }
       if (topicIsOutdoor && imgIsOutdoor) {
-        score += 30;
+        relevance += 0.22;
       }
+      if (topicIsGiaTien && imgIsGiaTien) {
+        relevance += 0.24;
+      }
+
+      const clampedRelevance = Math.max(0.05, Math.min(1, relevance));
+      const aesthetic = Number(item.aestheticScore || 68);
+      const w = item.width || 0;
+      const h = item.height || 0;
+      const ratio = w > 0 && h > 0 ? w / h : 1;
+      const heroSuitability =
+        (item.isBestHero ? 30 : 0) +
+        aesthetic * 0.4 +
+        (ratio >= 1.15 && ratio <= 1.85 ? 20 : ratio >= 0.75 && ratio <= 1.15 ? 10 : 0);
 
       return {
         url: item.url,
+        folderId: item.folderId || null,
+        folderName,
         note: (item.chunkSummary || item.aiContext || item.chunkTitle || '').trim(),
-        group: (item.chunkGroup || item.chunkTitle || '').trim(),
-        score,
+        relevanceScore: clampedRelevance,
+        aestheticScore: aesthetic,
+        isBestHero: Boolean(item.isBestHero),
+        heroSuitability,
+        combinedScore: clampedRelevance * 70 + (aesthetic / 100) * 30 + (item.isBestHero ? 8 : 0),
       };
-    })
-    .sort((a, b) => b.score - a.score);
+    });
 
-  const picked: typeof scored = [];
-  const usedGroups = new Set<string>();
-  for (const item of scored) {
-    if (picked.length >= limit) break;
-    if (item.group && usedGroups.has(item.group) && picked.length < limit - 1) {
-      continue;
+  // Group by folderId (or normalized folderName) for Album Cohesion First
+  const clusterMap = new Map<
+    string,
+    {
+      clusterKey: string;
+      folderId: string | null;
+      folderName: string;
+      items: ScoredMediaItem[];
+      clusterScore: number;
     }
-    picked.push(item);
-    if (item.group) usedGroups.add(item.group);
-  }
-  for (const item of scored) {
-    if (picked.length >= limit) break;
-    if (!picked.some((p) => p.url === item.url)) {
-      picked.push(item);
+  >();
+
+  for (const item of scoredItems) {
+    const key = item.folderId || item.folderName.toLowerCase();
+    const existingCluster = clusterMap.get(key);
+    if (existingCluster) {
+      existingCluster.items.push(item);
+    } else {
+      clusterMap.set(key, {
+        clusterKey: key,
+        folderId: item.folderId,
+        folderName: item.folderName,
+        items: [item],
+        clusterScore: 0,
+      });
     }
   }
+
+  const allClusters = Array.from(clusterMap.values()).map((cluster) => {
+    cluster.items.sort((a, b) => b.combinedScore - a.combinedScore);
+    const topSlice = cluster.items.slice(0, maxPhotos);
+    const avgRelevance =
+      topSlice.reduce((s, it) => s + it.relevanceScore, 0) / Math.max(1, topSlice.length);
+    const avgAesthetic =
+      topSlice.reduce((s, it) => s + it.aestheticScore, 0) / Math.max(1, topSlice.length);
+    const qualifyingCount = cluster.items.filter(
+      (it) => it.relevanceScore >= 0.72 && it.aestheticScore >= 75
+    ).length;
+    const cohesionBonus = cluster.items.length >= minPhotos ? 18 : 0;
+    const recentlyUsedPenalty = excludeFolderNameSet.has(cluster.folderName.toLowerCase())
+      ? -40
+      : 0;
+
+    return {
+      ...cluster,
+      clusterScore:
+        avgRelevance * 65 +
+        (avgAesthetic / 100) * 25 +
+        Math.min(12, qualifyingCount * 2) +
+        cohesionBonus +
+        recentlyUsedPenalty,
+    };
+  });
+
+  allClusters.sort((a, b) => b.clusterScore - a.clusterScore);
+  const winningCluster = allClusters[0];
+
+  if (!winningCluster || winningCluster.items.length === 0) {
+    return {
+      urls: [],
+      chunkNotes: [],
+      albumOrFolderName: 'PlusMoments Editorial',
+      folderId: null,
+    };
+  }
+
+  // Dynamic 3–8 photo selection inside the winning cluster
+  const strictQualifying = winningCluster.items.filter(
+    (it) => it.relevanceScore >= 0.72 && it.aestheticScore >= 75
+  );
+
+  let selected: ScoredMediaItem[] = strictQualifying.slice(0, maxPhotos);
+
+  // If fewer than minPhotos passed the strict threshold, top up from the SAME cluster first
+  if (selected.length < minPhotos) {
+    for (const item of winningCluster.items) {
+      if (selected.length >= Math.min(maxPhotos, Math.max(minPhotos, Math.min(5, winningCluster.items.length)))) {
+        break;
+      }
+      if (!selected.some((s) => s.url === item.url)) {
+        selected.push(item);
+      }
+    }
+  }
+
+  // Only if the entire winning cluster had < 3 images total, supplement from next closest cluster
+  if (selected.length < minPhotos) {
+    for (const nextCluster of allClusters.slice(1)) {
+      for (const item of nextCluster.items) {
+        if (selected.length >= minPhotos) break;
+        if (!selected.some((s) => s.url === item.url)) {
+          selected.push(item);
+        }
+      }
+      if (selected.length >= minPhotos) break;
+    }
+  }
+
+  // Order #1–#2 Hero shots first, then #3–#8 narrative progression
+  const heroSorted = [...selected].sort((a, b) => b.heroSuitability - a.heroSuitability);
+  const topTwo = heroSorted.slice(0, 2);
+  const rest = selected.filter((it) => !topTwo.some((t) => t.url === it.url));
+  const orderedFinal = [...topTwo, ...rest].slice(0, maxPhotos);
 
   return {
-    urls: picked.map((p) => p.url),
-    chunkNotes: picked.map((p) => p.note).filter(Boolean),
+    urls: orderedFinal.map((it) => it.url),
+    chunkNotes: orderedFinal.map((it) => it.note).filter(Boolean),
+    albumOrFolderName: winningCluster.folderName,
+    folderId: winningCluster.folderId,
   };
 }
 
@@ -2068,6 +2242,7 @@ export async function generateBlogToSocialPostWithGemini(params: {
   scheduledFor?: Date;
   excludePostId?: string;
   excludeImageUrls?: string[];
+  excludeSourceNames?: string[];
   refreshPhotos?: boolean;
 }): Promise<{
   caption: string;
@@ -2075,6 +2250,7 @@ export async function generateBlogToSocialPostWithGemini(params: {
   usedFallback: boolean;
   angleLabel: string;
   imageUrls: string[];
+  albumOrFolderName: string;
 }> {
   const setting = await prisma.systemSetting.findUnique({ where: { id: 'default' } });
   const effectiveHotline =
@@ -2099,18 +2275,23 @@ export async function generateBlogToSocialPostWithGemini(params: {
 
   let effectiveImageUrls = (params.imageUrls || []).filter(Boolean);
   let chunkNotes: string[] = [];
+  let albumOrFolderName = 'PlusMoments Editorial';
 
   if (params.refreshPhotos || effectiveImageUrls.length === 0) {
     const matched = await matchContextImagesFromKnowledgeChunks({
       title: params.title,
       category: params.category,
       keywords: params.keywords,
-      limit: 4,
+      minPhotos: 3,
+      maxPhotos: 8,
       excludeUrls: params.excludeImageUrls,
+      excludeSourceNames: params.excludeSourceNames,
+      excludePostId: params.excludePostId,
     });
     if (matched.urls.length > 0) {
       effectiveImageUrls = matched.urls;
       chunkNotes = matched.chunkNotes;
+      albumOrFolderName = matched.albumOrFolderName;
     }
   }
 
@@ -2118,13 +2299,19 @@ export async function generateBlogToSocialPostWithGemini(params: {
     const mediaChunks = await prisma.mediaFile
       .findMany({
         where: { url: { in: effectiveImageUrls } },
-        select: { chunkSummary: true, aiContext: true },
-        take: 4,
+        select: {
+          chunkSummary: true,
+          aiContext: true,
+          folder: { select: { name: true } },
+        },
+        take: 8,
       })
       .catch(() => []);
     chunkNotes = mediaChunks
       .map((m) => (m.chunkSummary || m.aiContext || '').trim())
       .filter(Boolean);
+    const firstFolder = mediaChunks.find((m) => m.folder?.name)?.folder?.name;
+    if (firstFolder) albumOrFolderName = firstFolder;
   }
 
   const systemInstruction = `Bạn là Creative Copywriter & Art Director của PlusMoments — Wedding Pictures & Films (${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}).
@@ -2256,6 +2443,7 @@ CHỈ TRẢ VỀ JSON HỢP LỆ (KHÔNG BỌC MARKDOWN):
     usedFallback,
     angleLabel: angle.label,
     imageUrls: effectiveImageUrls,
+    albumOrFolderName,
   };
 }
 
@@ -2275,6 +2463,7 @@ export async function generateEditorialFanpagePost(params: {
   scheduledFor?: Date;
   excludePostId?: string;
   excludeImageUrls?: string[];
+  excludeSourceNames?: string[];
   refreshPhotos?: boolean;
 }): Promise<{
   caption: string;
@@ -2282,6 +2471,7 @@ export async function generateEditorialFanpagePost(params: {
   usedFallback: boolean;
   angleLabel: string;
   imageUrls: string[];
+  albumOrFolderName: string;
 }>;
 export async function generateEditorialFanpagePost(params: {
   sourceType: 'ALBUM' | 'MEDIA';
@@ -2356,21 +2546,35 @@ export async function rewriteSingleSocialPostById(
     (options?.excludeImageUrls &&
       options.excludeImageUrls.some((u) => existing.imageUrls.includes(u)));
 
+  const prevSource = (existing.chunksUsed || [])
+    .find((c) => c.startsWith('__ALBUM_SOURCE__:'))
+    ?.replace('__ALBUM_SOURCE__:', '')
+    .trim();
+
   const regenerated = await generateEditorialFanpagePost({
     sourceType: 'BLOG',
     title: blog?.title || cleanTitle || 'Cẩm Nang Cưới PlusMoments',
     summary: blog?.summary || '',
     content: blog?.content || existing.caption,
     category: blog?.category || 'Cẩm Nang Cưới',
-    keywords: blog?.keywords || existing.chunksUsed || [],
+    keywords: blog?.keywords || (existing.chunksUsed || []).filter((c) => !c.startsWith('__ALBUM_SOURCE__:')),
     url: blogUrl,
     imageUrls: shouldRefreshPhotos ? undefined : existing.imageUrls,
     slotIndex: existing.slotIndex,
     scheduledFor: existing.scheduledFor,
     excludePostId: existing.id,
-    excludeImageUrls: options?.excludeImageUrls,
+    excludeImageUrls: options?.excludeImageUrls || (options?.refreshPhotos ? existing.imageUrls : undefined),
+    excludeSourceNames: options?.refreshPhotos && prevSource ? [prevSource] : undefined,
     refreshPhotos: shouldRefreshPhotos,
   });
+
+  const cleanTopicChunks = (existing.chunksUsed || [])
+    .filter((c) => !c.startsWith('__ALBUM_SOURCE__:'))
+    .slice(0, 3);
+  const nextChunksUsed = [
+    `__ALBUM_SOURCE__:${regenerated.albumOrFolderName}`,
+    ...cleanTopicChunks,
+  ];
 
   return prisma.scheduledSocialPost.update({
     where: { id: existing.id },
@@ -2379,6 +2583,7 @@ export async function rewriteSingleSocialPostById(
       firstComment: regenerated.firstComment,
       imageUrls:
         regenerated.imageUrls.length > 0 ? regenerated.imageUrls : existing.imageUrls,
+      chunksUsed: nextChunksUsed,
       styleLabel: `Blog SEO • ${regenerated.angleLabel}`,
     },
   });

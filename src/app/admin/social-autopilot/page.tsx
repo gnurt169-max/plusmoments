@@ -1472,7 +1472,7 @@ export default function AdminSocialAutopilotPage() {
                     <div className="lg:col-span-5 space-y-3">
                       <div className="flex items-center justify-between text-[11px] text-stone-500">
                         <span className="font-semibold text-stone-700">
-                          Lưới 5 ảnh đầu Facebook ({post.imageUrls.length} ảnh đã chọn)
+                          Lưới 5 ảnh đầu Facebook ({post.imageUrls.length} ảnh đã chọn theo Chunks)
                         </span>
                         <span className="font-mono text-[10px] text-stone-400">
                           #1–#2 Bìa chính • #3–#5 Lưới dưới
@@ -1556,7 +1556,13 @@ export default function AdminSocialAutopilotPage() {
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 text-[11px] font-medium border border-stone-200">
                           <BookOpen className="w-3 h-3 text-amber-600" />
-                          Khớp {post.chunksUsed?.length || 0} Knowledge Chunks
+                          ✦ Bộ:{' '}
+                          {(post.chunksUsed || [])
+                            .find((c) => c.startsWith('__ALBUM_SOURCE__:'))
+                            ?.replace('__ALBUM_SOURCE__:', '') ||
+                            post.albumTitle?.replace(/^\[Blog SEO\]\s*/i, '') ||
+                            'PlusMoments Editorial'}{' '}
+                          • Khớp {post.imageUrls.length} ảnh theo ngữ cảnh
                         </span>
                         {post.styleLabel && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 text-[11px] font-medium border border-amber-200">

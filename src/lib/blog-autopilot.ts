@@ -1019,7 +1019,7 @@ ${photoBlocks[3] || ''}`,
         });
         const shareImages = Array.from(
           new Set([coverPhoto.url, ...inlinePhotos.map((p) => p.url)].filter(Boolean))
-        ).slice(0, 4);
+        );
         const generatedSocial = await generateBlogToSocialPostWithGemini({
           title: created.title,
           summary: created.summary,
@@ -1047,7 +1047,11 @@ ${photoBlocks[3] || ''}`,
             caption: socialCaption,
             firstComment: socialFirstComment,
             imageUrls: finalShareImages,
-            chunksUsed: [created.category, ...finalKeywords.slice(0, 3)],
+            chunksUsed: [
+              `__ALBUM_SOURCE__:${generatedSocial.albumOrFolderName}`,
+              created.category,
+              ...finalKeywords.slice(0, 3),
+            ],
             styleLabel: `Blog SEO • ${generatedSocial.angleLabel}`,
             status: 'READY',
             triggerSource: 'CRON',
