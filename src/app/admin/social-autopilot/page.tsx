@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import ChunkMatchInspector from '@/components/admin/ChunkMatchInspector';
+import type { ChunkMatchProofItem } from '@/lib/media-usage-guard';
 import {
   Sparkles,
   Clock,
@@ -61,6 +63,7 @@ interface ScheduledSocialPost {
   firstComment?: string | null;
   imageUrls: string[];
   chunksUsed: string[];
+  chunkMatchProof?: ChunkMatchProofItem[] | null;
   styleLabel: string | null;
   status: 'READY' | 'PUBLISHED' | 'FAILED' | string;
   fbPostId: string | null;
@@ -1571,6 +1574,7 @@ export default function AdminSocialAutopilotPage() {
                           </span>
                         )}
                       </div>
+                      <ChunkMatchInspector proofs={post.chunkMatchProof} />
                     </div>
 
                     {/* CAPTION EDITOR & ACTIONS (7 COLS) */}

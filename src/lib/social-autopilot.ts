@@ -4,6 +4,12 @@ import {
   extractGeminiJson,
 } from '@/lib/gemini-config';
 import {
+  buildChunkMatchProofForUrls,
+  getHardExcludedMedia,
+  markMediaFilesUsed,
+  releaseMediaFilesUsed,
+} from '@/lib/media-usage-guard';
+import {
   AI_CLICHE_BLACKLIST,
   assembleFacebookFirstComment,
   buildFacebookFirstComment,
@@ -165,18 +171,23 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
   const minPhotos = params.minPhotos ?? 3;
   const maxPhotos = params.maxPhotos ?? 8;
 
-  const recentPosts = await prisma.scheduledSocialPost
-    .findMany({
-      where: params.excludePostId ? { id: { not: params.excludePostId } } : undefined,
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-      select: { imageUrls: true, albumTitle: true, chunksUsed: true },
-    })
-    .catch(() => []);
+  const [recentPosts, hardExcluded] = await Promise.all([
+    prisma.scheduledSocialPost
+      .findMany({
+        where: params.excludePostId ? { id: { not: params.excludePostId } } : undefined,
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { imageUrls: true, albumTitle: true, chunksUsed: true },
+      })
+      .catch(() => []),
+    getHardExcludedMedia(),
+  ]);
 
-  const excludeUrlSet = new Set<string>(
-    (params.excludeUrls || []).map((u) => u.trim()).filter(Boolean)
-  );
+  const excludeIdSet = new Set<string>(hardExcluded.hardExcludedIds);
+  const excludeUrlSet = new Set<string>([
+    ...Array.from(hardExcluded.hardExcludedUrls),
+    ...(params.excludeUrls || []).map((u) => u.trim()).filter(Boolean),
+  ]);
   const excludeFolderNameSet = new Set<string>(
     (params.excludeSourceNames || []).map((n) => n.trim().toLowerCase()).filter(Boolean)
   );
@@ -238,9 +249,15 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
         isChunked: true,
         NOT: [{ url: { contains: 'invitation-' } }],
       },
-      orderBy: [{ isBestHero: 'desc' }, { aestheticScore: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [
+        { usedInPostCount: 'asc' },
+        { isBestHero: 'desc' },
+        { aestheticScore: 'desc' },
+        { createdAt: 'desc' },
+      ],
       take: 350,
       select: {
+        id: true,
         url: true,
         width: true,
         height: true,
@@ -252,6 +269,8 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
         aiContext: true,
         aestheticScore: true,
         isBestHero: true,
+        usedInPostCount: true,
+        lastUsedInPostAt: true,
       },
     })
     .catch(() => []);
@@ -268,8 +287,24 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
     combinedScore: number;
   }
 
-  const scoredItems: ScoredMediaItem[] = candidates
-    .filter((item) => Boolean(item.url) && !excludeUrlSet.has(item.url))
+  const nonExcludedCandidates = candidates.filter(
+    (item) => Boolean(item.url) && !excludeIdSet.has(item.id) && !excludeUrlSet.has(item.url)
+  );
+  const activePool =
+    nonExcludedCandidates.length >= minPhotos
+      ? nonExcludedCandidates
+      : [...candidates]
+          .filter((item) => Boolean(item.url))
+          .sort((a, b) => {
+            if (a.usedInPostCount !== b.usedInPostCount) {
+              return a.usedInPostCount - b.usedInPostCount;
+            }
+            const ta = a.lastUsedInPostAt ? a.lastUsedInPostAt.getTime() : 0;
+            const tb = b.lastUsedInPostAt ? b.lastUsedInPostAt.getTime() : 0;
+            return ta - tb;
+          });
+
+  const scoredItems: ScoredMediaItem[] = activePool
     .map((item) => {
       const folderName = (
         item.folder?.name ||
@@ -1293,7 +1328,8 @@ export async function generateSingleAutoPost(
     throw new Error('Chưa có Album nào được xuất bản trong hệ thống để tạo bài tự động.');
   }
 
-  const usedImageSet = new Set<string>();
+  const hardExcluded = await getHardExcludedMedia();
+  const usedImageSet = new Set<string>(hardExcluded.hardExcludedUrls);
   recentPosts.forEach((p) => {
     if (options?.existingPostId && p.id === options.existingPostId) return;
     (p.imageUrls || []).forEach((u) => usedImageSet.add(u));
@@ -1615,8 +1651,27 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
     generatedFirstComment = `${generatedFirstComment.trim()}\n${targetAlbumUrl}`;
   }
 
-  // 7. Save or Update ScheduledSocialPost in PostgreSQL
+  const chunkMatchProof = await buildChunkMatchProofForUrls({
+    urls: chosenImageUrls,
+    contextTitle: selectedAlbum.title,
+    contextBody: generatedCaption,
+    keywords: [selectedAlbum.concept, selectedAlbum.location],
+  });
+
+  // 7. Save or Update ScheduledSocialPost in PostgreSQL + persist media usage tracking
   if (options?.existingPostId) {
+    const prevPost = await prisma.scheduledSocialPost
+      .findUnique({
+        where: { id: options.existingPostId },
+        select: { imageUrls: true },
+      })
+      .catch(() => null);
+    if (prevPost?.imageUrls && !options?.keepExistingImages) {
+      await releaseMediaFilesUsed(prevPost.imageUrls);
+    }
+    if (!options?.keepExistingImages) {
+      await markMediaFilesUsed(chosenImageUrls);
+    }
     return await prisma.scheduledSocialPost.update({
       where: { id: options.existingPostId },
       data: {
@@ -1627,12 +1682,15 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
         firstComment: generatedFirstComment,
         imageUrls: chosenImageUrls,
         chunksUsed: sampledChunks,
+        chunkMatchProof: chunkMatchProof as any,
         styleLabel: editorialStyle.label,
         status: 'READY',
         errorMessage: null,
       },
     });
   }
+
+  await markMediaFilesUsed(chosenImageUrls);
 
   return await prisma.scheduledSocialPost.create({
     data: {
@@ -1645,6 +1703,7 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
       firstComment: generatedFirstComment,
       imageUrls: chosenImageUrls,
       chunksUsed: sampledChunks,
+      chunkMatchProof: chunkMatchProof as any,
       styleLabel: editorialStyle.label,
       status: 'READY',
     },
@@ -2576,14 +2635,29 @@ export async function rewriteSingleSocialPostById(
     ...cleanTopicChunks,
   ];
 
+  const nextImageUrls =
+    regenerated.imageUrls.length > 0 ? regenerated.imageUrls : existing.imageUrls;
+
+  if (shouldRefreshPhotos && regenerated.imageUrls.length > 0) {
+    await releaseMediaFilesUsed(existing.imageUrls || []);
+    await markMediaFilesUsed(nextImageUrls);
+  }
+
+  const chunkMatchProof = await buildChunkMatchProofForUrls({
+    urls: nextImageUrls,
+    contextTitle: blog?.title || cleanTitle || 'Cẩm Nang Cưới PlusMoments',
+    contextBody: regenerated.caption,
+    keywords: blog?.keywords || cleanTopicChunks,
+  });
+
   return prisma.scheduledSocialPost.update({
     where: { id: existing.id },
     data: {
       caption: regenerated.caption,
       firstComment: regenerated.firstComment,
-      imageUrls:
-        regenerated.imageUrls.length > 0 ? regenerated.imageUrls : existing.imageUrls,
+      imageUrls: nextImageUrls,
       chunksUsed: nextChunksUsed,
+      chunkMatchProof: chunkMatchProof as any,
       styleLabel: `Blog SEO • ${regenerated.angleLabel}`,
     },
   });

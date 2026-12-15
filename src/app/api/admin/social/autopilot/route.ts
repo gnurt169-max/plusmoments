@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import { isCorruptedFirstComment, sanitizeSocialText } from '@/lib/facebook-editorial-engine';
+import { buildChunkMatchProofForUrls } from '@/lib/media-usage-guard';
 import {
   buildVietnamScheduledDate,
   generateSingleAutoPost,
@@ -71,29 +72,53 @@ export async function GET(request: Request) {
       : statusWhere;
 
     const enrichPostsWithAlbums = async <
-      T extends { albumId: string | null; albumSlug: string | null; albumTitle: string | null }
+      T extends {
+        albumId: string | null;
+        albumSlug: string | null;
+        albumTitle: string | null;
+        caption?: string;
+        imageUrls?: string[];
+        chunksUsed?: string[];
+        chunkMatchProof?: any;
+      }
     >(
       posts: T[]
     ): Promise<T[]> => {
       const albumIds = Array.from(
         new Set(posts.map((p) => p.albumId).filter((id): id is string => Boolean(id)))
       );
-      if (albumIds.length === 0) return posts;
-      const albums = await prisma.album.findMany({
-        where: { id: { in: albumIds } },
-        select: { id: true, slug: true, title: true },
-      });
+      const albums =
+        albumIds.length > 0
+          ? await prisma.album.findMany({
+              where: { id: { in: albumIds } },
+              select: { id: true, slug: true, title: true },
+            })
+          : [];
       const albumMap = new Map(albums.map((a) => [a.id, { slug: a.slug, title: a.title }]));
-      return posts.map((p) => {
-        if (!p.albumId) return p;
-        const matched = albumMap.get(p.albumId);
-        if (!matched) return p;
-        return {
-          ...p,
-          albumSlug: matched.slug || p.albumSlug,
-          albumTitle: p.albumTitle || matched.title,
-        };
-      });
+
+      return Promise.all(
+        posts.map(async (p) => {
+          const matched = p.albumId ? albumMap.get(p.albumId) : null;
+          const resolvedTitle = matched ? p.albumTitle || matched.title : p.albumTitle;
+          let proof = Array.isArray(p.chunkMatchProof) && p.chunkMatchProof.length > 0
+            ? p.chunkMatchProof
+            : null;
+          if (!proof && Array.isArray(p.imageUrls) && p.imageUrls.length > 0) {
+            proof = await buildChunkMatchProofForUrls({
+              urls: p.imageUrls,
+              contextTitle: (resolvedTitle || 'PlusMoments').replace(/^\[Blog SEO\]\s*/i, ''),
+              contextBody: p.caption || '',
+              keywords: (p.chunksUsed || []).filter((c) => !c.startsWith('__ALBUM_SOURCE__:')),
+            });
+          }
+          return {
+            ...p,
+            albumSlug: matched?.slug || p.albumSlug,
+            albumTitle: resolvedTitle,
+            chunkMatchProof: proof,
+          };
+        })
+      );
     };
 
     const [

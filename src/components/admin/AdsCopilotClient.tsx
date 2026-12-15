@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import ChunkMatchInspector from '@/components/admin/ChunkMatchInspector';
+import type { ChunkMatchProofItem } from '@/lib/media-usage-guard';
 import {
   Megaphone,
   Sparkles,
@@ -303,6 +305,7 @@ export function AdsCopilotClient() {
   const [curatingMedia, setCuratingMedia] = useState(false);
   const [aiCuratedSuggestions, setAiCuratedSuggestions] = useState<AiCuratedMediaItem[]>([]);
   const [activeCuratedPhotos, setActiveCuratedPhotos] = useState<AiCuratedMediaItem[]>([]);
+  const [chunkMatchProof, setChunkMatchProof] = useState<ChunkMatchProofItem[]>([]);
   const [generatingPlan, setGeneratingPlan] = useState(false);
 
   // Builder Step 2 & 3 state
@@ -467,6 +470,9 @@ export function AdsCopilotClient() {
 
       setAiCuratedSuggestions(suggestions);
       setActiveCuratedPhotos(top4);
+      if (Array.isArray(data.chunkMatchProof)) {
+        setChunkMatchProof(data.chunkMatchProof);
+      }
       setSelectedImages(top4Urls);
       if (activeDraft && top4Urls.length > 0) {
         let updatedVariantA = activeDraft.variantA;
@@ -648,6 +654,9 @@ export function AdsCopilotClient() {
       }
       if (Array.isArray(data.curatedPhotos) && data.curatedPhotos.length > 0) {
         setActiveCuratedPhotos(data.curatedPhotos);
+      }
+      if (Array.isArray(data.chunkMatchProof)) {
+        setChunkMatchProof(data.chunkMatchProof);
       }
       setDrafts((prev) => [data.draft, ...prev.filter((d) => d.id !== data.draft.id)]);
       setPreviewVariant('A');
@@ -1990,6 +1999,7 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                         })}
                       </div>
                     )}
+                    <ChunkMatchInspector proofs={chunkMatchProof} compact />
                   </div>
                 ) : (
                   <button

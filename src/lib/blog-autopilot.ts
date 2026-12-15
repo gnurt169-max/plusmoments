@@ -7,6 +7,10 @@ import {
   WeightedChunkItem,
 } from '@/lib/facebook-editorial-engine';
 import {
+  buildChunkMatchProofForUrls,
+  markMediaFilesUsed,
+} from '@/lib/media-usage-guard';
+import {
   buildVietnamScheduledDate,
   findNextAvailableSocialSlot,
   generateBlogToSocialPostWithGemini,
@@ -1037,6 +1041,14 @@ ${photoBlocks[3] || ''}`,
         const finalShareImages =
           generatedSocial.imageUrls.length > 0 ? generatedSocial.imageUrls : shareImages;
 
+        const chunkMatchProof = await buildChunkMatchProofForUrls({
+          urls: finalShareImages,
+          contextTitle: created.title,
+          contextBody: socialCaption,
+          keywords: finalKeywords,
+        });
+        await markMediaFilesUsed(finalShareImages);
+
         const queued = await prisma.scheduledSocialPost.create({
           data: {
             albumId: null,
@@ -1052,6 +1064,7 @@ ${photoBlocks[3] || ''}`,
               created.category,
               ...finalKeywords.slice(0, 3),
             ],
+            chunkMatchProof: chunkMatchProof as any,
             styleLabel: `Blog SEO • ${generatedSocial.angleLabel}`,
             status: 'READY',
             triggerSource: 'CRON',
