@@ -182,6 +182,7 @@ export default function AdminSocialAutopilotPage() {
   const [generatingToday, setGeneratingToday] = useState(false);
   const [rebalancingToday, setRebalancingToday] = useState(false);
   const [rewritingPending, setRewritingPending] = useState(false);
+  const [rewritingToday, setRewritingToday] = useState(false);
   const [busyPostAction, setBusyPostAction] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -457,6 +458,28 @@ export default function AdminSocialAutopilotPage() {
       showBanner('error', err?.message || 'Lỗi khi AI viết lại các bài chờ đăng.');
     } finally {
       setRewritingPending(false);
+    }
+  };
+
+  const handleRewriteTodayPosts = async () => {
+    setRewritingToday(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/social/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rewrite_today_posts' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể viết lại các bài hôm nay.');
+      }
+      showBanner('success', data.message || 'Đã viết lại cả 3 bài hôm nay!');
+      await fetchData();
+    } catch (err: any) {
+      showBanner('error', err?.message || 'Lỗi khi AI viết lại các bài hôm nay.');
+    } finally {
+      setRewritingToday(false);
     }
   };
 
@@ -1294,6 +1317,23 @@ export default function AdminSocialAutopilotPage() {
                 Xem trước bố cục lưới 5 ảnh Facebook, chỉnh sửa nội dung, tải gói ZIP chuẩn thứ tự 01–08 hoặc đăng trực tiếp lên Fanpage.
               </p>
             </div>
+            {todayPosts.length > 0 && (
+              <button
+                type="button"
+                onClick={handleRewriteTodayPosts}
+                disabled={rewritingToday || loading}
+                className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-200 border border-amber-500/40 text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {rewritingToday ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Đang viết lại cả {todayPosts.length} bài...</span>
+                  </>
+                ) : (
+                  <span>✦ Viết Lại Cả {todayPosts.length === 3 ? '3' : todayPosts.length} Bài Hôm Nay</span>
+                )}
+              </button>
+            )}
           </div>
 
         {loading ? (

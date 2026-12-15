@@ -1029,9 +1029,13 @@ ${photoBlocks[3] || ''}`,
           url: publicUrl,
           imageUrls: shareImages,
           slotIndex: nextSlot.slotIndex,
+          scheduledFor: nextSlot.scheduledFor,
+          refreshPhotos: true,
         });
         const socialCaption = stripLinksFromFacebookCaption(generatedSocial.caption);
         const socialFirstComment = generatedSocial.firstComment;
+        const finalShareImages =
+          generatedSocial.imageUrls.length > 0 ? generatedSocial.imageUrls : shareImages;
 
         const queued = await prisma.scheduledSocialPost.create({
           data: {
@@ -1042,7 +1046,7 @@ ${photoBlocks[3] || ''}`,
             scheduledFor: nextSlot.scheduledFor,
             caption: socialCaption,
             firstComment: socialFirstComment,
-            imageUrls: shareImages,
+            imageUrls: finalShareImages,
             chunksUsed: [created.category, ...finalKeywords.slice(0, 3)],
             styleLabel: `Blog SEO • ${generatedSocial.angleLabel}`,
             status: 'READY',

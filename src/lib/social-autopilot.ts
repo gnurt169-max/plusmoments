@@ -95,26 +95,248 @@ function stripEditorialMarkdown(raw: string): string {
     .trim();
 }
 
-export async function buildAntiRepetitionSocialContext(excludePostId?: string): Promise<{
-  recentHooks: string[];
-  recentClosings: string[];
-  promptBlock: string;
-  nextAngleIndex: number;
-}> {
-  const recent = await prisma.scheduledSocialPost
+/**
+ * Normalizes accidental lowercase output from AI:
+ * - Capitalizes the first character of the caption & paragraphs if lowercase
+ * - Strips any mangled/lowercase footer & trailing hashtags
+ * - Appends the canonical CamelCase PlusMoments brand footer + hashtags
+ */
+export function enforcePlusMomentsBrandFooter(
+  rawCaption: string,
+  address: string,
+  hotline: string,
+  hashtags: string
+): string {
+  const cleanedLines = String(rawCaption || '')
+    .split('\n')
+    .map((l) => l.trimEnd());
+
+  // Strip trailing footer / hashtag lines at the bottom so we never duplicate or leave lowercase signatures
+  while (cleanedLines.length > 0) {
+    const last = cleanedLines[cleanedLines.length - 1].trim();
+    if (
+      !last ||
+      /^#[^\s]+(?:\s+#[^\s]+)*$/i.test(last) ||
+      /plusmoments\s*[—\-–]\s*wedding/i.test(last) ||
+      (/zalo/i.test(last) && /cao thắng|hồ chí minh|tp\.hcm|0\d{8,}/i.test(last))
+    ) {
+      cleanedLines.pop();
+    } else {
+      break;
+    }
+  }
+
+  let body = cleanedLines.join('\n').trim();
+  // Fix accidental lowercase start of caption or paragraph
+  body = body.replace(/(^|\n\n)([a-zà-ỹ])/gu, (_, sep, ch) => `${sep}${ch.toUpperCase()}`);
+
+  const safeTags = hashtags
+    .split(/\s+/)
+    .filter((t) => t.startsWith('#'))
+    .slice(0, 4)
+    .join(' ') || '#PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM #HauteCoutureWedding';
+
+  return `${body}\n\nPlusMoments — Wedding Pictures & Films\n${address} • Zalo/Hotline: ${hotline}\n${safeTags}`.trim();
+}
+
+/**
+ * Matches up to `limit` context-appropriate photos from MediaFile Knowledge Chunks
+ * for a Blog SEO Auto-Share post (preventing red áo dài Gia Tiên photos from leaking into Studio/Lighting posts).
+ */
+export async function matchContextImagesFromKnowledgeChunks(params: {
+  title: string;
+  category?: string;
+  keywords?: string[];
+  limit?: number;
+  excludeUrls?: string[];
+}): Promise<{ urls: string[]; chunkNotes: string[] }> {
+  const limit = params.limit ?? 4;
+  const excludeSet = new Set((params.excludeUrls || []).map((u) => u.trim()).filter(Boolean));
+  const queryText = `${params.title} ${params.category || ''} ${(params.keywords || []).join(' ')}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const topicIsGiaTien =
+    queryText.includes('gia tien') ||
+    queryText.includes('ao dai') ||
+    queryText.includes('be trap') ||
+    queryText.includes('mam qua') ||
+    queryText.includes('ruoc dau');
+
+  const topicIsStudioOrDress =
+    queryText.includes('studio') ||
+    queryText.includes('phong tron') ||
+    queryText.includes('vay cuoi') ||
+    queryText.includes('vai') ||
+    queryText.includes('phoi mau') ||
+    queryText.includes('anh sang');
+
+  const topicIsOutdoor =
+    queryText.includes('ngoai canh') ||
+    queryText.includes('da lat') ||
+    queryText.includes('hoang hon') ||
+    queryText.includes('bo canh') ||
+    queryText.includes('pre-wedding');
+
+  const topicTokens = Array.from(
+    new Set(
+      queryText
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 3 && !['cuoi', 'chup', 'anh', 'cach', 'cho', 'voi', 'cua'].includes(t))
+    )
+  );
+
+  const candidates = await prisma.mediaFile
     .findMany({
       where: {
-        status: { in: ['PUBLISHED', 'SCHEDULED', 'READY', 'DRAFT'] },
-        ...(excludePostId ? { id: { not: excludePostId } } : {}),
+        format: 'WEBP',
+        isChunked: true,
+        NOT: [{ url: { contains: 'invitation-' } }],
       },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-      select: { caption: true, styleLabel: true },
+      orderBy: [{ isBestHero: 'desc' }, { aestheticScore: 'desc' }, { createdAt: 'desc' }],
+      take: 140,
+      select: {
+        url: true,
+        chunkTitle: true,
+        chunkGroup: true,
+        chunkSummary: true,
+        aiContext: true,
+        aestheticScore: true,
+        isBestHero: true,
+      },
     })
     .catch(() => []);
 
+  const scored = candidates
+    .filter((item) => Boolean(item.url) && !excludeSet.has(item.url))
+    .map((item) => {
+      const metaRaw = `${item.chunkTitle || ''} ${item.chunkGroup || ''} ${item.chunkSummary || ''} ${
+        item.aiContext || ''
+      }`;
+      const metaNorm = metaRaw
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+      let score = (item.aestheticScore || 50) * 0.25 + (item.isBestHero ? 15 : 0);
+
+      for (const tok of topicTokens) {
+        if (metaNorm.includes(tok)) {
+          score += 18;
+        }
+      }
+
+      const imgIsGiaTien =
+        metaNorm.includes('gia tien') ||
+        metaNorm.includes('ao dai do') ||
+        metaNorm.includes('be trap') ||
+        metaNorm.includes('mam qua');
+      const imgIsStudioOrDress =
+        metaNorm.includes('studio') ||
+        metaNorm.includes('vay cuoi') ||
+        metaNorm.includes('phong tron') ||
+        metaNorm.includes('soire') ||
+        metaNorm.includes('vest');
+      const imgIsOutdoor =
+        metaNorm.includes('ngoai canh') ||
+        metaNorm.includes('hoang hon') ||
+        metaNorm.includes('nang') ||
+        metaNorm.includes('san vuon');
+
+      if (!topicIsGiaTien && imgIsGiaTien) {
+        score -= 45;
+      }
+      if (topicIsStudioOrDress && imgIsStudioOrDress) {
+        score += 35;
+      }
+      if (topicIsOutdoor && imgIsOutdoor) {
+        score += 30;
+      }
+
+      return {
+        url: item.url,
+        note: (item.chunkSummary || item.aiContext || item.chunkTitle || '').trim(),
+        group: (item.chunkGroup || item.chunkTitle || '').trim(),
+        score,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const picked: typeof scored = [];
+  const usedGroups = new Set<string>();
+  for (const item of scored) {
+    if (picked.length >= limit) break;
+    if (item.group && usedGroups.has(item.group) && picked.length < limit - 1) {
+      continue;
+    }
+    picked.push(item);
+    if (item.group) usedGroups.add(item.group);
+  }
+  for (const item of scored) {
+    if (picked.length >= limit) break;
+    if (!picked.some((p) => p.url === item.url)) {
+      picked.push(item);
+    }
+  }
+
+  return {
+    urls: picked.map((p) => p.url),
+    chunkNotes: picked.map((p) => p.note).filter(Boolean),
+  };
+}
+
+export async function buildAntiRepetitionSocialContext(
+  excludePostId?: string,
+  scheduledFor?: Date
+): Promise<{
+  recentHooks: string[];
+  recentClosings: string[];
+  todaySiblingHooks: string[];
+  promptBlock: string;
+  nextAngleIndex: number;
+}> {
+  const dayBounds = scheduledFor ? getVietnamDayBounds(scheduledFor) : null;
+
+  const [recent, todaySiblings] = await Promise.all([
+    prisma.scheduledSocialPost
+      .findMany({
+        where: {
+          status: { in: ['PUBLISHED', 'SCHEDULED', 'READY', 'DRAFT'] },
+          ...(excludePostId ? { id: { not: excludePostId } } : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: { caption: true, styleLabel: true },
+      })
+      .catch(() => []),
+    dayBounds
+      ? prisma.scheduledSocialPost
+          .findMany({
+            where: {
+              scheduledFor: { gte: dayBounds.startUtc, lte: dayBounds.endUtc },
+              ...(excludePostId ? { id: { not: excludePostId } } : {}),
+            },
+            orderBy: { slotIndex: 'asc' },
+            select: { slotIndex: true, albumTitle: true, caption: true },
+          })
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
   const recentHooks: string[] = [];
   const recentClosings: string[] = [];
+  const todaySiblingHooks: string[] = [];
+
+  for (const sib of todaySiblings) {
+    const firstLine = String(sib.caption || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .find(Boolean);
+    if (firstLine) {
+      todaySiblingHooks.push(`Bài #${sib.slotIndex} (${sib.albumTitle || 'Social'}): "${firstLine.slice(0, 140)}"`);
+    }
+  }
 
   for (const item of recent) {
     const lines = String(item.caption || '')
@@ -138,11 +360,16 @@ export async function buildAntiRepetitionSocialContext(excludePostId?: string): 
   }
 
   const promptBlock =
-    recentHooks.length > 0 || recentClosings.length > 0
-      ? `\n=== BỘ NHỚ CHỐNG LẶP (${recent.length} BÀI GẦN NHẤT — TUYỆT ĐỐI KHÔNG VIẾT TRÙNG CẤU TRÚC) ===\n` +
+    todaySiblingHooks.length > 0 || recentHooks.length > 0 || recentClosings.length > 0
+      ? `\n=== BỘ NHỚ CHỐNG LẶP (${recent.length} BÀI GẦN NHẤT & HÀNG ĐỢI TRONG NGÀY — BẮT BUỘC KHÁC BIỆT HOÀN TOÀN) ===\n` +
+        (todaySiblingHooks.length > 0
+          ? `Các bài KHÁC đang nằm trong Hàng Đợi Hôm Nay (CẤM trùng phong cách mở đầu, nhịp điệu hoặc câu hỏi kết bài):\n${todaySiblingHooks
+              .map((s) => `  - ${s}`)
+              .join('\n')}\n`
+          : '') +
         (recentHooks.length > 0
           ? `Các câu mở đầu vừa dùng gần đây (CẤM dùng lại motif/từ mở đầu tương tự):\n${recentHooks
-              .map((h, i) => `  - "${h}"`)
+              .map((h) => `  - "${h}"`)
               .join('\n')}\n`
           : '') +
         (recentClosings.length > 0
@@ -155,8 +382,9 @@ export async function buildAntiRepetitionSocialContext(excludePostId?: string): 
   return {
     recentHooks,
     recentClosings,
+    todaySiblingHooks,
     promptBlock,
-    nextAngleIndex: recent.length % FIVE_EDITORIAL_ANGLES.length,
+    nextAngleIndex: (recent.length + todaySiblings.length) % FIVE_EDITORIAL_ANGLES.length,
   };
 }
 
@@ -1052,7 +1280,7 @@ export async function generateSingleAutoPost(
   const effectiveAddress =
     setting?.studioAddress?.trim() || setting?.address?.trim() || '32/35 Cao Thắng, Q.3, TP.HCM';
 
-  const antiRepetition = await buildAntiRepetitionSocialContext();
+  const antiRepetition = await buildAntiRepetitionSocialContext(options?.existingPostId, scheduledFor);
   const rotatedAngle =
     FIVE_EDITORIAL_ANGLES[(antiRepetition.nextAngleIndex + slotIndex) % FIVE_EDITORIAL_ANGLES.length];
   const diverseTags = pickDiverseHashtags(`${selectedAlbum.slug}-${slotIndex}`, selectedAlbum.concept);
@@ -1102,10 +1330,10 @@ ${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).j
 ${antiRepetition.promptBlock}
 
 === BỐ CỤC CAPTION FACEBOOK CHUẨN VIRAL STORYTELLING (120 – 170 TỪ, ZERO-LINK) ===
-1. Dòng Hook mở đầu (1–2 câu tự nhiên, viết chữ thường tinh tế theo đúng góc độ "${rotatedAngle.label}" và "${editorialStyle.shortName}" để người xem bấm "Xem thêm").
+1. Dòng Hook mở đầu (1–2 câu tự nhiên, viết chuẩn chính tả tiếng Việt, viết hoa đầu câu & tên riêng, theo đúng góc độ "${rotatedAngle.label}" và "${editorialStyle.shortName}" — chỉ KHÔNG viết hoa toàn bộ tiêu đề kiểu "TIÊU ĐỀ...").
 2. 2–3 đoạn ngắn thoáng mắt (mỗi đoạn 2–3 câu) kể lại cảm xúc thật của ${selectedAlbum.coupleNames} hoặc không khí buổi chụp, tuyệt đối không viết gạch đầu dòng thông số.
-3. Kết thân bài bằng đúng 1 câu hỏi mở nhẹ nhàng khơi gợi bình luận hoặc tag người thương / hội bạn thân (KHÁC HẲN các bài gần đây).
-4. Chân bài tối giản đúng 2 dòng + 3–4 hashtag gọn gàng (KHÔNG có "---", KHÔNG có URL):
+3. Kết thân bài bằng đúng 1 câu hỏi mở nhẹ nhàng khơi gợi bình luận hoặc tag người thương / hội bạn thân (KHÁC HẲN các bài gần đây & các bài khác trong hôm nay).
+4. Chân bài tối giản đúng 2 dòng + 3–4 hashtag viết CamelCase chuẩn (KHÔNG có "---", KHÔNG có URL):
 PlusMoments — Wedding Pictures & Films
 ${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}
 ${diverseTags}
@@ -1188,6 +1416,13 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
       seed: slotIndex + antiRepetition.recentHooks.length,
     });
   }
+
+  generatedCaption = enforcePlusMomentsBrandFooter(
+    generatedCaption,
+    effectiveAddress,
+    effectiveHotline,
+    diverseTags
+  );
 
   // Strictly sanitize JSON fragments, truncated endings & enforce Zero-Link In Caption
   generatedCaption = sanitizeSocialText(generatedCaption);
@@ -1830,12 +2065,16 @@ export async function generateBlogToSocialPostWithGemini(params: {
   url: string;
   imageUrls?: string[];
   slotIndex?: number;
+  scheduledFor?: Date;
   excludePostId?: string;
+  excludeImageUrls?: string[];
+  refreshPhotos?: boolean;
 }): Promise<{
   caption: string;
   firstComment: string;
   usedFallback: boolean;
   angleLabel: string;
+  imageUrls: string[];
 }> {
   const setting = await prisma.systemSetting.findUnique({ where: { id: 'default' } });
   const effectiveHotline =
@@ -1845,28 +2084,48 @@ export async function generateBlogToSocialPostWithGemini(params: {
     setting?.address?.trim() ||
     '32/35 Cao Thắng, Phường Bàn Cờ, TP. Hồ Chí Minh';
 
-  const antiRepetition = await buildAntiRepetitionSocialContext(params.excludePostId);
+  const antiRepetition = await buildAntiRepetitionSocialContext(
+    params.excludePostId,
+    params.scheduledFor
+  );
   const slotIdx = params.slotIndex || 1;
+  const slotMood = SLOT_THEMES[slotIdx] || SLOT_THEMES[1];
   const angle =
     FIVE_EDITORIAL_ANGLES[(antiRepetition.nextAngleIndex + slotIdx) % FIVE_EDITORIAL_ANGLES.length];
-  const diverseTags = pickDiverseHashtags(`${params.title}-${params.category}`, params.category);
+  const diverseTags = pickDiverseHashtags(`${params.title}-${params.category}-${slotIdx}`, params.category);
 
   const cleanBody = stripEditorialMarkdown(params.content || '');
   const bodyExcerpt = cleanBody.slice(0, 1800) || stripEditorialMarkdown(params.summary || '');
 
-  const mediaChunks =
-    params.imageUrls && params.imageUrls.length > 0
-      ? await prisma.mediaFile
-          .findMany({
-            where: { url: { in: params.imageUrls } },
-            select: { chunkSummary: true, aiContext: true },
-            take: 4,
-          })
-          .catch(() => [])
-      : [];
-  const chunkNotes = mediaChunks
-    .map((m) => (m.chunkSummary || m.aiContext || '').trim())
-    .filter(Boolean);
+  let effectiveImageUrls = (params.imageUrls || []).filter(Boolean);
+  let chunkNotes: string[] = [];
+
+  if (params.refreshPhotos || effectiveImageUrls.length === 0) {
+    const matched = await matchContextImagesFromKnowledgeChunks({
+      title: params.title,
+      category: params.category,
+      keywords: params.keywords,
+      limit: 4,
+      excludeUrls: params.excludeImageUrls,
+    });
+    if (matched.urls.length > 0) {
+      effectiveImageUrls = matched.urls;
+      chunkNotes = matched.chunkNotes;
+    }
+  }
+
+  if (chunkNotes.length === 0 && effectiveImageUrls.length > 0) {
+    const mediaChunks = await prisma.mediaFile
+      .findMany({
+        where: { url: { in: effectiveImageUrls } },
+        select: { chunkSummary: true, aiContext: true },
+        take: 4,
+      })
+      .catch(() => []);
+    chunkNotes = mediaChunks
+      .map((m) => (m.chunkSummary || m.aiContext || '').trim())
+      .filter(Boolean);
+  }
 
   const systemInstruction = `Bạn là Creative Copywriter & Art Director của PlusMoments — Wedding Pictures & Films (${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}).
 Nhiệm vụ của bạn là chuyển thể một bài Cẩm Nang Cưới chuyên sâu trên website thành bài viết Fanpage Facebook tự nhiên, sâu sắc, thu hút tương tác thật (Zero-Link trong caption).
@@ -1879,7 +2138,8 @@ QUY TẮC CẤM TUYỆT ĐỐI:
 5. BLACKLIST SÁO NGỮ CẤM:
 ${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}`;
 
-  const userPrompt = `=== GÓC ĐỘ BIÊN TẬP XOAY VÒNG BẮT BUỘC ===
+  const userPrompt = `=== KHUNG GIỜ & GÓC ĐỘ BIÊN TẬP XOAY VÒNG BẮT BUỘC ===
+- Khung giờ: Bài #${slotIdx} — ${slotMood.label} (${slotMood.angle})
 - Phong cách: ${angle.label}
 - Hướng dẫn triển khai: ${angle.guide}
 
@@ -1897,10 +2157,10 @@ ${
 }${antiRepetition.promptBlock}
 
 === BỐ CỤC CAPTION FACEBOOK CHUẨN (120 – 170 TỪ, ZERO-LINK) ===
-1. Hook mở đầu (1–2 câu viết chữ thường tinh tế theo đúng góc độ "${angle.label}").
+1. Hook mở đầu (1–2 câu viết chuẩn chính tả tiếng Việt, viết hoa đầu câu & tên riêng, theo đúng góc độ "${angle.label}" — chỉ KHÔNG viết hoa toàn bộ tiêu đề kiểu "TIÊU ĐỀ...").
 2. 2–3 đoạn ngắn thoáng mắt chia sẻ insight / mẹo thực chiến từ nội dung bài viết (viết tự nhiên, không copy y nguyên summary).
-3. 1 câu hỏi mở hoặc lời gợi ý tương tác tự nhiên (KHÁC HẲN các bài gần đây).
-4. Chân bài đúng 2 dòng + 3–4 hashtag gọn gàng:
+3. 1 câu hỏi mở hoặc lời gợi ý tương tác tự nhiên (KHÁC HẲN các bài gần đây & các bài khác trong hôm nay).
+4. Chân bài đúng 2 dòng + 3–4 hashtag viết CamelCase chuẩn:
 PlusMoments — Wedding Pictures & Films
 ${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}
 ${diverseTags}
@@ -1983,11 +2243,205 @@ CHỈ TRẢ VỀ JSON HỢP LỆ (KHÔNG BỌC MARKDOWN):
     );
   }
 
+  caption = enforcePlusMomentsBrandFooter(
+    caption,
+    effectiveAddress,
+    effectiveHotline,
+    diverseTags
+  );
+
   return {
     caption,
     firstComment,
     usedFallback,
     angleLabel: angle.label,
+    imageUrls: effectiveImageUrls,
+  };
+}
+
+/**
+ * Unified editorial generator entry point for Blog SEO Auto-Share, Album, and Media sources.
+ */
+export async function generateEditorialFanpagePost(params: {
+  sourceType: 'BLOG';
+  title: string;
+  summary?: string | null;
+  content: string;
+  category: string;
+  keywords?: string[];
+  url: string;
+  imageUrls?: string[];
+  slotIndex?: number;
+  scheduledFor?: Date;
+  excludePostId?: string;
+  excludeImageUrls?: string[];
+  refreshPhotos?: boolean;
+}): Promise<{
+  caption: string;
+  firstComment: string;
+  usedFallback: boolean;
+  angleLabel: string;
+  imageUrls: string[];
+}>;
+export async function generateEditorialFanpagePost(params: {
+  sourceType: 'ALBUM' | 'MEDIA';
+  slotIndex: number;
+  scheduledFor: Date;
+  existingPostId?: string;
+  forceAlbumId?: string | null;
+  keepExistingImages?: string[];
+  excludeChunks?: string[];
+}): Promise<Awaited<ReturnType<typeof generateSingleAutoPost>>>;
+export async function generateEditorialFanpagePost(params: any): Promise<any> {
+  if (params.sourceType === 'BLOG') {
+    return generateBlogToSocialPostWithGemini(params);
+  }
+  return generateSingleAutoPost(params.slotIndex, params.scheduledFor, {
+    existingPostId: params.existingPostId,
+    forceAlbumId: params.forceAlbumId,
+    keepExistingImages: params.keepExistingImages,
+    excludeChunks: params.excludeChunks,
+  });
+}
+
+/**
+ * Rewrites a single ScheduledSocialPost cleanly (supports BOTH Blog SEO Auto-Share and Album posts).
+ */
+export async function rewriteSingleSocialPostById(
+  postId: string,
+  options?: { refreshPhotos?: boolean; excludeImageUrls?: string[] }
+) {
+  const existing = await prisma.scheduledSocialPost.findUnique({ where: { id: postId } });
+  if (!existing) {
+    throw new Error('Không tìm thấy bài đăng.');
+  }
+
+  const isBlogPost =
+    !existing.albumId ||
+    (existing.albumTitle || '').startsWith('[Blog SEO]') ||
+    (existing.styleLabel || '').includes('Blog SEO');
+
+  if (!isBlogPost) {
+    return generateSingleAutoPost(existing.slotIndex, existing.scheduledFor, {
+      existingPostId: existing.id,
+      forceAlbumId: options?.refreshPhotos ? null : existing.albumId,
+      keepExistingImages: options?.refreshPhotos ? undefined : existing.imageUrls,
+      excludeChunks: existing.chunksUsed || [],
+    });
+  }
+
+  const setting = await prisma.systemSetting.findUnique({ where: { id: 'default' } });
+  const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
+  const cleanTitle = (existing.albumTitle || '').replace(/^\[Blog SEO\]\s*/i, '').trim();
+
+  const blog = cleanTitle
+    ? await prisma.blogPost.findFirst({
+        where: { title: cleanTitle },
+        select: {
+          title: true,
+          slug: true,
+          summary: true,
+          content: true,
+          category: true,
+          keywords: true,
+        },
+      })
+    : null;
+
+  const blogUrl = blog ? `${baseUrl}/blog/${blog.slug}` : `${baseUrl}/blog`;
+  const shouldRefreshPhotos =
+    Boolean(options?.refreshPhotos) ||
+    !existing.imageUrls ||
+    existing.imageUrls.length === 0 ||
+    (options?.excludeImageUrls &&
+      options.excludeImageUrls.some((u) => existing.imageUrls.includes(u)));
+
+  const regenerated = await generateEditorialFanpagePost({
+    sourceType: 'BLOG',
+    title: blog?.title || cleanTitle || 'Cẩm Nang Cưới PlusMoments',
+    summary: blog?.summary || '',
+    content: blog?.content || existing.caption,
+    category: blog?.category || 'Cẩm Nang Cưới',
+    keywords: blog?.keywords || existing.chunksUsed || [],
+    url: blogUrl,
+    imageUrls: shouldRefreshPhotos ? undefined : existing.imageUrls,
+    slotIndex: existing.slotIndex,
+    scheduledFor: existing.scheduledFor,
+    excludePostId: existing.id,
+    excludeImageUrls: options?.excludeImageUrls,
+    refreshPhotos: shouldRefreshPhotos,
+  });
+
+  return prisma.scheduledSocialPost.update({
+    where: { id: existing.id },
+    data: {
+      caption: regenerated.caption,
+      firstComment: regenerated.firstComment,
+      imageUrls:
+        regenerated.imageUrls.length > 0 ? regenerated.imageUrls : existing.imageUrls,
+      styleLabel: `Blog SEO • ${regenerated.angleLabel}`,
+    },
+  });
+}
+
+/**
+ * Rewrites all posts currently in Today's Queue (Vietnam timezone) sequentially,
+ * ensuring distinct editorial angles, zero repetitive templates, and non-overlapping
+ * context-matched photos across Blog SEO Auto-Share items.
+ */
+export async function rewriteTodaySocialPosts(): Promise<{
+  totalFound: number;
+  rewrittenCount: number;
+  failedCount: number;
+  posts: any[];
+}> {
+  const { startUtc, endUtc } = getVietnamDayBounds();
+  const todayPosts = await prisma.scheduledSocialPost.findMany({
+    where: {
+      scheduledFor: { gte: startUtc, lte: endUtc },
+    },
+    orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
+  });
+
+  let rewrittenCount = 0;
+  let failedCount = 0;
+  const usedBlogImageUrls: string[] = [];
+
+  for (const post of todayPosts) {
+    if (post.status === 'PUBLISHED') continue;
+    try {
+      const isBlogPost =
+        !post.albumId ||
+        (post.albumTitle || '').startsWith('[Blog SEO]') ||
+        (post.styleLabel || '').includes('Blog SEO');
+
+      const updated = await rewriteSingleSocialPostById(post.id, {
+        refreshPhotos: isBlogPost,
+        excludeImageUrls: isBlogPost ? [...usedBlogImageUrls] : undefined,
+      });
+
+      if (isBlogPost && Array.isArray(updated.imageUrls)) {
+        usedBlogImageUrls.push(...updated.imageUrls);
+      }
+      rewrittenCount += 1;
+    } catch (err: any) {
+      console.error(`[REWRITE_TODAY_ERR] Post ${post.id}:`, err?.message || err);
+      failedCount += 1;
+    }
+  }
+
+  const refreshedPosts = await prisma.scheduledSocialPost.findMany({
+    where: {
+      scheduledFor: { gte: startUtc, lte: endUtc },
+    },
+    orderBy: [{ slotIndex: 'asc' }, { scheduledFor: 'asc' }],
+  });
+
+  return {
+    totalFound: todayPosts.length,
+    rewrittenCount,
+    failedCount,
+    posts: refreshedPosts,
   };
 }
 

@@ -53,6 +53,8 @@ export const AI_CLICHE_BLACKLIST: string[] = [
   'Chạm đến trái tim người xem',
   'Gửi cô dâu và chú rể',
   'ngày hôm ấy',
+  'Hy vọng những gợi ý',
+  'Hy vọng những chia sẻ',
 ];
 
 /**
