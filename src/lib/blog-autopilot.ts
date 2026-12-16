@@ -7,6 +7,10 @@ import {
   WeightedChunkItem,
 } from '@/lib/facebook-editorial-engine';
 import {
+  buildChunkMatchProofForUrls,
+  markMediaFilesUsed,
+} from '@/lib/media-usage-guard';
+import {
   buildVietnamScheduledDate,
   findNextAvailableSocialSlot,
   generateBlogToSocialPostWithGemini,
@@ -1019,7 +1023,7 @@ ${photoBlocks[3] || ''}`,
         });
         const shareImages = Array.from(
           new Set([coverPhoto.url, ...inlinePhotos.map((p) => p.url)].filter(Boolean))
-        ).slice(0, 4);
+        );
         const generatedSocial = await generateBlogToSocialPostWithGemini({
           title: created.title,
           summary: created.summary,
@@ -1029,9 +1033,21 @@ ${photoBlocks[3] || ''}`,
           url: publicUrl,
           imageUrls: shareImages,
           slotIndex: nextSlot.slotIndex,
+          scheduledFor: nextSlot.scheduledFor,
+          refreshPhotos: true,
         });
         const socialCaption = stripLinksFromFacebookCaption(generatedSocial.caption);
         const socialFirstComment = generatedSocial.firstComment;
+        const finalShareImages =
+          generatedSocial.imageUrls.length > 0 ? generatedSocial.imageUrls : shareImages;
+
+        const chunkMatchProof = await buildChunkMatchProofForUrls({
+          urls: finalShareImages,
+          contextTitle: created.title,
+          contextBody: socialCaption,
+          keywords: finalKeywords,
+        });
+        await markMediaFilesUsed(finalShareImages);
 
         const queued = await prisma.scheduledSocialPost.create({
           data: {
@@ -1042,8 +1058,13 @@ ${photoBlocks[3] || ''}`,
             scheduledFor: nextSlot.scheduledFor,
             caption: socialCaption,
             firstComment: socialFirstComment,
-            imageUrls: shareImages,
-            chunksUsed: [created.category, ...finalKeywords.slice(0, 3)],
+            imageUrls: finalShareImages,
+            chunksUsed: [
+              `__ALBUM_SOURCE__:${generatedSocial.albumOrFolderName}`,
+              created.category,
+              ...finalKeywords.slice(0, 3),
+            ],
+            chunkMatchProof: chunkMatchProof as any,
             styleLabel: `Blog SEO • ${generatedSocial.angleLabel}`,
             status: 'READY',
             triggerSource: 'CRON',

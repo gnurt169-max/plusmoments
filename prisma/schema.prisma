@@ -546,8 +546,10 @@ model MediaFile {
   chunkSummary    String?      @db.Text // Tóm tắt ngữ cảnh 3 lớp (Bối cảnh, Cảm xúc, Ánh sáng)
   semanticChunks  Json?        // { settingCeremony, emotionMoment, lightingComposition, semanticTags: [] }
   aestheticScore  Int          @default(0) // Thang điểm thẩm mỹ & thu hút 1-100
-  isBestHero      Boolean      @default(false) // Cờ Ảnh Đẹp Nhất / Hero Shot cho Ads & Auto-Post
-  pineconeSynced  Boolean      @default(false) // Đã đồng bộ vector lên Pinecone
+  isBestHero       Boolean      @default(false) // Cờ Ảnh Đẹp Nhất / Hero Shot cho Ads & Auto-Post
+  pineconeSynced   Boolean      @default(false) // Đã đồng bộ vector lên Pinecone
+  usedInPostCount  Int          @default(0) // Tổng số lần ảnh đã được đưa vào bài đăng Fanpage hoặc Ads
+  lastUsedInPostAt DateTime?    // Thời điểm gần nhất ảnh được chọn/đăng
 
   uploadedById  String?
   uploadedBy    AdminUser?   @relation("UserMedia", fields: [uploadedById], references: [id], onDelete: SetNull)
@@ -894,8 +896,9 @@ model ScheduledSocialPost {
   fbPostId      String?
   publishedAt   DateTime?
   triggerSource String?   @default("CRON") // "CRON" | "MANUAL"
-  errorMessage  String?   @db.Text
-  createdAt     DateTime  @default(now())
+  errorMessage    String?   @db.Text
+  chunkMatchProof Json?     // Bảng đối chiếu AI <-> Knowledge Chunks cho từng ảnh đã chọn
+  createdAt       DateTime  @default(now())
 
   @@index([scheduledFor])
   @@index([publishedAt])

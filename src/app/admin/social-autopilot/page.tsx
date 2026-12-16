@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import ChunkMatchInspector from '@/components/admin/ChunkMatchInspector';
+import type { ChunkMatchProofItem } from '@/lib/media-usage-guard';
 import {
   Sparkles,
   Clock,
@@ -61,6 +63,7 @@ interface ScheduledSocialPost {
   firstComment?: string | null;
   imageUrls: string[];
   chunksUsed: string[];
+  chunkMatchProof?: ChunkMatchProofItem[] | null;
   styleLabel: string | null;
   status: 'READY' | 'PUBLISHED' | 'FAILED' | string;
   fbPostId: string | null;
@@ -182,6 +185,7 @@ export default function AdminSocialAutopilotPage() {
   const [generatingToday, setGeneratingToday] = useState(false);
   const [rebalancingToday, setRebalancingToday] = useState(false);
   const [rewritingPending, setRewritingPending] = useState(false);
+  const [rewritingToday, setRewritingToday] = useState(false);
   const [busyPostAction, setBusyPostAction] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -457,6 +461,28 @@ export default function AdminSocialAutopilotPage() {
       showBanner('error', err?.message || 'Lỗi khi AI viết lại các bài chờ đăng.');
     } finally {
       setRewritingPending(false);
+    }
+  };
+
+  const handleRewriteTodayPosts = async () => {
+    setRewritingToday(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/social/autopilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rewrite_today_posts' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể viết lại các bài hôm nay.');
+      }
+      showBanner('success', data.message || 'Đã viết lại cả 3 bài hôm nay!');
+      await fetchData();
+    } catch (err: any) {
+      showBanner('error', err?.message || 'Lỗi khi AI viết lại các bài hôm nay.');
+    } finally {
+      setRewritingToday(false);
     }
   };
 
@@ -1294,6 +1320,23 @@ export default function AdminSocialAutopilotPage() {
                 Xem trước bố cục lưới 5 ảnh Facebook, chỉnh sửa nội dung, tải gói ZIP chuẩn thứ tự 01–08 hoặc đăng trực tiếp lên Fanpage.
               </p>
             </div>
+            {todayPosts.length > 0 && (
+              <button
+                type="button"
+                onClick={handleRewriteTodayPosts}
+                disabled={rewritingToday || loading}
+                className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-200 border border-amber-500/40 text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {rewritingToday ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Đang viết lại cả {todayPosts.length} bài...</span>
+                  </>
+                ) : (
+                  <span>✦ Viết Lại Cả {todayPosts.length === 3 ? '3' : todayPosts.length} Bài Hôm Nay</span>
+                )}
+              </button>
+            )}
           </div>
 
         {loading ? (
@@ -1432,7 +1475,7 @@ export default function AdminSocialAutopilotPage() {
                     <div className="lg:col-span-5 space-y-3">
                       <div className="flex items-center justify-between text-[11px] text-stone-500">
                         <span className="font-semibold text-stone-700">
-                          Lưới 5 ảnh đầu Facebook ({post.imageUrls.length} ảnh đã chọn)
+                          Lưới 5 ảnh đầu Facebook ({post.imageUrls.length} ảnh đã chọn theo Chunks)
                         </span>
                         <span className="font-mono text-[10px] text-stone-400">
                           #1–#2 Bìa chính • #3–#5 Lưới dưới
@@ -1516,7 +1559,13 @@ export default function AdminSocialAutopilotPage() {
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 text-[11px] font-medium border border-stone-200">
                           <BookOpen className="w-3 h-3 text-amber-600" />
-                          Khớp {post.chunksUsed?.length || 0} Knowledge Chunks
+                          ✦ Bộ:{' '}
+                          {(post.chunksUsed || [])
+                            .find((c) => c.startsWith('__ALBUM_SOURCE__:'))
+                            ?.replace('__ALBUM_SOURCE__:', '') ||
+                            post.albumTitle?.replace(/^\[Blog SEO\]\s*/i, '') ||
+                            'PlusMoments Editorial'}{' '}
+                          • Khớp {post.imageUrls.length} ảnh theo ngữ cảnh
                         </span>
                         {post.styleLabel && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 text-[11px] font-medium border border-amber-200">
@@ -1525,6 +1574,7 @@ export default function AdminSocialAutopilotPage() {
                           </span>
                         )}
                       </div>
+                      <ChunkMatchInspector proofs={post.chunkMatchProof} />
                     </div>
 
                     {/* CAPTION EDITOR & ACTIONS (7 COLS) */}

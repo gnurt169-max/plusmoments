@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import { isCorruptedFirstComment, sanitizeSocialText } from '@/lib/facebook-editorial-engine';
+import { buildChunkMatchProofForUrls } from '@/lib/media-usage-guard';
 import {
   buildVietnamScheduledDate,
   generateSingleAutoPost,
@@ -13,6 +14,8 @@ import {
   regenerateFirstCommentForPost,
   resolveFacebookCredentials,
   rewritePendingSocialPosts,
+  rewriteSingleSocialPostById,
+  rewriteTodaySocialPosts,
   runDailyAutopilotTick,
   sanitizeCorruptedQueuedSocialPosts,
   testFacebookConnection,
@@ -69,29 +72,53 @@ export async function GET(request: Request) {
       : statusWhere;
 
     const enrichPostsWithAlbums = async <
-      T extends { albumId: string | null; albumSlug: string | null; albumTitle: string | null }
+      T extends {
+        albumId: string | null;
+        albumSlug: string | null;
+        albumTitle: string | null;
+        caption?: string;
+        imageUrls?: string[];
+        chunksUsed?: string[];
+        chunkMatchProof?: any;
+      }
     >(
       posts: T[]
     ): Promise<T[]> => {
       const albumIds = Array.from(
         new Set(posts.map((p) => p.albumId).filter((id): id is string => Boolean(id)))
       );
-      if (albumIds.length === 0) return posts;
-      const albums = await prisma.album.findMany({
-        where: { id: { in: albumIds } },
-        select: { id: true, slug: true, title: true },
-      });
+      const albums =
+        albumIds.length > 0
+          ? await prisma.album.findMany({
+              where: { id: { in: albumIds } },
+              select: { id: true, slug: true, title: true },
+            })
+          : [];
       const albumMap = new Map(albums.map((a) => [a.id, { slug: a.slug, title: a.title }]));
-      return posts.map((p) => {
-        if (!p.albumId) return p;
-        const matched = albumMap.get(p.albumId);
-        if (!matched) return p;
-        return {
-          ...p,
-          albumSlug: matched.slug || p.albumSlug,
-          albumTitle: p.albumTitle || matched.title,
-        };
-      });
+
+      return Promise.all(
+        posts.map(async (p) => {
+          const matched = p.albumId ? albumMap.get(p.albumId) : null;
+          const resolvedTitle = matched ? p.albumTitle || matched.title : p.albumTitle;
+          let proof = Array.isArray(p.chunkMatchProof) && p.chunkMatchProof.length > 0
+            ? p.chunkMatchProof
+            : null;
+          if (!proof && Array.isArray(p.imageUrls) && p.imageUrls.length > 0) {
+            proof = await buildChunkMatchProofForUrls({
+              urls: p.imageUrls,
+              contextTitle: (resolvedTitle || 'PlusMoments').replace(/^\[Blog SEO\]\s*/i, ''),
+              contextBody: p.caption || '',
+              keywords: (p.chunksUsed || []).filter((c) => !c.startsWith('__ALBUM_SOURCE__:')),
+            });
+          }
+          return {
+            ...p,
+            albumSlug: matched?.slug || p.albumSlug,
+            albumTitle: resolvedTitle,
+            chunkMatchProof: proof,
+          };
+        })
+      );
     };
 
     const [
@@ -288,6 +315,18 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const { action } = body;
 
+    if (action === 'rewrite_today_posts') {
+      const result = await rewriteTodaySocialPosts();
+      return NextResponse.json({
+        success: true,
+        ...result,
+        message:
+          result.totalFound === 0
+            ? 'Hôm nay chưa có bài nào trong hàng đợi để viết lại.'
+            : `✦ Đã AI viết lại ${result.rewrittenCount}/${result.totalFound} bài hôm nay theo 3 góc độ khác nhau & khớp lại ảnh theo ngữ cảnh!`,
+      });
+    }
+
     if (action === 'rewrite_pending_posts') {
       const result = await rewritePendingSocialPosts();
       const warningNote =
@@ -396,22 +435,13 @@ export async function POST(request: Request) {
       if (!postId) {
         return NextResponse.json({ success: false, error: 'Thiếu ID bài đăng.' }, { status: 400 });
       }
-      const existing = await prisma.scheduledSocialPost.findUnique({ where: { id: postId } });
-      if (!existing) {
-        return NextResponse.json({ success: false, error: 'Không tìm thấy bài đăng.' }, { status: 404 });
-      }
       const refreshPhotos = Boolean(body.refreshPhotos);
-      const updated = await generateSingleAutoPost(existing.slotIndex, existing.scheduledFor, {
-        existingPostId: existing.id,
-        forceAlbumId: refreshPhotos ? null : existing.albumId,
-        keepExistingImages: refreshPhotos ? undefined : existing.imageUrls,
-        excludeChunks: existing.chunksUsed || [],
-      });
+      const updated = await rewriteSingleSocialPostById(postId, { refreshPhotos });
       return NextResponse.json({
         success: true,
         post: updated,
         message: refreshPhotos
-          ? `✨ AI đã đổi bộ ảnh mới & viết lại Bài #${updated.slotIndex}!`
+          ? `✨ AI đã đổi bộ ảnh khớp ngữ cảnh & viết lại Bài #${updated.slotIndex}!`
           : `✨ AI đã viết lại nội dung hoàn toàn mới cho Bài #${updated.slotIndex}!`,
       });
     }

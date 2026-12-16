@@ -13,6 +13,11 @@ import {
   type HeroOverlayConfig,
 } from '@/lib/ad-overlay-compositor';
 import { resolvePageAccessToken } from '@/lib/social-autopilot';
+import {
+  buildChunkMatchProofForUrls,
+  getHardExcludedMedia,
+  type ChunkMatchProofItem,
+} from '@/lib/media-usage-guard';
 
 const GRAPH_VERSION = 'v21.0';
 const DEFAULT_BASE_URL = 'https://plusmoments.vn';
@@ -541,8 +546,9 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
   suggestions: CuratedAdPhoto[];
   totalChunkedPool: number;
   model: string;
+  chunkMatchProof: ChunkMatchProofItem[];
 }> {
-  const [pkg, allMedia] = await Promise.all([
+  const [pkg, allMedia, hardExcluded] = await Promise.all([
     input.packageId
       ? prisma.servicePackage.findUnique({
           where: { id: input.packageId },
@@ -553,14 +559,23 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
       include: {
         folder: { select: { name: true, slug: true } },
       },
-      orderBy: [{ isBestHero: 'desc' }, { aestheticScore: 'desc' }, { isChunked: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [
+        { usedInPostCount: 'asc' },
+        { isBestHero: 'desc' },
+        { aestheticScore: 'desc' },
+        { isChunked: 'desc' },
+        { createdAt: 'desc' },
+      ],
       take: 500,
     }),
+    getHardExcludedMedia(),
   ]);
 
-  const excludeSet = new Set(
-    (input.excludeMediaIds || []).map((id) => String(id || '').trim()).filter(Boolean)
-  );
+  const excludeSet = new Set([
+    ...Array.from(hardExcluded.hardExcludedIds),
+    ...Array.from(hardExcluded.hardExcludedUrls),
+    ...(input.excludeMediaIds || []).map((id) => String(id || '').trim()).filter(Boolean),
+  ]);
 
   const queryRaw = [
     pkg?.name || input.selectedPackageName || '',
@@ -656,7 +671,7 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
   }
 
   if (candidates.length === 0) {
-    return { top4: [], suggestions: [], totalChunkedPool: 0, model: 'none' };
+    return { top4: [], suggestions: [], totalChunkedPool: 0, model: 'none', chunkMatchProof: [] };
   }
 
   const candidateById = new Map(candidates.map((c) => [c.file.id, c]));
@@ -769,11 +784,25 @@ ${candidateLines}`,
       });
     }
 
+    const top4 = curated.slice(0, 4);
+    const aiReasoningsByUrl: Record<string, string> = {};
+    for (const p of top4) {
+      if (p.url && p.reason) aiReasoningsByUrl[p.url] = p.reason;
+    }
+    const chunkMatchProof = await buildChunkMatchProofForUrls({
+      urls: top4.map((p) => p.url),
+      contextTitle: pkg?.name || input.selectedPackageName || input.objective,
+      contextBody: queryRaw,
+      keywords: tokens,
+      aiReasoningsByUrl,
+    });
+
     return {
-      top4: curated.slice(0, 4),
+      top4,
       suggestions: curated.slice(0, 12),
       totalChunkedPool,
       model,
+      chunkMatchProof,
     };
   } catch (err: any) {
     console.warn('[ADS_CURATOR_FALLBACK]:', err?.message || err);
@@ -788,11 +817,19 @@ ${candidateLines}`,
       role: idx === 0 ? 'HERO' : 'SUPPORT',
       score: c.score,
     }));
+    const top4 = fallbackCurated.slice(0, 4);
+    const chunkMatchProof = await buildChunkMatchProofForUrls({
+      urls: top4.map((p) => p.url),
+      contextTitle: pkg?.name || input.selectedPackageName || input.objective,
+      contextBody: queryRaw,
+      keywords: tokens,
+    });
     return {
-      top4: fallbackCurated.slice(0, 4),
+      top4,
       suggestions: fallbackCurated.slice(0, 12),
       totalChunkedPool,
       model: 'semantic-fallback',
+      chunkMatchProof,
     };
   }
 }

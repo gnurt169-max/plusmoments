@@ -17,6 +17,12 @@ import {
   type AdsObjectiveKey,
   type CuratedAdPhoto,
 } from '@/lib/meta-ads-copilot';
+import {
+  buildChunkMatchProofForUrls,
+  markMediaFilesUsed,
+  releaseMediaFilesUsed,
+  type ChunkMatchProofItem,
+} from '@/lib/media-usage-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -193,6 +199,7 @@ export async function POST(request: Request) {
 
     if (action === 'curate_media') {
       const objective = (body.objective || 'MESSENGER_LEADS') as AdsObjectiveKey;
+      const previousIds = Array.isArray(body.excludeMediaIds) ? body.excludeMediaIds.map(String) : [];
       const result = await curateAdPhotosFromKnowledgeChunks({
         objective,
         packageId: body.packageId || null,
@@ -201,13 +208,20 @@ export async function POST(request: Request) {
         targetGender: body.targetGender === 'FEMALE' || body.targetGender === 'MALE' ? body.targetGender : 'ALL',
         targetInterests: Array.isArray(body.targetInterests) ? body.targetInterests.map(String) : [],
         customNote: body.customNote || null,
-        excludeMediaIds: Array.isArray(body.excludeMediaIds) ? body.excludeMediaIds.map(String) : [],
+        excludeMediaIds: previousIds,
         limit: 12,
       });
+      if (result.top4.length > 0) {
+        if (previousIds.length > 0) {
+          await releaseMediaFilesUsed(previousIds);
+        }
+        await markMediaFilesUsed(result.top4.map((p) => p.url));
+      }
       return NextResponse.json({
         success: true,
         top4: result.top4,
         suggestions: result.suggestions,
+        chunkMatchProof: result.chunkMatchProof,
         totalChunkedPool: result.totalChunkedPool,
         model: result.model,
         message:
@@ -228,6 +242,8 @@ export async function POST(request: Request) {
         ? body.curatedPhotos
         : [];
 
+      let chunkMatchProof: ChunkMatchProofItem[] = [];
+
       // Auto-curate Top 4 emotional/context-matched photos from Knowledge Chunks if Admin hasn't picked manually
       if (imageUrls.length === 0) {
         const curated = await curateAdPhotosFromKnowledgeChunks({
@@ -245,26 +261,36 @@ export async function POST(request: Request) {
         });
         curatedPhotos = curated.top4;
         imageUrls = curated.top4.map((p) => p.url);
-      } else if (curatedPhotos.length === 0) {
-        // Hydrate real Knowledge Chunk metadata for manually selected photos so captions still match visuals
-        const matchedMedia = await prisma.mediaFile.findMany({
-          where: { url: { in: imageUrls } },
-          include: { folder: { select: { name: true } } },
-        });
-        const byUrl = new Map(matchedMedia.map((m) => [m.url, m]));
-        curatedPhotos = imageUrls.slice(0, 4).map((url, idx) => {
-          const m = byUrl.get(url);
-          return {
-            id: m?.id || `manual-${idx}`,
-            url,
-            name: m?.name || `Ảnh #${idx + 1}`,
-            folderName: m?.folder?.name || 'Media Library',
-            chunkTitle: m?.chunkTitle || m?.folder?.name || 'Ảnh cưới PlusMoments',
-            chunkLabel: m?.chunkTitle || m?.folder?.name || 'Ảnh cưới PlusMoments',
-            reason: m?.aiContext || `Ảnh #${idx + 1} do Admin lựa chọn từ Kho Media`,
-            role: idx === 0 ? 'HERO' : 'SUPPORT',
-            score: 100,
-          };
+        chunkMatchProof = curated.chunkMatchProof;
+        await markMediaFilesUsed(imageUrls);
+      } else {
+        if (curatedPhotos.length === 0) {
+          // Hydrate real Knowledge Chunk metadata for manually selected photos so captions still match visuals
+          const matchedMedia = await prisma.mediaFile.findMany({
+            where: { url: { in: imageUrls } },
+            include: { folder: { select: { name: true } } },
+          });
+          const byUrl = new Map(matchedMedia.map((m) => [m.url, m]));
+          curatedPhotos = imageUrls.slice(0, 4).map((url, idx) => {
+            const m = byUrl.get(url);
+            return {
+              id: m?.id || `manual-${idx}`,
+              url,
+              name: m?.name || `Ảnh #${idx + 1}`,
+              folderName: m?.folder?.name || 'Media Library',
+              chunkTitle: m?.chunkTitle || m?.folder?.name || 'Ảnh cưới PlusMoments',
+              chunkLabel: m?.chunkTitle || m?.folder?.name || 'Ảnh cưới PlusMoments',
+              reason: m?.aiContext || `Ảnh #${idx + 1} do Admin lựa chọn từ Kho Media`,
+              role: idx === 0 ? 'HERO' : 'SUPPORT',
+              score: 100,
+            };
+          });
+        }
+        chunkMatchProof = await buildChunkMatchProofForUrls({
+          urls: imageUrls.slice(0, 4),
+          contextTitle: body.selectedPackageName || objective,
+          contextBody: body.customNote || '',
+          keywords: Array.isArray(body.targeting?.interests) ? body.targeting.interests : [],
         });
       }
 
@@ -309,6 +335,7 @@ export async function POST(request: Request) {
         success: true,
         draft,
         curatedPhotos,
+        chunkMatchProof,
         model,
         message: `✨ Gemini AI (${model}) đã khớp ${curatedPhotos.length} Knowledge Chunks ảnh thực tế, tạo kế hoạch Targeting & 2 biến thể A/B ăn khớp ngữ cảnh!`,
       });
