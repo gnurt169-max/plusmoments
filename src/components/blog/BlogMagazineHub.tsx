@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { ArrowRight, Search, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Search, X } from 'lucide-react';
 import { BlogCard, BlogCardData, formatMagazineDate } from '@/components/blog/BlogCard';
 import {
   BLOG_EDITORIAL_CATEGORIES,
@@ -63,6 +63,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
   const [coverFallback, setCoverFallback] = useState<boolean>(false);
 
   const trimmedQuery = searchQuery.trim();
+  const displayQuery = trimmedQuery.replace(/\s+/g, ' ');
   const normalizedQueryTerms = useMemo(
     () => normalizeSearchText(trimmedQuery).split(/\s+/).filter(Boolean),
     [trimmedQuery]
@@ -352,24 +353,55 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
             TIER 4 — BORDERLESS EDITORIAL GRID & LOAD MORE
         ===================================================================== */}
         {filteredPosts.length === 0 ? (
-          <div className="mt-14 rounded-2xl bg-[#F3EDE4]/70 border border-[#A68256]/25 py-16 px-6 text-center max-w-2xl mx-auto">
-            <p className="text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-              ✦ KHÔNG TÌM THẤY BÀI VIẾT PHÙ HỢP
-            </p>
-            <p className="mt-3 font-serif text-2xl font-normal text-[#1C1917]">
-              Chưa có bài biên tập nào khớp lựa chọn hiện tại
-            </p>
-            <p className="mt-2 text-sm text-[#57534E] font-light">
-              Hãy thử đổi từ khóa ngắn hơn hoặc khám phá lại toàn bộ chuyên mục Cẩm Nang Cưới PlusMoments.
-            </p>
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="mt-6 inline-flex items-center gap-2 px-6 py-2.5 rounded-full border border-[#A68256]/60 text-xs uppercase tracking-[0.18em] font-medium text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] hover:border-[#1C1917] transition-all duration-300"
-            >
-              <span>Xem Toàn Bộ Bài Viết</span>
-            </button>
-          </div>
+              posts.length === 0 ? (
+                <div className="mx-auto mt-10 max-w-2xl rounded-xl border border-[#A68256]/25 bg-[#F3EDE4]/70 px-5 py-10 text-center sm:mt-14 sm:rounded-2xl sm:px-8 sm:py-14 md:py-16">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#A68256]/30 bg-[#FAF7F2] text-[#A68256] sm:h-16 sm:w-16">
+                    <BookOpen className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true" />
+                  </div>
+                  <h2 className="mt-5 font-serif text-2xl font-normal leading-snug text-[#1C1917] sm:mt-6 sm:text-3xl">
+                    Hiện chưa có bài viết để hiển thị
+                  </h2>
+                  <p className="mx-auto mt-3 max-w-lg text-sm font-light leading-relaxed text-[#57534E] sm:text-[15px]">
+                    Cẩm nang cưới đang được chuẩn bị. Mời bạn quay lại khám phá trong thời gian tới.
+                  </p>
+                  <Link
+                    href="/"
+                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1C1917] px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-[#FAF7F2] transition-colors duration-300 hover:bg-[#A68256] sm:mt-7 sm:w-auto sm:tracking-[0.18em]"
+                  >
+                    <span>Quay về trang chủ</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="mx-auto mt-10 max-w-2xl rounded-xl border border-[#A68256]/25 bg-[#F3EDE4]/70 px-5 py-10 text-center sm:mt-14 sm:rounded-2xl sm:px-8 sm:py-14 md:py-16">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#A68256]">
+                    ✦ KHÔNG TÌM THẤY BÀI VIẾT PHÙ HỢP
+                  </p>
+                  <h2 className="mt-3 font-serif text-2xl font-normal leading-snug text-[#1C1917] sm:text-3xl">
+                    Chưa có bài viết nào khớp lựa chọn hiện tại
+                  </h2>
+                  {trimmedQuery ? (
+                    <p className="mt-4 break-words text-sm font-light leading-relaxed text-[#57534E] sm:text-[15px]">
+                      Từ khóa đã tìm kiếm:{' '}
+                      <span className="font-medium text-[#1C1917]">“{displayQuery}”</span>
+                    </p>
+                  ) : (
+                    <p className="mt-4 text-sm font-light leading-relaxed text-[#57534E] sm:text-[15px]">
+                      Chuyên mục <span className="font-medium text-[#1C1917]">{selectedCategory}</span> hiện chưa có bài viết.
+                    </p>
+                  )}
+                  <p className="mt-2 text-sm font-light leading-relaxed text-[#57534E] sm:text-[15px]">
+                    Hãy thử một từ khóa khác hoặc đặt lại bộ lọc để xem thêm bài viết.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#A68256]/60 px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-[#1C1917] transition-all duration-300 hover:border-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] sm:mt-7 sm:w-auto sm:tracking-[0.18em]"
+                  >
+                    <span>Đặt lại bộ lọc</span>
+                  </button>
+                </div>
+              )
         ) : (
           gridPosts.length > 0 && (
             <section aria-label="Danh sách bài viết cẩm nang cưới" className="mt-14">
