@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { ArrowRight, BookOpen, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Search, X } from 'lucide-react';
 import { BlogCard, BlogCardData, formatMagazineDate } from '@/components/blog/BlogCard';
 import {
   BLOG_EDITORIAL_CATEGORIES,
@@ -61,6 +61,43 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
   const [coverFallback, setCoverFallback] = useState<boolean>(false);
+  const [isCompactSearch, setIsCompactSearch] = useState<boolean>(false);
+  const [categoryScrollHints, setCategoryScrollHints] = useState({
+    left: false,
+    right: false,
+  });
+  const categoryNavRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const nav = categoryNavRef.current;
+    const updateScrollHints = () => {
+      if (!nav) return;
+
+      const left = nav.scrollLeft > 1;
+      const right = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1;
+      setCategoryScrollHints((current) =>
+        current.left === left && current.right === right ? current : { left, right }
+      );
+    };
+
+    const resizeObserver = nav ? new ResizeObserver(updateScrollHints) : null;
+    if (nav) {
+      resizeObserver?.observe(nav);
+      nav.addEventListener('scroll', updateScrollHints, { passive: true });
+      updateScrollHints();
+    }
+
+    const compactSearchQuery = window.matchMedia('(max-width: 639px)');
+    const updateSearchPlaceholder = () => setIsCompactSearch(compactSearchQuery.matches);
+    updateSearchPlaceholder();
+    compactSearchQuery.addEventListener('change', updateSearchPlaceholder);
+
+    return () => {
+      resizeObserver?.disconnect();
+      nav?.removeEventListener('scroll', updateScrollHints);
+      compactSearchQuery.removeEventListener('change', updateSearchPlaceholder);
+    };
+  }, [categoryItems]);
 
   const trimmedQuery = searchQuery.trim();
   const displayQuery = trimmedQuery.replace(/\s+/g, ' ');
@@ -152,45 +189,64 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
         ===================================================================== */}
         <div className="py-4 border-b border-[#A68256]/20 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
           {/* 5 Editorial Pillars Single-Row Tabs with Smooth Framer Motion layoutId */}
-          <nav
-            aria-label="Lọc chuyên mục Cẩm Nang Cưới"
-            className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar snap-x snap-mandatory px-4 -mx-4 sm:px-6 sm:-mx-6 xl:mx-0 xl:px-0 pb-0.5 xl:pb-0"
-          >
-            {categoryItems.map((item) => {
-              const isActive = selectedCategory === item.name;
-              return (
-                <button
-                  key={item.name}
-                  type="button"
-                  onClick={() => handleSelectCategory(item.name)}
-                  aria-pressed={isActive}
-                  className={`relative shrink-0 snap-start whitespace-nowrap min-h-[40px] xl:min-h-0 px-3.5 py-2 rounded-full text-[13px] tracking-wide transition-colors duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] ${
-                    isActive
-                      ? 'text-[#FAF7F2] font-medium'
-                      : 'text-[#57534E] hover:text-[#1C1917] border border-[#A68256]/22 bg-[#FDFBF7]/80 hover:border-[#A68256]/55'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="blogHubActiveCategory"
-                      transition={{ duration: 0.38, ease: LUXURY_EASE }}
-                      className="absolute inset-0 rounded-full bg-[#1C1917] -z-0"
-                    />
-                  )}
-                  <span className="relative z-10 inline-flex items-center gap-1.5">
-                    <span>{item.name}</span>
-                    <span
-                      className={`text-[11px] font-normal ${
-                        isActive ? 'text-[#D4B996]' : 'text-[#8C8275]'
-                      }`}
-                    >
-                      ({item.count})
+          <div className="relative min-w-0 px-4 -mx-4 sm:px-6 sm:-mx-6 xl:mx-0 xl:px-0">
+            <nav
+              ref={categoryNavRef}
+              aria-label="Lọc chuyên mục Cẩm Nang Cưới"
+              className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-0.5 xl:pb-0"
+            >
+              {categoryItems.map((item) => {
+                const isActive = selectedCategory === item.name;
+                return (
+                  <button
+                    key={item.name}
+                    type="button"
+                    onClick={() => handleSelectCategory(item.name)}
+                    aria-pressed={isActive}
+                    className={`relative shrink-0 snap-start whitespace-nowrap min-h-[44px] xl:min-h-0 px-3.5 py-2 rounded-full text-[13px] tracking-wide transition-colors duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] ${
+                      isActive
+                        ? 'text-[#FAF7F2] font-medium'
+                        : 'text-[#57534E] hover:text-[#1C1917] border border-[#A68256]/22 bg-[#FDFBF7]/80 hover:border-[#A68256]/55'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="blogHubActiveCategory"
+                        transition={{ duration: 0.38, ease: LUXURY_EASE }}
+                        className="absolute inset-0 rounded-full bg-[#1C1917] -z-0"
+                      />
+                    )}
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      <span>{item.name}</span>
+                      <span
+                        className={`text-[11px] font-normal ${
+                          isActive ? 'text-[#D4B996]' : 'text-[#8C8275]'
+                        }`}
+                      >
+                        ({item.count})
+                      </span>
                     </span>
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
+                  </button>
+                );
+              })}
+            </nav>
+            {categoryScrollHints.left && (
+              <span
+                className="pointer-events-none absolute inset-y-0 left-4 z-20 flex w-9 items-center justify-start bg-gradient-to-r from-[#FAF7F2] via-[#FAF7F2]/95 to-transparent pl-1 text-[#A68256] sm:left-6"
+                aria-hidden="true"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </span>
+            )}
+            {categoryScrollHints.right && (
+              <span
+                className="pointer-events-none absolute inset-y-0 right-4 z-20 flex w-9 items-center justify-end bg-gradient-to-l from-[#FAF7F2] via-[#FAF7F2]/95 to-transparent pr-1 text-[#A68256] sm:right-6"
+                aria-hidden="true"
+              >
+                <ArrowRight className="h-4 w-4" />
+              </span>
+            )}
+          </div>
 
           {/* Compact Instant Search Input on the same single row */}
           <div className="relative w-full xl:w-64 shrink-0">
@@ -205,9 +261,13 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                 setSearchQuery(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              placeholder="Tìm kiếm bí quyết, địa điểm, concept cưới..."
+              placeholder={
+                isCompactSearch
+                  ? 'Tìm kiếm bài viết...'
+                  : 'Tìm kiếm bí quyết, địa điểm, concept cưới...'
+              }
               aria-label="Tìm kiếm bài viết cẩm nang cưới"
-              className="w-full rounded-full bg-[#FDFBF7] border border-[#A68256]/28 pl-11 pr-10 py-2.5 text-sm text-[#1C1917] placeholder:text-[#8C8275] font-light focus:outline-none focus:border-[#A68256] transition-colors"
+              className="w-full rounded-full bg-[#FDFBF7] border border-[#A68256]/28 pl-11 pr-12 py-3 text-sm text-[#1C1917] placeholder:text-[#8C8275] font-light focus:outline-none focus:border-[#A68256] transition-colors xl:pr-10 xl:py-2.5"
             />
             {searchQuery.length > 0 && (
               <button
@@ -217,7 +277,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   setVisibleCount(PAGE_SIZE);
                 }}
                 aria-label="Xóa từ khóa tìm kiếm"
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full inline-flex items-center justify-center text-[#8C8275] hover:text-[#1C1917] hover:bg-[#F3EDE4] transition-colors"
+                className="absolute right-0 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full inline-flex items-center justify-center text-[#8C8275] hover:text-[#1C1917] hover:bg-[#F3EDE4] transition-colors xl:right-3 xl:h-6 xl:w-6"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -246,7 +306,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
             <button
               type="button"
               onClick={handleResetFilters}
-              className="text-[11px] uppercase tracking-[0.16em] text-[#A68256] hover:text-[#1C1917] underline underline-offset-4 transition-colors"
+              className="inline-flex min-h-11 items-center justify-center px-3 text-[11px] uppercase tracking-[0.16em] text-[#A68256] hover:text-[#1C1917] underline underline-offset-4 transition-colors xl:min-h-0 xl:px-0"
             >
               Đặt lại bộ lọc
             </button>
@@ -396,7 +456,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#A68256]/60 px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-[#1C1917] transition-all duration-300 hover:border-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] sm:mt-7 sm:w-auto sm:tracking-[0.18em]"
+                    className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#A68256]/60 px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-[#1C1917] transition-all duration-300 hover:border-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] sm:mt-7 sm:w-auto sm:tracking-[0.18em] xl:min-h-0"
                   >
                     <span>Đặt lại bộ lọc</span>
                   </button>
