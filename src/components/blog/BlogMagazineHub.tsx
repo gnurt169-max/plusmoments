@@ -63,7 +63,10 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
   const [coverFallback, setCoverFallback] = useState<boolean>(false);
 
   const trimmedQuery = searchQuery.trim();
-  const normalizedQuery = useMemo(() => normalizeSearchText(trimmedQuery), [trimmedQuery]);
+  const normalizedQueryTerms = useMemo(
+    () => normalizeSearchText(trimmedQuery).split(/\s+/).filter(Boolean),
+    [trimmedQuery]
+  );
 
   const filteredPosts = useMemo(() => {
     return posts.filter((post) => {
@@ -72,14 +75,14 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
         selectedCategory === ALL_CATEGORY || postPillar === selectedCategory;
 
       if (!matchesCategory) return false;
-      if (!normalizedQuery) return true;
+      if (normalizedQueryTerms.length === 0) return true;
 
       const haystack = normalizeSearchText(
         [post.title, post.summary || '', postPillar, post.author || ''].join(' ')
       );
-      return haystack.includes(normalizedQuery);
+      return normalizedQueryTerms.every((term) => haystack.includes(term));
     });
-  }, [posts, selectedCategory, normalizedQuery]);
+  }, [posts, selectedCategory, normalizedQueryTerms]);
 
   const isDefaultView = selectedCategory === ALL_CATEGORY && trimmedQuery.length === 0;
   const coverPost = isDefaultView && filteredPosts.length > 0 ? filteredPosts[0] : null;
