@@ -202,6 +202,22 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                     key={item.name}
                     type="button"
                     onClick={() => handleSelectCategory(item.name)}
+                    onFocus={(event) => {
+                      const nav = categoryNavRef.current;
+                      if (!nav) return;
+
+                      const buttonBounds = event.currentTarget.getBoundingClientRect();
+                      const navBounds = nav.getBoundingClientRect();
+                      if (
+                        buttonBounds.left < navBounds.left ||
+                        buttonBounds.right > navBounds.right
+                      ) {
+                        nav.scrollTo({
+                          left: nav.scrollLeft + buttonBounds.left - navBounds.left,
+                          behavior: 'auto',
+                        });
+                      }
+                    }}
                     aria-pressed={isActive}
                     className={`relative shrink-0 snap-start whitespace-nowrap min-h-[44px] xl:min-h-0 px-3.5 py-2 rounded-full text-[13px] tracking-wide transition-colors duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] ${
                       isActive
@@ -267,7 +283,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   : 'Tìm kiếm bí quyết, địa điểm, concept cưới...'
               }
               aria-label="Tìm kiếm bài viết cẩm nang cưới"
-              className="w-full rounded-full bg-[#FDFBF7] border border-[#A68256]/28 pl-11 pr-12 py-3 text-sm text-[#1C1917] placeholder:text-[#8C8275] font-light focus:outline-none focus:border-[#A68256] transition-colors xl:pr-10 xl:py-2.5"
+              className="w-full rounded-full bg-[#FDFBF7] border border-[#A68256]/28 pl-11 pr-12 py-3 text-sm text-[#1C1917] placeholder:text-[#8C8275] font-light focus:outline-none focus:border-[#A68256] focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] transition-colors xl:pr-10 xl:py-2.5"
             />
             {searchQuery.length > 0 && (
               <button
@@ -277,7 +293,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   setVisibleCount(PAGE_SIZE);
                 }}
                 aria-label="Xóa từ khóa tìm kiếm"
-                className="absolute right-0 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full inline-flex items-center justify-center text-[#8C8275] hover:text-[#1C1917] hover:bg-[#F3EDE4] transition-colors xl:right-3 xl:h-6 xl:w-6"
+                className="absolute right-0 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full inline-flex items-center justify-center text-[#8C8275] hover:text-[#1C1917] hover:bg-[#F3EDE4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] transition-colors xl:right-3 xl:h-6 xl:w-6"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -288,7 +304,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
         {/* Active Filter Status Strip */}
         {!isDefaultView && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-[#57534E]">
-            <p className="font-light">
+            <p className="font-light" role="status" aria-live="polite" aria-atomic="true">
               Tìm thấy <strong className="font-medium text-[#1C1917]">{filteredPosts.length}</strong> bài viết
               {selectedCategory !== ALL_CATEGORY ? (
                 <>
@@ -306,7 +322,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
             <button
               type="button"
               onClick={handleResetFilters}
-              className="inline-flex min-h-11 items-center justify-center px-3 text-[11px] uppercase tracking-[0.16em] text-[#A68256] hover:text-[#1C1917] underline underline-offset-4 transition-colors xl:min-h-0 xl:px-0"
+              className="inline-flex min-h-11 items-center justify-center px-3 text-[11px] uppercase tracking-[0.16em] text-[#A68256] hover:text-[#1C1917] underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] transition-colors xl:min-h-0 xl:px-0"
             >
               Đặt lại bộ lọc
             </button>
@@ -324,7 +340,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                 href={`/blog/${coverPost.slug}`}
                 title={coverPost.title}
                 aria-label={`Đọc trọn bài viết tiêu điểm: ${coverPost.title}`}
-                className="lg:col-span-7 relative block aspect-[16/10] lg:aspect-auto lg:min-h-[440px] w-full overflow-hidden bg-[#EAE2D6]"
+                className="lg:col-span-7 relative block aspect-[16/10] lg:aspect-auto lg:min-h-[440px] w-full overflow-hidden bg-[#EAE2D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A68256]"
               >
                 <Image
                   key={coverFallback ? 'cover-raw' : 'cover-opt'}
@@ -374,7 +390,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   <h2 className="mt-5 font-serif text-2xl md:text-4xl font-normal leading-tight tracking-[-0.01em] text-[#1C1917]">
                     <Link
                       href={`/blog/${coverPost.slug}`}
-                      className="group-hover:text-[#A68256] transition-colors duration-300"
+                      className="group-hover:text-[#A68256] transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EDE4]"
                     >
                       {coverPost.title}
                     </Link>
@@ -395,7 +411,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   </span>
                   <Link
                     href={`/blog/${coverPost.slug}`}
-                    className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-[#1C1917] text-[#FAF7F2] hover:bg-[#A68256] transition-colors duration-300 text-xs uppercase tracking-[0.18em] font-medium"
+                    className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-[#1C1917] text-[#FAF7F2] hover:bg-[#A68256] transition-colors duration-300 text-xs uppercase tracking-[0.18em] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EDE4]"
                   >
                     <span>Đọc Trọn Bài Viết</span>
                     <ArrowRight
@@ -426,7 +442,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   </p>
                   <Link
                     href="/"
-                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1C1917] px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-[#FAF7F2] transition-colors duration-300 hover:bg-[#A68256] sm:mt-7 sm:w-auto sm:tracking-[0.18em]"
+                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1C1917] px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-[#FAF7F2] transition-colors duration-300 hover:bg-[#A68256] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EDE4] sm:mt-7 sm:w-auto sm:tracking-[0.18em]"
                   >
                     <span>Quay về trang chủ</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -456,7 +472,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#A68256]/60 px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-[#1C1917] transition-all duration-300 hover:border-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] sm:mt-7 sm:w-auto sm:tracking-[0.18em] xl:min-h-0"
+                    className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#A68256]/60 px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-[#1C1917] transition-all duration-300 hover:border-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EDE4] sm:mt-7 sm:w-auto sm:tracking-[0.18em] xl:min-h-0"
                   >
                     <span>Đặt lại bộ lọc</span>
                   </button>
@@ -492,7 +508,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   <button
                     type="button"
                     onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                    className="group inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full border border-[#A68256]/60 text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] hover:border-[#1C1917] transition-all duration-300 text-xs uppercase tracking-[0.2em] font-medium"
+                    className="group inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full border border-[#A68256]/60 text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] hover:border-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F2] transition-all duration-300 text-xs uppercase tracking-[0.2em] font-medium"
                   >
                     <span>Tải Thêm Bài Viết</span>
                     <span className="text-[11px] text-[#A68256] group-hover:text-[#D4B996] font-normal">
@@ -527,14 +543,14 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link
                 href="/bo-suu-tap"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-[#A68256]/65 text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] hover:border-[#1C1917] transition-all duration-300 text-xs uppercase tracking-[0.18em] font-medium"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-[#A68256]/65 text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] hover:border-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EDE4] transition-all duration-300 text-xs uppercase tracking-[0.18em] font-medium"
               >
                 <span>Xem Bộ Sưu Tập Thực Tế</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
               <Link
                 href="/lien-he"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] text-[#FAF7F2] hover:bg-[#A68256] transition-colors duration-300 text-xs uppercase tracking-[0.18em] font-medium"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] text-[#FAF7F2] hover:bg-[#A68256] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EDE4] transition-colors duration-300 text-xs uppercase tracking-[0.18em] font-medium"
               >
                 <span>Đặt Lịch Tư Vấn Concept ✦</span>
               </Link>
