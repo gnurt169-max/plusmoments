@@ -29,7 +29,9 @@ export type AdsObjectiveKey =
   | 'MESSENGER_LEADS'
   | 'WEBSITE_TRAFFIC'
   | 'WEBSITE_LEADS'
-  | 'BRAND_AWARENESS';
+  | 'BRAND_AWARENESS'
+  | 'PAGE_FOLLOWS'
+  | 'CORE_POST_ENGAGEMENT';
 
 export interface CuratedAdPhoto {
   id: string;
@@ -2241,7 +2243,9 @@ export async function publishDraftToMetaAdsPaused(
 
   // Strict Meta API v21.0 ODAX objectives
   const metaObjective =
-    draft.objective === 'MESSENGER_LEADS'
+    draft.objective === 'MESSENGER_LEADS' ||
+    draft.objective === 'PAGE_FOLLOWS' ||
+    draft.objective === 'CORE_POST_ENGAGEMENT'
       ? 'OUTCOME_ENGAGEMENT'
       : draft.objective === 'BRAND_AWARENESS'
       ? 'OUTCOME_AWARENESS'
@@ -2254,6 +2258,10 @@ export async function publishDraftToMetaAdsPaused(
   const optimizationGoal =
     draft.objective === 'MESSENGER_LEADS'
       ? 'CONVERSATIONS'
+      : draft.objective === 'PAGE_FOLLOWS'
+      ? 'PAGE_LIKES'
+      : draft.objective === 'CORE_POST_ENGAGEMENT'
+      ? 'POST_ENGAGEMENT'
       : draft.objective === 'BRAND_AWARENESS'
       ? 'REACH'
       : hasPixelForLeads
@@ -2429,8 +2437,11 @@ export async function publishDraftToMetaAdsPaused(
     if (draft.objective === 'MESSENGER_LEADS') {
       adSetPayload.destination_type = 'MESSENGER';
       adSetPayload.promoted_object = { page_id: creds.fbPageId };
-    } else if (draft.objective === 'BRAND_AWARENESS') {
-      // OUTCOME_AWARENESS + REACH: do NOT force MESSENGER destination_type; promote Page/Website with LEARN_MORE CTA
+    } else if (
+      draft.objective === 'BRAND_AWARENESS' ||
+      draft.objective === 'PAGE_FOLLOWS' ||
+      draft.objective === 'CORE_POST_ENGAGEMENT'
+    ) {
       adSetPayload.promoted_object = { page_id: creds.fbPageId };
     } else if (hasPixelForLeads) {
       adSetPayload.destination_type = 'WEBSITE';
@@ -2471,9 +2482,20 @@ export async function publishDraftToMetaAdsPaused(
     // =========================================================================
     // [Bước 3/4: Chuẩn bị Ảnh (gồm Ảnh #1 thiết kế Editorial Offer Overlay nếu bật) & Upload]
     // =========================================================================
+    const targetObjectStoryId =
+      typeof targeting.targetObjectStoryId === 'string' && targeting.targetObjectStoryId.trim()
+        ? targeting.targetObjectStoryId.trim()
+        : null;
+    const isDirectExistingPostEngagement =
+      draft.objective === 'CORE_POST_ENGAGEMENT' && Boolean(targetObjectStoryId);
+
     const selectedUrls = (draft.imageUrls || []).filter(Boolean).slice(0, 4);
     const adFormatMode: AdFormatMode =
-      targeting.adFormatMode === 'CAROUSEL_DARK_POST' ? 'CAROUSEL_DARK_POST' : 'REELS_PUBLIC_POST';
+      draft.objective === 'PAGE_FOLLOWS'
+        ? 'CAROUSEL_DARK_POST'
+        : targeting.adFormatMode === 'CAROUSEL_DARK_POST'
+          ? 'CAROUSEL_DARK_POST'
+          : 'REELS_PUBLIC_POST';
     const heroOverlayConfig: HeroOverlayConfig | null = targeting.heroOverlay || null;
     const hasHeroOverlay = Boolean(
       heroOverlayConfig && heroOverlayConfig.template && heroOverlayConfig.template !== 'PURE_PHOTO'
@@ -2518,7 +2540,7 @@ export async function publishDraftToMetaAdsPaused(
     // For REELS_PUBLIC_POST, upload all 4 photos unpublished to Fanpage to obtain attached_media IDs
     let pageMediaFbIds: string[] = [];
     let resolvedPageToken = '';
-    if (adFormatMode === 'REELS_PUBLIC_POST') {
+    if (adFormatMode === 'REELS_PUBLIC_POST' && !isDirectExistingPostEngagement) {
       const tokenRes = await resolvePageAccessToken(creds.fbPageId, creds.fbPageToken || accessToken);
       if (!tokenRes.ok || !tokenRes.effectiveToken) {
         const cleaned = await cleanupOrphanMetaCampaign(metaCampaignId, accessToken);
@@ -2597,7 +2619,32 @@ export async function publishDraftToMetaAdsPaused(
 
       let creativePayload: Record<string, any>;
 
-      if (adFormatMode === 'REELS_PUBLIC_POST') {
+      if (isDirectExistingPostEngagement && targetObjectStoryId) {
+        publishedStoryId = targetObjectStoryId;
+        creativePayload = {
+          name: `${draft.name} - Core Post Engagement`,
+          object_story_id: targetObjectStoryId,
+          access_token: accessToken,
+        };
+      } else if (draft.objective === 'PAGE_FOLLOWS') {
+        const heroPhoto = uploadedPhotos[0];
+        creativePayload = {
+          name: `${draft.name} - Page Follows (${v.key})`,
+          object_story_spec: {
+            page_id: creds.fbPageId,
+            link_data: {
+              message: v.data.primaryText,
+              link: `https://www.facebook.com/${creds.fbPageId}`,
+              ...(heroPhoto?.hash ? { image_hash: heroPhoto.hash } : {}),
+              call_to_action: {
+                type: 'LIKE_PAGE',
+                value: { page: creds.fbPageId },
+              },
+            },
+          },
+          access_token: accessToken,
+        };
+      } else if (adFormatMode === 'REELS_PUBLIC_POST') {
         const postRes = await createPublicReelsFeedPost({
           pageId: creds.fbPageId,
           pageAccessToken: resolvedPageToken,

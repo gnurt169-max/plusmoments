@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import ChunkMatchInspector from '@/components/admin/ChunkMatchInspector';
+import AdsFanpageCoreStudio from '@/components/admin/AdsFanpageCoreStudio';
 import type { ChunkMatchProofItem } from '@/lib/media-usage-guard';
 import {
   Megaphone,
@@ -47,7 +48,9 @@ type AdsObjectiveKey =
   | 'MESSENGER_LEADS'
   | 'WEBSITE_TRAFFIC'
   | 'WEBSITE_LEADS'
-  | 'BRAND_AWARENESS';
+  | 'BRAND_AWARENESS'
+  | 'PAGE_FOLLOWS'
+  | 'CORE_POST_ENGAGEMENT';
 
 interface ServicePackageLite {
   id: string;
@@ -235,7 +238,8 @@ function formatVnd(n: number): string {
 }
 
 export function AdsCopilotClient() {
-  const [activeTab, setActiveTab] = useState<'builder' | 'insights'>('builder');
+  const [activeTab, setActiveTab] = useState<'builder' | 'fanpage' | 'insights'>('builder');
+  const [targetObjectStoryId, setTargetObjectStoryId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{
     type: 'success' | 'error' | 'info';
     text: string;
@@ -637,6 +641,7 @@ export function AdsCopilotClient() {
             advantageAudience,
             adFormatMode,
             heroOverlay,
+            targetObjectStoryId,
           },
         }),
       });
@@ -1042,6 +1047,17 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
               </button>
               <button
                 type="button"
+                onClick={() => setActiveTab('fanpage')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === 'fanpage'
+                    ? 'bg-[#A68256] text-white'
+                    : 'text-stone-300 hover:text-white'
+                }`}
+              >
+                Bài Viết Fanpage &amp; Bài Đinh
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setActiveTab('insights');
                   if (insights.length === 0) handleFetchInsights();
@@ -1052,7 +1068,7 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                     : 'text-stone-300 hover:text-white'
                 }`}
               >
-                Hiệu Quả &amp; Tối Ưu 48h
+                Hiệu Quả &amp; Danh Sách Chiến Dịch
               </button>
             </div>
 
@@ -1324,10 +1340,24 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                     },
                     {
                       key: 'BRAND_AWARENESS' as AdsObjectiveKey,
-                      title: '📢 Mức Độ Nhận Biết & Phủ Thương Hiệu (Awareness)',
+                      title: 'Mức Độ Nhận Biết & Phủ Thương Hiệu (Awareness)',
                       desc: 'Tối ưu số người tiếp cận (REACH) với CPM thấp nhất để phủ thương hiệu PlusMoments tại TP.HCM.',
                       icon: Megaphone,
                       badge: 'PHỦ THƯƠNG HIỆU',
+                    },
+                    {
+                      key: 'PAGE_FOLLOWS' as AdsObjectiveKey,
+                      title: 'Tăng Lượt Theo Dõi Trang (Page Follows)',
+                      desc: 'Xây dựng nền tảng uy tín Fanpage (PAGE_LIKES) đúng tệp cặp đôi 22–35 tuổi tại TP.HCM (tạo ở chế độ PAUSED).',
+                      icon: Heart,
+                      badge: 'SOCIAL PROOF',
+                    },
+                    {
+                      key: 'CORE_POST_ENGAGEMENT' as AdsObjectiveKey,
+                      title: 'Tăng Tương Tác Bài Viết Đinh (Post Engagement)',
+                      desc: 'Cộng dồn trực tiếp Like, Tim, Bình luận & Chia sẻ vào chính Bài Viết Đinh đã ghim trên Fanpage (tạo ở chế độ PAUSED).',
+                      icon: TrendingUp,
+                      badge: 'BÀI ĐINH',
                     },
                   ].map((opt) => {
                     const Icon = opt.icon;
@@ -2993,6 +3023,24 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
       {/* =====================================================================
           TAB 2: CAMPAIGN INSIGHTS & 48H AI PERFORMANCE OPTIMIZER
       ===================================================================== */}
+      {activeTab === 'fanpage' && (
+        <AdsFanpageCoreStudio
+          selectedObjectStoryId={targetObjectStoryId}
+          onSelectPostForAd={(post) => {
+            setTargetObjectStoryId(post.postId);
+            setObjective('CORE_POST_ENGAGEMENT');
+            if (post.imageUrls.length > 0) {
+              setSelectedImages(post.imageUrls.slice(0, 4));
+            }
+            setActiveTab('builder');
+            setBanner({
+              type: 'success',
+              text: `Đã nạp bài viết Fanpage (ID: ${post.postId}) vào mục tiêu Tăng Tương Tác Bài Viết Đinh (chế độ PAUSED). Bấm Tạo Kế Hoạch & Xuất Bản PAUSED để hoàn tất!`,
+            });
+          }}
+        />
+      )}
+
       {activeTab === 'insights' && (
         <div className="space-y-5">
           {/* DISTINCT PUBLISHED CAMPAIGNS CREATED FROM STUDIO */}
