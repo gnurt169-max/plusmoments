@@ -224,6 +224,8 @@ Hãy phân tích bối cảnh, quy mô, ngân sách và trả về ĐÚNG 1 đ�
       maxOutputTokens: 2048,
       responseMimeType: 'application/json',
       timeoutMs: 25000,
+      priority: 'high',
+      executionMode: 'interactive',
     });
 
     const aiParsed = extractGeminiJson(aiRes.text);

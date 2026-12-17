@@ -102,19 +102,19 @@ function extractJson(text: string): any {
   if (!text) return null;
   try {
     return JSON.parse(text.trim());
-  } catch {}
+  } catch { }
   const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   if (match && match[1]) {
     try {
       return JSON.parse(match[1].trim());
-    } catch {}
+    } catch { }
   }
   const firstBrace = text.indexOf('{');
   const lastBrace = text.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
     try {
       return JSON.parse(text.substring(firstBrace, lastBrace + 1));
-    } catch {}
+    } catch { }
   }
   return null;
 }
@@ -230,6 +230,8 @@ TIÊU CHÍ NGHIÊM NGẶT CHO isAdWorthy (CHỈ true KHI ĐẠT ĐỦ TẤT CẢ
       maxOutputTokens: 1024,
       responseMimeType: 'application/json',
       timeoutMs: 25000,
+      priority: 'normal',
+      executionMode: 'background',
     });
 
     const parsed = extractGeminiJson(aiRes.text) || extractJson(aiRes.text);

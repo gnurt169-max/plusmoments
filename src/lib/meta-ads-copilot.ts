@@ -5,6 +5,7 @@ import {
   getGeminiConfig,
   isGeminiQuotaExceededOnly,
   isGeminiQuotaOrUnavailableError,
+  withGlobalGeminiThrottle,
 } from '@/lib/gemini-config';
 import {
   compositeHeroOfferOverlay,
@@ -422,14 +423,16 @@ async function callGeminiJson(params: {
         bodyPayload.system_instruction = { parts: [{ text: sysText }] };
       }
 
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(22000),
-        body: JSON.stringify(bodyPayload),
+      return withGlobalGeminiThrottle('normal', async () => {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(22000),
+          body: JSON.stringify(bodyPayload),
+        });
+        const payload = await res.json().catch(() => null);
+        return { res, payload };
       });
-      const payload = await res.json().catch(() => null);
-      return { res, payload };
     };
 
     try {
