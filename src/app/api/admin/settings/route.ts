@@ -9,6 +9,7 @@ import { getAdminSession, assertRole } from '@/lib/auth';
 import { AdminRole } from '@prisma/client';
 import { resolveGoogleMapsUrl } from '@/lib/maps-converter';
 import { resolveGoogleIndexingCredentials } from '@/lib/google-indexing';
+import { parseGeminiApiKeys, resetApiKeyPool } from '@/lib/gemini-config';
 
 export const dynamic = 'force-dynamic';
 
@@ -282,6 +283,10 @@ export async function PUT(request: Request) {
       for (const field of superAdminOnlyFields) {
         delete updateData[field];
       }
+    } else if (typeof updateData.geminiApiKey === 'string') {
+      const cleanedKeys = parseGeminiApiKeys(updateData.geminiApiKey);
+      updateData.geminiApiKey = cleanedKeys.join('\n');
+      resetApiKeyPool();
     }
 
     const updated = await prisma.systemSetting.upsert({

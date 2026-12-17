@@ -724,9 +724,13 @@ export default function AdminSettingsPage() {
   };
 
   const handleSyncModels = async () => {
-    const key = formData.geminiApiKey.trim();
+    const keys = formData.geminiApiKey
+      .split(/[\r\n,]+/)
+      .map((k) => k.trim())
+      .filter((k) => k.length >= 10 && !k.includes('••••'));
+    const key = keys[0] || '';
     if (!key) {
-      setModelsSyncError('Vui lòng nhập Google Gemini API Key trước khi đồng bộ danh sách model.');
+      setModelsSyncError('Vui lòng nhập ít nhất 1 API Key hợp lệ trước khi đồng bộ danh sách model.');
       return;
     }
     try {
@@ -753,9 +757,13 @@ export default function AdminSettingsPage() {
   };
 
   const handleTestGemini = async () => {
-    const key = formData.geminiApiKey.trim();
+    const keys = formData.geminiApiKey
+      .split(/[\r\n,]+/)
+      .map((k) => k.trim())
+      .filter((k) => k.length >= 10 && !k.includes('••••'));
+    const key = keys[0] || '';
     if (!key) {
-      setModelsSyncError('Vui lòng nhập Google Gemini API Key trước khi thử nghiệm.');
+      setModelsSyncError('Vui lòng nhập ít nhất 1 API Key hợp lệ trước khi thử nghiệm.');
       return;
     }
     try {
@@ -3950,57 +3958,115 @@ export default function AdminSettingsPage() {
               {/* Form Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
                 {/* API Key */}
-                <div className="md:col-span-2 space-y-2">
-                  <label className="block text-xs font-medium uppercase tracking-wider text-stone-700">
-                    Google Gemini API Key <span className="text-red-500">*</span>
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-3">
-                    <div className="relative flex-1">
-                      <input
-                        type={showGeminiKey ? 'text' : 'password'}
-                        value={formData.geminiApiKey}
-                        onChange={(e) =>
-                          setFormData((prev) => ({ ...prev, geminiApiKey: e.target.value }))
-                        }
-                        placeholder="AIzaSy..."
-                        className="w-full px-4 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono tracking-wider pr-10"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowGeminiKey(!showGeminiKey)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
-                        title={showGeminiKey ? 'Ẩn API Key' : 'Hiện API Key'}
-                      >
-                        {showGeminiKey ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
+                <div className="md:col-span-2 space-y-2.5">
+                  {(() => {
+                    const parsedKeys = Array.from(
+                      new Set(
+                        formData.geminiApiKey
+                          .split(/[\r\n,]+/)
+                          .map((k) => k.trim())
+                          .filter((k) => k.length >= 10 && !k.includes('••••'))
+                      )
+                    );
+                    const maskKey = (k: string) =>
+                      k.length <= 10 ? '••••' : `${k.slice(0, 6)}...${k.slice(-4)}`;
+                    return (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="block text-xs font-medium uppercase tracking-wider text-stone-700">
+                            Pool API Key AI (Hỗ trợ nhiều key dự phòng — mỗi dòng 1 key hoặc phân cách dấu phẩy){' '}
+                            <span className="text-red-500">*</span>
+                          </label>
+                          <div className="flex items-center gap-2">
+                            {parsedKeys.length > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                                Đang kích hoạt {parsedKeys.length} API Key dự phòng
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setShowGeminiKey(!showGeminiKey)}
+                              className="text-[11px] text-stone-500 hover:text-stone-800 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {showGeminiKey ? (
+                                <>
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                  <span>Ẩn Key</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Hiện Key để sửa</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
 
-                    <button
-                      type="button"
-                      onClick={handleSyncModels}
-                      disabled={syncingModels || !formData.geminiApiKey.trim()}
-                      className="px-5 py-2.5 rounded-xl bg-luxury-900 hover:bg-black text-white text-xs font-medium uppercase tracking-wider transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs"
-                    >
-                      {syncingModels ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Đang Kết Nối Google...</span>
-                        </>
-                      ) : (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 text-luxury-400" />
-                          <span>Kiểm Tra & Đồng Bộ Danh Sách Model</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-stone-400 font-light">
-                    API Key được bảo mật trên máy chủ, sử dụng cho các tác vụ sinh nội dung văn bản tự động của studio.
-                  </p>
+                        <div className="flex flex-col sm:flex-row gap-3 items-start">
+                          <div className="relative flex-1 w-full">
+                            {showGeminiKey ? (
+                              <textarea
+                                rows={4}
+                                value={formData.geminiApiKey}
+                                onChange={(e) =>
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    geminiApiKey: e.target.value,
+                                  }))
+                                }
+                                placeholder={'AIzaSy...Key1\nAIzaSy...Key2\nAIzaSy...Key3'}
+                                className="w-full px-4 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono leading-relaxed"
+                              />
+                            ) : (
+                              <div
+                                onClick={() => setShowGeminiKey(true)}
+                                className="w-full min-h-[84px] px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl cursor-pointer hover:border-stone-300 transition-colors flex flex-wrap items-center gap-1.5"
+                                title="Bấm để mở khung dán/chỉnh sửa danh sách API Key"
+                              >
+                                {parsedKeys.length > 0 ? (
+                                  parsedKeys.map((k, idx) => (
+                                    <span
+                                      key={k}
+                                      className="px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-[11px] font-mono text-stone-700 shadow-2xs"
+                                    >
+                                      Key #{idx + 1} ({maskKey(k)})
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-xs text-stone-400">
+                                    Bấm vào đây để dán 1 hoặc nhiều API Key (mỗi dòng 1 key)...
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleSyncModels}
+                            disabled={syncingModels || parsedKeys.length === 0}
+                            className="px-5 py-2.5 rounded-xl bg-luxury-900 hover:bg-black text-white text-xs font-medium uppercase tracking-wider transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs"
+                          >
+                            {syncingModels ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Đang Kết Nối...</span>
+                              </>
+                            ) : (
+                              <>
+                                <RefreshCw className="w-3.5 h-3.5 text-luxury-400" />
+                                <span>Kiểm Tra &amp; Đồng Bộ Model</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-stone-400 font-light">
+                          Hệ thống tự động làm sạch, loại bỏ key trùng, chia tải Round-Robin và chuyển dự phòng tức thì khi một key chạm giới hạn 429.
+                        </p>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* Active Model Selector */}

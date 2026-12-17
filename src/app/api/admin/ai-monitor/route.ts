@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import { isAdsCopilotOwner, isSuperAdminUser } from '@/lib/rbac';
-import { getGeminiConfig } from '@/lib/gemini-config';
+import { getApiKeyPoolSnapshot, getGeminiConfig, resetApiKeyPool } from '@/lib/gemini-config';
 import { getActiveQuotaWaitStatus } from '@/lib/ai-job-queue';
 import { runDailyAutopilotTick } from '@/lib/social-autopilot';
 
@@ -39,6 +39,7 @@ export async function GET() {
 
     const [
       geminiCfg,
+      keyPool,
       quotaWait,
       processingCount,
       pendingCount,
@@ -48,6 +49,7 @@ export async function GET() {
       jobs,
     ] = await Promise.all([
       getGeminiConfig(),
+      getApiKeyPoolSnapshot(),
       getActiveQuotaWaitStatus(),
       prisma.aiJobQueue.count({ where: { status: 'PROCESSING' } }),
       prisma.aiJobQueue.count({ where: { status: 'PENDING' } }),
@@ -69,6 +71,7 @@ export async function GET() {
       success: true,
       activeModel: geminiCfg.preferredModel,
       hasApiKey: Boolean(geminiCfg.apiKey),
+      keyPool,
       stats: {
         processing: processingCount,
         pending: pendingCount,
@@ -128,6 +131,16 @@ export async function POST(request: Request) {
         success: true,
         resetCount: updated.count,
         message: `▶ Đã mở khóa ${updated.count} tác vụ chờ/lỗi và kích hoạt lại hàng đợi AI${workerSummary}`,
+      });
+    }
+
+    if (action === 'reset_key_pool') {
+      resetApiKeyPool();
+      const keyPool = await getApiKeyPoolSnapshot();
+      return NextResponse.json({
+        success: true,
+        keyPool,
+        message: `Đã reset trạng thái toàn bộ ${keyPool.length} API Key trong Pool về Sẵn sàng!`,
       });
     }
 

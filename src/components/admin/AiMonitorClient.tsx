@@ -12,7 +12,19 @@ import {
   Zap,
   Loader2,
   ShieldCheck,
+  KeyRound,
+  RotateCcw,
 } from 'lucide-react';
+
+interface ApiKeyPoolItem {
+  index: number;
+  keyMask: string;
+  status: 'ACTIVE' | 'COOLDOWN_RPM' | 'EXHAUSTED_RPD' | 'INVALID';
+  cooldownUntil: string | null;
+  remainingSec: number;
+  lastUsedAt: string | null;
+  lastError: string | null;
+}
 
 interface AiJobItem {
   id: string;
@@ -32,6 +44,7 @@ interface AiJobItem {
 interface MonitorData {
   activeModel: string;
   hasApiKey: boolean;
+  keyPool?: ApiKeyPoolItem[];
   stats: {
     processing: number;
     pending: number;
@@ -73,7 +86,7 @@ function formatTimeVn(iso?: string | null): string {
 export default function AiMonitorClient() {
   const [data, setData] = useState<MonitorData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busyAction, setBusyAction] = useState<'retry' | 'clear' | null>(null);
+  const [busyAction, setBusyAction] = useState<'retry' | 'clear' | 'reset_pool' | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchMonitor = useCallback(async () => {
@@ -97,8 +110,10 @@ export default function AiMonitorClient() {
     return () => clearInterval(timer);
   }, [fetchMonitor]);
 
-  const handleAction = async (action: 'retry_waiting' | 'clear_old') => {
-    setBusyAction(action === 'retry_waiting' ? 'retry' : 'clear');
+  const handleAction = async (action: 'retry_waiting' | 'clear_old' | 'reset_key_pool') => {
+    setBusyAction(
+      action === 'retry_waiting' ? 'retry' : action === 'reset_key_pool' ? 'reset_pool' : 'clear'
+    );
     setBanner(null);
     try {
       const res = await fetch('/api/admin/ai-monitor', {
@@ -241,6 +256,88 @@ export default function AiMonitorClient() {
             {data?.stats.completedToday ?? 0}
           </p>
         </div>
+      </div>
+
+      {/* API KEY POOL STATUS CARD */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-serif text-base font-bold text-stone-900 flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-amber-600" />
+              Trạng Thái Pool API Key ({data?.keyPool?.length || 0} key dự phòng)
+            </h2>
+            <p className="text-[11px] text-stone-500">
+              Chia tải Round-Robin giữa các key và tự động chuyển dự phòng khi 1 key chạm giới hạn 429.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleAction('reset_key_pool')}
+            disabled={busyAction !== null}
+            className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            {busyAction === 'reset_pool' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="w-3.5 h-3.5" />
+            )}
+            <span>Reset Trạng Thái Pool</span>
+          </button>
+        </div>
+
+        {!data?.keyPool || data.keyPool.length === 0 ? (
+          <p className="text-xs text-stone-400">
+            Chưa có API Key nào trong Pool. Vào Cài đặt Admin để dán danh sách API Key dự phòng.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {data.keyPool.map((item) => {
+              const isReady = item.status === 'ACTIVE';
+              const isRpm = item.status === 'COOLDOWN_RPM';
+              const isRpd = item.status === 'EXHAUSTED_RPD';
+              const recoverLabel = item.cooldownUntil
+                ? new Date(item.cooldownUntil).toLocaleTimeString('vi-VN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : '--:--';
+              return (
+                <div
+                  key={item.keyMask}
+                  className="p-3 rounded-xl border border-stone-200 bg-stone-50/70 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-mono font-semibold text-stone-800 truncate">{item.keyMask}</p>
+                    {item.lastError && !isReady && (
+                      <p className="text-[10px] text-stone-500 truncate mt-0.5" title={item.lastError}>
+                        {item.lastError}
+                      </p>
+                    )}
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap shrink-0 border ${
+                      isReady
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : isRpm
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : isRpd
+                            ? 'bg-orange-50 text-orange-800 border-orange-200'
+                            : 'bg-red-50 text-red-700 border-red-200'
+                    }`}
+                  >
+                    {isReady
+                      ? 'Sẵn sàng'
+                      : isRpm
+                        ? `Nghỉ nhịp RPM (còn ${item.remainingSec}s)`
+                        : isRpd
+                          ? `Hết hạn mức ngày (hồi lúc ${recoverLabel})`
+                          : 'Key lỗi'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* REAL-TIME QUEUE TABLE */}
