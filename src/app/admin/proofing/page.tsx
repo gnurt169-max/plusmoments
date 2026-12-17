@@ -29,6 +29,7 @@ import {
   RefreshCw,
   Unlock,
   BookOpen,
+  Pencil,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 
@@ -117,6 +118,30 @@ export default function AdminProofingPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [activeDetailTab, setActiveDetailTab] = useState<'retouch' | 'photobook' | 'notes' | 'all'>('retouch');
   const [isCopiedFileList, setIsCopiedFileList] = useState(false);
+
+  // Edit Project Modal State
+  const [editingGallery, setEditingGallery] = useState<ClientGalleryItem | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editScanningDrive, setEditScanningDrive] = useState(false);
+  const [editDriveScanError, setEditDriveScanError] = useState('');
+  const [editScannedDriveFolderId, setEditScannedDriveFolderId] = useState('');
+  const [editScannedDrivePhotos, setEditScannedDrivePhotos] = useState<
+    Array<{ id: string; fileName: string; url: string; thumbUrl: string; smallUrl: string; sizeBytes: number }>
+  >([]);
+  const [editGalleryPhotos, setEditGalleryPhotos] = useState<ProofingPhoto[]>([]);
+  const [editForm, setEditForm] = useState({
+    coupleName: '',
+    pinCode: '',
+    coverImage: '',
+    maxRetouch: 60,
+    maxPhotobook: 40,
+    status: 'OPEN' as 'OPEN' | 'SUBMITTED' | 'COMPLETED',
+    sourceType: 'MEDIA_FOLDER' as 'MEDIA_FOLDER' | 'GOOGLE_DRIVE',
+    folderSlug: '',
+    driveFolderUrl: '',
+    studioMessage: '',
+    allowDownload: true,
+  });
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -246,6 +271,128 @@ export default function AdminProofingPage() {
       alert(err.message || 'Lỗi tạo dự án.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Open Edit Modal pre-filled with existing project data
+  const handleOpenEditModal = async (item: ClientGalleryItem) => {
+    setEditingGallery(item);
+    setEditDriveScanError('');
+    setEditScannedDriveFolderId('');
+    setEditScannedDrivePhotos([]);
+    setEditGalleryPhotos([]);
+    setEditForm({
+      coupleName: item.coupleName || '',
+      pinCode: item.pinCode || '',
+      coverImage: item.coverImage || '',
+      maxRetouch: item.maxRetouch || 60,
+      maxPhotobook: item.maxPhotobook || 40,
+      status: item.status || 'OPEN',
+      sourceType: item.sourceType === 'GOOGLE_DRIVE' ? 'GOOGLE_DRIVE' : 'MEDIA_FOLDER',
+      folderSlug: item.folderSlug || folders[0]?.slug || '',
+      driveFolderUrl: item.driveFolderUrl || '',
+      studioMessage: item.studioMessage || '',
+      allowDownload: item.allowDownload !== false,
+    });
+
+    // Load project photos in background for 1-click Cover Image picking
+    try {
+      const res = await fetch(`/api/admin/proofing/${item.id}`);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.photos)) {
+        setEditGalleryPhotos(data.photos.slice(0, 24));
+      }
+    } catch {
+      // Non-blocking
+    }
+  };
+
+  const handleEditScanDriveFolder = async () => {
+    if (!editForm.driveFolderUrl.trim()) {
+      setEditDriveScanError('Vui lòng dán đường dẫn thư mục Google Drive.');
+      return;
+    }
+    try {
+      setEditScanningDrive(true);
+      setEditDriveScanError('');
+      setEditScannedDrivePhotos([]);
+      setEditScannedDriveFolderId('');
+
+      const res = await fetch('/api/admin/proofing/scan-drive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ driveFolderUrl: editForm.driveFolderUrl.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể quét thư mục Google Drive.');
+      }
+
+      setEditScannedDriveFolderId(data.folderId || '');
+      setEditScannedDrivePhotos(data.photos || []);
+      showToast(`Đã đồng bộ ${data.totalPhotos} ảnh từ Google Drive!`);
+    } catch (err: any) {
+      setEditDriveScanError(err.message || 'Lỗi quét thư mục Google Drive.');
+    } finally {
+      setEditScanningDrive(false);
+    }
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingGallery) return;
+
+    if (!editForm.coupleName.trim()) {
+      alert('Vui lòng nhập tên dự án / tên dâu rể.');
+      return;
+    }
+    if (!/^\d{4,8}$/.test(editForm.pinCode.trim())) {
+      alert('Mã PIN bảo mật phải gồm từ 4 đến 8 chữ số.');
+      return;
+    }
+    if (editForm.sourceType === 'MEDIA_FOLDER' && !editForm.folderSlug) {
+      alert('Vui lòng chọn thư mục ảnh từ Kho Lưu Trữ Media.');
+      return;
+    }
+    if (editForm.sourceType === 'GOOGLE_DRIVE' && !editForm.driveFolderUrl.trim()) {
+      alert('Vui lòng nhập đường dẫn thư mục Google Drive.');
+      return;
+    }
+
+    try {
+      setSavingEdit(true);
+      const res = await fetch(`/api/admin/proofing/${editingGallery.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          coupleName: editForm.coupleName.trim(),
+          pinCode: editForm.pinCode.trim(),
+          coverImage: editForm.coverImage.trim() || null,
+          maxRetouch: editForm.maxRetouch,
+          maxPhotobook: editForm.maxPhotobook,
+          status: editForm.status,
+          sourceType: editForm.sourceType,
+          folderSlug: editForm.sourceType === 'MEDIA_FOLDER' ? editForm.folderSlug : undefined,
+          driveFolderUrl:
+            editForm.sourceType === 'GOOGLE_DRIVE' ? editForm.driveFolderUrl.trim() : undefined,
+          driveFolderId: editScannedDriveFolderId || undefined,
+          drivePhotos: editScannedDrivePhotos.length > 0 ? editScannedDrivePhotos : undefined,
+          studioMessage: editForm.studioMessage.trim() || null,
+          allowDownload: editForm.allowDownload,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Lỗi khi lưu thay đổi dự án.');
+      }
+
+      showToast(`Đã lưu thay đổi cho dự án "${editForm.coupleName.trim()}"!`);
+      setEditingGallery(null);
+      await fetchGalleries();
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi cập nhật dự án.');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -722,14 +869,26 @@ export default function AdminProofingPage() {
                       <ExternalLink className="w-3 h-3" />
                     </Link>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteGallery(item.id, item.coupleName)}
-                      className="text-stone-400 hover:text-red-600 transition-colors p-1"
-                      title="Xóa dự án trả ảnh"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(item)}
+                        className="text-stone-600 hover:text-[#8C6D46] hover:bg-amber-50/70 transition-colors px-2 py-1 rounded-lg inline-flex items-center gap-1 font-medium cursor-pointer"
+                        title="Chỉnh sửa thông tin dự án trả ảnh"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Chỉnh sửa</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGallery(item.id, item.coupleName)}
+                        className="text-stone-400 hover:text-red-600 transition-colors p-1 cursor-pointer"
+                        title="Xóa dự án trả ảnh"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1255,6 +1414,317 @@ export default function AdminProofingPage() {
             })()}
           </div>
         )}
+      </Modal>
+
+      {/* EDIT PROJECT MODAL (ZERO-PLACEHOLDER + DUAL SOURCE + PRESERVE CLIENT SELECTIONS) */}
+      <Modal
+        isOpen={Boolean(editingGallery)}
+        onClose={() => !savingEdit && setEditingGallery(null)}
+        title={`Chỉnh Sửa Dự Án: ${editingGallery?.coupleName || ''}`}
+        subtitle="Cập nhật tên dự án, mã PIN, ảnh bìa, hạn mức chọn ảnh, trạng thái và nguồn thư mục (giữ nguyên toàn bộ lựa chọn của khách)"
+        maxWidth="max-w-xl"
+      >
+        <form onSubmit={handleEditSubmit} className="space-y-4">
+          {/* Couple / Project Name */}
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+              Tên Dự Án / Tên Dâu Rể <span className="text-luxury-600">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={editForm.coupleName}
+              onChange={(e) => setEditForm({ ...editForm, coupleName: e.target.value })}
+              className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+            />
+          </div>
+
+          {/* Status & PIN Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                Trạng Thái Dự Án
+              </label>
+              <select
+                value={editForm.status}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    status: e.target.value as 'OPEN' | 'SUBMITTED' | 'COMPLETED',
+                  })
+                }
+                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+              >
+                <option value="OPEN">ĐANG CHỌN ẢNH (Mở khóa cho khách)</option>
+                <option value="SUBMITTED">KHÁCH ĐÃ CHỐT</option>
+                <option value="COMPLETED">ĐÃ HOÀN TẤT</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                Mã PIN Bảo Mật (4–8 số) <span className="text-luxury-600">*</span>
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  required
+                  maxLength={8}
+                  value={editForm.pinCode}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, pinCode: e.target.value.replace(/\D/g, '') })
+                  }
+                  className="flex-1 min-w-0 px-3 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-bold tracking-wider"
+                />
+                <button
+                  type="button"
+                  title="Tạo mã PIN 6 số ngẫu nhiên mới"
+                  onClick={() =>
+                    setEditForm({
+                      ...editForm,
+                      pinCode: Math.floor(100000 + Math.random() * 900000).toString(),
+                    })
+                  }
+                  className="px-3 rounded-xl border border-stone-200 hover:bg-stone-100 text-stone-600 inline-flex items-center gap-1 text-xs cursor-pointer shrink-0"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Ngẫu nhiên</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Retouch Limit (FIRST) & Photobook Limit (SECOND) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                Hạn Mức Chỉnh Ảnh (Retouch)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={editForm.maxRetouch}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, maxRetouch: parseInt(e.target.value, 10) || 60 })
+                }
+                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                Hạn Mức Ảnh In Photobook
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={300}
+                value={editForm.maxPhotobook}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, maxPhotobook: parseInt(e.target.value, 10) || 40 })
+                }
+                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+              />
+            </div>
+          </div>
+
+          {/* Cover Image URL + Quick Pick from Project Photos */}
+          <div className="space-y-2">
+            <label className="block text-xs uppercase tracking-wider text-charcoal-600 font-medium">
+              Ảnh Bìa Đại Diện (URL hoặc Chọn Nhanh Bên Dưới)
+            </label>
+            <div className="flex items-center gap-2.5">
+              <div className="w-14 h-14 rounded-xl overflow-hidden border border-stone-200 bg-stone-100 shrink-0 flex items-center justify-center">
+                {editForm.coverImage ? (
+                  <img
+                    src={editForm.coverImage}
+                    alt="Cover preview"
+                    className="w-full h-full object-cover object-[50%_18%]"
+                  />
+                ) : (
+                  <ImageIcon className="w-5 h-5 text-stone-300" />
+                )}
+              </div>
+              <input
+                type="text"
+                value={editForm.coverImage}
+                onChange={(e) => setEditForm({ ...editForm, coverImage: e.target.value })}
+                className="flex-1 min-w-0 px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+              />
+            </div>
+
+            {editGalleryPhotos.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1 pt-0.5">
+                {editGalleryPhotos.slice(0, 12).map((p) => {
+                  const isCurrentCover =
+                    editForm.coverImage === p.thumbUrl || editForm.coverImage === p.url;
+                  return (
+                    <button
+                      key={p.fileName}
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, coverImage: p.thumbUrl || p.url })}
+                      className={`w-11 h-11 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${
+                        isCurrentCover
+                          ? 'border-[#A68256] ring-1 ring-[#A68256]'
+                          : 'border-stone-200 hover:border-stone-400'
+                      }`}
+                      title={`Chọn làm ảnh bìa: ${p.fileName}`}
+                    >
+                      <img
+                        src={p.thumbUrl}
+                        alt={p.fileName}
+                        className="w-full h-full object-cover object-[50%_18%]"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Dual Media Source Re-link / Re-sync */}
+          <div className="space-y-2.5 pt-1 border-t border-stone-100">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs uppercase tracking-wider text-charcoal-600 font-medium">
+                Nguồn Thư Mục Ảnh &amp; Đồng Bộ Lại
+              </label>
+              <span className="text-[10px] text-emerald-700 font-medium">
+                Giữ nguyên 100% ảnh khách đã chọn
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setEditForm({ ...editForm, sourceType: 'MEDIA_FOLDER' })}
+                className={`py-2 px-3 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  editForm.sourceType === 'MEDIA_FOLDER'
+                    ? 'bg-stone-900 text-white border-stone-900'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                }`}
+              >
+                <Folder className="w-3.5 h-3.5" />
+                <span>Kho Lưu Trữ Media</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditForm({ ...editForm, sourceType: 'GOOGLE_DRIVE' })}
+                className={`py-2 px-3 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  editForm.sourceType === 'GOOGLE_DRIVE'
+                    ? 'bg-stone-900 text-white border-stone-900'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                }`}
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                <span>Link Google Drive</span>
+              </button>
+            </div>
+
+            {editForm.sourceType === 'MEDIA_FOLDER' ? (
+              <select
+                value={editForm.folderSlug}
+                onChange={(e) => setEditForm({ ...editForm, folderSlug: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+              >
+                <option value="">-- Chọn thư mục ảnh từ Kho Media --</option>
+                {folders.map((f) => {
+                  const count = f.imageCount ?? f.fileCount ?? 0;
+                  return (
+                    <option key={f.slug} value={f.slug}>
+                      📁 {f.name} ({count} ảnh • {f.formattedSize})
+                    </option>
+                  );
+                })}
+              </select>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={editForm.driveFolderUrl}
+                    onChange={(e) => {
+                      setEditForm({ ...editForm, driveFolderUrl: e.target.value });
+                      setEditDriveScanError('');
+                    }}
+                    className="flex-1 px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+                  />
+                  <button
+                    type="button"
+                    disabled={editScanningDrive}
+                    onClick={handleEditScanDriveFolder}
+                    className="px-3.5 py-2.5 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+                  >
+                    {editScanningDrive ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    <span>Đồng Bộ Ảnh</span>
+                  </button>
+                </div>
+
+                {editDriveScanError && (
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{editDriveScanError}</span>
+                  </div>
+                )}
+
+                {editScannedDrivePhotos.length > 0 && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-1.5 font-medium">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Đã đồng bộ {editScannedDrivePhotos.length} ảnh mới nhất từ Google Drive (sẵn sàng lưu)</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Studio Message */}
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+              Lời Nhắn Riêng Gửi Dâu Rể
+            </label>
+            <textarea
+              rows={2}
+              value={editForm.studioMessage}
+              onChange={(e) => setEditForm({ ...editForm, studioMessage: e.target.value })}
+              className="w-full px-3.5 py-2 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400"
+            />
+          </div>
+
+          {/* Allow Download Toggle */}
+          <label className="flex items-center gap-2 text-xs text-charcoal-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={editForm.allowDownload}
+              onChange={(e) => setEditForm({ ...editForm, allowDownload: e.target.checked })}
+              className="w-4 h-4 rounded accent-[#A68256] cursor-pointer"
+            />
+            <span>Cho phép khách hàng tải ảnh .JPG chất lượng cao / file ZIP</span>
+          </label>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100">
+            <button
+              type="button"
+              disabled={savingEdit}
+              onClick={() => setEditingGallery(null)}
+              className="px-4 py-2.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-700 text-xs font-medium cursor-pointer disabled:opacity-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingEdit}
+              className="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-[#A68256] text-white text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
+            >
+              {savingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>{savingEdit ? 'Đang lưu...' : 'Lưu Thay Đổi'}</span>
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );
