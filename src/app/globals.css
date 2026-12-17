@@ -181,6 +181,10 @@ html.lenis body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
   .animate-luxury-ken-burns,
   .animate-luxury-scroll-breathe,
   .luxury-signature-border {
