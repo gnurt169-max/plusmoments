@@ -735,9 +735,14 @@ export async function generateAiAdCampaignPlan(input: {
   ]);
 
   const dailyBudget = Math.max(25_000, Math.round(input.totalBudgetVnd / Math.max(1, input.durationDays)));
+  const isPageFollows = input.objective === 'PAGE_FOLLOWS';
   const objectiveLabel =
     input.objective === 'MESSENGER_LEADS'
       ? 'Nhắn Tin Tư Vấn (Messenger Leads)'
+      : input.objective === 'PAGE_FOLLOWS'
+      ? 'Tăng Lượt Theo Dõi Trang (Page Follows / PAGE_LIKES)'
+      : input.objective === 'CORE_POST_ENGAGEMENT'
+      ? 'Tăng Tương Tác Bài Viết Đinh (Post Engagement)'
       : input.objective === 'BRAND_AWARENESS'
       ? 'Mức Độ Nhận Biết & Phủ Thương Hiệu (Brand Awareness)'
       : input.objective === 'WEBSITE_TRAFFIC'
@@ -747,6 +752,8 @@ export async function generateAiAdCampaignPlan(input: {
   const defaultCta =
     input.objective === 'MESSENGER_LEADS'
       ? 'Gửi tin nhắn'
+      : input.objective === 'PAGE_FOLLOWS'
+      ? 'Thích Trang'
       : input.objective === 'BRAND_AWARENESS' || input.objective === 'WEBSITE_TRAFFIC'
       ? 'Tìm hiểu thêm'
       : 'Đặt lịch ngay';
@@ -776,7 +783,23 @@ export async function generateAiAdCampaignPlan(input: {
     : `CHƯA CHỌN GÓI CỐ ĐỊNH (Tư vấn Concept Riêng / Bespoke):
 - Không có mức giá số cố định trong DB — BẮT BUỘC dùng "BÁO GIÁ THIẾT KẾ RIÊNG" hoặc "TƯ VẤN GÓI CHỤP RIÊNG" (trừ khi Admin ghi mức giá cụ thể trong Ghi chú định hướng).${voucherContext}`;
 
-  const systemInstruction = `Bạn là Senior Performance Copywriter & Creative Director của thương hiệu chụp ảnh/quay phim cưới cao cấp PlusMoments — Wedding Pictures & Films (TP. Hồ Chí Minh, plusmoments.vn).
+  const systemInstruction = isPageFollows
+    ? `Bạn là Giám Đốc Sáng Tạo & Senior Copywriter của PlusMoments — Wedding Pictures & Films (TP. Hồ Chí Minh).
+
+CHỈ THỊ ĐẶC BIỆT CHO MỤC TIÊU "TĂNG LƯỢT THEO DÕI TRANG (PAGE_LIKES — SINGLE IMAGE)":
+1. ĐỊNH DẠNG BẮT BUỘC: Quảng cáo 1 Ảnh Đơn (Single Image), nút CTA cố định là "Thích Trang" (LIKE_PAGE), KHÔNG dùng Carousel 4 thẻ, KHÔNG gắn link website, KHÔNG chào bán bảng giá.
+2. KỶ LUẬT CẤM TUYỆT ĐỐI:
+   - CẤM nhắc đến báo giá, giá tiền, voucher, khuyến mãi, "Đặt lịch ngay", hay "Inbox nhận báo giá".
+   - CẤM các mở đầu sáo rỗng ("Nhiều cặp đôi", "Các cặp đôi", "chạm vào vĩnh cửu", "nàng thơ", "ngưng đọng thời gian", "gượng gạo").
+3. CẤU TRÚC CAPTION (primaryText) NGẮN GỌN 2–4 DÒNG (45–85 từ):
+   - Dòng 1–2: Khoe trực tiếp gu thẩm mỹ phóng sự cưới tự nhiên, ánh sáng điện ảnh và cảm xúc thật bám sát ĐÚNG bức ảnh #1 HERO đang hiển thị.
+   - Dòng 3–4: Lời mời nhẹ nhàng, tinh tế bấm nút "Thích Trang" / "Theo Dõi" để lưu thêm cảm hứng ảnh cưới đẹp cho ngày trọng đại sắp tới của hai bạn.
+4. PHÂN TÁCH 2 BIẾN THỂ A/B:
+   - Biến thể A ("Gu Ảnh Tự Nhiên & Cảm Xúc Thật"): Tập trung khoảnh khắc tự nhiên không diễn xuất.
+   - Biến thể B ("Ánh Sáng Điện Ảnh & Cảm Hứng Cưới"): Tập trung chất liệu ánh sáng, bố cục và cảm hứng cho các cặp đôi sắp cưới tại TP.HCM.
+5. Gán cta = "Thích Trang", headline = "Plus Moments - Phóng Sự Cưới", description = "Nhiếp ảnh cưới • TP. Hồ Chí Minh" cho cả Biến thể A và Biến thể B.
+6. Đưa ra lời khuyên phân bổ ngân sách ngắn gọn cho chiến dịch Tăng Lượt Theo Dõi Trang (${input.totalBudgetVnd.toLocaleString('vi-VN')}đ / ${input.durationDays} ngày, ~${dailyBudget.toLocaleString('vi-VN')}đ/ngày).`
+    : `Bạn là Senior Performance Copywriter & Creative Director của thương hiệu chụp ảnh/quay phim cưới cao cấp PlusMoments — Wedding Pictures & Films (TP. Hồ Chí Minh, plusmoments.vn).
 
 CÔNG THỨC "QUIET LUXURY REELS CONVERSION COPY" (BẮT BUỘC TUÂN THỦ 100%):
 1. KỶ LUẬT DỮ LIỆU THẬT TỪ DATABASE (ZERO FAKE PRICE):
@@ -973,18 +996,27 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
   };
 
   const { parsed, model } = await callGeminiJson({
-    systemInstruction:
-      systemInstruction +
-      `\n7. BẮT BUỘC sinh đủ 4 phần tử trong mảng carouselCards (cardIndex: 1, 2, 3, 4) cho cả variantA và variantB. Mỗi thẻ phải có headline riêng giàu cảm xúc (25–40 ký tự, khớp đúng khoảnh khắc của tấm ảnh tương ứng) và description riêng ngắn gọn (20–35 ký tự), tuyệt đối không để trống.`,
+    systemInstruction: isPageFollows
+      ? systemInstruction
+      : systemInstruction +
+        `\n7. BẮT BUỘC sinh đủ 4 phần tử trong mảng carouselCards (cardIndex: 1, 2, 3, 4) cho cả variantA và variantB. Mỗi thẻ phải có headline riêng giàu cảm xúc (25–40 ký tự, khớp đúng khoảnh khắc của tấm ảnh tương ứng) và description riêng ngắn gọn (20–35 ký tự), tuyệt đối không để trống.`,
     userPrompt,
     responseSchema,
     maxOutputTokens: 2800,
   });
 
-  const variantAHeadline = String(parsed.variantA?.headline || 'PlusMoments — Phóng Sự Cưới Điện Ảnh').trim();
-  const variantADesc = String(parsed.variantA?.description || 'Nhắn tin nhận Catalog & lịch trống 2026').trim();
-  const variantBHeadline = String(parsed.variantB?.headline || 'Giữ Trọn Cảm Xúc Ngày Cưới Tự Nhiên').trim();
-  const variantBDesc = String(parsed.variantB?.description || 'Tư vấn Concept riêng cùng Ekip PlusMoments').trim();
+  const variantAHeadline = isPageFollows
+    ? 'Plus Moments - Phóng Sự Cưới'
+    : String(parsed.variantA?.headline || 'PlusMoments — Phóng Sự Cưới Điện Ảnh').trim();
+  const variantADesc = isPageFollows
+    ? 'Nhiếp ảnh cưới • TP. Hồ Chí Minh'
+    : String(parsed.variantA?.description || 'Nhắn tin nhận Catalog & lịch trống 2026').trim();
+  const variantBHeadline = isPageFollows
+    ? 'Plus Moments - Phóng Sự Cưới'
+    : String(parsed.variantB?.headline || 'Giữ Trọn Cảm Xúc Ngày Cưới Tự Nhiên').trim();
+  const variantBDesc = isPageFollows
+    ? 'Nhiếp ảnh cưới • TP. Hồ Chí Minh'
+    : String(parsed.variantB?.description || 'Tư vấn Concept riêng cùng Ekip PlusMoments').trim();
 
   const aiOverlay: HeroOverlayConfig = {
     template: targetHeroOverlay.template,
@@ -1036,30 +1068,38 @@ Hãy trả về JSON chuẩn theo schema (bao gồm targetingRationale: 1–2 c�
       heroOverlay: aiOverlay,
     },
     variantA: {
-      label: String(parsed.variantA?.label || 'Biến thể A — Album 4 Ảnh Cảm Xúc').trim(),
+      label: isPageFollows
+        ? 'Biến thể A — Gu Ảnh Tự Nhiên (Single Image)'
+        : String(parsed.variantA?.label || 'Biến thể A — Album 4 Ảnh Cảm Xúc').trim(),
       primaryText: String(parsed.variantA?.primaryText || '').trim(),
       headline: variantAHeadline,
       description: variantADesc,
-      cta: String(parsed.variantA?.cta || defaultCta).trim(),
-      carouselCards: normalizeCarouselCards(
-        parsed.variantA?.carouselCards,
-        input.curatedPhotos,
-        variantAHeadline,
-        variantADesc
-      ),
+      cta: isPageFollows ? 'Thích Trang' : String(parsed.variantA?.cta || defaultCta).trim(),
+      carouselCards: isPageFollows
+        ? []
+        : normalizeCarouselCards(
+            parsed.variantA?.carouselCards,
+            input.curatedPhotos,
+            variantAHeadline,
+            variantADesc
+          ),
     },
     variantB: {
-      label: String(parsed.variantB?.label || 'Biến thể B — Storytelling Khung Giờ Vàng').trim(),
+      label: isPageFollows
+        ? 'Biến thể B — Ánh Sáng Điện Ảnh (Single Image)'
+        : String(parsed.variantB?.label || 'Biến thể B — Storytelling Khung Giờ Vàng').trim(),
       primaryText: String(parsed.variantB?.primaryText || '').trim(),
       headline: variantBHeadline,
       description: variantBDesc,
-      cta: String(parsed.variantB?.cta || defaultCta).trim(),
-      carouselCards: normalizeCarouselCards(
-        parsed.variantB?.carouselCards,
-        input.curatedPhotos,
-        variantBHeadline,
-        variantBDesc
-      ),
+      cta: isPageFollows ? 'Thích Trang' : String(parsed.variantB?.cta || defaultCta).trim(),
+      carouselCards: isPageFollows
+        ? []
+        : normalizeCarouselCards(
+            parsed.variantB?.carouselCards,
+            input.curatedPhotos,
+            variantBHeadline,
+            variantBDesc
+          ),
     },
     icebreakers:
       Array.isArray(parsed.icebreakers) && parsed.icebreakers.length > 0
@@ -2314,7 +2354,10 @@ export async function publishDraftToMetaAdsPaused(
     const isDirectExistingPostEngagement =
       draft.objective === 'CORE_POST_ENGAGEMENT' && Boolean(targetObjectStoryId);
 
-    const selectedUrls = (draft.imageUrls || []).filter(Boolean).slice(0, 4);
+    const selectedUrls =
+      draft.objective === 'PAGE_FOLLOWS'
+        ? (draft.imageUrls || []).filter(Boolean).slice(0, 1)
+        : (draft.imageUrls || []).filter(Boolean).slice(0, 4);
     const adFormatMode: AdFormatMode =
       draft.objective === 'PAGE_FOLLOWS'
         ? 'CAROUSEL_DARK_POST'
@@ -2323,7 +2366,10 @@ export async function publishDraftToMetaAdsPaused(
           : 'REELS_PUBLIC_POST';
     const heroOverlayConfig: HeroOverlayConfig | null = targeting.heroOverlay || null;
     const hasHeroOverlay = Boolean(
-      heroOverlayConfig && heroOverlayConfig.template && heroOverlayConfig.template !== 'PURE_PHOTO'
+      draft.objective !== 'PAGE_FOLLOWS' &&
+        heroOverlayConfig &&
+        heroOverlayConfig.template &&
+        heroOverlayConfig.template !== 'PURE_PHOTO'
     );
 
     const preparedBuffers = await Promise.all(

@@ -38,6 +38,7 @@ import {
   Heart,
   Share2,
   MoreHorizontal,
+  ThumbsUp,
 } from 'lucide-react';
 import {
   MediaLibraryPickerModal,
@@ -1487,18 +1488,20 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                 </select>
               </div>
 
-              {/* Destination URL */}
-              <div>
-                <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
-                  Đường dẫn đích trên website
-                </label>
-                <input
-                  type="url"
-                  value={destinationUrl}
-                  onChange={(e) => setDestinationUrl(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
-                />
-              </div>
+              {/* Destination URL — hidden for PAGE_FOLLOWS (PAGE_LIKES does not link outside Facebook) */}
+              {objective !== 'PAGE_FOLLOWS' && (
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-[#57534E] mb-1.5">
+                    Đường dẫn đích trên website
+                  </label>
+                  <input
+                    type="url"
+                    value={destinationUrl}
+                    onChange={(e) => setDestinationUrl(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#E5DDD0] rounded-xl text-[#161412] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                  />
+                </div>
+              )}
 
               {/* DEMOGRAPHICS & AUDIENCE TARGETING PANEL */}
               <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-3.5">
@@ -2375,32 +2378,39 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
 
                 {activeDraft && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex rounded-xl bg-[#FAF7F2] p-1 border border-[#E5DDD0]">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewSurface('REELS')}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1 ${
-                          previewSurface === 'REELS'
-                            ? 'bg-[#A68256] text-white'
-                            : 'text-[#57534E] hover:text-[#161412]'
-                        }`}
-                      >
-                        <Smartphone className="w-3.5 h-3.5" />
-                        <span>Reels 9:16</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewSurface('FEED')}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1 ${
-                          previewSurface === 'FEED'
-                            ? 'bg-[#A68256] text-white'
-                            : 'text-[#57534E] hover:text-[#161412]'
-                        }`}
-                      >
-                        <Newspaper className="w-3.5 h-3.5" />
-                        <span>Bảng Tin Feed</span>
-                      </button>
-                    </div>
+                    {activeDraft.objective === 'PAGE_FOLLOWS' ? (
+                      <span className="px-3 py-1.5 rounded-xl bg-[#FAF7F2] border border-[#A68256]/40 text-[11px] font-semibold text-[#8C6D46] inline-flex items-center gap-1.5">
+                        <ThumbsUp className="w-3.5 h-3.5 text-[#A68256]" />
+                        <span>Single Image • PAGE_LIKES</span>
+                      </span>
+                    ) : (
+                      <div className="inline-flex rounded-xl bg-[#FAF7F2] p-1 border border-[#E5DDD0]">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewSurface('REELS')}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1 ${
+                            previewSurface === 'REELS'
+                              ? 'bg-[#A68256] text-white'
+                              : 'text-[#57534E] hover:text-[#161412]'
+                          }`}
+                        >
+                          <Smartphone className="w-3.5 h-3.5" />
+                          <span>Reels 9:16</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewSurface('FEED')}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1 ${
+                            previewSurface === 'FEED'
+                              ? 'bg-[#A68256] text-white'
+                              : 'text-[#57534E] hover:text-[#161412]'
+                          }`}
+                        >
+                          <Newspaper className="w-3.5 h-3.5" />
+                          <span>Bảng Tin Feed</span>
+                        </button>
+                      </div>
+                    )}
 
                     <div className="inline-flex rounded-xl bg-[#FAF7F2] p-1 border border-[#E5DDD0]">
                       <button
@@ -2455,7 +2465,7 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
               ) : (
                 <>
                   {/* LIVE REELS 9:16 SIMULATION OR FACEBOOK FEED PREVIEW */}
-                  {currentVariantCopy && previewSurface === 'REELS' && (
+                  {currentVariantCopy && previewSurface === 'REELS' && activeDraft.objective !== 'PAGE_FOLLOWS' && (
                     <div className="space-y-4">
                       <div className="mx-auto w-full max-w-[340px] aspect-[9/16] rounded-[28px] overflow-hidden relative bg-[#0B0A0A] border-4 border-[#161412] shadow-xl flex flex-col justify-between">
                         {/* Full-bleed Hero #1 Photo */}
@@ -2600,8 +2610,8 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                     </div>
                   )}
 
-                  {/* LIVE SPONSORED POST CARD (FEED MODE — INLINE EDITABLE) */}
-                  {currentVariantCopy && previewSurface === 'FEED' && (
+                  {/* LIVE SPONSORED POST CARD (FEED MODE — INLINE EDITABLE; FORCED SINGLE IMAGE FOR PAGE_FOLLOWS) */}
+                  {currentVariantCopy && (previewSurface === 'FEED' || activeDraft.objective === 'PAGE_FOLLOWS') && (
                     <div className="max-w-xl mx-auto rounded-2xl border border-[#E5DDD0] bg-white overflow-hidden shadow-xs">
                       {/* Fanpage Header */}
                       <div className="px-4 py-3 flex items-center justify-between">
@@ -2631,8 +2641,46 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                         />
                       </div>
 
-                      {/* 100% SYNCED AD FORMAT: HORIZONTAL CAROUSEL (>=2 PHOTOS) OR SINGLE HERO IMAGE (1 PHOTO) */}
-                      {previewPhotos.length >= 2 ? (
+                      {/* 100% SYNCED AD FORMAT: PAGE_FOLLOWS (STRICT SINGLE HERO + LIKE_PAGE BAR) | CAROUSEL (>=2 PHOTOS) | SINGLE HERO */}
+                      {activeDraft.objective === 'PAGE_FOLLOWS' ? (
+                        previewPhotos[0] ? (
+                          <>
+                            <div className="relative aspect-[4/3] overflow-hidden bg-[#FAF7F2]">
+                              <img
+                                src={previewPhotos[0]}
+                                alt="Page Likes Hero Ad"
+                                className="w-full h-full object-cover object-[50%_18%]"
+                              />
+                              <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-[#161412]/80 text-[#E5C99B] text-[10px] font-mono">
+                                #1 HERO • Single Image (PAGE_LIKES)
+                              </span>
+                            </div>
+                            <div className="px-4 py-3 bg-[#FAF7F2] border-t border-[#E5DDD0] flex items-center justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs sm:text-sm font-semibold text-[#161412] truncate">
+                                  Plus Moments - Phóng Sự Cưới
+                                </p>
+                                <p className="text-[11px] text-[#78716C] truncate">
+                                  Nhiếp ảnh cưới • TP. Hồ Chí Minh
+                                </p>
+                              </div>
+                              <span className="px-3.5 py-2 rounded-lg bg-[#E7F3FF] text-[#1877F2] border border-[#1877F2]/25 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0">
+                                <ThumbsUp className="w-3.5 h-3.5" />
+                                <span>Thích Trang</span>
+                              </span>
+                            </div>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setMediaPickerOpen(true)}
+                            className="w-full aspect-[16/9] bg-[#FAF7F2] hover:bg-[#F3EDE4] flex flex-col items-center justify-center gap-1.5 text-xs text-[#78716C] cursor-pointer transition-colors"
+                          >
+                            <Images className="w-5 h-5 text-[#A68256]" />
+                            <span>Bấm để chọn 1 ảnh #1 HERO cho quảng cáo Thích Trang</span>
+                          </button>
+                        )
+                      ) : previewPhotos.length >= 2 ? (
                         <div className="px-3 pb-3 space-y-2">
                           <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#8C6D46] px-1">
                             <span>Carousel {Math.min(4, previewPhotos.length)} Thẻ Ảnh • Khóa Thứ Tự Thẻ 1 → {Math.min(4, previewPhotos.length)}</span>
