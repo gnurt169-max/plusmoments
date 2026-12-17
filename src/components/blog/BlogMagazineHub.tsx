@@ -19,6 +19,8 @@ const ALL_CATEGORY = 'Tất cả';
 interface BlogMagazineHubProps {
   posts: BlogCardData[];
   initialCategory?: string;
+  basePath?: string;
+  isTestData?: boolean;
 }
 
 function normalizeSearchText(value: string): string {
@@ -30,7 +32,12 @@ function normalizeSearchText(value: string): string {
     .trim();
 }
 
-export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps) {
+export function BlogMagazineHub({
+  posts,
+  initialCategory,
+  basePath = '/blog',
+  isTestData = false,
+}: BlogMagazineHubProps) {
   // Build strictly the 5 canonical SEO Editorial Pillars with live post counts
   const categoryItems = useMemo(() => {
     const counts = new Map<string, number>();
@@ -158,6 +165,13 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
   return (
     <div className="bg-[#FAF7F2] text-[#1C1917] pt-28 md:pt-32 pb-24 md:pb-32">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {isTestData && (
+          <div className="mb-5 text-center">
+            <span className="inline-flex items-center rounded-full border border-amber-700/30 bg-amber-100 px-3 py-1 text-[10px] font-semibold tracking-[0.16em] text-amber-900">
+              DỮ LIỆU THỬ NGHIỆM
+            </span>
+          </div>
+        )}
         {/* =====================================================================
             TIER 1 — COMPACT EDITORIAL MASTHEAD HEADER (ABOVE-THE-FOLD OPTIMIZED)
         ===================================================================== */}
@@ -337,7 +351,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
             <article className="group grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-2xl overflow-hidden bg-[#F3EDE4] border border-[#A68256]/25">
               {/* Left 7 Columns: Wide Editorial Cover Photo (Portrait-Safe) */}
               <Link
-                href={`/blog/${coverPost.slug}`}
+                href={`${basePath}/${coverPost.slug}`}
                 title={coverPost.title}
                 aria-label={`Đọc trọn bài viết tiêu điểm: ${coverPost.title}`}
                 className="lg:col-span-7 relative block aspect-[16/10] lg:aspect-auto lg:min-h-[440px] w-full overflow-hidden bg-[#EAE2D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A68256]"
@@ -389,7 +403,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                   {/* Large Display Serif Headline */}
                   <h2 className="mt-5 font-serif text-2xl md:text-4xl font-normal leading-tight tracking-[-0.01em] text-[#1C1917]">
                     <Link
-                      href={`/blog/${coverPost.slug}`}
+                      href={`${basePath}/${coverPost.slug}`}
                       className="group-hover:text-[#A68256] transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EDE4]"
                     >
                       {coverPost.title}
@@ -410,7 +424,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                     {coverPost.author?.trim() || 'PlusMoments Editorial Team'}
                   </span>
                   <Link
-                    href={`/blog/${coverPost.slug}`}
+                    href={`${basePath}/${coverPost.slug}`}
                     className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-[#1C1917] text-[#FAF7F2] hover:bg-[#A68256] transition-colors duration-300 text-xs uppercase tracking-[0.18em] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3EDE4]"
                   >
                     <span>Đọc Trọn Bài Viết</span>
@@ -498,6 +512,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                     key={post.id}
                     post={post}
                     priority={!coverPost && index === 0}
+                    basePath={basePath}
                   />
                 ))}
               </div>

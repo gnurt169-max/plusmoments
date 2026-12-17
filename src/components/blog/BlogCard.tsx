@@ -21,6 +21,7 @@ export interface BlogCardData {
 export interface BlogCardProps {
   post: BlogCardData;
   priority?: boolean;
+  basePath?: string;
 }
 
 export function formatMagazineDate(dateValue?: Date | string | null): string {
@@ -35,18 +36,19 @@ export function formatMagazineDate(dateValue?: Date | string | null): string {
   }).format(date);
 }
 
-export function BlogCard({ post, priority = false }: BlogCardProps) {
+export function BlogCard({ post, priority = false, basePath = '/blog' }: BlogCardProps) {
   const [fallbackToOriginal, setFallbackToOriginal] = useState(false);
   const coverImg = post.coverImage && post.coverImage.trim() ? post.coverImage.trim() : '/placeholder.jpg';
   const dateSource = post.publishedAt || post.createdAt;
   const formattedDate = formatMagazineDate(dateSource);
   const authorLabel = post.author?.trim() || 'PlusMoments Editorial Team';
+  const postHref = `${basePath}/${post.slug}`;
 
   return (
     <article className="group flex flex-col h-full">
       {/* Borderless Editorial Cover Image (Portrait-Safe object-[50%_18%]) */}
       <Link
-        href={`/blog/${post.slug}`}
+        href={postHref}
         title={post.title}
         aria-label={`Đọc bài viết: ${post.title}`}
         className="relative block aspect-[16/10] w-full rounded-xl overflow-hidden bg-[#F3EDE4] border border-[#A68256]/20"
@@ -93,7 +95,7 @@ export function BlogCard({ post, priority = false }: BlogCardProps) {
         {/* Display Serif Headline */}
         <h2 className="mt-2.5 font-serif text-xl sm:text-[1.32rem] font-normal text-[#1C1917] leading-[1.32] line-clamp-2">
           <Link
-            href={`/blog/${post.slug}`}
+            href={postHref}
             className="group-hover:text-[#A68256] transition-colors duration-300"
           >
             {post.title}
@@ -118,7 +120,7 @@ export function BlogCard({ post, priority = false }: BlogCardProps) {
               {authorLabel}
             </span>
             <Link
-              href={`/blog/${post.slug}`}
+              href={postHref}
               aria-label={`Đọc bài viết: ${post.title}`}
               className="inline-flex items-center gap-1.5 shrink-0 text-[11px] uppercase tracking-[0.16em] font-medium text-[#8E6D46] group-hover:text-[#A68256] transition-colors duration-300"
             >
