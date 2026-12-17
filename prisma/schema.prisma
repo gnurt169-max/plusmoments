@@ -1061,6 +1061,8 @@ model AiJobQueue {
   payload    Json?     // Tham số khôi phục tác vụ khi tự chạy lại
   retryAfter DateTime? // Thời điểm được phép chạy lại sau 429 Quota Exceeded
   lastError  String?   @db.Text
+  modelUsed  String?   // Model Gemini thực tế đã xử lý tác vụ
+  durationMs Int?      // Thời gian xử lý (ms)
   attempts   Int       @default(0)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt

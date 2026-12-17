@@ -2,7 +2,10 @@ import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { formatDate, formatVND } from '@/lib/utils';
+import { getAdminSession } from '@/lib/auth';
+import { isAdsCopilotOwner, isSuperAdminUser } from '@/lib/rbac';
 import { getActiveQuotaWaitStatus } from '@/lib/ai-job-queue';
+import AiLiveStatusWidget from '@/components/admin/AiLiveStatusWidget';
 import {
   Users,
   DollarSign,
@@ -31,6 +34,9 @@ export default async function AdminDashboardPage({
 }: {
   searchParams?: { error?: string };
 }) {
+  const session = await getAdminSession();
+  const isSuperAdmin = isSuperAdminUser(session) || isAdsCopilotOwner(session);
+
   const [
     leadsCount,
     customersCount,
@@ -208,8 +214,11 @@ export default async function AdminDashboardPage({
         </div>
       </div>
 
-      {/* AI QUOTA WAIT STATUS BANNER */}
-      {quotaWait.isWaiting && (
+      {/* SUPER-ADMIN-ONLY LIVE AI STATUS WIDGET */}
+      {isSuperAdmin && <AiLiveStatusWidget />}
+
+      {/* AI QUOTA WAIT STATUS BANNER (Non-Super-Admin fallback notice) */}
+      {!isSuperAdmin && quotaWait.isWaiting && (
         <div className="p-4 rounded-2xl border border-amber-300 bg-amber-50 text-amber-950 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3 shadow-sm">
           <div className="flex items-center gap-2.5">
             <Clock className="w-4 h-4 text-amber-600 shrink-0" />

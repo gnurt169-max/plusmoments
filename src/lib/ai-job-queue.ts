@@ -4,7 +4,8 @@ export type AiJobType =
   | 'MEDIA_CHUNK'
   | 'BLOG_GENERATE'
   | 'SOCIAL_POST_GENERATE'
-  | 'ADS_GENERATE';
+  | 'ADS_GENERATE'
+  | 'CONCIERGE_CHAT';
 
 export type AiJobStatus =
   | 'PENDING'

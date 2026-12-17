@@ -42,6 +42,16 @@ interface ConciergeResponseData {
     coverImage: string;
     reason: string;
   } | null;
+  secondaryPackage?: {
+    id: string;
+    name: string;
+    slug: string;
+    category: string;
+    price: number;
+    originalPrice: number | null;
+    unit: string;
+    coverImage: string;
+  } | null;
   conceptPlan: {
     lightingAndMood: string;
     attireSuggestion: string;
@@ -413,6 +423,24 @@ export function AiWeddingConciergeWidget() {
                     </Link>
                   )}
 
+                  {result.secondaryPackage && (
+                    <Link
+                      href={`/bang-gia/${result.secondaryPackage.slug}`}
+                      onClick={() => setIsOpen(false)}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white border border-stone-200 hover:border-[#A68256] transition-colors text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-mono uppercase text-stone-500">
+                          Gói Dự Phòng / Nâng Cấp Phù Hợp
+                        </span>
+                        <p className="font-serif text-sm text-[#1C1917] truncate">
+                          {result.secondaryPackage.name} — {formatVnd(result.secondaryPackage.price)}
+                        </p>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-[#A68256] shrink-0" />
+                    </Link>
+                  )}
+
                   {result.referenceBlog && (
                     <Link
                       href={`/blog/${result.referenceBlog.slug}`}
@@ -433,6 +461,25 @@ export function AiWeddingConciergeWidget() {
                       <ArrowRight className="w-4 h-4 text-[#A68256] shrink-0" />
                     </Link>
                   )}
+
+                  {/* Direct Zalo & Consultation Concierge Actions */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <a
+                      href="https://zalo.me/0901577993"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-w-[160px] py-2.5 px-4 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-white text-xs font-semibold text-center transition-colors"
+                    >
+                      ✦ Nhắn Zalo Tư Vấn Ngay (0901577993)
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setConsultOpen(true)}
+                      className="py-2.5 px-4 rounded-xl border border-[#A68256]/50 hover:bg-[#FAF7F2] text-[#1C1917] text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      Đặt Lịch Tư Vấn
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { getGeminiConfig } from '@/lib/gemini-config';
+import {
+  callGeminiPartsWithFallback,
+  extractGeminiJson,
+  isGeminiQuotaExceededErrorInstance,
+} from '@/lib/gemini-config';
+import { buildPhotographerPersonaPrompt } from '@/lib/ai-persona';
+import { formatVietnamHHmm, recordAiJobWaitingQuota } from '@/lib/ai-job-queue';
 import { sanitizePlainText } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
@@ -26,45 +32,10 @@ interface GroundedPackage {
   inclusions: string;
 }
 
-interface GroundedAlbum {
-  id: string;
-  title: string;
-  slug: string;
-  concept: string;
-  location: string;
-  coverImage: string;
-}
-
-interface GroundedBlog {
-  id: string;
-  title: string;
-  slug: string;
-  category: string;
-  summary: string;
-}
-
-function parseJsonSafe(rawText: string): Record<string, any> | null {
-  const cleaned = rawText
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      try {
-        return JSON.parse(cleaned.slice(start, end + 1));
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  }
-}
-
 export async function POST(request: Request) {
+  const startedAt = Date.now();
+  let cleanPrompt = '';
+
   try {
     const rawJson = await request.json();
     const parsed = conciergeRequestSchema.safeParse(rawJson);
@@ -78,10 +49,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const cleanPrompt = sanitizePlainText(parsed.data.prompt, 800);
+    cleanPrompt = sanitizePlainText(parsed.data.prompt, 800);
 
-    // 1. Fetch Grounded Context from PostgreSQL (Real Packages + Albums + Blogs + SystemSetting Gemini Key & Model)
-    const [dbPackages, dbAlbums, dbBlogs, settings] = await Promise.all([
+    // 1. Ground 100% in live PostgreSQL: ServicePackages, Active Vouchers, Published Albums, Blogs, Settings
+    const now = new Date();
+    const [dbPackages, dbVouchers, dbAlbums, dbBlogs, setting] = await Promise.all([
       prisma.servicePackage.findMany({
         where: { published: true },
         orderBy: { orderIndex: 'asc' },
@@ -98,6 +70,23 @@ export async function POST(request: Request) {
           inclusions: true,
         },
       }),
+      prisma.voucher
+        .findMany({
+          where: {
+            isActive: true,
+            endDate: { gte: now },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            code: true,
+            description: true,
+            discountType: true,
+            discountValue: true,
+            minOrderAmount: true,
+          },
+        })
+        .catch(() => []),
       prisma.album.findMany({
         where: { published: true },
         orderBy: { createdAt: 'desc' },
@@ -126,7 +115,7 @@ export async function POST(request: Request) {
       prisma.systemSetting
         .findUnique({
           where: { id: 'default' },
-          select: { geminiApiKey: true, geminiModel: true },
+          select: { studioAddress: true, address: true, hotlineDisplay: true, hotline: true },
         })
         .catch(() => null),
     ]);
@@ -137,26 +126,7 @@ export async function POST(request: Request) {
       originalPrice: p.originalPrice ? Number(p.originalPrice) : null,
     }));
 
-    const geminiApiKey = (
-      settings?.geminiApiKey?.trim() ||
-      process.env.GEMINI_API_KEY?.trim() ||
-      ''
-    );
-
-    if (!geminiApiKey) {
-      console.error('[AI_CONCIERGE_ERROR] Missing GEMINI_API_KEY in both SystemSetting and process.env');
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            'Trợ lý AI hiện chưa được cấu hình khóa Gemini API trong Cài đặt Admin. Bạn vui lòng bấm "Đặt lịch tư vấn" để nhận hỗ trợ trực tiếp từ ekip PlusMoments.',
-        },
-        { status: 503 }
-      );
-    }
-
     if (packages.length === 0) {
-      console.error('[AI_CONCIERGE_ERROR] No published ServicePackage found in PostgreSQL');
       return NextResponse.json(
         {
           success: false,
@@ -166,10 +136,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Build candidate models via unified getGeminiConfig() (SystemSetting -> env -> gemini-3.5-flash-lite)
-    const { candidateModels } = await getGeminiConfig();
+    const effectiveAddress =
+      setting?.studioAddress?.trim() ||
+      setting?.address?.trim() ||
+      '32/35 Cao Thắng, Phường Bàn Cờ, TP. Hồ Chí Minh';
+    const effectiveHotline =
+      setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901 577 993';
 
-    // 3. Build Grounded Context Prompt (4-Factor Deep Contextual Analysis)
     const packagesContext = packages
       .map((p, idx) => {
         const priceLabel =
@@ -180,6 +153,16 @@ export async function POST(request: Request) {
       })
       .join('\n');
 
+    const vouchersContext =
+      dbVouchers.length > 0
+        ? dbVouchers
+            .map(
+              (v) =>
+                `- code="${v.code}" | description="${v.description || ''}" | type=${v.discountType} | value=${v.discountValue} | minOrder=${v.minOrderAmount}`
+            )
+            .join('\n')
+        : '(Hiện chưa có mã voucher công khai)';
+
     const albumsContext = dbAlbums
       .map(
         (a) =>
@@ -189,30 +172,28 @@ export async function POST(request: Request) {
 
     const blogsContext = dbBlogs
       .map(
-        (b: GroundedBlog) =>
+        (b) =>
           `- slug="${b.slug}" | title="${b.title}" | category="${b.category}" | summary="${(b.summary || '').slice(0, 140)}"`
       )
       .join('\n');
 
-    const systemInstruction = `Bạn là Giám đốc Tư vấn Concept Cưới cao cấp (AI Wedding Concierge) của PlusMoments Studio (plusmoments.vn).
+    const systemInstruction = `${buildPhotographerPersonaPrompt({
+      channel: 'SOCIAL',
+      address: effectiveAddress,
+      hotline: effectiveHotline,
+    })}
 
-NHIỆM VỤ PHÂN TÍCH CHUYÊN SÂU 4 YẾU TỐ TỪ YÊU CẦU KHÁCH HÀNG:
-1. Địa điểm & Bối cảnh cụ thể khách nêu (VD: Đà Lạt ngoại cảnh, Tư gia TP.HCM, Sảnh tiệc nhà hàng 200 khách, Biển/Destination...). Phải nhắc đích danh địa điểm/bối cảnh đó trong phân tích!
-2. Quy mô & Thời lượng (VD: 1 ngày Pre-Wedding, Lễ gia tiên sáng + Tiệc tối 200 khách, Đám cưới tư gia ấm cúng 80 khách...).
-3. Ngân sách khách nêu (VD: dưới 15 triệu, khoảng 15 triệu, 20 triệu...):
-   - Chọn CHÍNH XÁC 1 gói phù hợp nhất trong DANH SÁCH GÓI DỊCH VỤ THẬT dưới đây (không chọn bừa gói đầu tiên: VD tiệc 200 khách + lễ gia tiên nên chọn gói tầm trung-cao như LUXURY/PREMIUM/DELUXE thay vì CLASSIC; tư gia 80 khách tinh gọn dưới 15 triệu chọn gói gọn như CLASSIC/ESSENTIAL; Pre-wedding ngoại cảnh chọn gói khớp bối cảnh).
-   - Nếu gói trong DB đang để "Thiết kế báo giá riêng (Bespoke)", hãy giải thích rõ cách PlusMoments tối ưu số lượng máy/hạng mục chụp-quay để vừa vặn với đúng mức ngân sách khách đã nêu.
-4. Ánh sáng & Tone màu + Trang phục + Lịch trình chụp (3–4 mốc giờ cụ thể):
-   - BẮT BUỘC cá nhân hóa 100% theo đúng địa điểm, thời tiết/ánh sáng và kịch bản khách vừa nhập (VD: Đà Lạt phải nói tới ánh nắng sớm xuyên sương mù, đồi thông, hoàng hôn vàng; Tư gia 80 khách nói tới tận dụng ánh sáng cửa sổ tự nhiên, khoảnh khắc gần gũi gia đình; Tiệc tối 200 khách nói tới ánh đèn sảnh ấm và đa góc máy bắt khoảnh khắc sân khấu).
-   - TUYỆT ĐỐI KHÔNG dùng văn mẫu chung chung lặp lại.
-
-QUY TẮC GROUNDING:
-- recommendedPackageSlug BẮT BUỘC là 1 slug có thật trong DANH SÁCH GÓI DỊCH VỤ THẬT.
-- referenceAlbumSlug BẮT BUỘC là 1 slug có thật trong DANH SÁCH ALBUM THẬT (nếu có).
-- referenceBlogSlug (tùy chọn) là 1 slug có thật trong DANH SÁCH CẨM NANG CƯỚI THẬT nếu liên quan trực tiếp.
+VAI TRÒ TƯ VẤN TRỰC TIẾP (AI WEDDING CONCIERGE):
+- Tư vấn tinh tế, đồng cảm và giàu chuyên môn thực chiến ngày cưới (cách đọc hướng nắng, timeline lễ gia tiên, ánh sáng sảnh tiệc, phong cách phóng sự tự nhiên điện ảnh).
+- TUYỆT ĐỐI KHÔNG bịa giá tiền — chỉ dùng đúng mức giá có trong DANH SÁCH GÓI DỊCH VỤ THẬT bên dưới.
+- Nhắc đích danh địa điểm, quy mô khách mời và mức ngân sách khách đã chia sẻ.
+- Chọn 1 gói chính phù hợp nhất (recommendedPackageSlug) và tùy chọn 1 gói dự phòng/nâng cấp phù hợp thứ hai (secondaryPackageSlug) có thật trong DB.
 
 DANH SÁCH GÓI DỊCH VỤ THẬT:
 ${packagesContext}
+
+VOUCHER ĐANG HOẠT ĐỘNG:
+${vouchersContext}
 
 DANH SÁCH ALBUM THẬT:
 ${albumsContext || '(Chưa có album)'}
@@ -220,184 +201,169 @@ ${albumsContext || '(Chưa có album)'}
 DANH SÁCH CẨM NANG CƯỚI THẬT:
 ${blogsContext || '(Chưa có bài viết)'}`;
 
-    const responseSchema = {
-      type: 'OBJECT',
-      properties: {
-        summary: { type: 'STRING' },
-        recommendedPackageSlug: {
-          type: 'STRING',
-          enum: packages.map((p) => p.slug),
-        },
-        packageReason: { type: 'STRING' },
-        lightingAndMood: { type: 'STRING' },
-        attireSuggestion: { type: 'STRING' },
-        timelineSuggestion: {
-          type: 'ARRAY',
-          items: { type: 'STRING' },
-        },
-        referenceAlbumSlug: { type: 'STRING' },
-        referenceBlogSlug: { type: 'STRING' },
-      },
-      required: [
-        'summary',
-        'recommendedPackageSlug',
-        'packageReason',
-        'lightingAndMood',
-        'attireSuggestion',
-        'timelineSuggestion',
-      ],
-    };
+    const userPrompt = `YÊU CẦU THỰC TẾ CỦA KHÁCH HÀNG:
+"${cleanPrompt}"
 
-    let lastErrorDetail = '';
+Hãy phân tích bối cảnh, quy mô, ngân sách và trả về ĐÚNG 1 đối tượng JSON hợp lệ (không bọc markdown):
+{
+  "summary": "2–3 câu phân tích trực diện theo góc nhìn Nhiếp ảnh gia về địa điểm, quy mô & tinh thần bộ ảnh cho hai bạn",
+  "recommendedPackageSlug": "1 slug có thật trong DANH SÁCH GÓI DỊCH VỤ THẬT",
+  "packageReason": "2 câu giải thích vì sao gói này khớp ngân sách & quy mô của khách",
+  "secondaryPackageSlug": "1 slug khác có thật trong DB (hoặc chuỗi rỗng nếu không cần)",
+  "lightingAndMood": "Gợi ý cụ thể về ánh sáng, giờ vàng và tone màu phim phù hợp địa điểm khách nêu",
+  "attireSuggestion": "Gợi ý chất liệu vải, màu sắc trang phục ăn ảnh nhất với bối cảnh này",
+  "timelineSuggestion": ["Mốc giờ 1...", "Mốc giờ 2...", "Mốc giờ 3..."],
+  "referenceAlbumSlug": "1 slug có thật trong DANH SÁCH ALBUM THẬT",
+  "referenceBlogSlug": "1 slug có thật trong DANH SÁCH CẨM NANG CƯỚI THẬT (hoặc chuỗi rỗng)"
+}`;
 
-    for (const modelName of candidateModels) {
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        modelName
-      )}:generateContent?key=${encodeURIComponent(geminiApiKey)}`;
+    const aiRes = await callGeminiPartsWithFallback({
+      parts: [{ text: userPrompt }],
+      systemInstruction,
+      temperature: 0.55,
+      maxOutputTokens: 2048,
+      responseMimeType: 'application/json',
+      timeoutMs: 25000,
+    });
 
-      const invokeGemini = async (disableThinking: boolean) => {
-        const generationConfig: Record<string, any> = {
-          temperature: 0.55,
-          maxOutputTokens: 2048,
-          responseMimeType: 'application/json',
-          responseSchema,
-        };
-        if (disableThinking) {
-          generationConfig.thinkingConfig = { thinkingBudget: 0 };
-        }
-
-        const res = await fetch(geminiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(18_000),
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemInstruction }] },
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: `YÊU CẦU THỰC TẾ CỦA KHÁCH HÀNG:\n"${cleanPrompt}"\n\nHãy phân tích chi tiết 4 yếu tố trên và trả về JSON chuẩn.`,
-                  },
-                ],
-              },
-            ],
-            generationConfig,
-          }),
-        });
-        const payload = await res.json().catch(() => null);
-        return { res, payload };
-      };
-
-      try {
-        let { res, payload } = await invokeGemini(true);
-
-        // Retry once without thinkingConfig if model rejects thinkingConfig parameter
-        if (
-          !res.ok &&
-          res.status === 400 &&
-          JSON.stringify(payload || '').toLowerCase().includes('thinking')
-        ) {
-          ({ res, payload } = await invokeGemini(false));
-        }
-
-        if (!res.ok) {
-          const apiErrMsg = payload?.error?.message || `HTTP ${res.status}`;
-          lastErrorDetail = `${modelName}: ${apiErrMsg}`;
-          console.error('[AI_CONCIERGE_ERROR]', lastErrorDetail);
-          continue;
-        }
-
-        const parts: any[] = payload?.candidates?.[0]?.content?.parts || [];
-        const rawText = parts
-          .filter((p) => !p?.thought && typeof p?.text === 'string')
-          .map((p) => p.text)
-          .join('\n')
-          .trim();
-
-        const aiParsed = parseJsonSafe(rawText);
-        if (!aiParsed || typeof aiParsed.summary !== 'string' || !aiParsed.summary.trim()) {
-          lastErrorDetail = `${modelName}: Invalid JSON output`;
-          console.error('[AI_CONCIERGE_ERROR]', lastErrorDetail, rawText.slice(0, 200));
-          continue;
-        }
-
-        const matchedPkg =
-          packages.find((p) => p.slug === aiParsed.recommendedPackageSlug) || packages[0];
-        const matchedAlbum =
-          dbAlbums.find((a) => a.slug === aiParsed.referenceAlbumSlug) ||
-          dbAlbums[0] ||
-          null;
-        const matchedBlog =
-          dbBlogs.find((b) => b.slug === aiParsed.referenceBlogSlug) || null;
-
-        return NextResponse.json({
-          success: true,
-          data: {
-            provider: 'GEMINI_AI' as const,
-            model: modelName,
-            summary: aiParsed.summary.trim(),
-            recommendedPackage: matchedPkg
-              ? {
-                  id: matchedPkg.id,
-                  name: matchedPkg.name,
-                  slug: matchedPkg.slug,
-                  category: matchedPkg.category,
-                  price: matchedPkg.price,
-                  originalPrice: matchedPkg.originalPrice,
-                  unit: matchedPkg.unit,
-                  coverImage: matchedPkg.coverImage,
-                  reason: String(aiParsed.packageReason || '').trim(),
-                }
-              : null,
-            conceptPlan: {
-              lightingAndMood: String(aiParsed.lightingAndMood || '').trim(),
-              attireSuggestion: String(aiParsed.attireSuggestion || '').trim(),
-              timelineSuggestion: Array.isArray(aiParsed.timelineSuggestion)
-                ? aiParsed.timelineSuggestion.slice(0, 5).map((s: any) => String(s).trim()).filter(Boolean)
-                : [],
-            },
-            referenceAlbum: matchedAlbum
-              ? {
-                  title: matchedAlbum.title,
-                  slug: matchedAlbum.slug,
-                  concept: matchedAlbum.concept,
-                  location: matchedAlbum.location,
-                  coverImage: matchedAlbum.coverImage,
-                }
-              : null,
-            referenceBlog: matchedBlog
-              ? {
-                  title: matchedBlog.title,
-                  slug: matchedBlog.slug,
-                  category: matchedBlog.category,
-                }
-              : null,
-          },
-        });
-      } catch (err: any) {
-        lastErrorDetail = `${modelName}: ${err?.message || 'Timeout/Network error'}`;
-        console.error('[AI_CONCIERGE_ERROR]', lastErrorDetail);
-      }
+    const aiParsed = extractGeminiJson(aiRes.text);
+    if (!aiParsed || typeof aiParsed.summary !== 'string' || !aiParsed.summary.trim()) {
+      throw new Error('Phản hồi JSON từ Gemini AI chưa hợp lệ.');
     }
 
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          'Trợ lý AI Gemini đang tạm thời quá tải hoặc gặp gián đoạn kết nối. Bạn vui lòng bấm thử lại sau vài giây hoặc chọn "Đặt Lịch Tư Vấn Trực Tiếp" với ekip PlusMoments nhé.',
-        detail: process.env.NODE_ENV === 'development' ? lastErrorDetail : undefined,
+    const matchedPkg =
+      packages.find((p) => p.slug === aiParsed.recommendedPackageSlug) || packages[0];
+    const secondaryPkg =
+      aiParsed.secondaryPackageSlug &&
+      aiParsed.secondaryPackageSlug !== matchedPkg?.slug
+        ? packages.find((p) => p.slug === aiParsed.secondaryPackageSlug) || null
+        : null;
+    const matchedAlbum =
+      dbAlbums.find((a) => a.slug === aiParsed.referenceAlbumSlug) ||
+      dbAlbums[0] ||
+      null;
+    const matchedBlog =
+      dbBlogs.find((b) => b.slug === aiParsed.referenceBlogSlug) || null;
+
+    const durationMs = Date.now() - startedAt;
+
+    // Log COMPLETED Concierge interaction into AiJobQueue for Super Admin Live Monitor
+    await prisma.aiJobQueue
+      .create({
+        data: {
+          jobType: 'CONCIERGE_CHAT',
+          status: 'COMPLETED',
+          label: `Tư vấn khách: "${cleanPrompt.slice(0, 75)}"`,
+          targetId: matchedPkg?.slug || null,
+          modelUsed: aiRes.modelUsed,
+          durationMs,
+          attempts: 1,
+        },
+      })
+      .catch(() => {});
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        provider: 'GEMINI_AI' as const,
+        model: aiRes.modelUsed,
+        summary: aiParsed.summary.trim(),
+        recommendedPackage: matchedPkg
+          ? {
+              id: matchedPkg.id,
+              name: matchedPkg.name,
+              slug: matchedPkg.slug,
+              category: matchedPkg.category,
+              price: matchedPkg.price,
+              originalPrice: matchedPkg.originalPrice,
+              unit: matchedPkg.unit,
+              coverImage: matchedPkg.coverImage,
+              reason: String(aiParsed.packageReason || '').trim(),
+            }
+          : null,
+        secondaryPackage: secondaryPkg
+          ? {
+              id: secondaryPkg.id,
+              name: secondaryPkg.name,
+              slug: secondaryPkg.slug,
+              category: secondaryPkg.category,
+              price: secondaryPkg.price,
+              originalPrice: secondaryPkg.originalPrice,
+              unit: secondaryPkg.unit,
+              coverImage: secondaryPkg.coverImage,
+            }
+          : null,
+        conceptPlan: {
+          lightingAndMood: String(aiParsed.lightingAndMood || '').trim(),
+          attireSuggestion: String(aiParsed.attireSuggestion || '').trim(),
+          timelineSuggestion: Array.isArray(aiParsed.timelineSuggestion)
+            ? aiParsed.timelineSuggestion
+                .slice(0, 5)
+                .map((s: any) => String(s).trim())
+                .filter(Boolean)
+            : [],
+        },
+        referenceAlbum: matchedAlbum
+          ? {
+              title: matchedAlbum.title,
+              slug: matchedAlbum.slug,
+              concept: matchedAlbum.concept,
+              location: matchedAlbum.location,
+              coverImage: matchedAlbum.coverImage,
+            }
+          : null,
+        referenceBlog: matchedBlog
+          ? {
+              title: matchedBlog.title,
+              slug: matchedBlog.slug,
+              category: matchedBlog.category,
+            }
+          : null,
       },
-      { status: 503 }
-    );
+    });
   } catch (error: any) {
+    const durationMs = Date.now() - startedAt;
+
+    if (isGeminiQuotaExceededErrorInstance(error)) {
+      await recordAiJobWaitingQuota({
+        jobType: 'CONCIERGE_CHAT' as any,
+        label: `Tư vấn khách: "${cleanPrompt.slice(0, 75)}"`,
+        retryAfter: error.retryAfter,
+        lastError: error.rawDetail,
+      }).catch(() => {});
+
+      const retryVn = formatVietnamHHmm(error.retryAfter);
+      return NextResponse.json(
+        {
+          success: false,
+          waitingQuota: true,
+          error: `Trợ lý AI đang tạm nghỉ hồi hạn mức (dự kiến sẵn sàng lại lúc ${retryVn}). Hai bạn có thể nhắn Zalo trực tiếp 0901 577 993 hoặc bấm Đặt Lịch Tư Vấn để ekip PlusMoments hỗ trợ ngay nhé!`,
+        },
+        { status: 503 }
+      );
+    }
+
+    await prisma.aiJobQueue
+      .create({
+        data: {
+          jobType: 'CONCIERGE_CHAT',
+          status: 'FAILED',
+          label: `Tư vấn khách: "${cleanPrompt.slice(0, 75) || 'Yêu cầu mới'}"`,
+          lastError: String(error?.message || error).slice(0, 500),
+          durationMs,
+          attempts: 1,
+        },
+      })
+      .catch(() => {});
+
     console.error('[AI_CONCIERGE_ERROR]', error);
     return NextResponse.json(
       {
         success: false,
-        error: 'Trợ lý AI đang bận, bạn vui lòng thử lại sau ít giây nhé.',
+        error:
+          'Trợ lý AI đang tạm thời quá tải kết nối. Hai bạn vui lòng thử lại sau vài giây hoặc nhắn Zalo 0901 577 993 để ekip PlusMoments tư vấn trực tiếp nhé.',
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

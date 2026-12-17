@@ -31,11 +31,13 @@ import {
   Ticket,
   Megaphone,
   Scale,
+  Activity,
 } from 'lucide-react';
 import { useAdminNav } from '@/context/AdminNavContext';
 import {
   hasModulePermission,
   isAdsCopilotOwner,
+  isSuperAdminUser,
   type RouteAccessScope,
 } from '@/lib/rbac';
 
@@ -89,6 +91,13 @@ const navItems: NavItem[] = [
   { name: 'Quản Trị Người Dùng', href: '/admin/users', icon: ShieldCheck, scope: 'ADMIN_ONLY' },
 
   // Exclusive SUPER_ADMIN ONLY
+  {
+    name: 'Giám Sát AI',
+    href: '/admin/ai-monitor',
+    icon: Activity,
+    scope: 'SUPER_ADMIN_ONLY',
+    badge: 'SUPER ADMIN',
+  },
   {
     name: 'Chiến Dịch Google Ads',
     href: '/admin/google-ads-guide',
@@ -158,6 +167,9 @@ export function AdminSidebar() {
       }
       if (item.href === '/admin/ads-copilot') {
         return isAdsCopilotOwner(currentUser);
+      }
+      if (item.href === '/admin/ai-monitor') {
+        return isSuperAdminUser(currentUser) || isAdsCopilotOwner(currentUser);
       }
       if (item.href === '/admin/comment-copilot') {
         return (
