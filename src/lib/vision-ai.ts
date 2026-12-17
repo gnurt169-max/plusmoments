@@ -275,10 +275,10 @@ TIÊU CHÍ NGHIÊM NGẶT CHO isAdWorthy (CHỈ true KHI ĐẠT ĐỦ TẤT CẢ
     const isPricing = Boolean(parsed.isPricingOrTextGraphic);
     const rawScore = Number(parsed.aestheticScore);
     const aestheticScore = isPricing
-      ? Math.min(45, Number.isFinite(rawScore) ? Math.max(1, Math.round(rawScore)) : 35)
-      : Number.isFinite(rawScore)
+      ? Math.min(45, Number.isFinite(rawScore) && rawScore > 0 ? Math.max(1, Math.round(rawScore)) : 35)
+      : Number.isFinite(rawScore) && rawScore > 0
         ? Math.max(1, Math.min(100, Math.round(rawScore)))
-        : 76;
+        : 0;
 
     const commercialAllowedSubjects: MainSubjectsEnum[] = ['COUPLE', 'BRIDE_SOLO', 'DETAIL_OBJECT'];
     const isAdWorthy =

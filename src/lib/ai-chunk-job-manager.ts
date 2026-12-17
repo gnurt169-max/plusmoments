@@ -527,7 +527,11 @@ export async function startAiChunkJob(params: {
                     .filter(Boolean)
                     .join(' • ') ||
                   contextText;
-                const aestheticScore = Math.max(1, Math.min(100, Number(analyzed.aestheticScore) || 78));
+                const rawAesthetic = Number(analyzed.aestheticScore);
+                const aestheticScore =
+                  Number.isFinite(rawAesthetic) && rawAesthetic > 0
+                    ? Math.max(1, Math.min(100, Math.round(rawAesthetic)))
+                    : 0;
                 const isBestHero = Boolean(analyzed.isBestHero ?? (aestheticScore >= 88 && !analyzed.isPricingOrTextGraphic));
                 const semanticChunksPayload = analyzed.semanticChunks || {
                   settingCeremony: analyzed.settingCeremony || chunkName,
@@ -781,7 +785,11 @@ async function processSingleAutoVisionItem(target: string): Promise<void> {
       .filter(Boolean)
       .join(' • ') ||
     contextText;
-  const aestheticScore = Math.max(1, Math.min(100, Number(analyzed.aestheticScore) || 76));
+  const rawAesthetic = Number(analyzed.aestheticScore);
+  const aestheticScore =
+    Number.isFinite(rawAesthetic) && rawAesthetic > 0
+      ? Math.max(1, Math.min(100, Math.round(rawAesthetic)))
+      : 0;
   const isBestHero = Boolean(
     analyzed.isBestHero ?? (aestheticScore >= 88 && !analyzed.isPricingOrTextGraphic)
   );

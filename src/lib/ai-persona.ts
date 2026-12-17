@@ -9,10 +9,46 @@ export const PLUSMOMENTS_BRAND_IDENTITY = {
 };
 
 /**
+ * Hard Negative Opening Prefixes — NEVER allowed to open any AI caption/article.
+ * Checked programmatically by `detectClichéViolation()` after generation.
+ */
+export const BANNED_OPENING_PREFIXES: string[] = [
+  'nhiều cặp đôi',
+  'các cặp đôi',
+  'mỗi cặp đôi',
+  'bạn có bao giờ',
+  'trong ngày trọng đại',
+  'gửi cô dâu và chú rể',
+];
+
+/**
+ * Hard Negative Industrial Clichés — banned anywhere in generated copy.
+ */
+export const BANNED_INDUSTRIAL_PHRASES: string[] = [
+  'mười hay hai mươi năm sau',
+  '10 hay 20 năm sau',
+  '10–20 năm sau',
+  '10-20 năm sau',
+  'hạt sạn cảm xúc',
+  'đóng khung trong các góc máy',
+  'gượng gạo',
+];
+
+/**
  * Unified cliché & robotic phrasing blacklist shared across Blog SEO, Auto-Post Fanpage, and Ads Copilot.
  */
 export const PHOTOGRAPHER_CLICHE_BLACKLIST: string[] = [
+  'Nhiều cặp đôi thường lo lắng',
   'Nhiều cặp đôi hay băn khoăn trước ngày trọng đại',
+  'Nhiều cặp đôi',
+  'Các cặp đôi',
+  'Mỗi cặp đôi',
+  'Bạn có bao giờ',
+  'Trong ngày trọng đại',
+  'mười hay hai mươi năm sau',
+  'hạt sạn cảm xúc',
+  'đóng khung trong các góc máy',
+  'gượng gạo',
   'Còn hai bạn đang chuẩn bị cưới vào tháng mấy năm nay',
   'chạm vào vĩnh cửu',
   'nàng thơ trong lễ đường mơ',
@@ -31,6 +67,82 @@ export const PHOTOGRAPHER_CLICHE_BLACKLIST: string[] = [
   'Hy vọng những gợi ý',
   'Hy vọng những chia sẻ',
 ];
+
+export interface CorePostHookStyle {
+  id: 'IN_MEDIA_RES' | 'PHOTOGRAPHER_TAKE' | 'AMBIENT_SOUND' | 'MINIMAL_EDITORIAL';
+  label: string;
+  instruction: string;
+}
+
+export const CORE_POST_HOOK_STYLES: CorePostHookStyle[] = [
+  {
+    id: 'IN_MEDIA_RES',
+    label: 'Vào thẳng khoảnh khắc (In-Media-Res)',
+    instruction:
+      'Mở đầu bằng cách tả NGAY 1 chi tiết sống động nhất đang diễn ra trong bộ ảnh (VD: "Ánh đèn sảnh tiệc vừa hạ xuống, cả khán phòng lặng đi một nhịp khi ba đặt tay cô dâu vào tay chú rể..."). Không dẫn dắt vòng vo.',
+  },
+  {
+    id: 'PHOTOGRAPHER_TAKE',
+    label: 'Góc nhìn nghề ảnh sắc gọn (Photographer’s Take)',
+    instruction:
+      'Mở đầu bằng ĐÚNG 1 câu nhận định thẳng thắn, có gu từ phía sau ống kính về ánh sáng hoặc khoảnh khắc (VD: "Bức ảnh phóng sự cưới đẹp nhất hiếm khi nằm ở lúc mọi người nhìn vào ống kính.").',
+  },
+  {
+    id: 'AMBIENT_SOUND',
+    label: 'Âm thanh & không khí hiện trường',
+    instruction:
+      'Mở đầu bằng một âm thanh, lời chúc nhỏ hoặc không khí thật ngay tại hiện trường buổi lễ/tiệc (VD: "Tiếng vỗ tay còn chưa dứt dưới khán phòng, phía cánh gà đã kịp bắt trọn ánh mắt hai bạn nhìn nhau thở phào...").',
+  },
+  {
+    id: 'MINIMAL_EDITORIAL',
+    label: 'Tinh giản tạp chí (Minimal Editorial)',
+    instruction:
+      'Mở đầu bằng ĐÚNG 1 dòng tiêu đề ngắn dưới 12 chữ, sắc gọn như tiêu đề tạp chí cưới, rồi xuống dòng dẫn thẳng vào câu chuyện của cặp đôi.',
+  },
+];
+
+export function pickRandomCorePostHookStyle(excludeId?: string): CorePostHookStyle {
+  const pool = excludeId
+    ? CORE_POST_HOOK_STYLES.filter((s) => s.id !== excludeId)
+    : CORE_POST_HOOK_STYLES;
+  return pool[Math.floor(Math.random() * pool.length)] || CORE_POST_HOOK_STYLES[0];
+}
+
+/**
+ * Post-Generation Validator:
+ * Checks whether AI output violates any Hard Negative opening prefix or banned industrial cliché.
+ */
+export function detectClicheViolation(text: string): {
+  violated: boolean;
+  reasons: string[];
+} {
+  const clean = String(text || '').trim();
+  const lower = clean.toLowerCase();
+  const firstLine = clean
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean)
+    ?.toLowerCase()
+    .replace(/^["'“”‘’•\-–—\s]+/, '') || '';
+
+  const reasons: string[] = [];
+
+  for (const prefix of BANNED_OPENING_PREFIXES) {
+    if (firstLine.startsWith(prefix)) {
+      reasons.push(`Mở đầu bị cấm: "${prefix}"`);
+    }
+  }
+  for (const phrase of BANNED_INDUSTRIAL_PHRASES) {
+    if (lower.includes(phrase)) {
+      reasons.push(`Cụm sáo rỗng bị cấm: "${phrase}"`);
+    }
+  }
+
+  return {
+    violated: reasons.length > 0,
+    reasons,
+  };
+}
 
 /**
  * Core Professional Wedding Photojournalist Persona for PlusMoments.
@@ -56,7 +168,7 @@ export function buildPhotographerPersonaPrompt(options?: {
 Bạn có hơn 10 năm kinh nghiệm chụp phóng sự cưới, lễ gia tiên và pre-wedding cao cấp tại TP.HCM.
 
 GIỌNG VĂN & CHẤT LIỆU CHUYÊN MÔN THỰC CHIẾN:
-- Viết từ trải nghiệm thật phía sau ống kính: cách đọc hướng nắng giờ vàng (16h00–17h15), cách chất liệu vải áo dài/lụa tơ tằm/ren bắt sáng tự nhiên, cách dẫn nhịp trò chuyện để cô dâu chú rể ngại ống kính vẫn cười tự nhiên không gồng cứng, và tư duy hậu kỳ màu phim điện ảnh bền vững 10–20 năm sau xem lại vẫn sang.
+- Viết từ trải nghiệm thật phía sau ống kính: cách đọc hướng nắng giờ vàng (16h00–17h15), cách chất liệu vải áo dài/lụa tơ tằm/ren bắt sáng tự nhiên, cách dẫn nhịp trò chuyện để hai bạn luôn thoải mái tự nhiên trước ống kính, và tư duy hậu kỳ màu phim điện ảnh tinh tế, trong trẻo.
 - Giữ chuẩn chính tả tiếng Việt tự nhiên: viết hoa chữ cái đầu câu, tên riêng, tên thương hiệu "PlusMoments" và hashtag CamelCase (VD: #PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM). Tuyệt đối KHÔNG viết toàn bộ chữ thường và KHÔNG viết hoa toàn bộ tiêu đề kiểu "TIÊU ĐỀ...".
 - ${channelGuidance}
 

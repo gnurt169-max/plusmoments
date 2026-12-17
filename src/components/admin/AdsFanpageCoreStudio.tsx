@@ -76,8 +76,12 @@ export default function AdsFanpageCoreStudio({
   const [generatingCore, setGeneratingCore] = useState(false);
   const [publishingCore, setPublishingCore] = useState(false);
   const [coreCaption, setCoreCaption] = useState('');
+  const [coreAlbumKey, setCoreAlbumKey] = useState('');
   const [coreAlbumName, setCoreAlbumName] = useState('');
+  const [lastHookStyleId, setLastHookStyleId] = useState('');
   const [corePhotos, setCorePhotos] = useState<GeneratedCorePhoto[]>([]);
+  const [rejectedPhotoIds, setRejectedPhotoIds] = useState<string[]>([]);
+  const [swappingPhotoId, setSwappingPhotoId] = useState<string | null>(null);
   const [publishedCoreResult, setPublishedCoreResult] = useState<{
     postId: string;
     permalinkUrl: string;
@@ -177,24 +181,67 @@ export default function AdsFanpageCoreStudio({
       const res = await fetch('/api/admin/ads-copilot/core-post', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'generate', direction }),
+        body: JSON.stringify({
+          action: 'generate',
+          direction,
+          lastHookStyleId: lastHookStyleId || undefined,
+          excludeAlbumKeys: coreAlbumKey ? [coreAlbumKey] : [],
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Không thể tạo Bài Viết Đinh.');
       }
       setCoreCaption(data.caption || '');
+      setCoreAlbumKey(data.albumKey || '');
       setCoreAlbumName(data.albumName || '');
+      setLastHookStyleId(data.hookStyleId || '');
       setCorePhotos(data.photos || []);
+      setRejectedPhotoIds([]);
       setCoreNotice({
         type: 'success',
-        text: `PlusMoments AI đã tuyển chọn ${data.photos?.length || 0} ảnh xuất sắc nhất từ bộ "${data.albumName}" và biên tập Bài Viết Đinh sẵn sàng đăng!`,
+        text: `PlusMoments AI đã tuyển chọn ${data.photos?.length || 0} ảnh khác góc từ bộ "${data.albumName}"${data.hookStyleLabel ? ` • Kiểu mở bài: ${data.hookStyleLabel}` : ''}!`,
       });
     } catch (err: any) {
       setCoreNotice({ type: 'error', text: err?.message || 'Lỗi tạo Bài Viết Đinh.' });
     } finally {
       setGeneratingCore(false);
     }
+  };
+
+  const handleSwapSinglePhoto = async (photoId: string) => {
+    if (!coreAlbumKey || swappingPhotoId) return;
+    setSwappingPhotoId(photoId);
+    setCoreNotice(null);
+    try {
+      const keepPhotoIds = corePhotos.filter((p) => p.id !== photoId).map((p) => p.id);
+      const nextRejected = Array.from(new Set([...rejectedPhotoIds, photoId]));
+      const res = await fetch('/api/admin/ads-copilot/core-post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'swap_photo',
+          albumKey: coreAlbumKey,
+          keepPhotoIds,
+          excludePhotoIds: nextRejected,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.photo) {
+        throw new Error(data.error || 'Không thể đổi ảnh trong bộ này.');
+      }
+      setRejectedPhotoIds(nextRejected);
+      setCorePhotos((prev) => prev.map((p) => (p.id === photoId ? data.photo : p)));
+    } catch (err: any) {
+      setCoreNotice({ type: 'error', text: err?.message || 'Lỗi đổi ảnh.' });
+    } finally {
+      setSwappingPhotoId(null);
+    }
+  };
+
+  const handleRemoveSinglePhoto = (photoId: string) => {
+    setRejectedPhotoIds((prev) => Array.from(new Set([...prev, photoId])));
+    setCorePhotos((prev) => prev.filter((p) => p.id !== photoId));
   };
 
   const handlePublishCorePost = async () => {
@@ -316,22 +363,48 @@ export default function AdsFanpageCoreStudio({
                 <span className="font-mono text-[10px] text-[#8C6D46]">Chuẩn 1-1</span>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                {corePhotos.map((p, idx) => (
-                  <div
-                    key={p.id}
-                    className="relative aspect-square rounded-lg overflow-hidden border border-[#E5DDD0] bg-stone-100"
-                  >
-                    <img src={p.url} alt={p.name} className="w-full h-full object-cover" />
-                    <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-[#E5C99B] text-[9px] font-mono font-bold">
-                      #{idx + 1}
-                    </span>
-                    {p.aestheticScore > 0 && (
-                      <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/70 text-white text-[9px] font-mono">
-                        {p.aestheticScore}đ
+                {corePhotos.map((p, idx) => {
+                  const isSwapping = swappingPhotoId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className="group relative aspect-square rounded-lg overflow-hidden border border-[#E5DDD0] bg-stone-100"
+                    >
+                      <img src={p.url} alt={p.name} className="w-full h-full object-cover" />
+                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-[#E5C99B] text-[9px] font-mono font-bold z-10">
+                        #{idx + 1}
                       </span>
-                    )}
-                  </div>
-                ))}
+
+                      {/* Hover 1-Click Single-Photo Swap & Remove Actions */}
+                      <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 p-1.5 z-20">
+                        <button
+                          type="button"
+                          disabled={Boolean(swappingPhotoId)}
+                          onClick={() => handleSwapSinglePhoto(p.id)}
+                          title="Đổi sang 1 ảnh khác góc trong cùng Album"
+                          className="w-full px-2 py-1 rounded-md bg-[#FAF7F2] hover:bg-[#A68256] text-[#161412] hover:text-white text-[10px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
+                        >
+                          <RefreshCw className={`w-2.5 h-2.5 ${isSwapping ? 'animate-spin' : ''}`} />
+                          <span>{isSwapping ? 'Đang đổi...' : 'Đổi ảnh này'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(swappingPhotoId)}
+                          onClick={() => handleRemoveSinglePhoto(p.id)}
+                          title="Bỏ ảnh này khỏi bài đăng"
+                          className="w-full px-2 py-1 rounded-md bg-black/75 hover:bg-red-600 text-white text-[10px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                          <span>Bỏ ảnh</span>
+                        </button>
+                      </div>
+
+                      <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/70 text-white text-[9px] font-mono z-10">
+                        {p.aestheticScore > 0 ? `${p.aestheticScore}đ` : 'Chưa chấm điểm'}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

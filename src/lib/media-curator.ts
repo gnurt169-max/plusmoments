@@ -209,9 +209,62 @@ export function extractBurstKey(rawNameOrUrl: string): { prefix: string; seq: nu
   return { prefix: base.slice(0, 16), seq: null };
 }
 
+const SEMANTIC_STOP_WORDS = new Set([
+  'co', 'dau', 'chu', 're', 'anh', 'chup', 'cuoi', 'trong', 'mot', 'voi', 'cua',
+  'dang', 'ben', 'nhau', 'ngay', 'cung', 'hai', 'ban', 'nhin', 'rat', 'tu', 'nhien',
+  'sang', 'dep', 'khi', 'tai', 'va', 'la', 'duoc', 'cho', 'den', 'len', 'ra', 'vao',
+  'tren', 'duoi', 'giua', 'nhung', 'cac', 'nay', 'do', 'khung', 'hinh', 'khoanh', 'khac',
+]);
+
 /**
- * Returns true if two photos are likely burst shots taken seconds apart
- * (consecutive frame numbers within ±5 on same camera prefix, or >= 70% description overlap).
+ * Computes semantic similarity (0..1) across `exactDescription` + `semanticTags` + `chunkTitle`
+ * after removing generic wedding stop-words, so two shots of the same stage angle or pose
+ * are reliably caught even when filenames have random upload timestamps.
+ */
+export function computeSemanticPhotoSimilarity(
+  a: Pick<CuratedAlbumPhoto, 'exactDescription' | 'semanticTags' | 'chunkTitle' | 'shotRole' | 'mainSubjects'>,
+  b: Pick<CuratedAlbumPhoto, 'exactDescription' | 'semanticTags' | 'chunkTitle' | 'shotRole' | 'mainSubjects'>
+): number {
+  const rawOverlap = computeTextOverlapRatio(a.exactDescription, b.exactDescription);
+
+  const buildSceneTokens = (
+    p: Pick<CuratedAlbumPhoto, 'exactDescription' | 'semanticTags' | 'chunkTitle'>
+  ) => {
+    const combined = normalizeVietnameseText(
+      `${p.exactDescription} ${(p.semanticTags || []).join(' ')} ${p.chunkTitle || ''}`
+    );
+    return new Set(
+      combined
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 2 && !SEMANTIC_STOP_WORDS.has(t))
+    );
+  };
+
+  const setA = buildSceneTokens(a);
+  const setB = buildSceneTokens(b);
+  let sceneOverlap = 0;
+  if (setA.size > 0 && setB.size > 0) {
+    let inter = 0;
+    for (const tok of setA) {
+      if (setB.has(tok)) inter += 1;
+    }
+    const union = setA.size + setB.size - inter;
+    sceneOverlap = union > 0 ? inter / union : 0;
+  }
+
+  // Slight boost if both shots also share identical shotRole + mainSubjects
+  const sameRoleSubjectBonus =
+    a.shotRole && b.shotRole && a.shotRole === b.shotRole && a.mainSubjects === b.mainSubjects
+      ? 0.08
+      : 0;
+
+  return Math.min(1, Math.max(rawOverlap, sceneOverlap) + sameRoleSubjectBonus);
+}
+
+/**
+ * Returns true if two photos are burst shots or near-identical angles:
+ * - Same camera prefix with frame sequence within ±5, OR
+ * - Semantic overlap (exactDescription + semanticTags) >= 55% (0.55)
  */
 export function isBurstOrNearDuplicate(a: CuratedAlbumPhoto, b: CuratedAlbumPhoto): boolean {
   if (a.id === b.id || a.url === b.url) return true;
@@ -228,11 +281,50 @@ export function isBurstOrNearDuplicate(a: CuratedAlbumPhoto, b: CuratedAlbumPhot
     return true;
   }
 
-  if (computeTextOverlapRatio(a.exactDescription, b.exactDescription) >= 0.7) {
+  if (computeSemanticPhotoSimilarity(a, b) >= 0.55) {
     return true;
   }
 
   return false;
+}
+
+type NarrativeBeat =
+  | 'STAGE_CEREMONY'
+  | 'FAMILY_PARENTS'
+  | 'WIDE_VENUE'
+  | 'CLOSEUP_DETAIL'
+  | 'TOAST_JOY_PARTY'
+  | 'PORTRAIT_COUPLE';
+
+const NARRATIVE_BEAT_ORDER: NarrativeBeat[] = [
+  'PORTRAIT_COUPLE',
+  'STAGE_CEREMONY',
+  'FAMILY_PARENTS',
+  'WIDE_VENUE',
+  'CLOSEUP_DETAIL',
+  'TOAST_JOY_PARTY',
+];
+
+function classifyNarrativeBeat(photo: CuratedAlbumPhoto): NarrativeBeat {
+  const text = normalizeVietnameseText(
+    `${photo.exactDescription} ${(photo.semanticTags || []).join(' ')} ${photo.chunkTitle}`
+  );
+  if (photo.shotRole === 'CLOSEUP_DETAIL' || /(can canh|nhan cuoi|hoa cuoi|ban tay|chi tiet|trang suc|giay|voan)/.test(text)) {
+    return 'CLOSEUP_DETAIL';
+  }
+  if (photo.shotRole === 'WIDE_ATMOSPHERE' || /(toan canh|sanh tiec|khan phong|khong gian|khach moi)/.test(text)) {
+    return 'WIDE_VENUE';
+  }
+  if (/(ba me|cha me|bo me|gia dinh|phu huynh|om me|om ba|nuoc mat|xuc dong)/.test(text)) {
+    return 'FAMILY_PARENTS';
+  }
+  if (/(nang ly|cung ly|ruou|banh cuoi|khieu vu|first dance|dua vui|tung hoa|tiec toi|ban be)/.test(text)) {
+    return 'TOAST_JOY_PARTY';
+  }
+  if (/(san khau|le duong|nghi thuc|gia tien|ban tho|trao nhan|the nguyen|buoc vao)/.test(text)) {
+    return 'STAGE_CEREMONY';
+  }
+  return 'PORTRAIT_COUPLE';
 }
 
 /**
@@ -327,18 +419,52 @@ function selectNonBurstDiverseFromSingleAlbum(
   }
 
   if (!options.enforceFourRoles) {
-    // Still prevent duplicate (shotRole + mainSubjects) for solo portraits in the top picks
+    // Spread picks across distinct narrative beats (Portrait, Stage, Family, Wide, Detail, Toast/Joy)
+    // so multi-photo sets (5–8 photos) cover the full wedding story without repeating the same angle.
     const picked: CuratedAlbumPhoto[] = [];
-    const roleSubjectCounts = new Map<string, number>();
+    const usedIds = new Set<string>();
+    const byBeat = new Map<NarrativeBeat, CuratedAlbumPhoto[]>();
+    for (const item of nonBurstAll) {
+      const beat = classifyNarrativeBeat(item);
+      const list = byBeat.get(beat) || [];
+      list.push(item);
+      byBeat.set(beat, list);
+    }
 
+    // Round-robin across narrative beats (1 best photo per beat per round)
+    let round = 0;
+    while (picked.length < options.targetCount && round < 4) {
+      let addedInRound = false;
+      for (const beat of NARRATIVE_BEAT_ORDER) {
+        if (picked.length >= options.targetCount) break;
+        const list = byBeat.get(beat) || [];
+        const candidate = list.find((c) => !usedIds.has(c.id));
+        if (!candidate) continue;
+        // Prevent duplicate solo portraits of same role+subject
+        const isSolo =
+          candidate.mainSubjects === 'BRIDE_SOLO' || candidate.mainSubjects === 'GROOM_SOLO';
+        if (
+          isSolo &&
+          picked.some(
+            (p) => p.mainSubjects === candidate.mainSubjects && p.shotRole === candidate.shotRole
+          )
+        ) {
+          continue;
+        }
+        picked.push(candidate);
+        usedIds.add(candidate.id);
+        addedInRound = true;
+      }
+      if (!addedInRound) break;
+      round += 1;
+    }
+
+    // Top up from remaining non-burst photos in same album if needed
     for (const item of nonBurstAll) {
       if (picked.length >= options.targetCount) break;
-      const rsKey = `${item.shotRole || 'UNKNOWN'}::${item.mainSubjects || 'UNKNOWN'}`;
-      const isSolo = item.mainSubjects === 'BRIDE_SOLO' || item.mainSubjects === 'GROOM_SOLO';
-      const currentCount = roleSubjectCounts.get(rsKey) || 0;
-      if (isSolo && currentCount >= 1) continue;
-      roleSubjectCounts.set(rsKey, currentCount + 1);
+      if (usedIds.has(item.id)) continue;
       picked.push(item);
+      usedIds.add(item.id);
     }
 
     return { selected: picked, nonBurstAll };
@@ -526,7 +652,7 @@ export async function curateSingleAlbumMedia(options: {
       contextCategory: m.contextCategory || null,
       shotRole: m.shotRole || null,
       mainSubjects: m.mainSubjects || null,
-      aestheticScore: Number(m.aestheticScore || 75),
+      aestheticScore: Number(m.aestheticScore || 0),
       isAdWorthy: Boolean(m.isAdWorthy),
       isBestHero: Boolean(m.isBestHero),
       chunkTitle: m.chunkTitle?.trim() || folderName,
@@ -701,5 +827,109 @@ export async function curateSingleAlbumMedia(options: {
     allAlbumCandidates: chosen.nonBurstAll.slice(0, 16),
     totalChunkedPool,
     matchedAlbumCount: finalCandidates.length,
+  };
+}
+
+/**
+ * 1-Click Single-Photo Swap inside the SAME locked Album:
+ * Finds the best replacement photo in `folderId` that:
+ * - Is not in `excludeIds`
+ * - Passes semantic anti-burst deduplication (< 55% similarity & not ±5 burst frame)
+ *   against all currently kept photos in the grid.
+ */
+export async function findSingleReplacementPhotoInAlbum(params: {
+  folderId: string;
+  keepPhotoIds: string[];
+  excludePhotoIds: string[];
+  requireAdWorthy?: boolean;
+}): Promise<{ ok: boolean; photo?: CuratedAlbumPhoto; error?: string }> {
+  const folderId = String(params.folderId || '').trim();
+  if (!folderId) {
+    return { ok: false, error: 'Thiếu mã thư mục Album để đổi ảnh.' };
+  }
+
+  const allInFolder = await prisma.mediaFile.findMany({
+    where: {
+      folderId,
+      format: 'WEBP',
+      isChunked: true,
+      chunkStatus: 'CHUNKED',
+      NOT: [{ url: { contains: 'invitation-' } }],
+    },
+    include: {
+      folder: { select: { id: true, name: true, slug: true } },
+    },
+    orderBy: [
+      { isAdWorthy: 'desc' },
+      { isBestHero: 'desc' },
+      { aestheticScore: 'desc' },
+      { createdAt: 'desc' },
+    ],
+    take: 300,
+  });
+
+  const DISALLOWED_AD_SUBJECTS = new Set(['FAMILY_GUESTS', 'BRIDESMAIDS_GROOMSMEN']);
+  const toPhoto = (m: (typeof allInFolder)[number]): CuratedAlbumPhoto => ({
+    id: m.id,
+    url: m.url,
+    name: m.name,
+    folderId: m.folderId,
+    albumKey: m.folderId || folderId,
+    albumName: m.folder?.name?.trim() || 'PlusMoments Studio',
+    contextCategory: m.contextCategory || null,
+    shotRole: m.shotRole || null,
+    mainSubjects: m.mainSubjects || null,
+    aestheticScore: Number(m.aestheticScore || 0),
+    isAdWorthy: Boolean(m.isAdWorthy),
+    isBestHero: Boolean(m.isBestHero),
+    chunkTitle: m.chunkTitle?.trim() || m.folder?.name?.trim() || 'PlusMoments',
+    exactDescription: extractCleanMediaDescription(m),
+    semanticTags: extractMediaTags(m),
+    width: m.width ?? null,
+    height: m.height ?? null,
+    usedInPostCount: Number(m.usedInPostCount || 0),
+    lastUsedInPostAt: m.lastUsedInPostAt ? m.lastUsedInPostAt.toISOString() : null,
+  });
+
+  const mapped = allInFolder
+    .filter((m) => !isNonEditorialOrNonAdAsset(m.url, m.name, m.folder?.name || ''))
+    .filter((m) => !DISALLOWED_AD_SUBJECTS.has(String(m.mainSubjects || '')))
+    .map(toPhoto);
+
+  const keepSet = new Set(params.keepPhotoIds.map(String));
+  const excludeSet = new Set([
+    ...params.keepPhotoIds.map(String),
+    ...params.excludePhotoIds.map(String),
+  ]);
+
+  const keptPhotos = mapped.filter((p) => keepSet.has(p.id));
+  const pool = mapped.filter((p) => {
+    if (excludeSet.has(p.id)) return false;
+    if (params.requireAdWorthy && !p.isAdWorthy) return false;
+    return true;
+  });
+
+  // Prefer a candidate that is strictly non-burst & < 55% semantically similar to every kept photo
+  const nonDuplicate = pool.find(
+    (cand) => !keptPhotos.some((kept) => isBurstOrNearDuplicate(kept, cand))
+  );
+  if (nonDuplicate) {
+    return { ok: true, photo: nonDuplicate };
+  }
+
+  // If adWorthy pool exhausted in this album, allow other chunked couple/detail shots from the SAME album
+  if (params.requireAdWorthy) {
+    const relaxedPool = mapped.filter((p) => !excludeSet.has(p.id));
+    const relaxedPick = relaxedPool.find(
+      (cand) => !keptPhotos.some((kept) => isBurstOrNearDuplicate(kept, cand))
+    );
+    if (relaxedPick) {
+      return { ok: true, photo: relaxedPick };
+    }
+  }
+
+  return {
+    ok: false,
+    error: 'Đã hết ảnh khác góc trong cùng Album này — bạn có thể giữ nguyên hoặc bấm Bỏ ảnh.',
   };
 }

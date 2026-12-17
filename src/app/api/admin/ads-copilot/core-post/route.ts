@@ -3,13 +3,21 @@ import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import { isAdsCopilotOwner } from '@/lib/rbac';
 import { callGeminiPartsWithFallback } from '@/lib/gemini-config';
-import { buildPhotographerPersonaPrompt, PLUSMOMENTS_BRAND_IDENTITY } from '@/lib/ai-persona';
+import {
+  buildPhotographerPersonaPrompt,
+  detectClicheViolation,
+  pickRandomCorePostHookStyle,
+  PLUSMOMENTS_BRAND_IDENTITY,
+} from '@/lib/ai-persona';
 import { resolveMetaAdsCredentials } from '@/lib/meta-ads-copilot';
 import { enforcePlusMomentsBrandFooter, resolvePageAccessToken } from '@/lib/social-autopilot';
 import { loadAdImageBuffer } from '@/lib/ad-overlay-compositor';
 import { markMediaFilesUsed } from '@/lib/media-usage-guard';
 import { stripLinksFromFacebookCaption } from '@/lib/facebook-editorial-engine';
-import { curateSingleAlbumMedia } from '@/lib/media-curator';
+import {
+  curateSingleAlbumMedia,
+  findSingleReplacementPhotoInAlbum,
+} from '@/lib/media-curator';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,6 +115,10 @@ export async function POST(request: Request) {
         setting?.hotline?.trim() ||
         PLUSMOMENTS_BRAND_IDENTITY.hotlineDisplay;
 
+      const hookStyle = pickRandomCorePostHookStyle(
+        typeof body.lastHookStyleId === 'string' ? body.lastHookStyleId : undefined
+      );
+
       const systemInstruction = `${buildPhotographerPersonaPrompt({
         channel: 'SOCIAL',
         address: effectiveAddress,
@@ -114,28 +126,64 @@ export async function POST(request: Request) {
       })}
 
 NHIỆM VỤ ĐẶC BIỆT — VIẾT "BÀI VIẾT ĐINH" (CORE FLAGSHIP POST) ĐỂ GHIM ĐẦU FANPAGE & CHẠY QUẢNG CÁO TĂNG TƯƠNG TÁC:
-1. Hook mở đầu cực mạnh (1–2 câu viết hoa đầu câu chuẩn chính tả tiếng Việt), chạm đúng nỗi trăn trở hoặc khát khao thật của các cặp đôi chuẩn bị cưới về việc lưu giữ cảm xúc tự nhiên không diễn xuất.
-2. Thân bài (3 đoạn ngắn thoáng mắt, tổng 140–190 từ): kể câu chuyện bám sát 100% bối cảnh của ĐÚNG 1 bộ ảnh "${albumName}" (${curated.contextCategory}) và triết lý chụp phóng sự cưới / màu phim điện ảnh bền vững 10–20 năm của PlusMoments. CẤM mô tả bối cảnh không có trong bộ ảnh này.
-3. Kết bài bằng 1 câu hỏi mở giàu sức gợi để người đọc tự nhiên thả tim, bình luận hoặc tag người thương.
-4. TUYỆT ĐỐI KHÔNG gắn đường link website (Zero-Link) trong caption để tối ưu reach tự nhiên và điểm chất lượng quảng cáo.`;
+1. BẮT BUỘC ÁP DỤNG ĐÚNG KIỂU MỞ BÀI SAU: [${hookStyle.label}]
+   - Hướng dẫn: ${hookStyle.instruction}
+2. KỶ LUẬT CẤM CỨNG (VI PHẠM SẼ BỊ TỪ CHỐI NGAY):
+   - TUYỆT ĐỐI KHÔNG bắt đầu bằng: "Nhiều cặp đôi", "Các cặp đôi", "Mỗi cặp đôi", "Bạn có bao giờ", "Trong ngày trọng đại".
+   - TUYỆT ĐỐI KHÔNG viết các cụm sáo rỗng: "mười hay hai mươi năm sau", "10–20 năm sau", "hạt sạn cảm xúc", "đóng khung trong các góc máy", "gượng gạo".
+3. Thân bài (3 đoạn ngắn thoáng mắt, tổng 135–185 từ): kể câu chuyện bám sát 100% bối cảnh của ĐÚNG 1 bộ ảnh "${albumName}" (${curated.contextCategory}) bằng chi tiết thị giác cụ thể (ánh sáng, ánh mắt, cử chỉ). CẤM mô tả bối cảnh không có trong bộ ảnh này.
+4. Kết bài bằng 1 câu hỏi mở đời thường, ngắn gọn để người đọc tự nhiên thả tim, bình luận hoặc tag người thương.
+5. TUYỆT ĐỐI KHÔNG gắn đường link website (Zero-Link) trong caption để tối ưu reach tự nhiên và điểm chất lượng quảng cáo.`;
 
       const userPrompt = `BỘ ẢNH SIGNATURE ĐỒNG BỘ 1 ALBUM DUY NHẤT (${chosenPhotos.length} ảnh — Bộ: "${albumName}" — Ngữ cảnh: ${curated.contextCategory}):
 ${photoDescriptions}
 ${customDirection ? `\nĐỊNH HƯỚNG BỔ SUNG TỪ SUPER ADMIN:\n${customDirection}` : ''}
 
-Hãy viết trực tiếp nội dung Bài Viết Đinh hoàn chỉnh (plain text, không bọc JSON, không markdown).`;
+Hãy viết trực tiếp nội dung Bài Viết Đinh hoàn chỉnh theo kiểu mở bài [${hookStyle.label}] (plain text, không bọc JSON, không markdown).`;
 
       const aiRes = await callGeminiPartsWithFallback({
         parts: [{ text: userPrompt }],
         systemInstruction,
-        temperature: 0.82,
+        temperature: 0.85,
         maxOutputTokens: 2048,
         priority: 'high',
         executionMode: 'interactive',
       });
 
+      let draftText = stripLinksFromFacebookCaption(aiRes.text);
+      let modelUsed = aiRes.modelUsed;
+
+      // POST-GENERATION VALIDATOR: catch banned openings / industrial clichés and auto-rewrite immediately
+      const validation = detectClicheViolation(draftText);
+      if (validation.violated) {
+        console.warn('[CORE_POST_CLICHE_REWRITE]', validation.reasons);
+        const rewriteRes = await callGeminiPartsWithFallback({
+          parts: [
+            {
+              text: `Bài viết dưới đây đã vi phạm kỷ luật văn phong (${validation.reasons.join('; ')}):
+
+"""
+${draftText}
+"""
+
+Hãy VIẾT LẠI hoàn chỉnh bài này theo đúng kiểu mở bài [${hookStyle.label}] (${hookStyle.instruction}):
+- Xóa sạch mọi cụm bị cấm ("Nhiều cặp đôi", "Các cặp đôi", "Mỗi cặp đôi", "mười hay hai mươi năm sau", "hạt sạn cảm xúc", "đóng khung trong các góc máy", "gượng gạo").
+- Mở đầu trực diện, sống động từ chi tiết thật của bộ ảnh "${albumName}".
+- Giữ Zero-Link, plain text, không bọc JSON hay markdown.`,
+            },
+          ],
+          systemInstruction,
+          temperature: 0.82,
+          maxOutputTokens: 2048,
+          priority: 'high',
+          executionMode: 'interactive',
+        });
+        draftText = stripLinksFromFacebookCaption(rewriteRes.text);
+        modelUsed = rewriteRes.modelUsed;
+      }
+
       const cleanCaption = enforcePlusMomentsBrandFooter(
-        stripLinksFromFacebookCaption(aiRes.text),
+        draftText,
         effectiveAddress,
         effectiveHotline,
         '#PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM #HauteCoutureWedding'
@@ -146,8 +194,10 @@ Hãy viết trực tiếp nội dung Bài Viết Đinh hoàn chỉnh (plain text
         albumKey: curated.albumKey,
         albumName,
         contextCategory: curated.contextCategory,
+        hookStyleId: hookStyle.id,
+        hookStyleLabel: hookStyle.label,
         caption: cleanCaption,
-        model: aiRes.modelUsed,
+        model: modelUsed,
         photos: chosenPhotos.map((p) => ({
           id: p.id,
           url: p.url,
@@ -157,6 +207,46 @@ Hãy viết trực tiếp nội dung Bài Viết Đinh hoàn chỉnh (plain text
           isAdWorthy: p.isAdWorthy,
           shotRole: p.shotRole || null,
         })),
+      });
+    }
+
+    if (action === 'swap_photo') {
+      const folderId = String(body.albumKey || body.folderId || '').trim();
+      const keepPhotoIds = Array.isArray(body.keepPhotoIds) ? body.keepPhotoIds.map(String) : [];
+      const excludePhotoIds = Array.isArray(body.excludePhotoIds)
+        ? body.excludePhotoIds.map(String)
+        : [];
+
+      const swapped = await findSingleReplacementPhotoInAlbum({
+        folderId,
+        keepPhotoIds,
+        excludePhotoIds,
+        requireAdWorthy: true,
+      });
+
+      if (!swapped.ok || !swapped.photo) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              swapped.error ||
+              'Đã hết ảnh khác góc trong cùng Album này — bạn có thể bấm Bỏ ảnh.',
+          },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        photo: {
+          id: swapped.photo.id,
+          url: swapped.photo.url,
+          name: swapped.photo.name,
+          folderName: swapped.photo.albumName,
+          aestheticScore: swapped.photo.aestheticScore,
+          isAdWorthy: swapped.photo.isAdWorthy,
+          shotRole: swapped.photo.shotRole || null,
+        },
       });
     }
 
