@@ -10,7 +10,16 @@ import {
   buildChunkMatchProofForUrls,
   markMediaFilesUsed,
 } from '@/lib/media-usage-guard';
-import { getActiveQuotaWaitStatus } from '@/lib/ai-job-queue';
+import {
+  clearResolvedQuotaJobs,
+  getActiveQuotaWaitStatus,
+  recordAiJobWaitingQuota,
+} from '@/lib/ai-job-queue';
+import {
+  callGeminiPartsWithFallback,
+  extractGeminiJson,
+  isGeminiQuotaExceededErrorInstance,
+} from '@/lib/gemini-config';
 import {
   buildVietnamScheduledDate,
   findNextAvailableSocialSlot,
@@ -769,129 +778,46 @@ ${inlinePhotos
   "content": "Nội dung bài Blog Markdown đầy đủ 1.600 – 2.200 từ gồm: đoạn mở đầu 120–150 từ, 5–6 thẻ ## H2, 8–10 thẻ ### H3, ít nhất 1 Bảng Markdown (|...|...|), ít nhất 2 Blockquote lời khuyên chuyên gia (> ...), 2–3 hình ảnh ![alt](url) kèm *chú thích ánh sáng*, mục ## Câu Hỏi Thường Gặp gồm 3–4 câu hỏi ### và liên kết nội bộ tự nhiên tới /bo-suu-tap, /bang-gia, /lich-cuoi, /thiep-cuoi."
 }`;
 
-  const candidateModels = [
-    preferredModel,
-    'gemini-3.1-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3.8-flash',
-  ].filter(
-    (m, idx, arr) =>
-      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
-  );
-
+  // Call unified Multi-Key Pool Gemini helper — ZERO SILENT STATIC TEMPLATE FALLBACK
   let parsed: Record<string, any> | null = null;
+  try {
+    const aiRes = await callGeminiPartsWithFallback({
+      parts: [{ text: userPrompt }],
+      systemInstruction,
+      temperature: 0.75,
+      maxOutputTokens: 8192,
+      responseMimeType: 'application/json',
+      timeoutMs: 90000,
+      priority: 'normal',
+      executionMode: 'background',
+    });
 
-  if (apiKey) {
-    for (const modelName of candidateModels) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          modelName
-        )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemInstruction }] },
-            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-            generationConfig: {
-              temperature: 0.75,
-              maxOutputTokens: 8192,
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  title: { type: 'STRING' },
-                  slug: { type: 'STRING' },
-                  summary: { type: 'STRING' },
-                  metaTitle: { type: 'STRING' },
-                  metaDescription: { type: 'STRING' },
-                  category: {
-                    type: 'STRING',
-                    enum: [...BLOG_EDITORIAL_CATEGORY_NAMES],
-                  },
-                  keywords: {
-                    type: 'ARRAY',
-                    items: { type: 'STRING' },
-                  },
-                  readingMinutes: { type: 'INTEGER' },
-                  content: { type: 'STRING' },
-                },
-                required: ['title', 'summary', 'category', 'content'],
-              },
-            },
-          }),
-          signal: AbortSignal.timeout(90000),
-        });
-
-        const raw = await res.json().catch(() => null);
-        const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-        if (res.ok && textOut) {
-          const obj = extractJsonObject(textOut);
-          if (obj && typeof obj.title === 'string' && typeof obj.content === 'string' && obj.content.length > 800) {
-            parsed = obj;
-            break;
-          }
-        }
-      } catch (err: any) {
-        console.warn(`[BLOG_AUTOPILOT_GEMINI] Model ${modelName} failed:`, err?.message);
-      }
+    const obj = extractGeminiJson(aiRes.text) || extractJsonObject(aiRes.text);
+    if (obj && typeof obj.title === 'string' && typeof obj.content === 'string' && obj.content.length > 800) {
+      parsed = obj;
     }
+    await clearResolvedQuotaJobs('BLOG_GENERATE');
+  } catch (err: any) {
+    if (isGeminiQuotaExceededErrorInstance(err)) {
+      await recordAiJobWaitingQuota({
+        jobType: 'BLOG_GENERATE',
+        label: `Tạo bài Blog SEO: ${primaryKeyword}`,
+        payload: { primaryKeyword, category: chosenAngle.category },
+        retryAfter: err.retryAfter,
+        lastError: err.rawDetail,
+      }).catch(() => {});
+      throw err;
+    }
+    throw new Error(
+      `Không thể gọi AI viết bài Blog SEO cho từ khóa "${primaryKeyword}": ${err?.message || err}`
+    );
   }
 
-  // Fallback high-quality editorial template if Gemini API is unavailable
   const { dateStr } = getVietnamDayBounds();
   if (!parsed) {
-    const fallbackTitle = `${primaryKeyword.charAt(0).toUpperCase() + primaryKeyword.slice(1)}: Bí Quyết Giữ Trọn Cảm Xúc Tự Nhiên`;
-    const photoBlocks = inlinePhotos.map(
-      (p) => `![${p.alt}](${p.url})\n*${p.caption}*`
+    throw new Error(
+      `AI trả về nội dung Blog SEO chưa đủ độ dài hoặc sai cấu trúc JSON cho từ khóa "${primaryKeyword}" (từ chối dùng văn mẫu tĩnh).`
     );
-    parsed = {
-      title: fallbackTitle.slice(0, 65),
-      slug: `${slugifyVietnamese(fallbackTitle)}-${dateStr}`,
-      summary: `Một bộ ảnh cưới bền vững theo năm tháng không đến từ những tư thế cầu kỳ, mà bắt nguồn từ ánh sáng tinh tế và sự thoải mái trọn vẹn của hai bạn. Cùng PlusMoments khám phá kinh nghiệm thực tế để chuẩn bị cho buổi chụp đáng nhớ nhất.`,
-      metaTitle: `${fallbackTitle.slice(0, 52)} | PlusMoments`,
-      metaDescription: `Kinh nghiệm ${primaryKeyword} tinh tế từ đội ngũ PlusMoments Wedding Studio: cách chọn ánh sáng, chuẩn bị tâm lý và giữ cảm xúc tự nhiên nhất.`,
-      category: chosenAngle.category,
-      keywords: Array.from(new Set([...selectedKeywords, 'PlusMoments', 'cẩm nang cưới'])),
-      readingMinutes: 5,
-      content: `## Vì Sao Cảm Xúc Tự Nhiên Là Linh Hồn Của Bộ Ảnh Cưới?
-
-Khi lên kế hoạch **${primaryKeyword}**, nhiều cặp đôi thường lo lắng mình không biết cách tạo dáng trước ống kính. Thực tế từ hàng trăm buổi chụp của đội ngũ biên tập **PlusMoments** cho thấy những khung hình khiến cô dâu chú rể mỉm cười sau nhiều năm lại là khoảnh khắc hai bạn quên mất sự hiện diện của máy ảnh.
-
-### Bắt đầu từ sự lắng nghe trước ngày bấm máy
-
-Trước mỗi buổi chụp, việc trò chuyện cùng nhiếp ảnh gia về thói quen, sở thích và câu chuyện tình yêu giúp ekip định hình đúng tinh thần của bộ ảnh. Thay vì rập khuôn theo những công thức cũ, từng khung hình sẽ phản ánh đúng cá tính riêng của hai bạn.
-
-${photoBlocks[0] || ''}
-
-## Nghệ Thuật Chọn Ánh Sáng Và Không Gian Phù Hợp
-
-Ánh sáng tự nhiên luôn là người kể chuyện dịu dàng nhất trong nhiếp ảnh cưới cao cấp. Dù chụp tại phim trường kiến trúc tối giản hay ngoài trời, việc canh đúng khung giờ vàng đầu sáng hoặc cuối chiều giúp làn da trong trẻo, chiều sâu không gian hài hòa và cảm xúc thêm phần lắng đọng.
-
-### Gợi ý chuẩn bị trang phục đồng điệu bối cảnh
-
-- Ưu tiên phom dáng váy cưới và suit vừa vặn, dễ di chuyển để từng bước đi hay cái nắm tay đều mềm mại.
-- Chọn bảng màu trung tính như trắng kem, be, champagne hoặc đen cổ điển để bộ ảnh không bị lỗi mốt theo thời gian.
-- Mang theo giày đế thấp dự phòng để giữ năng lượng thoải mái suốt lịch trình.
-
-${photoBlocks[1] || ''}
-
-## Lộ Trình Buổi Chụp Nhẹ Nhàng Không Mệt Mỏi
-
-Một buổi chụp ảnh cưới trọn vẹn cần có nhịp nghỉ hợp lý để cặp đôi luôn giữ được sự tươi tắn. Bạn có thể tham khảo thêm các câu chuyện thực tế trong [Bộ sưu tập ảnh cưới PlusMoments](/bo-suu-tap)${
-        featuredAlbum ? ` — đặc biệt là album [${featuredAlbum.title}](/bo-suu-tap/${featuredAlbum.slug})` : ''
-      } để hình dung rõ hơn nhịp kể chuyện phóng sự tự nhiên.
-
-${photoBlocks[2] || ''}
-
-## Sẵn Sàng Cho Bộ Ảnh Mang Dấu Ấn Riêng Của Hai Bạn
-
-Dù hai bạn yêu thích phong cách tối giản tinh tế hay phóng sự giàu cảm xúc, đội ngũ **PlusMoments** luôn đồng hành từ khâu lên ý tưởng, chọn trang phục đến hoàn thiện từng ấn phẩm cưới. Khám phá [Các gói dịch vụ chụp ảnh cưới](/bang-gia) hoặc [Đặt lịch tư vấn concept riêng](/lien-he) để trò chuyện trực tiếp cùng ekip của chúng tôi.
-
-${photoBlocks[3] || ''}`,
-    };
   }
 
   // 5. Finalize fields, enforce inline images/links, guarantee unique slug
@@ -1315,55 +1241,38 @@ ${inlinePhotos
   "content": "Nội dung Markdown chuyên sâu 1.600 – 2.200 từ đủ 5–6 H2, 8–10 H3, 1 bảng Markdown, 2 blockquote chuyên gia, 2–3 ảnh khớp 100% ngữ cảnh kèm chú thích tạp chí độc bản, mục ## Câu Hỏi Thường Gặp (3–4 H3) và liên kết nội bộ."
 }`;
 
-  const candidateModels = [
-    preferredModel,
-    'gemini-3.1-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3.8-flash',
-  ].filter(
-    (m, idx, arr) =>
-      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
-  );
-
   let parsed: Record<string, any> | null = null;
-  for (const modelName of candidateModels) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        modelName
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: {
-            temperature: 0.72,
-            maxOutputTokens: 8192,
-            responseMimeType: 'application/json',
-          },
-        }),
-        signal: AbortSignal.timeout(90000),
-      });
-
-      const raw = await res.json().catch(() => null);
-      const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-      if (res.ok && textOut) {
-        const obj = extractJsonObject(textOut);
-        if (obj && typeof obj.content === 'string' && obj.content.length > 900) {
-          parsed = obj;
-          break;
-        }
-      }
-    } catch (err: any) {
-      console.warn(`[BLOG_SEO_UPGRADE] Model ${modelName} failed:`, err?.message);
+  try {
+    const aiRes = await callGeminiPartsWithFallback({
+      parts: [{ text: userPrompt }],
+      systemInstruction,
+      temperature: 0.72,
+      maxOutputTokens: 8192,
+      responseMimeType: 'application/json',
+      timeoutMs: 90000,
+      priority: 'high',
+      executionMode: 'interactive',
+    });
+    const obj = extractGeminiJson(aiRes.text) || extractJsonObject(aiRes.text);
+    if (obj && typeof obj.content === 'string' && obj.content.length > 900) {
+      parsed = obj;
     }
+  } catch (err: any) {
+    if (isGeminiQuotaExceededErrorInstance(err)) {
+      await recordAiJobWaitingQuota({
+        jobType: 'BLOG_GENERATE',
+        label: `Nâng cấp bài Blog SEO: ${post.title}`,
+        targetId: post.id,
+        retryAfter: err.retryAfter,
+        lastError: err.rawDetail,
+      }).catch(() => {});
+      throw err;
+    }
+    throw new Error(`Không thể gọi AI nâng cấp bài viết: ${err?.message || err}`);
   }
 
   if (!parsed) {
-    throw new Error('Không thể gọi Gemini AI để nâng cấp bài viết lúc này. Vui lòng thử lại.');
+    throw new Error('AI trả về nội dung nâng cấp chưa đủ độ dài hoặc sai cấu trúc JSON. Vui lòng thử lại.');
   }
 
   const finalContent = sanitizeRoboticCaptionsInMarkdown(

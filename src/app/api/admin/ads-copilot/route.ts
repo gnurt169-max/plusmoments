@@ -200,6 +200,7 @@ export async function POST(request: Request) {
     if (action === 'curate_media') {
       const objective = (body.objective || 'MESSENGER_LEADS') as AdsObjectiveKey;
       const previousIds = Array.isArray(body.excludeMediaIds) ? body.excludeMediaIds.map(String) : [];
+      const excludeAlbumKeys = Array.isArray(body.excludeAlbumKeys) ? body.excludeAlbumKeys.map(String) : [];
       const result = await curateAdPhotosFromKnowledgeChunks({
         objective,
         packageId: body.packageId || null,
@@ -209,25 +210,40 @@ export async function POST(request: Request) {
         targetInterests: Array.isArray(body.targetInterests) ? body.targetInterests.map(String) : [],
         customNote: body.customNote || null,
         excludeMediaIds: previousIds,
+        excludeAlbumKeys,
         limit: 12,
       });
-      if (result.top4.length > 0) {
-        if (previousIds.length > 0) {
-          await releaseMediaFilesUsed(previousIds);
-        }
-        await markMediaFilesUsed(result.top4.map((p) => p.url));
+
+      if (!result.ok || result.top4.length < 4) {
+        return NextResponse.json(
+          {
+            success: false,
+            waitingQuota: Boolean(result.waitingQuota),
+            error:
+              result.error ||
+              'Chưa đủ 4 ảnh đã Chunk chuẩn 1-1 trong cùng 1 Album cho chủ đề này — vui lòng chọn thủ công từ Kho Media hoặc chạy Re-Chunk.',
+            totalChunkedPool: result.totalChunkedPool,
+          },
+          { status: result.waitingQuota ? 503 : 400 }
+        );
       }
+
+      if (previousIds.length > 0) {
+        await releaseMediaFilesUsed(previousIds);
+      }
+      await markMediaFilesUsed(result.top4.map((p) => p.url));
+
       return NextResponse.json({
         success: true,
+        albumKey: result.albumKey,
+        albumName: result.albumName,
+        contextCategory: result.contextCategory,
         top4: result.top4,
         suggestions: result.suggestions,
         chunkMatchProof: result.chunkMatchProof,
         totalChunkedPool: result.totalChunkedPool,
         model: result.model,
-        message:
-          result.top4.length > 0
-            ? `✦ AI đã đọc ${result.totalChunkedPool} Knowledge Chunks và tuyển chọn ${result.top4.length} ảnh xuất sắc nhất khớp ngữ cảnh chiến dịch!`
-            : 'Chưa tìm thấy ảnh phù hợp trong Kho Media.',
+        message: `AI đã khóa đồng bộ 1 Album "${result.albumName}" (${result.contextCategory}) và tuyển chọn ${result.top4.length} ảnh khác vai trò không trùng lặp!`,
       });
     }
 
@@ -244,7 +260,7 @@ export async function POST(request: Request) {
 
       let chunkMatchProof: ChunkMatchProofItem[] = [];
 
-      // Auto-curate Top 4 emotional/context-matched photos from Knowledge Chunks if Admin hasn't picked manually
+      // Auto-curate Top 4 same-album photos from Knowledge Chunks if Admin hasn't picked manually
       if (imageUrls.length === 0) {
         const curated = await curateAdPhotosFromKnowledgeChunks({
           objective,
@@ -259,6 +275,18 @@ export async function POST(request: Request) {
           customNote: body.customNote || null,
           limit: 10,
         });
+        if (!curated.ok || curated.top4.length < 4) {
+          return NextResponse.json(
+            {
+              success: false,
+              waitingQuota: Boolean(curated.waitingQuota),
+              error:
+                curated.error ||
+                'Chưa đủ 4 ảnh đã Chunk chuẩn 1-1 trong cùng 1 Album — vui lòng chọn thủ công từ Kho Media trước khi tạo chiến dịch.',
+            },
+            { status: curated.waitingQuota ? 503 : 400 }
+          );
+        }
         curatedPhotos = curated.top4;
         imageUrls = curated.top4.map((p) => p.url);
         chunkMatchProof = curated.chunkMatchProof;
@@ -278,11 +306,14 @@ export async function POST(request: Request) {
               url,
               name: m?.name || `Ảnh #${idx + 1}`,
               folderName: m?.folder?.name || 'Media Library',
+              albumKey: m?.folderId || undefined,
+              shotRole: m?.shotRole || null,
+              contextCategory: m?.contextCategory || null,
               chunkTitle: m?.chunkTitle || m?.folder?.name || 'Ảnh cưới PlusMoments',
               chunkLabel: m?.chunkTitle || m?.folder?.name || 'Ảnh cưới PlusMoments',
-              reason: m?.aiContext || `Ảnh #${idx + 1} do Admin lựa chọn từ Kho Media`,
+              reason: m?.chunkSummary || m?.aiContext || `Ảnh #${idx + 1} do Admin lựa chọn từ Kho Media`,
               role: idx === 0 ? 'HERO' : 'SUPPORT',
-              score: 100,
+              score: Number(m?.aestheticScore || 90),
             };
           });
         }
@@ -337,7 +368,7 @@ export async function POST(request: Request) {
         curatedPhotos,
         chunkMatchProof,
         model,
-        message: `✨ Gemini AI (${model}) đã khớp ${curatedPhotos.length} Knowledge Chunks ảnh thực tế, tạo kế hoạch Targeting & 2 biến thể A/B ăn khớp ngữ cảnh!`,
+        message: `AI (${model}) đã khớp ${curatedPhotos.length} ảnh đồng bộ 1 Album, tạo kế hoạch Targeting & 2 biến thể A/B ăn khớp ngữ cảnh!`,
       });
     }
 
@@ -387,7 +418,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         recommendation: rec,
-        message: `✦ Gemini AI (${rec.model}) đã đề xuất bộ Nhắm Mục Tiêu 3 Lớp tối ưu gồm ${rec.demographics.length} Nhân khẩu học, ${rec.interests.length} Mối quan tâm & ${rec.behaviors.length} Hành vi!`,
+        message: `AI (${rec.model}) đã đề xuất bộ Nhắm Mục Tiêu 3 Lớp tối ưu gồm ${rec.demographics.length} Nhân khẩu học, ${rec.interests.length} Mối quan tâm & ${rec.behaviors.length} Hành vi!`,
       });
     }
 
@@ -417,7 +448,7 @@ export async function POST(request: Request) {
         success: true,
         carouselCards: res.carouselCards,
         model: res.model,
-        message: `✦ Gemini AI (${res.model}) đã viết lại bộ 4 Tiêu đề & Mô tả riêng cho từng thẻ Carousel theo bộ ảnh hiện tại!`,
+        message: `AI (${res.model}) đã viết lại bộ 4 Tiêu đề & Mô tả riêng cho từng thẻ Carousel theo bộ ảnh hiện tại!`,
       });
     }
 

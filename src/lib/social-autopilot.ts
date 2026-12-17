@@ -18,6 +18,7 @@ import {
   markMediaFilesUsed,
   releaseMediaFilesUsed,
 } from '@/lib/media-usage-guard';
+import { curateSingleAlbumMedia } from '@/lib/media-curator';
 import {
   AI_CLICHE_BLACKLIST,
   assembleFacebookFirstComment,
@@ -155,12 +156,11 @@ export function enforcePlusMomentsBrandFooter(
 }
 
 /**
- * Album-Cohesive & Context-Matched Dynamic Photo Selection (3 to 8 photos):
- * 1. Scores all chunked WEBP MediaFiles for semantic relevance (0..1) + aestheticScore.
- * 2. Excludes folders/URLs used in Today's Queue and the last 10 ScheduledSocialPosts.
- * 3. Groups by same folderId / couple shoot (Album Cohesion First) and picks the highest-scoring folder.
- * 4. Dynamically selects 3–8 qualifying photos (relevanceScore >= 0.72 & aestheticScore >= 75)
- *    ordered as #1–#2 Hero shots + #3–#8 narrative progression (no hardcoded 4-photo limit).
+ * Album-Cohesive & Context-Matched Dynamic Photo Selection (3 to 8 photos)
+ * powered by unified `curateSingleAlbumMedia` (`src/lib/media-curator.ts`):
+ * - 100% locked to ONE single Album / Couple (ZERO cross-album mixing)
+ * - Anti-burst deduplication (no consecutive burst frames)
+ * - Hard 14-day cooldown (`lastUsedInPostAt`) + Today's Queue exclusion
  */
 export async function matchContextImagesFromKnowledgeChunks(params: {
   title: string;
@@ -180,337 +180,59 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
   const minPhotos = params.minPhotos ?? 3;
   const maxPhotos = params.maxPhotos ?? 8;
 
-  const [recentPosts, hardExcluded] = await Promise.all([
-    prisma.scheduledSocialPost
-      .findMany({
-        where: params.excludePostId ? { id: { not: params.excludePostId } } : undefined,
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-        select: { imageUrls: true, albumTitle: true, chunksUsed: true },
-      })
-      .catch(() => []),
-    getHardExcludedMedia(),
-  ]);
+  const recentPosts = await prisma.scheduledSocialPost
+    .findMany({
+      where: params.excludePostId ? { id: { not: params.excludePostId } } : undefined,
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: { imageUrls: true, albumTitle: true, chunksUsed: true },
+    })
+    .catch(() => []);
 
-  const excludeIdSet = new Set<string>(hardExcluded.hardExcludedIds);
-  const excludeUrlSet = new Set<string>([
-    ...Array.from(hardExcluded.hardExcludedUrls),
-    ...(params.excludeUrls || []).map((u) => u.trim()).filter(Boolean),
-  ]);
-  const excludeFolderNameSet = new Set<string>(
+  const excludeUrls = new Set<string>((params.excludeUrls || []).map((u) => u.trim()).filter(Boolean));
+  const excludeAlbumKeys = new Set<string>(
     (params.excludeSourceNames || []).map((n) => n.trim().toLowerCase()).filter(Boolean)
   );
 
   for (const rp of recentPosts) {
     for (const u of rp.imageUrls || []) {
-      if (u) excludeUrlSet.add(u.trim());
+      if (u) excludeUrls.add(u.trim());
     }
     const srcTag = (rp.chunksUsed || []).find((c) => c.startsWith('__ALBUM_SOURCE__:'));
     if (srcTag) {
-      excludeFolderNameSet.add(srcTag.replace('__ALBUM_SOURCE__:', '').trim().toLowerCase());
+      excludeAlbumKeys.add(srcTag.replace('__ALBUM_SOURCE__:', '').trim().toLowerCase());
     }
     if (rp.albumTitle) {
-      excludeFolderNameSet.add(
-        rp.albumTitle.replace(/^\[Blog SEO\]\s*/i, '').trim().toLowerCase()
-      );
+      excludeAlbumKeys.add(rp.albumTitle.replace(/^\[Blog SEO\]\s*/i, '').trim().toLowerCase());
     }
   }
 
-  const queryText = `${params.title} ${params.category || ''} ${(params.keywords || []).join(' ')}`
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+  const queryText = `${params.title} ${params.category || ''} ${(params.keywords || []).join(' ')}`.trim();
 
-  const topicIsGiaTien =
-    queryText.includes('gia tien') ||
-    queryText.includes('ao dai') ||
-    queryText.includes('be trap') ||
-    queryText.includes('mam qua') ||
-    queryText.includes('ruoc dau');
-
-  const topicIsStudioOrDress =
-    queryText.includes('studio') ||
-    queryText.includes('phong tron') ||
-    queryText.includes('vay cuoi') ||
-    queryText.includes('vai') ||
-    queryText.includes('phoi mau') ||
-    queryText.includes('anh sang');
-
-  const topicIsOutdoor =
-    queryText.includes('ngoai canh') ||
-    queryText.includes('da lat') ||
-    queryText.includes('hoang hon') ||
-    queryText.includes('bo canh') ||
-    queryText.includes('pre-wedding');
-
-  const topicTokens = Array.from(
-    new Set(
-      queryText
-        .split(/[^a-z0-9]+/)
-        .filter((t) => t.length >= 3 && !['cuoi', 'chup', 'anh', 'cach', 'cho', 'voi', 'cua'].includes(t))
-    )
-  );
-
-  const candidates = await prisma.mediaFile
-    .findMany({
-      where: {
-        format: 'WEBP',
-        isChunked: true,
-        NOT: [{ url: { contains: 'invitation-' } }],
-      },
-      orderBy: [
-        { usedInPostCount: 'asc' },
-        { isBestHero: 'desc' },
-        { aestheticScore: 'desc' },
-        { createdAt: 'desc' },
-      ],
-      take: 350,
-      select: {
-        id: true,
-        url: true,
-        width: true,
-        height: true,
-        folderId: true,
-        folder: { select: { id: true, name: true } },
-        chunkTitle: true,
-        chunkGroup: true,
-        chunkSummary: true,
-        aiContext: true,
-        semanticChunks: true,
-        aestheticScore: true,
-        isBestHero: true,
-        usedInPostCount: true,
-        lastUsedInPostAt: true,
-      },
-    })
-    .catch(() => []);
-
-  interface ScoredMediaItem {
-    url: string;
-    folderId: string | null;
-    folderName: string;
-    note: string;
-    relevanceScore: number;
-    aestheticScore: number;
-    isBestHero: boolean;
-    heroSuitability: number;
-    combinedScore: number;
-  }
-
-  const nonExcludedCandidates = candidates.filter(
-    (item) => Boolean(item.url) && !excludeIdSet.has(item.id) && !excludeUrlSet.has(item.url)
-  );
-  const activePool =
-    nonExcludedCandidates.length >= minPhotos
-      ? nonExcludedCandidates
-      : [...candidates]
-          .filter((item) => Boolean(item.url))
-          .sort((a, b) => {
-            if (a.usedInPostCount !== b.usedInPostCount) {
-              return a.usedInPostCount - b.usedInPostCount;
-            }
-            const ta = a.lastUsedInPostAt ? a.lastUsedInPostAt.getTime() : 0;
-            const tb = b.lastUsedInPostAt ? b.lastUsedInPostAt.getTime() : 0;
-            return ta - tb;
-          });
-
-  const scoredItems: ScoredMediaItem[] = activePool
-    .map((item) => {
-      const folderName = (
-        item.folder?.name ||
-        item.chunkGroup ||
-        item.chunkTitle ||
-        'PlusMoments Studio'
-      ).trim();
-
-      const sem = (item.semanticChunks || {}) as any;
-      const semanticText = [
-        sem?.settingCeremony,
-        sem?.emotionMoment,
-        sem?.lightingComposition,
-        ...(Array.isArray(sem?.semanticTags) ? sem.semanticTags : []),
-      ]
-        .filter(Boolean)
-        .join(' ');
-      const metaRaw = `${folderName} ${item.chunkTitle || ''} ${item.chunkGroup || ''} ${
-        item.chunkSummary || ''
-      } ${item.aiContext || ''} ${semanticText}`;
-      const metaNorm = metaRaw
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-
-      let relevance = 0.52;
-      let tokenHits = 0;
-      for (const tok of topicTokens) {
-        if (metaNorm.includes(tok)) {
-          tokenHits += 1;
-        }
-      }
-      relevance += Math.min(0.28, tokenHits * 0.09);
-
-      const imgIsGiaTien =
-        metaNorm.includes('gia tien') ||
-        metaNorm.includes('ao dai do') ||
-        metaNorm.includes('be trap') ||
-        metaNorm.includes('mam qua');
-      const imgIsStudioOrDress =
-        metaNorm.includes('studio') ||
-        metaNorm.includes('vay cuoi') ||
-        metaNorm.includes('phong tron') ||
-        metaNorm.includes('soire') ||
-        metaNorm.includes('vest');
-      const imgIsOutdoor =
-        metaNorm.includes('ngoai canh') ||
-        metaNorm.includes('hoang hon') ||
-        metaNorm.includes('nang') ||
-        metaNorm.includes('san vuon');
-
-      if (!topicIsGiaTien && imgIsGiaTien) {
-        relevance -= 0.42;
-      }
-      if (topicIsStudioOrDress && imgIsStudioOrDress) {
-        relevance += 0.24;
-      }
-      if (topicIsOutdoor && imgIsOutdoor) {
-        relevance += 0.22;
-      }
-      if (topicIsGiaTien && imgIsGiaTien) {
-        relevance += 0.24;
-      }
-
-      const clampedRelevance = Math.max(0.05, Math.min(1, relevance));
-      const aesthetic = Number(item.aestheticScore || 68);
-      const w = item.width || 0;
-      const h = item.height || 0;
-      const ratio = w > 0 && h > 0 ? w / h : 1;
-      const heroSuitability =
-        (item.isBestHero ? 30 : 0) +
-        aesthetic * 0.4 +
-        (ratio >= 1.15 && ratio <= 1.85 ? 20 : ratio >= 0.75 && ratio <= 1.15 ? 10 : 0);
-
-      return {
-        url: item.url,
-        folderId: item.folderId || null,
-        folderName,
-        note: (item.chunkSummary || item.aiContext || item.chunkTitle || '').trim(),
-        relevanceScore: clampedRelevance,
-        aestheticScore: aesthetic,
-        isBestHero: Boolean(item.isBestHero),
-        heroSuitability,
-        combinedScore: clampedRelevance * 70 + (aesthetic / 100) * 30 + (item.isBestHero ? 8 : 0),
-      };
-    });
-
-  // Group by folderId (or normalized folderName) for Album Cohesion First
-  const clusterMap = new Map<
-    string,
-    {
-      clusterKey: string;
-      folderId: string | null;
-      folderName: string;
-      items: ScoredMediaItem[];
-      clusterScore: number;
-    }
-  >();
-
-  for (const item of scoredItems) {
-    const key = item.folderId || item.folderName.toLowerCase();
-    const existingCluster = clusterMap.get(key);
-    if (existingCluster) {
-      existingCluster.items.push(item);
-    } else {
-      clusterMap.set(key, {
-        clusterKey: key,
-        folderId: item.folderId,
-        folderName: item.folderName,
-        items: [item],
-        clusterScore: 0,
-      });
-    }
-  }
-
-  const allClusters = Array.from(clusterMap.values()).map((cluster) => {
-    cluster.items.sort((a, b) => b.combinedScore - a.combinedScore);
-    const topSlice = cluster.items.slice(0, maxPhotos);
-    const avgRelevance =
-      topSlice.reduce((s, it) => s + it.relevanceScore, 0) / Math.max(1, topSlice.length);
-    const avgAesthetic =
-      topSlice.reduce((s, it) => s + it.aestheticScore, 0) / Math.max(1, topSlice.length);
-    const qualifyingCount = cluster.items.filter(
-      (it) => it.relevanceScore >= 0.72 && it.aestheticScore >= 75
-    ).length;
-    const cohesionBonus = cluster.items.length >= minPhotos ? 18 : 0;
-    const recentlyUsedPenalty = excludeFolderNameSet.has(cluster.folderName.toLowerCase())
-      ? -40
-      : 0;
-
-    return {
-      ...cluster,
-      clusterScore:
-        avgRelevance * 65 +
-        (avgAesthetic / 100) * 25 +
-        Math.min(12, qualifyingCount * 2) +
-        cohesionBonus +
-        recentlyUsedPenalty,
-    };
+  const curated = await curateSingleAlbumMedia({
+    queryText,
+    minPhotos,
+    maxPhotos,
+    requireAdWorthy: false,
+    enforceFourRoles: false,
+    excludeUrls: Array.from(excludeUrls),
+    excludeAlbumKeys: Array.from(excludeAlbumKeys),
   });
 
-  allClusters.sort((a, b) => b.clusterScore - a.clusterScore);
-  const winningCluster = allClusters[0];
-
-  if (!winningCluster || winningCluster.items.length === 0) {
+  if (!curated.ok || curated.photos.length === 0) {
     return {
       urls: [],
       chunkNotes: [],
-      albumOrFolderName: 'PlusMoments Editorial',
+      albumOrFolderName: '',
       folderId: null,
     };
   }
 
-  // Dynamic 3–8 photo selection inside the winning cluster
-  const strictQualifying = winningCluster.items.filter(
-    (it) => it.relevanceScore >= 0.72 && it.aestheticScore >= 75
-  );
-
-  let selected: ScoredMediaItem[] = strictQualifying.slice(0, maxPhotos);
-
-  // If fewer than minPhotos passed the strict threshold, top up from the SAME cluster first
-  if (selected.length < minPhotos) {
-    for (const item of winningCluster.items) {
-      if (selected.length >= Math.min(maxPhotos, Math.max(minPhotos, Math.min(5, winningCluster.items.length)))) {
-        break;
-      }
-      if (!selected.some((s) => s.url === item.url)) {
-        selected.push(item);
-      }
-    }
-  }
-
-  // Only if the entire winning cluster had < 3 images total, supplement from next closest cluster
-  if (selected.length < minPhotos) {
-    for (const nextCluster of allClusters.slice(1)) {
-      for (const item of nextCluster.items) {
-        if (selected.length >= minPhotos) break;
-        if (!selected.some((s) => s.url === item.url)) {
-          selected.push(item);
-        }
-      }
-      if (selected.length >= minPhotos) break;
-    }
-  }
-
-  // Order #1–#2 Hero shots first, then #3–#8 narrative progression
-  const heroSorted = [...selected].sort((a, b) => b.heroSuitability - a.heroSuitability);
-  const topTwo = heroSorted.slice(0, 2);
-  const rest = selected.filter((it) => !topTwo.some((t) => t.url === it.url));
-  const orderedFinal = [...topTwo, ...rest].slice(0, maxPhotos);
-
   return {
-    urls: orderedFinal.map((it) => it.url),
-    chunkNotes: orderedFinal.map((it) => it.note).filter(Boolean),
-    albumOrFolderName: winningCluster.folderName,
-    folderId: winningCluster.folderId,
+    urls: curated.photos.map((p) => p.url),
+    chunkNotes: curated.photos.map((p) => p.exactDescription).filter(Boolean),
+    albumOrFolderName: curated.albumName,
+    folderId: curated.folderId,
   };
 }
 

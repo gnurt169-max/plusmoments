@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { loadClusterVisionParts } from '@/lib/facebook-editorial-engine';
 import { getHardExcludedMedia } from '@/lib/media-usage-guard';
+import { curateSingleAlbumMedia } from '@/lib/media-curator';
 
 export interface StudioImageCandidate {
   url: string;
@@ -492,10 +493,59 @@ export async function selectUniqueBlogMedia(
     ...(options.keywords || []),
   ].join(' ');
 
-  const [pool, usage] = await Promise.all([
-    buildRealStudioImagePool(primaryKeyword),
-    auditExistingBlogImageUsage(),
-  ]);
+  // Priority 0: Unified Same-Album Lock via `curateSingleAlbumMedia` (14-day cooldown + anti-burst)
+  const usage = await auditExistingBlogImageUsage();
+  const singleAlbum = await curateSingleAlbumMedia({
+    queryText,
+    minPhotos: inlineCount + 1,
+    maxPhotos: inlineCount + 1,
+    requireAdWorthy: false,
+    enforceFourRoles: false,
+    excludeUrls: Array.from(usage.recent15ImageSet),
+  });
+
+  if (singleAlbum.ok && singleAlbum.photos.length >= inlineCount + 1) {
+    // Pick best landscape photo from this single album as cover, rest as inline
+    const sortedForCover = [...singleAlbum.photos].sort((a, b) => {
+      const ratioA = a.width && a.height ? a.width / a.height : 1;
+      const ratioB = b.width && b.height ? b.width / b.height : 1;
+      const scoreA = (ratioA >= 1.2 && ratioA <= 1.95 ? 30 : 0) + a.aestheticScore;
+      const scoreB = (ratioB >= 1.2 && ratioB <= 1.95 ? 30 : 0) + b.aestheticScore;
+      return scoreB - scoreA;
+    });
+    const toCandidate = (p: (typeof singleAlbum.photos)[number]): StudioImageCandidate => ({
+      url: normalizeMediaUrl(p.url),
+      alt: `${p.chunkTitle} - ${p.albumName}`,
+      caption: sanitizeEditorialCaption(p.exactDescription, p.albumName),
+      visualSummary: p.exactDescription,
+      recommendedTopic: p.contextCategory || p.chunkTitle,
+      albumId: null,
+      albumTitle: p.albumName,
+      albumSlug: '',
+      coupleNames: p.albumName,
+      concept: p.chunkTitle,
+      location: 'TP. Hồ Chí Minh',
+      width: p.width,
+      height: p.height,
+      source: 'media',
+    });
+
+    const coverPhoto = toCandidate(sortedForCover[0]);
+    const inlinePhotos = sortedForCover.slice(1, inlineCount + 1).map(toCandidate);
+    return {
+      coverPhoto,
+      inlinePhotos,
+      relatedAlbumIds: [],
+      featuredAlbum: null,
+      stats: {
+        totalPoolSize: singleAlbum.totalChunkedPool,
+        unusedPoolSize: singleAlbum.allAlbumCandidates.length,
+        usedFallbackRoundRobin: false,
+      },
+    };
+  }
+
+  const pool = await buildRealStudioImagePool(primaryKeyword);
 
   const { coverUsageMap, totalUsageMap, recent15ImageSet } = usage;
 

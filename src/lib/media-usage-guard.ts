@@ -1,4 +1,8 @@
 import { prisma } from '@/lib/prisma';
+import {
+  deduplicateReasonAgainstSummary,
+  extractCleanMediaDescription,
+} from '@/lib/media-curator';
 
 export interface ChunkMatchProofItem {
   mediaId: string;
@@ -175,9 +179,17 @@ export async function buildChunkMatchProofForUrls(params: {
     const albumName =
       m?.folder?.name || m?.chunkGroup || m?.chunkTitle || 'PlusMoments Studio';
 
-    const rawChunkExcerpt =
-      (m?.chunkSummary || m?.aiContext || chunkObj?.visualDescription || m?.chunkTitle || '').trim() ||
-      'Ảnh đã qua kiểm duyệt ánh sáng & cảm xúc trong kho Media PlusMoments.';
+    const rawChunkExcerpt = m
+      ? extractCleanMediaDescription({
+          semanticChunks: m.semanticChunks,
+          chunkSummary: m.chunkSummary,
+          aiContext: m.aiContext,
+          aiContextChunk: m.aiContextChunk,
+          chunkTitle: m.chunkTitle,
+          folder: m.folder,
+          name: m.name,
+        })
+      : 'Ảnh đã qua kiểm duyệt ánh sáng & cảm xúc trong kho Media PlusMoments.';
 
     const semanticTags: string[] = Array.isArray(semanticObj?.semanticTags)
       ? semanticObj.semanticTags.map((t: any) => String(t).trim()).filter(Boolean)
@@ -206,12 +218,11 @@ export async function buildChunkMatchProofForUrls(params: {
     const baseAes = Number(m?.aestheticScore || 78);
     const matchScore = Math.min(99, Math.max(72, Math.round(70 + Math.min(20, hits * 4) + (baseAes - 70) * 0.3)));
 
-    const customReason = params.aiReasoningsByUrl?.[url];
+    const rawCustomReason = params.aiReasoningsByUrl?.[url];
+    const dedupedCustomReason = deduplicateReasonAgainstSummary(rawChunkExcerpt, rawCustomReason);
     const aiReasoning =
-      customReason ||
-      `Khớp ${matchScore}% với chủ đề "${params.contextTitle}" ở vị trí #${idx + 1}: ${
-        m?.chunkTitle ? `cụm "${m.chunkTitle}"` : 'bối cảnh đồng bộ'
-      } bổ trợ trực tiếp cho mạch kể chuyện của bài viết.`;
+      dedupedCustomReason ||
+      `Vai trò vị trí #${idx + 1} trong cùng bộ "${albumName}" (độ khớp ngữ cảnh ${matchScore}% với "${params.contextTitle}").`;
 
     return {
       mediaId: m?.id || `url-${idx}`,

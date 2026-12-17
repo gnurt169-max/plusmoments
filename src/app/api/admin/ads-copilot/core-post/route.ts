@@ -3,12 +3,13 @@ import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import { isAdsCopilotOwner } from '@/lib/rbac';
 import { callGeminiPartsWithFallback } from '@/lib/gemini-config';
-import { buildPhotographerPersonaPrompt } from '@/lib/ai-persona';
+import { buildPhotographerPersonaPrompt, PLUSMOMENTS_BRAND_IDENTITY } from '@/lib/ai-persona';
 import { resolveMetaAdsCredentials } from '@/lib/meta-ads-copilot';
 import { enforcePlusMomentsBrandFooter, resolvePageAccessToken } from '@/lib/social-autopilot';
 import { loadAdImageBuffer } from '@/lib/ad-overlay-compositor';
 import { markMediaFilesUsed } from '@/lib/media-usage-guard';
 import { stripLinksFromFacebookCaption } from '@/lib/facebook-editorial-engine';
+import { curateSingleAlbumMedia } from '@/lib/media-curator';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,76 +61,51 @@ export async function POST(request: Request) {
 
     if (action === 'generate') {
       const customDirection = String(body.direction || '').trim();
+      const excludeAlbumKeys = Array.isArray(body.excludeAlbumKeys)
+        ? body.excludeAlbumKeys.map(String)
+        : [];
 
-      const [setting, candidates] = await Promise.all([
+      const [setting, curated] = await Promise.all([
         prisma.systemSetting.findUnique({ where: { id: 'default' } }).catch(() => null),
-        prisma.mediaFile.findMany({
-          where: {
-            format: 'WEBP',
-            NOT: [{ url: { contains: 'invitation-' } }],
-          },
-          include: {
-            folder: { select: { id: true, name: true } },
-          },
-          orderBy: [
-            { isAdWorthy: 'desc' },
-            { isBestHero: 'desc' },
-            { aestheticScore: 'desc' },
-            { createdAt: 'desc' },
-          ],
-          take: 250,
+        curateSingleAlbumMedia({
+          queryText: customDirection || 'phóng sự cưới lễ gia tiên tiệc cưới',
+          minPhotos: 5,
+          maxPhotos: 8,
+          requireAdWorthy: true,
+          enforceFourRoles: false,
+          excludeAlbumKeys,
         }),
       ]);
 
-      const disallowedSubjects = new Set(['FAMILY_GUESTS', 'BRIDESMAIDS_GROOMSMEN']);
-      const filtered = candidates.filter(
-        (m) => !disallowedSubjects.has(String(m.mainSubjects || ''))
-      );
-      const adWorthyPool = filtered.filter((m) => Boolean(m.isAdWorthy) && Number(m.aestheticScore || 0) >= 82);
-      const activePool = adWorthyPool.length >= 5 ? adWorthyPool : filtered;
-
-      // Group by folderId for same-album visual cohesion (5–8 flagship shots)
-      const folderGroups = new Map<string, { name: string; items: typeof activePool; avgScore: number }>();
-      for (const item of activePool) {
-        const key = item.folderId || item.folder?.name || 'signature';
-        const name = item.folder?.name || item.chunkGroup || 'PlusMoments Signature';
-        const grp = folderGroups.get(key);
-        if (grp) {
-          grp.items.push(item);
-        } else {
-          folderGroups.set(key, { name, items: [item], avgScore: 0 });
-        }
+      if (!curated.ok || curated.photos.length < 5) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              curated.error ||
+              'Chưa đủ 5 ảnh đã Chunk chuẩn 1-1 đạt chuẩn thương mại (isAdWorthy) trong cùng 1 Album để tạo Bài Viết Đinh — vui lòng chạy Re-Chunk hoặc chọn ảnh thủ công.',
+          },
+          { status: 400 }
+        );
       }
 
-      const rankedGroups = Array.from(folderGroups.values())
-        .map((g) => {
-          const top = g.items.slice(0, 8);
-          const avg =
-            top.reduce((s, it) => s + Number(it.aestheticScore || 75) + (it.isAdWorthy ? 20 : 0), 0) /
-            Math.max(1, top.length);
-          return { ...g, avgScore: avg + (g.items.length >= 5 ? 15 : 0) };
-        })
-        .sort((a, b) => b.avgScore - a.avgScore);
-
-      const bestGroup = rankedGroups[0];
-      const chosenPhotos = bestGroup
-        ? bestGroup.items.slice(0, Math.min(8, Math.max(5, bestGroup.items.length)))
-        : activePool.slice(0, 6);
-
-      const albumName = bestGroup?.name || 'PlusMoments Signature';
+      const chosenPhotos = curated.photos;
+      const albumName = curated.albumName;
       const photoDescriptions = chosenPhotos
         .map(
           (p, i) =>
-            `${i + 1}. ${(p.chunkSummary || p.aiContext || p.chunkTitle || p.name).slice(0, 140)}`
+            `${i + 1}. [${p.shotRole || 'MOMENT'}] ${p.exactDescription.slice(0, 150)}`
         )
         .join('\n');
 
       const effectiveAddress =
         setting?.studioAddress?.trim() ||
         setting?.address?.trim() ||
-        '32/35 Cao Thắng, Phường Bàn Cờ, TP. Hồ Chí Minh';
+        PLUSMOMENTS_BRAND_IDENTITY.address;
       const effectiveHotline =
-        setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901 577 993';
+        setting?.hotlineDisplay?.trim() ||
+        setting?.hotline?.trim() ||
+        PLUSMOMENTS_BRAND_IDENTITY.hotlineDisplay;
 
       const systemInstruction = `${buildPhotographerPersonaPrompt({
         channel: 'SOCIAL',
@@ -139,11 +115,11 @@ export async function POST(request: Request) {
 
 NHIỆM VỤ ĐẶC BIỆT — VIẾT "BÀI VIẾT ĐINH" (CORE FLAGSHIP POST) ĐỂ GHIM ĐẦU FANPAGE & CHẠY QUẢNG CÁO TĂNG TƯƠNG TÁC:
 1. Hook mở đầu cực mạnh (1–2 câu viết hoa đầu câu chuẩn chính tả tiếng Việt), chạm đúng nỗi trăn trở hoặc khát khao thật của các cặp đôi chuẩn bị cưới về việc lưu giữ cảm xúc tự nhiên không diễn xuất.
-2. Thân bài (3 đoạn ngắn thoáng mắt, tổng 140–190 từ): kể câu chuyện phía sau bộ ảnh "${albumName}" và triết lý chụp phóng sự cưới / màu phim điện ảnh bền vững 10–20 năm của PlusMoments.
+2. Thân bài (3 đoạn ngắn thoáng mắt, tổng 140–190 từ): kể câu chuyện bám sát 100% bối cảnh của ĐÚNG 1 bộ ảnh "${albumName}" (${curated.contextCategory}) và triết lý chụp phóng sự cưới / màu phim điện ảnh bền vững 10–20 năm của PlusMoments. CẤM mô tả bối cảnh không có trong bộ ảnh này.
 3. Kết bài bằng 1 câu hỏi mở giàu sức gợi để người đọc tự nhiên thả tim, bình luận hoặc tag người thương.
 4. TUYỆT ĐỐI KHÔNG gắn đường link website (Zero-Link) trong caption để tối ưu reach tự nhiên và điểm chất lượng quảng cáo.`;
 
-      const userPrompt = `BỘ ẢNH SIGNATURE ĐÃ TUYỂN CHỌN (${chosenPhotos.length} ảnh — Bộ: "${albumName}"):
+      const userPrompt = `BỘ ẢNH SIGNATURE ĐỒNG BỘ 1 ALBUM DUY NHẤT (${chosenPhotos.length} ảnh — Bộ: "${albumName}" — Ngữ cảnh: ${curated.contextCategory}):
 ${photoDescriptions}
 ${customDirection ? `\nĐỊNH HƯỚNG BỔ SUNG TỪ SUPER ADMIN:\n${customDirection}` : ''}
 
@@ -167,16 +143,18 @@ Hãy viết trực tiếp nội dung Bài Viết Đinh hoàn chỉnh (plain text
 
       return NextResponse.json({
         success: true,
+        albumKey: curated.albumKey,
         albumName,
+        contextCategory: curated.contextCategory,
         caption: cleanCaption,
         model: aiRes.modelUsed,
         photos: chosenPhotos.map((p) => ({
           id: p.id,
           url: p.url,
           name: p.name,
-          folderName: p.folder?.name || albumName,
-          aestheticScore: Number(p.aestheticScore || 0),
-          isAdWorthy: Boolean(p.isAdWorthy),
+          folderName: p.albumName,
+          aestheticScore: p.aestheticScore,
+          isAdWorthy: p.isAdWorthy,
           shotRole: p.shotRole || null,
         })),
       });

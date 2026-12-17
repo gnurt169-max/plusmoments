@@ -448,6 +448,13 @@ export function AdsCopilotClient() {
         ...activeCuratedPhotos.map((c) => c.id),
         ...selectedImages,
       ].filter(Boolean);
+      const excludeAlbumKeys = Array.from(
+        new Set(
+          activeCuratedPhotos
+            .map((c: any) => String(c.albumKey || c.folderName || '').trim())
+            .filter(Boolean)
+        )
+      );
 
       const res = await fetch('/api/admin/ads-copilot', {
         method: 'POST',
@@ -462,6 +469,7 @@ export function AdsCopilotClient() {
           targetInterests: [...targetDemographics, ...targetInterests, ...targetBehaviors],
           customNote,
           excludeMediaIds,
+          excludeAlbumKeys,
         }),
       });
       const data = await res.json();
@@ -2017,13 +2025,25 @@ ${(activeDraft.icebreakers || []).map((q, i) => `${i + 1}. ${q}`).join('\n')}`;
                     {(activeCuratedPhotos.length > 0 || (activeDraft?.targeting?.curatedPhotos?.length ?? 0) > 0) && (
                       <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1 text-[11px] text-[#57534E]">
                         {(activeCuratedPhotos.length > 0 ? activeCuratedPhotos : activeDraft?.targeting?.curatedPhotos || []).slice(0, 4).map((c, idx) => {
-                          const roleLabels = ['#1 HERO', '#2 CẬN CẢNH', '#3 CẢM XÚC', '#4 KHÔNG GIAN'];
+                          const roleLabels = ['#1 HERO', '#2 CẢM XÚC', '#3 CẬN CẢNH', '#4 KHÔNG GIAN'];
+                          const labelClean = String(c.chunkLabel || '').trim();
+                          const reasonClean = String(c.reason || '').trim();
+                          const isDuplicateLabel =
+                            !reasonClean ||
+                            reasonClean.toLowerCase() === labelClean.toLowerCase() ||
+                            reasonClean.toLowerCase().includes(labelClean.toLowerCase());
                           return (
                             <p key={c.id || idx} className="leading-snug">
                               <span className="font-mono text-[10px] font-semibold text-[#A68256]">
                                 {roleLabels[idx] || `#${idx + 1}`}:
                               </span>{' '}
-                              <strong className="text-[#161412]">{c.chunkLabel}</strong> — {c.reason}
+                              {isDuplicateLabel ? (
+                                <span className="text-[#161412]">{reasonClean || labelClean}</span>
+                              ) : (
+                                <>
+                                  <strong className="text-[#161412]">{labelClean}</strong> — {reasonClean}
+                                </>
+                              )}
                             </p>
                           );
                         })}
