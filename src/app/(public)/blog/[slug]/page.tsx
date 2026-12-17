@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getCachedBlogBySlug, getCachedBlogs, getCachedSystemSettings } from '@/lib/cached-queries';
-import { formatDate, toAbsoluteUrl } from '@/lib/utils';
+import { formatDate } from '@/lib/utils';
 import { ConsultationForm } from '@/components/home/ConsultationForm';
 import { BreadcrumbJsonLd } from '@/components/seo/JsonLdSchema';
 import { ProtectedImage } from '@/components/common/ProtectedImage';
@@ -20,6 +20,11 @@ import { GoogleDriveVideoList, type GoogleDriveVideoItem } from '@/components/ui
 import { resolveMediaListDimensions } from '@/lib/server-image-dimensions';
 import { sanitizeEditorialCaption } from '@/lib/blog-media-selector';
 import { BlogPostArticleContent } from '@/components/blog/BlogPostArticleContent';
+import {
+  getBlogAbsoluteUrl,
+  getBlogBaseUrl,
+  getBlogCoverImageUrl,
+} from '../seo';
 
 interface Props {
   params: { slug: string };
@@ -38,16 +43,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const settings = await getCachedSystemSettings();
-  const baseUrl = (settings.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
-  const postUrl = `${baseUrl}/blog/${post.slug}`;
+  const baseUrl = getBlogBaseUrl(settings.canonicalBaseUrl);
+  const postUrl = getBlogAbsoluteUrl(baseUrl, `/blog/${post.slug}`);
 
   const title = post.metaTitle || `${post.title} | PlusMoments Blog`;
   const description = post.metaDescription || post.summary;
-
-  const coverImageUrl = toAbsoluteUrl(post.coverImage, baseUrl);
+  const coverImageUrl = getBlogCoverImageUrl(post.coverImage, baseUrl);
 
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: {
       canonical: postUrl,
@@ -67,7 +71,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title,
       description,
       url: postUrl,
-      images: [{ url: coverImageUrl, width: 1200, height: 630 }],
+      images: [{ url: coverImageUrl, alt: post.title }],
       type: 'article',
       publishedTime: new Date(post.publishedAt).toISOString(),
       authors: [post.author],
@@ -76,7 +80,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       card: 'summary_large_image',
       title,
       description,
-      images: [coverImageUrl],
+      images: [{ url: coverImageUrl, alt: post.title }],
     },
   };
 }
@@ -613,8 +617,8 @@ export default async function BlogPostPage({ params }: Props) {
     notFound();
   }
 
-  const baseUrl = settings.canonicalBaseUrl || 'https://plusmoments.vn';
-  const postUrl = `${baseUrl}/blog/${post.slug}`;
+  const baseUrl = getBlogBaseUrl(settings.canonicalBaseUrl);
+  const postUrl = getBlogAbsoluteUrl(baseUrl, `/blog/${post.slug}`);
 
   // Find next blog post for Next Story Teaser
   const currentIdx = allBlogs.findIndex((b) => b.slug === params.slug);
@@ -708,11 +712,7 @@ export default async function BlogPostPage({ params }: Props) {
   const unusedImages = resolvedImages.filter((_, idx) => !usedIndices.has(idx));
 
   // Article JSON-LD with absolute image URL for 100% Google Rich Results validation
-  const absoluteCoverImage = post.coverImage
-    ? post.coverImage.startsWith('http')
-      ? post.coverImage
-      : `https://plusmoments.vn${post.coverImage.startsWith('/') ? '' : '/'}${post.coverImage}`
-    : undefined;
+  const absoluteCoverImage = getBlogCoverImageUrl(post.coverImage, baseUrl);
 
   const tocHeadings = extractTocHeadings(post.content);
   const faqItems = extractFaqItems(post.content);
@@ -757,7 +757,7 @@ export default async function BlogPostPage({ params }: Props) {
       name: settings.siteName,
       logo: {
         '@type': 'ImageObject',
-        url: `${baseUrl}/logo.png`,
+        url: getBlogAbsoluteUrl(baseUrl, '/logo.png'),
       },
     },
     mainEntityOfPage: {
