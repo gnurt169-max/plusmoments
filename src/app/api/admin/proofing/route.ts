@@ -198,9 +198,9 @@ export async function POST(request: Request) {
       attempts++;
     }
 
-    // PIN code: custom or auto-generated 6 digits
-    const rawPin = body.pinCode ? String(body.pinCode).trim() : '';
-    const pinCode = rawPin && /^\d{4,8}$/.test(rawPin) ? rawPin : generateRandomPin();
+    // PIN code: accept any custom string from Admin, or auto-generate 6 digits if empty
+    const rawPin = body.pinCode !== undefined && body.pinCode !== null ? String(body.pinCode).trim() : '';
+    const pinCode = rawPin || generateRandomPin();
 
     // Cover image: custom or fallback to first photo in folder
     const finalCoverImage =
@@ -211,14 +211,18 @@ export async function POST(request: Request) {
           : folderPhotos[0]?.url || null;
 
     const parsedMaxRetouch =
-      Number.isInteger(Number(maxRetouch)) && Number(maxRetouch) > 0
-        ? Number(maxRetouch)
-        : 60;
+      maxRetouch === '' || maxRetouch === null || maxRetouch === undefined
+        ? 0
+        : Number.isFinite(Number(maxRetouch))
+          ? Math.max(0, Math.trunc(Number(maxRetouch)))
+          : 0;
 
     const parsedMaxPhotobook =
-      Number.isInteger(Number(maxPhotobook)) && Number(maxPhotobook) > 0
-        ? Number(maxPhotobook)
-        : 40;
+      maxPhotobook === '' || maxPhotobook === null || maxPhotobook === undefined
+        ? 0
+        : Number.isFinite(Number(maxPhotobook))
+          ? Math.max(0, Math.trunc(Number(maxPhotobook)))
+          : 0;
 
     const parsedExpiresAt = expiresAt ? new Date(expiresAt) : null;
 

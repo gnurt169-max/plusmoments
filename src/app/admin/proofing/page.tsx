@@ -103,8 +103,8 @@ export default function AdminProofingPage() {
     studioMessage: '',
     code: '',
     pinCode: '',
-    maxRetouch: 60,
-    maxPhotobook: 40,
+    maxRetouch: '60',
+    maxPhotobook: '40',
     allowDownload: true,
   });
 
@@ -133,8 +133,8 @@ export default function AdminProofingPage() {
     coupleName: '',
     pinCode: '',
     coverImage: '',
-    maxRetouch: 60,
-    maxPhotobook: 40,
+    maxRetouch: '60',
+    maxPhotobook: '40',
     status: 'OPEN' as 'OPEN' | 'SUBMITTED' | 'COMPLETED',
     sourceType: 'MEDIA_FOLDER' as 'MEDIA_FOLDER' | 'GOOGLE_DRIVE',
     folderSlug: '',
@@ -194,8 +194,8 @@ export default function AdminProofingPage() {
       studioMessage: '',
       code: '',
       pinCode: randomPin,
-      maxRetouch: 60,
-      maxPhotobook: 40,
+      maxRetouch: '60',
+      maxPhotobook: '40',
       allowDownload: true,
     });
     setIsCreateOpen(true);
@@ -285,8 +285,8 @@ export default function AdminProofingPage() {
       coupleName: item.coupleName || '',
       pinCode: item.pinCode || '',
       coverImage: item.coverImage || '',
-      maxRetouch: item.maxRetouch || 60,
-      maxPhotobook: item.maxPhotobook || 40,
+      maxRetouch: item.maxRetouch !== undefined && item.maxRetouch !== null ? String(item.maxRetouch) : '',
+      maxPhotobook: item.maxPhotobook !== undefined && item.maxPhotobook !== null ? String(item.maxPhotobook) : '',
       status: item.status || 'OPEN',
       sourceType: item.sourceType === 'GOOGLE_DRIVE' ? 'GOOGLE_DRIVE' : 'MEDIA_FOLDER',
       folderSlug: item.folderSlug || folders[0]?.slug || '',
@@ -344,10 +344,6 @@ export default function AdminProofingPage() {
 
     if (!editForm.coupleName.trim()) {
       alert('Vui lòng nhập tên dự án / tên dâu rể.');
-      return;
-    }
-    if (!/^\d{4,8}$/.test(editForm.pinCode.trim())) {
-      alert('Mã PIN bảo mật phải gồm từ 4 đến 8 chữ số.');
       return;
     }
     if (editForm.sourceType === 'MEDIA_FOLDER' && !editForm.folderSlug) {
@@ -977,7 +973,7 @@ export default function AdminProofingPage() {
               <div className="space-y-2.5">
                 <div className="flex gap-2">
                   <input
-                    type="url"
+                    type="text"
                     required
                     value={createForm.driveFolderUrl}
                     onChange={(e) => {
@@ -1037,19 +1033,17 @@ export default function AdminProofingPage() {
             )}
           </div>
 
-          {/* Security PIN (Standalone clean row — Wedding Date removed) */}
+          {/* Security PIN */}
           <div>
             <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-              Mã PIN Bảo Mật (6 số) <span className="text-luxury-600">*</span>
+              Mã PIN Bảo Mật
             </label>
             <div className="flex gap-1.5">
               <input
                 type="text"
-                required
-                maxLength={8}
                 value={createForm.pinCode}
                 onChange={(e) =>
-                  setCreateForm({ ...createForm, pinCode: e.target.value.replace(/\D/g, '') })
+                  setCreateForm({ ...createForm, pinCode: e.target.value })
                 }
                 className="flex-1 px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-bold tracking-wider"
               />
@@ -1078,11 +1072,9 @@ export default function AdminProofingPage() {
               </label>
               <input
                 type="number"
-                min={1}
-                max={500}
                 value={createForm.maxRetouch}
                 onChange={(e) =>
-                  setCreateForm({ ...createForm, maxRetouch: parseInt(e.target.value, 10) || 60 })
+                  setCreateForm({ ...createForm, maxRetouch: e.target.value })
                 }
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
               />
@@ -1094,11 +1086,9 @@ export default function AdminProofingPage() {
               </label>
               <input
                 type="number"
-                min={1}
-                max={300}
                 value={createForm.maxPhotobook}
                 onChange={(e) =>
-                  setCreateForm({ ...createForm, maxPhotobook: parseInt(e.target.value, 10) || 40 })
+                  setCreateForm({ ...createForm, maxPhotobook: e.target.value })
                 }
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
               />
@@ -1463,16 +1453,14 @@ export default function AdminProofingPage() {
 
             <div>
               <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Mã PIN Bảo Mật (4–8 số) <span className="text-luxury-600">*</span>
+                Mã PIN Bảo Mật
               </label>
               <div className="flex gap-1.5">
                 <input
                   type="text"
-                  required
-                  maxLength={8}
                   value={editForm.pinCode}
                   onChange={(e) =>
-                    setEditForm({ ...editForm, pinCode: e.target.value.replace(/\D/g, '') })
+                    setEditForm({ ...editForm, pinCode: e.target.value })
                   }
                   className="flex-1 min-w-0 px-3 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono font-bold tracking-wider"
                 />
@@ -1502,11 +1490,9 @@ export default function AdminProofingPage() {
               </label>
               <input
                 type="number"
-                min={1}
-                max={500}
                 value={editForm.maxRetouch}
                 onChange={(e) =>
-                  setEditForm({ ...editForm, maxRetouch: parseInt(e.target.value, 10) || 60 })
+                  setEditForm({ ...editForm, maxRetouch: e.target.value })
                 }
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
               />
@@ -1518,11 +1504,9 @@ export default function AdminProofingPage() {
               </label>
               <input
                 type="number"
-                min={1}
-                max={300}
                 value={editForm.maxPhotobook}
                 onChange={(e) =>
-                  setEditForm({ ...editForm, maxPhotobook: parseInt(e.target.value, 10) || 40 })
+                  setEditForm({ ...editForm, maxPhotobook: e.target.value })
                 }
                 className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
               />
@@ -1641,7 +1625,7 @@ export default function AdminProofingPage() {
               <div className="space-y-2">
                 <div className="flex gap-2">
                   <input
-                    type="url"
+                    type="text"
                     value={editForm.driveFolderUrl}
                     onChange={(e) => {
                       setEditForm({ ...editForm, driveFolderUrl: e.target.value });

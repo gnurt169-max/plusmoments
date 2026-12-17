@@ -98,13 +98,9 @@ export async function PATCH(request: Request, { params }: Props) {
 
     if (body.pinCode !== undefined) {
       const pin = String(body.pinCode).trim();
-      if (!/^\d{4,8}$/.test(pin)) {
-        return NextResponse.json(
-          { success: false, error: 'Mã PIN bảo mật phải gồm từ 4 đến 8 chữ số.' },
-          { status: 400 }
-        );
+      if (pin) {
+        updateData.pinCode = pin;
       }
-      updateData.pinCode = pin;
     }
 
     const explicitCoverProvided = body.coverImage !== undefined;
@@ -116,10 +112,20 @@ export async function PATCH(request: Request, { params }: Props) {
     }
 
     if (body.maxRetouch !== undefined) {
-      updateData.maxRetouch = Math.max(1, parseInt(String(body.maxRetouch), 10) || 60);
+      updateData.maxRetouch =
+        body.maxRetouch === '' || body.maxRetouch === null
+          ? 0
+          : Number.isFinite(Number(body.maxRetouch))
+            ? Math.max(0, Math.trunc(Number(body.maxRetouch)))
+            : 0;
     }
     if (body.maxPhotobook !== undefined) {
-      updateData.maxPhotobook = Math.max(1, parseInt(String(body.maxPhotobook), 10) || 40);
+      updateData.maxPhotobook =
+        body.maxPhotobook === '' || body.maxPhotobook === null
+          ? 0
+          : Number.isFinite(Number(body.maxPhotobook))
+            ? Math.max(0, Math.trunc(Number(body.maxPhotobook)))
+            : 0;
     }
     if (body.allowDownload !== undefined) {
       updateData.allowDownload = Boolean(body.allowDownload);
