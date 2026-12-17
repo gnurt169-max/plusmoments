@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { formatDate, formatVND } from '@/lib/utils';
+import { getActiveQuotaWaitStatus } from '@/lib/ai-job-queue';
 import {
   Users,
   DollarSign,
@@ -45,6 +46,7 @@ export default async function AdminDashboardPage({
     socialPostsCount,
     commentOpportunitiesCount,
     aiConciergeLeadsCount,
+    quotaWait,
   ] = await Promise.all([
     prisma.leadBooking.count(),
     prisma.customer.count(),
@@ -82,6 +84,7 @@ export default async function AdminDashboardPage({
         ],
       },
     }),
+    getActiveQuotaWaitStatus(),
   ]);
 
   const totalInvitationViews = invitationsViewsAgg._sum.viewCount || 0;
@@ -204,6 +207,26 @@ export default async function AdminDashboardPage({
           </Link>
         </div>
       </div>
+
+      {/* AI QUOTA WAIT STATUS BANNER */}
+      {quotaWait.isWaiting && (
+        <div className="p-4 rounded-2xl border border-amber-300 bg-amber-50 text-amber-950 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+            <span className="font-medium">
+              ⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc{' '}
+              <strong className="font-mono">{quotaWait.nextRetryTimeVn || '--:--'}</strong>)
+              {quotaWait.label ? ` — ${quotaWait.label}` : ''}
+            </span>
+          </div>
+          <Link
+            href="/admin/social-autopilot"
+            className="px-3 py-1 rounded-full bg-amber-200/80 hover:bg-amber-300/80 text-amber-950 text-[11px] font-semibold transition-colors"
+          >
+            Xem Hàng Đợi AI →
+          </Link>
+        </div>
+      )}
 
       {/* Primary E-Commerce KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

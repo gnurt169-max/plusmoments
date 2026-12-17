@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import ChunkMatchInspector from '@/components/admin/ChunkMatchInspector';
 import type { ChunkMatchProofItem } from '@/lib/media-usage-guard';
+import type { ActiveQuotaWaitInfo } from '@/lib/ai-job-queue';
 import {
   Sparkles,
   Clock,
@@ -95,6 +96,7 @@ interface AutopilotResponse {
   todayPosts: ScheduledSocialPost[];
   recentHistory: ScheduledSocialPost[];
   history?: HistoryPayload;
+  quotaWait?: ActiveQuotaWaitInfo | null;
   fbConnectionReady: boolean;
   fbCredsSource: 'config' | 'db' | 'env' | 'none';
   effectiveFbPageId?: string;
@@ -189,6 +191,7 @@ export default function AdminSocialAutopilotPage() {
   const [busyPostAction, setBusyPostAction] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [quotaWait, setQuotaWait] = useState<ActiveQuotaWaitInfo | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const showBanner = useCallback((type: 'success' | 'error' | 'info', text: string) => {
@@ -298,6 +301,7 @@ export default function AdminSocialAutopilotPage() {
         setFbAccessToken(data.config.fbAccessToken || '');
       }
 
+      setQuotaWait(data.quotaWait || null);
       syncDrafts(data.todayPosts || []);
     } catch (err: any) {
       showBanner('error', err?.message || 'Lỗi tải dữ liệu.');
@@ -928,6 +932,23 @@ export default function AdminSocialAutopilotPage() {
           </div>
         </div>
       </div>
+
+      {/* QUOTA WAIT STATUS BANNER (WAITING_QUOTA) */}
+      {quotaWait?.isWaiting && (
+        <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/95 text-amber-950 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+            <span className="font-medium leading-relaxed">
+              ⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc{' '}
+              <strong className="font-mono">{quotaWait.nextRetryTimeVn || '--:--'}</strong>)
+              {quotaWait.label ? ` — ${quotaWait.label}` : ''}. Hệ thống tuyệt đối không sinh bài bằng văn mẫu tĩnh.
+            </span>
+          </div>
+          <span className="px-2 py-0.5 rounded-md bg-amber-200/80 text-amber-900 font-mono text-[10px] font-bold shrink-0">
+            WAITING_QUOTA
+          </span>
+        </div>
+      )}
 
       {/* FEEDBACK BANNER */}
       {banner && (

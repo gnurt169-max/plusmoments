@@ -1049,6 +1049,28 @@ model AdCampaignDraft {
   @@index([createdAt])
 }
 
+// -----------------------------------------------------------------------------
+// 23. SEQUENTIAL QUOTA-AWARE AI JOB QUEUE (WAITING_QUOTA ON 429)
+// -----------------------------------------------------------------------------
+model AiJobQueue {
+  id         String    @id @default(cuid())
+  jobType    String    // "MEDIA_CHUNK" | "BLOG_GENERATE" | "SOCIAL_POST_GENERATE" | "ADS_GENERATE"
+  status     String    @default("PENDING") // "PENDING" | "PROCESSING" | "WAITING_QUOTA" | "COMPLETED" | "FAILED"
+  label      String?   // Mô tả dễ đọc cho Admin Dashboard
+  targetId   String?   // ID bài đăng / media / blog tương ứng (nếu có)
+  payload    Json?     // Tham số khôi phục tác vụ khi tự chạy lại
+  retryAfter DateTime? // Thời điểm được phép chạy lại sau 429 Quota Exceeded
+  lastError  String?   @db.Text
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status, retryAfter])
+  @@index([jobType, status])
+  @@index([createdAt])
+}
+
+
 
 
 

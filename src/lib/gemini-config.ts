@@ -3,7 +3,55 @@ import { prisma } from '@/lib/prisma';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export const GEMINI_QUOTA_EXHAUSTED_VI_MSG =
-  'API Key Gemini hiện tại đã dùng hết hạn mức miễn phí trong ngày của Google AI Studio. Bạn có thể dán một Gemini API Key dự phòng vào phần Cài đặt AI hoặc đợi Google reset hạn mức.';
+  'API Key Gemini hiện tại đã dùng hết hạn mức miễn phí trong ngày của Google AI Studio. Hệ thống đã chuyển tác vụ sang trạng thái Chờ hồi Token (WAITING_QUOTA) và sẽ tự động chạy lại khi hạn mức phục hồi.';
+
+/**
+ * Parses Google's retry delay hints (e.g. "Please retry in 1h41m12s", "retry in 45s", "retry in 15m")
+ * and returns a future Date. Defaults to +20 minutes if no explicit hint is found.
+ */
+export function parseRetryAfterFromGoogleError(errorMessage?: string | null): Date {
+  const msg = String(errorMessage || '');
+  const now = Date.now();
+  const match = msg.match(
+    /retry\s+in\s+(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?!s))?\s*(?:(\d+(?:\.\d+)?)\s*s)?/i
+  );
+  if (match && (match[1] || match[2] || match[3])) {
+    const hours = Number(match[1] || 0);
+    const minutes = Number(match[2] || 0);
+    const seconds = Number(match[3] || 0);
+    const totalMs = (hours * 3600 + minutes * 60 + Math.ceil(seconds)) * 1000;
+    if (totalMs >= 5000 && totalMs <= 24 * 60 * 60 * 1000) {
+      // Add a small 30s safety buffer
+      return new Date(now + totalMs + 30_000);
+    }
+  }
+  // Default 20-minute cooldown when Google does not specify exact duration
+  return new Date(now + 20 * 60 * 1000);
+}
+
+/**
+ * Dedicated error class thrown when all Gemini models in the fallback chain hit 429 / Quota Exceeded.
+ * Callers MUST catch this and transition the job to WAITING_QUOTA instead of emitting static fallback copy.
+ */
+export class GeminiQuotaExceededError extends Error {
+  public readonly retryAfter: Date;
+  public readonly rawDetail: string;
+
+  constructor(rawDetail: string, retryAfter?: Date) {
+    const resolvedRetry = retryAfter || parseRetryAfterFromGoogleError(rawDetail);
+    super(`${GEMINI_QUOTA_EXHAUSTED_VI_MSG} (${rawDetail})`);
+    this.name = 'GeminiQuotaExceededError';
+    this.retryAfter = resolvedRetry;
+    this.rawDetail = rawDetail;
+  }
+}
+
+export function isGeminiQuotaExceededErrorInstance(err: unknown): err is GeminiQuotaExceededError {
+  return (
+    err instanceof GeminiQuotaExceededError ||
+    (typeof err === 'object' && err !== null && (err as any).name === 'GeminiQuotaExceededError')
+  );
+}
 
 export interface ResolvedGeminiConfig {
   apiKey: string;
@@ -264,7 +312,7 @@ export async function callGeminiPartsWithFallback(
   }
 
   if (sawQuotaLimit) {
-    throw new Error(`${GEMINI_QUOTA_EXHAUSTED_VI_MSG} (${lastErrorMsg})`);
+    throw new GeminiQuotaExceededError(lastErrorMsg, parseRetryAfterFromGoogleError(lastErrorMsg));
   }
   throw new Error(lastErrorMsg);
 }

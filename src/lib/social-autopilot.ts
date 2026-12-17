@@ -2,7 +2,16 @@ import { prisma } from '@/lib/prisma';
 import {
   callGeminiPartsWithFallback,
   extractGeminiJson,
+  isGeminiQuotaExceededErrorInstance,
 } from '@/lib/gemini-config';
+import { buildPhotographerPersonaPrompt } from '@/lib/ai-persona';
+import {
+  clearResolvedQuotaJobs,
+  formatVietnamHHmm,
+  getActiveQuotaWaitStatus,
+  recordAiJobWaitingQuota,
+  sleepMs,
+} from '@/lib/ai-job-queue';
 import {
   buildChunkMatchProofForUrls,
   getHardExcludedMedia,
@@ -267,6 +276,7 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
         chunkGroup: true,
         chunkSummary: true,
         aiContext: true,
+        semanticChunks: true,
         aestheticScore: true,
         isBestHero: true,
         usedInPostCount: true,
@@ -313,9 +323,18 @@ export async function matchContextImagesFromKnowledgeChunks(params: {
         'PlusMoments Studio'
       ).trim();
 
+      const sem = (item.semanticChunks || {}) as any;
+      const semanticText = [
+        sem?.settingCeremony,
+        sem?.emotionMoment,
+        sem?.lightingComposition,
+        ...(Array.isArray(sem?.semanticTags) ? sem.semanticTags : []),
+      ]
+        .filter(Boolean)
+        .join(' ');
       const metaRaw = `${folderName} ${item.chunkTitle || ''} ${item.chunkGroup || ''} ${
         item.chunkSummary || ''
-      } ${item.aiContext || ''}`;
+      } ${item.aiContext || ''} ${semanticText}`;
       const metaNorm = metaRaw
         .toLowerCase()
         .normalize('NFD')
@@ -595,62 +614,6 @@ export async function buildAntiRepetitionSocialContext(
     promptBlock,
     nextAngleIndex: (recent.length + todaySiblings.length) % FIVE_EDITORIAL_ANGLES.length,
   };
-}
-
-function buildVariedAlbumFallbackCaption(params: {
-  coupleNames: string;
-  title: string;
-  location: string;
-  concept: string;
-  address: string;
-  hotline: string;
-  seed?: number;
-}): string {
-  const { coupleNames, title, location, concept, address, hotline, seed = 0 } = params;
-  const tags = pickDiverseHashtags(`${title}-${concept}`, '');
-  const footer = `PlusMoments — Wedding Pictures & Films\n${address} • Zalo tư vấn: ${hotline}\n${tags}`;
-
-  const frameworks = [
-    `Giữa nhịp chuyển động rất khẽ của ${location}, ${coupleNames} chỉ cần một cái nắm tay tự nhiên là đủ để giữ lại trọn vẹn tinh thần của "${title}".\n\nKhông gồng mình tạo dáng hay chạy theo kịch bản có sẵn, buổi chụp trôi qua nhẹ nhàng như chính cách hai bạn vẫn trò chuyện cùng nhau mỗi ngày.\n\nHai bạn thích một bộ ảnh mang sắc thái ${concept} tối giản hay rộn ràng cùng bạn bè thân thiết?\n\n${footer}`,
-    `Một trong những điều ekip PlusMoments tâm đắc nhất khi thực hiện "${title}" chính là cách ánh sáng tự nhiên tại ${location} ôm trọn từng biểu cảm của ${coupleNames}.\n\nKhi không gian đủ thoải mái, mọi nụ cười hay cái nghiêng đầu đều trở nên rất thật — thứ cảm xúc mà càng xem lại sau nhiều năm càng thấy quý.\n\nBạn đã chọn được bối cảnh nào cho ngày kỷ niệm của riêng mình chưa?\n\n${footer}`,
-    `Có những buổi chụp không cần quá nhiều đạo cụ cầu kỳ, chỉ cần ${coupleNames} bước chậm lại một nhịp giữa ${location}.\n\nTừng khung hình trong "${title}" được giữ ở tông màu ${concept} thanh lịch để tập trung hoàn toàn vào sự kết nối tự nhiên giữa hai người.\n\nNếu được chọn một từ khóa cho bộ ảnh cưới mơ ước, hai bạn sẽ chọn phong cách nào?\n\n${footer}`,
-    `Nhiều cặp đôi trước khi bấm máy cùng PlusMoments đều lo lắng mình bị đơ trước ống kính, nhưng với ${coupleNames} tại ${location}, mọi thứ lại trôi chảy đến bất ngờ.\n\nBí quyết nằm ở việc giữ nhịp trò chuyện tự nhiên để máy ảnh chỉ đóng vai người quan sát lặng lẽ trong suốt bộ "${title}".\n\nBạn có thuộc team "ngại ống kính" nhưng vẫn muốn ảnh cưới thật tự nhiên không?\n\n${footer}`,
-    `Ánh nắng cuối chiều tại ${location} luôn có một sức hút riêng, nhất là khi đồng hành cùng sự ăn ý của ${coupleNames}.\n\nBộ ảnh "${title}" theo tinh thần ${concept} ghi lại trọn vẹn sự dịu dàng lẫn nét rạng rỡ rất đời thường của cả hai.\n\nHai bạn dự định chụp vào khung giờ sáng sớm tinh khôi hay nắng xiên buổi chiều?\n\n${footer}`,
-    `Sau mỗi buổi chụp như "${title}", điều làm ekip vui nhất không chỉ là những khung hình đẹp mắt mà là cảm giác nhẹ nhõm của ${coupleNames} khi nhìn lại từng khoảnh khắc ở ${location}.\n\nMỗi ánh nhìn đều mang đúng câu chuyện riêng của hai bạn, không trộn lẫn với bất kỳ khuôn mẫu nào.\n\nCòn câu chuyện của hai bạn sẽ bắt đầu từ địa điểm nào?\n\n${footer}`,
-    `Với phong cách ${concept}, "${title}" không cố gắng sắp đặt quá nhiều chi tiết mà ưu tiên sự tinh giản và chiều sâu cảm xúc tại ${location}.\n\nChính sự tự nhiên của ${coupleNames} đã giúp từng khung hình tự cất lên tiếng nói riêng đầy ấm áp.\n\nBạn ấn tượng nhất với tông màu cổ điển hay hiện đại tối giản cho album cưới?\n\n${footer}`,
-    `Góc máy của PlusMoments trong "${title}" chọn đứng đủ gần để bắt trọn nụ cười của ${coupleNames}, nhưng cũng đủ lùi lại để tôn trọn không gian ${location}.\n\nĐó là cách chúng mình lưu giữ ký ức ngày trọng đại một cách chân thành và bền vững nhất theo thời gian.\n\nHãy chia sẻ ý tưởng bộ ảnh bạn đang ấp ủ cùng chúng mình nhé!\n\n${footer}`,
-  ];
-
-  const idx = Math.abs(seed + title.length) % frameworks.length;
-  return frameworks[idx];
-}
-
-export function buildVariedBlogFallbackCaption(params: {
-  title: string;
-  summary: string;
-  category: string;
-  address: string;
-  hotline: string;
-  seed?: number;
-}): string {
-  const { title, summary, category, address, hotline, seed = 0 } = params;
-  const cleanSummary = stripEditorialMarkdown(summary).slice(0, 260);
-  const tags = pickDiverseHashtags(`${title}-${category}`, '');
-  const footer = `PlusMoments — Wedding Pictures & Films\n${address} • Zalo tư vấn: ${hotline}\n${tags}`;
-
-  const frameworks = [
-    `Chuẩn bị cho ngày trọng đại luôn có hàng trăm đầu việc nhỏ, nhưng chỉ cần nắm đúng nguyên tắc trong "${title}", hai bạn sẽ nhẹ gánh đi rất nhiều.\n\n${cleanSummary}\n\nHai bạn đang ở giai đoạn nào trong kế hoạch cưới rồi?\n\n${footer}`,
-    `Từ kinh nghiệm đồng hành cùng hàng trăm lễ cưới tại Sài Gòn, PlusMoments đúc kết lại những lưu ý thực tế nhất xoay quanh chủ đề "${title}".\n\n${cleanSummary}\n\nBạn muốn ekip chia sẻ sâu hơn về phần nào trong quá trình chuẩn bị?\n\n${footer}`,
-    `Đôi khi một chi tiết rất nhỏ lại quyết định trọn vẹn sự chỉn chu của cả buổi lễ — đó cũng là lý do bài viết "${title}" ra đời.\n\n${cleanSummary}\n\nLưu lại ngay ghi chú này để cùng người thương rà soát trước ngày vui nhé!\n\n${footer}`,
-    `Thay vì loay hoay giữa quá nhiều thông tin trái chiều trên mạng, góc nhìn chuyên môn về "${title}" sẽ giúp dâu rể có thêm cơ sở lựa chọn rõ ràng hơn.\n\n${cleanSummary}\n\nBạn có kinh nghiệm hay băn khoăn nào muốn trao đổi thêm cùng ekip không?\n\n${footer}`,
-    `Không ít cặp đôi chỉ nhận ra tầm quan trọng của "${title}" khi ngày cưới đã cận kề. Chuẩn bị sớm một bước luôn giúp tâm lý ngày vui thêm thảnh thơi.\n\n${cleanSummary}\n\nTag người thương vào đây để cùng thống nhất sớm cho lịch trình sắp tới nhé.\n\n${footer}`,
-    `Trong chuyên mục ${category}, "${title}" là một trong những chủ đề được các cặp đôi hỏi PlusMoments nhiều nhất thời gian gần đây.\n\n${cleanSummary}\n\nHai bạn ưu tiên yếu tố nào nhất cho ngày trọng đại của mình?\n\n${footer}`,
-    `Một buổi lễ đẹp không nằm ở sự cầu kỳ quá mức mà ở sự tính toán hợp lý ngay từ khâu chuẩn bị — gợi ý từ "${title}".\n\n${cleanSummary}\n\nNếu cần tư vấn lịch trình riêng cho ngày cưới, đừng ngần ngại nhắn cho PlusMoments nha.\n\n${footer}`,
-    `Ghi chú nhanh từ Art Director của PlusMoments dành cho các cặp đôi đang tìm hiểu về "${title}".\n\n${cleanSummary}\n\nBạn đã lên danh sách những hạng mục ưu tiên cho ngày cưới chưa?\n\n${footer}`,
-  ];
-
-  const idx = Math.abs(seed + title.length) % frameworks.length;
-  return frameworks[idx];
 }
 
 export const SLOT_THEMES: Record<number, { label: string; angle: string }> = {
@@ -1495,8 +1458,11 @@ export async function generateSingleAutoPost(
     FIVE_EDITORIAL_ANGLES[(antiRepetition.nextAngleIndex + slotIndex) % FIVE_EDITORIAL_ANGLES.length];
   const diverseTags = pickDiverseHashtags(`${selectedAlbum.slug}-${slotIndex}`, selectedAlbum.concept);
 
-  const systemInstruction = `Bạn là Creative Copywriter chuyên nghiệp viết bài hằng ngày cho Fanpage Facebook của PlusMoments — Wedding Pictures & Films (${effectiveAddress} • Zalo tư vấn: ${effectiveHotline}).
-Văn phong tự nhiên, tinh tế như một người kể chuyện tại Sài Gòn, chuẩn thuật toán tăng tương tác tự nhiên (3-Second Hook Architecture) — tuyệt đối không viết kiểu AI rập khuôn hay quảng cáo khô cứng.
+  const systemInstruction = `${buildPhotographerPersonaPrompt({
+    channel: 'SOCIAL',
+    address: effectiveAddress,
+    hotline: effectiveHotline,
+  })}
 
 QUY TẮC BẮT BUỘC:
 1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Mô tả chân thật đúng ánh mắt, cử chỉ, ánh sáng, không gian và trang phục thực tế nhìn thấy trong ảnh. Tuyệt đối không bịa sai chi tiết không có trong ảnh.
@@ -1605,26 +1571,28 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
         generatedCaption = recovered;
       }
     }
+    await clearResolvedQuotaJobs('SOCIAL_POST_GENERATE', options?.existingPostId);
   } catch (err: any) {
-    console.warn(
-      `[AUTOPILOT_GEMINI_WARN] Không thể gọi Gemini cho Album "${selectedAlbum.title}" (dùng mẫu dự phòng xoay vòng):`,
-      err?.message || err
+    if (isGeminiQuotaExceededErrorInstance(err)) {
+      await recordAiJobWaitingQuota({
+        jobType: 'SOCIAL_POST_GENERATE',
+        label: `Tạo bài Fanpage: ${selectedAlbum.title}`,
+        targetId: options?.existingPostId || null,
+        payload: { slotIndex, albumId: selectedAlbum.id },
+        retryAfter: err.retryAfter,
+        lastError: err.rawDetail,
+      });
+      throw err;
+    }
+    throw new Error(
+      `Không thể gọi Gemini AI biên tập cho Album "${selectedAlbum.title}": ${err?.message || err}`
     );
   }
 
   if (!generatedCaption || hasRawJsonLeak(generatedCaption)) {
-    console.warn(
-      `[AUTOPILOT_FALLBACK_NOTICE] Đã kích hoạt mẫu caption dự phòng đa dạng cho Album "${selectedAlbum.title}".`
+    throw new Error(
+      `Gemini AI trả về nội dung chưa hợp lệ cho Album "${selectedAlbum.title}" (từ chối dùng văn mẫu tĩnh).`
     );
-    generatedCaption = buildVariedAlbumFallbackCaption({
-      coupleNames: selectedAlbum.coupleNames,
-      title: selectedAlbum.title,
-      location: selectedAlbum.location,
-      concept: selectedAlbum.concept,
-      address: effectiveAddress,
-      hotline: effectiveHotline,
-      seed: slotIndex + antiRepetition.recentHooks.length,
-    });
   }
 
   generatedCaption = enforcePlusMomentsBrandFooter(
@@ -2198,6 +2166,22 @@ export async function runDailyAutopilotTick(options?: {
     };
   }
 
+  const quotaStatus = await getActiveQuotaWaitStatus('SOCIAL_POST_GENERATE');
+  if (quotaStatus.isWaiting) {
+    return {
+      skipped: true,
+      waitingQuota: true,
+      retryAfter: quotaStatus.nextRetryAt,
+      nextRetryTimeVn: quotaStatus.nextRetryTimeVn,
+      reason: `⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc ${quotaStatus.nextRetryTimeVn})`,
+      vietnamDate: dateStr,
+      generatedCount: 0,
+      publishedCount: 0,
+      failedCount: 0,
+      posts: [],
+    };
+  }
+
   const { postsPerDay, activeSlots } = getActiveSocialSlots(config);
 
   // 1. Check existing posts for today (Asia/Ho_Chi_Minh) across ALL sources (normal + Blog SEO Auto-Share)
@@ -2221,24 +2205,45 @@ export async function runDailyAutopilotTick(options?: {
     .filter((id): id is string => Boolean(id));
 
   let generatedCount = 0;
+  let waitingQuota = false;
+  let waitingRetryAfter: string | null = null;
+  let waitingRetryTimeVn: string | null = null;
 
   for (let slot = 1; slot <= postsPerDay; slot++) {
     // Hard cap: never exceed postsPerDay total active posts in a day
     if (activeCount >= postsPerDay) break;
     if (activeSlotSet.has(slot)) continue;
 
+    if (generatedCount > 0) {
+      // Strict sequential cooldown (4.5s) between Gemini calls to prevent rate-limit bursts
+      await sleepMs(4500);
+    }
+
     const slotTime = activeSlots[slot - 1];
     const scheduledFor = buildVietnamScheduledDate(slotTime, dateStr);
 
-    const created = await generateSingleAutoPost(slot, scheduledFor, {
-      excludeChunks: usedChunksToday,
-      excludeAlbumIds: usedAlbumsToday,
-    });
-    generatedCount += 1;
-    activeCount += 1;
-    activeSlotSet.add(slot);
-    if (created.albumId) usedAlbumsToday.push(created.albumId);
-    if (Array.isArray(created.chunksUsed)) usedChunksToday.push(...created.chunksUsed);
+    try {
+      const created = await generateSingleAutoPost(slot, scheduledFor, {
+        excludeChunks: usedChunksToday,
+        excludeAlbumIds: usedAlbumsToday,
+      });
+      generatedCount += 1;
+      activeCount += 1;
+      activeSlotSet.add(slot);
+      if (created.albumId) usedAlbumsToday.push(created.albumId);
+      if (Array.isArray(created.chunksUsed)) usedChunksToday.push(...created.chunksUsed);
+    } catch (err: any) {
+      if (isGeminiQuotaExceededErrorInstance(err)) {
+        waitingQuota = true;
+        waitingRetryAfter = err.retryAfter.toISOString();
+        waitingRetryTimeVn = formatVietnamHHmm(err.retryAfter);
+        console.warn(
+          `[AUTOPILOT_WAITING_QUOTA] Dừng hàng đợi tại Bài #${slot}, tự chạy lại lúc ${waitingRetryTimeVn}.`
+        );
+        break;
+      }
+      console.error(`[AUTOPILOT_SLOT_ERR] Slot #${slot}:`, err?.message || err);
+    }
   }
 
   // Reload today's full queue
@@ -2277,6 +2282,9 @@ export async function runDailyAutopilotTick(options?: {
 
   return {
     skipped: false,
+    waitingQuota,
+    retryAfter: waitingRetryAfter,
+    nextRetryTimeVn: waitingRetryTimeVn,
     vietnamDate: dateStr,
     generatedCount,
     publishedCount,
@@ -2373,7 +2381,12 @@ export async function generateBlogToSocialPostWithGemini(params: {
     if (firstFolder) albumOrFolderName = firstFolder;
   }
 
-  const systemInstruction = `Bạn là Creative Copywriter & Art Director của PlusMoments — Wedding Pictures & Films (${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}).
+  const systemInstruction = `${buildPhotographerPersonaPrompt({
+    channel: 'SOCIAL',
+    address: effectiveAddress,
+    hotline: effectiveHotline,
+  })}
+
 Nhiệm vụ của bạn là chuyển thể một bài Cẩm Nang Cưới chuyên sâu trên website thành bài viết Fanpage Facebook tự nhiên, sâu sắc, thu hút tương tác thật (Zero-Link trong caption).
 
 QUY TẮC CẤM TUYỆT ĐỐI:
@@ -2465,27 +2478,27 @@ CHỈ TRẢ VỀ JSON HỢP LỆ (KHÔNG BỌC MARKDOWN):
         caption = recovered;
       }
     }
+    await clearResolvedQuotaJobs('SOCIAL_POST_GENERATE', params.excludePostId);
   } catch (err: any) {
-    console.warn(
-      `[BLOG_SOCIAL_AI_WARN] Không thể gọi Gemini cho bài Blog "${params.title}" (dùng mẫu dự phòng xoay vòng):`,
-      err?.message || err
+    if (isGeminiQuotaExceededErrorInstance(err)) {
+      await recordAiJobWaitingQuota({
+        jobType: 'SOCIAL_POST_GENERATE',
+        label: `Chuyển thể Blog SEO: ${params.title}`,
+        targetId: params.excludePostId || null,
+        payload: { title: params.title, url: params.url },
+        retryAfter: err.retryAfter,
+        lastError: err.rawDetail,
+      });
+      throw err;
+    }
+    throw new Error(
+      `Không thể gọi Gemini AI chuyển thể bài Blog "${params.title}": ${err?.message || err}`
     );
   }
 
   if (!caption || hasRawJsonLeak(caption)) {
-    usedFallback = true;
-    console.warn(
-      `[BLOG_SOCIAL_FALLBACK_NOTICE] Tất cả model/key Gemini đang quá tải hoặc lỗi — đã dùng mẫu dự phòng xoay vòng cho "${params.title}".`
-    );
-    caption = stripLinksFromFacebookCaption(
-      buildVariedBlogFallbackCaption({
-        title: params.title,
-        summary: params.summary || bodyExcerpt,
-        category: params.category,
-        address: effectiveAddress,
-        hotline: effectiveHotline,
-        seed: slotIdx + antiRepetition.recentHooks.length,
-      })
+    throw new Error(
+      `Gemini AI trả về nội dung chưa hợp lệ cho bài Blog "${params.title}" (từ chối dùng văn mẫu tĩnh).`
     );
   }
 
@@ -2672,6 +2685,9 @@ export async function rewriteTodaySocialPosts(): Promise<{
   totalFound: number;
   rewrittenCount: number;
   failedCount: number;
+  waitingQuota: boolean;
+  retryAfter: string | null;
+  nextRetryTimeVn: string | null;
   posts: any[];
 }> {
   const { startUtc, endUtc } = getVietnamDayBounds();
@@ -2684,10 +2700,17 @@ export async function rewriteTodaySocialPosts(): Promise<{
 
   let rewrittenCount = 0;
   let failedCount = 0;
+  let waitingQuota = false;
+  let retryAfter: string | null = null;
+  let nextRetryTimeVn: string | null = null;
   const usedBlogImageUrls: string[] = [];
 
   for (const post of todayPosts) {
     if (post.status === 'PUBLISHED') continue;
+    if (rewrittenCount > 0) {
+      // Strict sequential cooldown (4.5s) between Gemini calls
+      await sleepMs(4500);
+    }
     try {
       const isBlogPost =
         !post.albumId ||
@@ -2704,6 +2727,15 @@ export async function rewriteTodaySocialPosts(): Promise<{
       }
       rewrittenCount += 1;
     } catch (err: any) {
+      if (isGeminiQuotaExceededErrorInstance(err)) {
+        waitingQuota = true;
+        retryAfter = err.retryAfter.toISOString();
+        nextRetryTimeVn = formatVietnamHHmm(err.retryAfter);
+        console.warn(
+          `[REWRITE_TODAY_WAITING_QUOTA] Dừng viết lại hàng đợi tại bài ${post.id}, tự chạy lại lúc ${nextRetryTimeVn}.`
+        );
+        break;
+      }
       console.error(`[REWRITE_TODAY_ERR] Post ${post.id}:`, err?.message || err);
       failedCount += 1;
     }
@@ -2720,203 +2752,67 @@ export async function rewriteTodaySocialPosts(): Promise<{
     totalFound: todayPosts.length,
     rewrittenCount,
     failedCount,
+    waitingQuota,
+    retryAfter,
+    nextRetryTimeVn,
     posts: refreshedPosts,
   };
 }
 
 /**
- * Rewrites all pending/queued social posts (READY, SCHEDULED, DRAFT) using Gemini AI
- * with 5-angle editorial rotation and anti-repetition memory against recent posts.
+ * Rewrites all pending/queued social posts (READY, SCHEDULED, DRAFT) sequentially using Gemini AI.
+ * Stops immediately and transitions to WAITING_QUOTA on 429 (Zero Static Fallback).
  */
 export async function rewritePendingSocialPosts(): Promise<{
   totalFound: number;
   rewrittenCount: number;
   fallbackCount: number;
   failedCount: number;
+  waitingQuota: boolean;
+  retryAfter: string | null;
+  nextRetryTimeVn: string | null;
 }> {
-  const [pendingPosts, setting] = await Promise.all([
-    prisma.scheduledSocialPost.findMany({
-      where: { status: { in: ['READY', 'SCHEDULED', 'DRAFT'] } },
-      orderBy: [{ scheduledFor: 'asc' }, { slotIndex: 'asc' }],
-    }),
-    prisma.systemSetting.findUnique({ where: { id: 'default' } }),
-  ]);
-
-  const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
-  const effectiveHotline =
-    setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901 577 993';
-  const effectiveAddress =
-    setting?.studioAddress?.trim() ||
-    setting?.address?.trim() ||
-    '32/35 Cao Thắng, Phường Bàn Cờ, TP. Hồ Chí Minh';
+  const pendingPosts = await prisma.scheduledSocialPost.findMany({
+    where: { status: { in: ['READY', 'SCHEDULED', 'DRAFT'] } },
+    orderBy: [{ scheduledFor: 'asc' }, { slotIndex: 'asc' }],
+  });
 
   let rewrittenCount = 0;
-  let fallbackCount = 0;
   let failedCount = 0;
+  let waitingQuota = false;
+  let retryAfter: string | null = null;
+  let nextRetryTimeVn: string | null = null;
+  const usedBlogImageUrls: string[] = [];
 
   for (const post of pendingPosts) {
+    if (rewrittenCount > 0) {
+      await sleepMs(4500);
+    }
     try {
       const isBlogPost =
         !post.albumId ||
         (post.albumTitle || '').startsWith('[Blog SEO]') ||
-        post.styleLabel === 'Blog SEO Auto-Share';
+        (post.styleLabel || '').includes('Blog SEO');
 
-      if (isBlogPost) {
-        const cleanTitle = (post.albumTitle || '').replace(/^\[Blog SEO\]\s*/i, '').trim();
-        const blog = await prisma.blogPost.findFirst({
-          where: { title: cleanTitle },
-          select: {
-            title: true,
-            slug: true,
-            summary: true,
-            content: true,
-            category: true,
-            keywords: true,
-          },
-        });
+      const updated = await rewriteSingleSocialPostById(post.id, {
+        refreshPhotos: isBlogPost,
+        excludeImageUrls: isBlogPost ? [...usedBlogImageUrls] : undefined,
+      });
 
-        const blogUrl = blog ? `${baseUrl}/blog/${blog.slug}` : `${baseUrl}/blog`;
-        const regenerated = await generateBlogToSocialPostWithGemini({
-          title: blog?.title || cleanTitle,
-          summary: blog?.summary || '',
-          content: blog?.content || post.caption,
-          category: blog?.category || 'Cẩm Nang Cưới',
-          keywords: blog?.keywords || post.chunksUsed || [],
-          url: blogUrl,
-          imageUrls: post.imageUrls || [],
-          slotIndex: post.slotIndex,
-          excludePostId: post.id,
-        });
-
-        if (regenerated.usedFallback) fallbackCount += 1;
-
-        await prisma.scheduledSocialPost.update({
-          where: { id: post.id },
-          data: {
-            caption: regenerated.caption,
-            firstComment: regenerated.firstComment,
-            styleLabel: `Blog SEO • ${regenerated.angleLabel}`,
-          },
-        });
-        rewrittenCount += 1;
-      } else if (post.albumId) {
-        const album = await prisma.album.findUnique({
-          where: { id: post.albumId },
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            coupleNames: true,
-            location: true,
-            concept: true,
-            description: true,
-          },
-        });
-
-        if (!album) {
-          failedCount += 1;
-          continue;
-        }
-
-        const antiRepetition = await buildAntiRepetitionSocialContext(post.id);
-        const angle =
-          FIVE_EDITORIAL_ANGLES[
-            (antiRepetition.nextAngleIndex + post.slotIndex) % FIVE_EDITORIAL_ANGLES.length
-          ];
-        const diverseTags = pickDiverseHashtags(`${album.slug}-${post.slotIndex}`, album.concept);
-        const targetAlbumUrl = `${baseUrl}/bo-suu-tap/${album.slug}`;
-
-        const systemInstruction = `Bạn là Creative Copywriter của PlusMoments — Wedding Pictures & Films (${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}).
-Viết lại caption Facebook mới hoàn toàn (Zero-Link, 120–170 từ), tuyệt đối không lặp lại văn phong cũ.
-CẤM TUYỆT ĐỐI: "Nhiều cặp đôi hay băn khoăn...", "Còn hai bạn đang chuẩn bị cưới vào tháng mấy...", "---", nêu giá tiền số, hoặc chèn URL vào caption.
-BLACKLIST SÁO NGỮ:\n${AI_CLICHE_BLACKLIST.map((p) => `- "${p}"`).join('\n')}`;
-
-        const userPrompt = `Góc độ biên tập mới: ${angle.label} — ${angle.guide}
-Bộ ảnh: "${album.title}" • Cặp đôi: ${album.coupleNames} • Concept: ${album.concept} • Địa điểm: ${album.location}
-${album.description ? `Câu chuyện: ${album.description.slice(0, 220)}` : ''}
-${antiRepetition.promptBlock}
-
-Chân bài cố định 2 dòng + hashtag:
-PlusMoments — Wedding Pictures & Films
-${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}
-${diverseTags}
-
-CHỈ TRẢ VỀ JSON:
-{
-  "caption": "Nội dung bài đăng mới (Zero-Link)...",
-  "firstCommentLead": "2–3 câu lời dẫn cảm xúc (45–70 từ, KHÔNG chèn URL)"
-}`;
-
-        let newCaption = '';
-        let newFirstComment = post.firstComment;
-        try {
-          const aiRes = await callGeminiPartsWithFallback({
-            parts: [{ text: userPrompt }],
-            systemInstruction,
-            temperature: 0.88,
-            maxOutputTokens: 3072,
-            responseMimeType: 'application/json',
-            timeoutMs: 40000,
-          });
-          const parsed = extractGeminiJson(aiRes.text);
-          if (parsed?.caption) {
-            const safeCap = stripLinksFromFacebookCaption(sanitizeSocialText(parsed.caption));
-            if (!hasRawJsonLeak(safeCap) && safeCap.length >= 60) {
-              newCaption = safeCap;
-            }
-          }
-          if (parsed?.firstCommentLead) {
-            const assembled = assembleFacebookFirstComment({
-              leadText: String(parsed.firstCommentLead),
-              url: targetAlbumUrl,
-              type: 'album',
-              hotline: effectiveHotline,
-            });
-            if (!isCorruptedFirstComment(assembled)) {
-              newFirstComment = assembled;
-            }
-          }
-        } catch (err: any) {
-          console.warn(
-            `[REWRITE_PENDING_WARN] Gemini fallback cho bài "${post.albumTitle}":`,
-            err?.message || err
-          );
-          fallbackCount += 1;
-          newCaption = buildVariedAlbumFallbackCaption({
-            coupleNames: album.coupleNames,
-            title: album.title,
-            location: album.location,
-            concept: album.concept,
-            address: effectiveAddress,
-            hotline: effectiveHotline,
-            seed: post.slotIndex + rewrittenCount,
-          });
-        }
-
-        if (!newCaption) {
-          fallbackCount += 1;
-          newCaption = buildVariedAlbumFallbackCaption({
-            coupleNames: album.coupleNames,
-            title: album.title,
-            location: album.location,
-            concept: album.concept,
-            address: effectiveAddress,
-            hotline: effectiveHotline,
-            seed: post.slotIndex + rewrittenCount,
-          });
-        }
-
-        await prisma.scheduledSocialPost.update({
-          where: { id: post.id },
-          data: {
-            caption: newCaption,
-            firstComment: newFirstComment,
-            styleLabel: angle.label,
-          },
-        });
-        rewrittenCount += 1;
+      if (isBlogPost && Array.isArray(updated.imageUrls)) {
+        usedBlogImageUrls.push(...updated.imageUrls);
       }
+      rewrittenCount += 1;
     } catch (err: any) {
+      if (isGeminiQuotaExceededErrorInstance(err)) {
+        waitingQuota = true;
+        retryAfter = err.retryAfter.toISOString();
+        nextRetryTimeVn = formatVietnamHHmm(err.retryAfter);
+        console.warn(
+          `[REWRITE_PENDING_WAITING_QUOTA] Dừng hàng đợi tại bài ${post.id}, tự chạy lại lúc ${nextRetryTimeVn}.`
+        );
+        break;
+      }
       console.error(`[REWRITE_PENDING_ERR] Post ${post.id}:`, err?.message || err);
       failedCount += 1;
     }
@@ -2925,7 +2821,10 @@ CHỈ TRẢ VỀ JSON:
   return {
     totalFound: pendingPosts.length,
     rewrittenCount,
-    fallbackCount,
+    fallbackCount: 0,
     failedCount,
+    waitingQuota,
+    retryAfter,
+    nextRetryTimeVn,
   };
 }

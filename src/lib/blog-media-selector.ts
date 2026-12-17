@@ -3,6 +3,7 @@ import path from 'path';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { loadClusterVisionParts } from '@/lib/facebook-editorial-engine';
+import { getHardExcludedMedia } from '@/lib/media-usage-guard';
 
 export interface StudioImageCandidate {
   url: string;
@@ -408,22 +409,25 @@ export async function auditExistingBlogImageUsage(): Promise<{
   totalUsageMap: Map<string, number>;
   recent15ImageSet: Set<string>;
 }> {
-  const allPosts = await prisma.blogPost.findMany({
-    orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-    select: {
-      id: true,
-      coverImage: true,
-      content: true,
-      galleryImages: true,
-      images: {
-        select: { url: true },
+  const [allPosts, hardExcluded] = await Promise.all([
+    prisma.blogPost.findMany({
+      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        id: true,
+        coverImage: true,
+        content: true,
+        galleryImages: true,
+        images: {
+          select: { url: true },
+        },
       },
-    },
-  });
+    }),
+    getHardExcludedMedia(),
+  ]);
 
   const coverUsageMap = new Map<string, number>();
   const totalUsageMap = new Map<string, number>();
-  const recent15ImageSet = new Set<string>();
+  const recent15ImageSet = new Set<string>(hardExcluded.hardExcludedUrls);
 
   const inc = (map: Map<string, number>, url: string) => {
     if (!url) return;

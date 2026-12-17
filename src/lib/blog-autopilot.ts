@@ -10,6 +10,7 @@ import {
   buildChunkMatchProofForUrls,
   markMediaFilesUsed,
 } from '@/lib/media-usage-guard';
+import { getActiveQuotaWaitStatus } from '@/lib/ai-job-queue';
 import {
   buildVietnamScheduledDate,
   findNextAvailableSocialSlot,
@@ -962,7 +963,8 @@ ${photoBlocks[3] || ''}`,
     },
   });
 
-  // 6. Revalidate Next.js cache, Home, Blog, Sitemap.xml, llms.txt & ping Google Indexing API
+  // 6. Persist 14-day media usage tracking for Blog cover & inline images + Revalidate Next.js cache
+  await markMediaFilesUsed([coverPhoto.url, ...inlinePhotos.map((p) => p.url)]);
   try {
     revalidateTag('blogs');
     revalidatePath('/');
@@ -1112,6 +1114,21 @@ export async function runDailyBlogAutopilotTick(options?: {
   // Hard cap at 2 posts/day to protect domain from Google Scaled Content Abuse
   const envLimit = Number(process.env.BLOG_DAILY_LIMIT || 0);
   const dailyLimit = Math.min(2, Math.max(1, Number(config.dailyLimit) || envLimit || 1));
+
+  const quotaWait = await getActiveQuotaWaitStatus('BLOG_GENERATE');
+  if (quotaWait.isWaiting) {
+    return {
+      skipped: true,
+      waitingQuota: true,
+      retryAfter: quotaWait.nextRetryAt,
+      nextRetryTimeVn: quotaWait.nextRetryTimeVn,
+      reason: `⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc ${quotaWait.nextRetryTimeVn})`,
+      vietnamDate: dateStr,
+      dailyLimit,
+      todayAutoCount: 0,
+      generated: false,
+    };
+  }
 
   if (!config.isEnabled && !options?.ignoreEnabledFlag && !options?.forceGenerate) {
     return {

@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import { isCorruptedFirstComment, sanitizeSocialText } from '@/lib/facebook-editorial-engine';
 import { buildChunkMatchProofForUrls } from '@/lib/media-usage-guard';
+import { formatVietnamHHmm, getActiveQuotaWaitStatus } from '@/lib/ai-job-queue';
+import { isGeminiQuotaExceededErrorInstance } from '@/lib/gemini-config';
 import {
   buildVietnamScheduledDate,
   generateSingleAutoPost,
@@ -175,18 +177,20 @@ export async function GET(request: Request) {
 
     let todayPosts = await enrichPostsWithAlbums(todayPostsRaw);
 
-    // Auto-repair any existing post in Today's Queue whose firstComment is missing, corrupted (e.g. "16) ..."), or truncated mid-sentence
+    const quotaWait = await getActiveQuotaWaitStatus();
+
+    // Auto-repair any existing post in Today's Queue whose firstComment is missing or corrupted — STRICT SEQUENTIAL (concurrency = 1)
     const corruptedOrMissing = todayPosts.filter((p) => isCorruptedFirstComment(p.firstComment));
-    if (corruptedOrMissing.length > 0) {
+    if (corruptedOrMissing.length > 0 && !quotaWait.isWaiting) {
       const backfilledMap = new Map<string, string | null>();
-      await Promise.all(
-        corruptedOrMissing.slice(0, 6).map(async (p) => {
-          try {
-            const updated = await regenerateFirstCommentForPost(p.id);
-            backfilledMap.set(p.id, updated.firstComment);
-          } catch {}
-        })
-      );
+      for (const p of corruptedOrMissing.slice(0, 3)) {
+        try {
+          const updated = await regenerateFirstCommentForPost(p.id);
+          backfilledMap.set(p.id, updated.firstComment);
+        } catch (err) {
+          if (isGeminiQuotaExceededErrorInstance(err)) break;
+        }
+      }
       if (backfilledMap.size > 0) {
         todayPosts = todayPosts.map((p) =>
           backfilledMap.has(p.id) ? { ...p, firstComment: backfilledMap.get(p.id) ?? p.firstComment } : p
@@ -209,6 +213,7 @@ export async function GET(request: Request) {
       todayPosts,
       recentHistory: historyItems,
       history: historyPayload,
+      quotaWait,
       fbConnectionReady: fbCreds.source !== 'none',
       fbCredsSource: fbCreds.source,
       effectiveFbPageId: fbCreds.pageId || '',
@@ -320,26 +325,24 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         ...result,
-        message:
-          result.totalFound === 0
+        message: result.waitingQuota
+          ? `⏳ Đã viết lại ${result.rewrittenCount}/${result.totalFound} bài — tạm dừng chờ hồi Token Gemini (tự chạy lại lúc ${result.nextRetryTimeVn || 'sau ít phút'}).`
+          : result.totalFound === 0
             ? 'Hôm nay chưa có bài nào trong hàng đợi để viết lại.'
-            : `✦ Đã AI viết lại ${result.rewrittenCount}/${result.totalFound} bài hôm nay theo 3 góc độ khác nhau & khớp lại ảnh theo ngữ cảnh!`,
+            : `✦ Đã AI viết lại tuần tự ${result.rewrittenCount}/${result.totalFound} bài hôm nay theo góc nhìn Nhiếp ảnh gia & khớp ảnh theo ngữ cảnh!`,
       });
     }
 
     if (action === 'rewrite_pending_posts') {
       const result = await rewritePendingSocialPosts();
-      const warningNote =
-        result.fallbackCount > 0
-          ? ` (Lưu ý: ${result.fallbackCount} bài dùng mẫu xoay vòng do Gemini API chạm hạn mức)`
-          : '';
       return NextResponse.json({
         success: true,
         ...result,
-        message:
-          result.totalFound === 0
+        message: result.waitingQuota
+          ? `⏳ Đã viết lại ${result.rewrittenCount}/${result.totalFound} bài — tạm dừng chờ hồi Token Gemini (tự chạy lại lúc ${result.nextRetryTimeVn || 'sau ít phút'}).`
+          : result.totalFound === 0
             ? 'Hiện không có bài chờ đăng nào (READY / SCHEDULED / DRAFT) để viết lại.'
-            : `✦ Đã AI viết lại ${result.rewrittenCount}/${result.totalFound} bài chờ đăng với góc độ biên tập mới!${warningNote}`,
+            : `✦ Đã AI viết lại tuần tự ${result.rewrittenCount}/${result.totalFound} bài chờ đăng!`,
       });
     }
 
@@ -370,9 +373,10 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         ...result,
-        message:
-          result.generatedCount > 0
-            ? `✨ Đã tạo mới ${result.generatedCount} bài (tổng ${result.posts.length} bài sẵn sàng cho hôm nay)!`
+        message: (result as any).waitingQuota
+          ? `⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc ${(result as any).nextRetryTimeVn || 'sau ít phút'}). Đã tạo ${result.generatedCount} bài trước khi tạm dừng.`
+          : result.generatedCount > 0
+            ? `✨ Đã tạo mới tuần tự ${result.generatedCount} bài (tổng ${result.posts.length} bài sẵn sàng cho hôm nay)!`
             : `Hôm nay đã có đủ ${result.posts.length} bài trong hàng đợi.`,
       });
     }
@@ -436,14 +440,28 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Thiếu ID bài đăng.' }, { status: 400 });
       }
       const refreshPhotos = Boolean(body.refreshPhotos);
-      const updated = await rewriteSingleSocialPostById(postId, { refreshPhotos });
-      return NextResponse.json({
-        success: true,
-        post: updated,
-        message: refreshPhotos
-          ? `✨ AI đã đổi bộ ảnh khớp ngữ cảnh & viết lại Bài #${updated.slotIndex}!`
-          : `✨ AI đã viết lại nội dung hoàn toàn mới cho Bài #${updated.slotIndex}!`,
-      });
+      try {
+        const updated = await rewriteSingleSocialPostById(postId, { refreshPhotos });
+        return NextResponse.json({
+          success: true,
+          post: updated,
+          message: refreshPhotos
+            ? `✨ AI đã đổi bộ ảnh khớp ngữ cảnh & viết lại Bài #${updated.slotIndex}!`
+            : `✨ AI đã viết lại nội dung hoàn toàn mới cho Bài #${updated.slotIndex}!`,
+        });
+      } catch (err: any) {
+        if (isGeminiQuotaExceededErrorInstance(err)) {
+          const retryTimeVn = formatVietnamHHmm(err.retryAfter);
+          return NextResponse.json({
+            success: true,
+            waitingQuota: true,
+            retryAfter: err.retryAfter.toISOString(),
+            nextRetryTimeVn: retryTimeVn,
+            message: `⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc ${retryTimeVn}). Nội dung cũ được giữ nguyên an toàn.`,
+          });
+        }
+        throw err;
+      }
     }
 
     if (action === 'update_post') {
