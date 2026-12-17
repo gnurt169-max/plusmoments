@@ -24,6 +24,18 @@ interface ApiKeyPoolItem {
   remainingSec: number;
   lastUsedAt: string | null;
   lastError: string | null;
+  lastRawError?: string | null;
+  lastModelTried?: string | null;
+}
+
+interface KeyTestResultItem {
+  index: number;
+  keyMask: string;
+  ok: boolean;
+  httpStatus: number;
+  modelUsed: string;
+  durationMs: number;
+  detail: string;
 }
 
 interface AiJobItem {
@@ -86,7 +98,8 @@ function formatTimeVn(iso?: string | null): string {
 export default function AiMonitorClient() {
   const [data, setData] = useState<MonitorData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busyAction, setBusyAction] = useState<'retry' | 'clear' | 'reset_pool' | null>(null);
+  const [busyAction, setBusyAction] = useState<'retry' | 'clear' | 'reset_pool' | 'test_keys' | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, KeyTestResultItem>>({});
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchMonitor = useCallback(async () => {
@@ -109,6 +122,29 @@ export default function AiMonitorClient() {
     const timer = setInterval(fetchMonitor, 8000);
     return () => clearInterval(timer);
   }, [fetchMonitor]);
+
+  const handleTestAllKeys = async () => {
+    setBusyAction('test_keys');
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/ai-monitor/test-keys', { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Không thể kiểm tra Pool API Key.');
+      }
+      const mapped: Record<string, KeyTestResultItem> = {};
+      for (const r of json.results || []) {
+        mapped[r.keyMask] = r;
+      }
+      setTestResults(mapped);
+      setBanner({ type: 'success', text: json.message || 'Đã kiểm tra xong toàn bộ API Key.' });
+      await fetchMonitor();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Lỗi kiểm tra Pool API Key.' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const handleAction = async (action: 'retry_waiting' | 'clear_old' | 'reset_key_pool') => {
     setBusyAction(
@@ -270,19 +306,34 @@ export default function AiMonitorClient() {
               Chia tải Round-Robin giữa các key và tự động chuyển dự phòng khi 1 key chạm giới hạn 429.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => handleAction('reset_key_pool')}
-            disabled={busyAction !== null}
-            className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            {busyAction === 'reset_pool' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <RotateCcw className="w-3.5 h-3.5" />
-            )}
-            <span>Reset Trạng Thái Pool</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleTestAllKeys}
+              disabled={busyAction !== null || !data?.keyPool?.length}
+              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {busyAction === 'test_keys' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Play className="w-3.5 h-3.5" />
+              )}
+              <span>Kiểm Tra {data?.keyPool?.length || 0} Key (Test Pool)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAction('reset_key_pool')}
+              disabled={busyAction !== null}
+              className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {busyAction === 'reset_pool' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RotateCcw className="w-3.5 h-3.5" />
+              )}
+              <span>Reset Trạng Thái Pool</span>
+            </button>
+          </div>
         </div>
 
         {!data?.keyPool || data.keyPool.length === 0 ? (
@@ -290,52 +341,79 @@ export default function AiMonitorClient() {
             Chưa có API Key nào trong Pool. Vào Cài đặt Admin để dán danh sách API Key dự phòng.
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {data.keyPool.map((item) => {
-              const isReady = item.status === 'ACTIVE';
-              const isRpm = item.status === 'COOLDOWN_RPM';
-              const isRpd = item.status === 'EXHAUSTED_RPD';
-              const recoverLabel = item.cooldownUntil
-                ? new Date(item.cooldownUntil).toLocaleTimeString('vi-VN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
-                : '--:--';
-              return (
-                <div
-                  key={item.keyMask}
-                  className="p-3 rounded-xl border border-stone-200 bg-stone-50/70 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-mono font-semibold text-stone-800 truncate">{item.keyMask}</p>
-                    {item.lastError && !isReady && (
-                      <p className="text-[10px] text-stone-500 truncate mt-0.5" title={item.lastError}>
-                        {item.lastError}
-                      </p>
-                    )}
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap shrink-0 border ${
-                      isReady
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : isRpm
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : isRpd
-                            ? 'bg-orange-50 text-orange-800 border-orange-200'
-                            : 'bg-red-50 text-red-700 border-red-200'
-                    }`}
-                  >
-                    {isReady
-                      ? 'Sẵn sàng'
-                      : isRpm
-                        ? `Nghỉ nhịp RPM (còn ${item.remainingSec}s)`
-                        : isRpd
-                          ? `Hết hạn mức ngày (hồi lúc ${recoverLabel})`
-                          : 'Key lỗi'}
-                  </span>
-                </div>
-              );
-            })}
+          <div className="overflow-x-auto rounded-xl border border-stone-200">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-stone-50 border-b border-stone-200 text-[10px] uppercase tracking-wider text-stone-500">
+                  <th className="py-2.5 px-3">API Key</th>
+                  <th className="py-2.5 px-3">Trạng thái</th>
+                  <th className="py-2.5 px-3">Model thử gần nhất</th>
+                  <th className="py-2.5 px-3">Lỗi gần nhất / Kết quả Test (Raw Error)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {data.keyPool.map((item) => {
+                  const isReady = item.status === 'ACTIVE';
+                  const isRpm = item.status === 'COOLDOWN_RPM';
+                  const isRpd = item.status === 'EXHAUSTED_RPD';
+                  const recoverLabel = item.cooldownUntil
+                    ? new Date(item.cooldownUntil).toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : '--:--';
+                  const testRes = testResults[item.keyMask];
+                  return (
+                    <tr key={item.keyMask} className="hover:bg-stone-50/70">
+                      <td className="py-2.5 px-3 font-mono font-semibold text-stone-800 whitespace-nowrap">
+                        {item.keyMask}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            isReady
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : isRpm
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : isRpd
+                                  ? 'bg-orange-50 text-orange-800 border-orange-200'
+                                  : 'bg-red-50 text-red-700 border-red-200'
+                          }`}
+                        >
+                          {isReady
+                            ? 'Sẵn sàng'
+                            : isRpm
+                              ? `Nghỉ nhịp RPM (còn ${item.remainingSec}s)`
+                              : isRpd
+                                ? `Hết hạn mức ngày (hồi lúc ${recoverLabel})`
+                                : 'Key lỗi'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-stone-600 whitespace-nowrap">
+                        {testRes?.modelUsed || item.lastModelTried || data.activeModel}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[420px]">
+                        {testRes ? (
+                          <span
+                            className={`text-[11px] font-medium ${
+                              testRes.ok ? 'text-emerald-700' : 'text-red-600'
+                            }`}
+                          >
+                            {testRes.detail}
+                          </span>
+                        ) : item.lastRawError || item.lastError ? (
+                          <span className="text-[11px] text-red-600">
+                            {item.lastRawError || item.lastError}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-stone-400">Không có lỗi</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

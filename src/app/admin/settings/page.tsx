@@ -3963,7 +3963,7 @@ export default function AdminSettingsPage() {
                     const parsedKeys = Array.from(
                       new Set(
                         formData.geminiApiKey
-                          .split(/[\r\n,]+/)
+                          .split(/[\r\n,;\s]+/)
                           .map((k) => k.trim())
                           .filter((k) => k.length >= 10 && !k.includes('••••'))
                       )

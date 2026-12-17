@@ -15,6 +15,8 @@ export interface ApiKeyPoolSnapshotItem {
   remainingSec: number;
   lastUsedAt: string | null;
   lastError: string | null;
+  lastRawError: string | null;
+  lastModelTried: string | null;
 }
 
 interface KeyPoolEntry {
@@ -22,6 +24,8 @@ interface KeyPoolEntry {
   cooldownUntil: number | null;
   lastUsedAt: number;
   lastError: string | null;
+  lastRawError: string | null;
+  lastModelTried: string | null;
 }
 
 const MIN_PER_KEY_SPACING_MS = 5500;
@@ -59,12 +63,12 @@ function throttleSleep(ms: number): Promise<void> {
 }
 
 /**
- * Splits multi-line or comma-separated API keys, cleans whitespace, and deduplicates.
+ * Splits multi-line, comma-, semicolon-, or whitespace-separated API keys, cleans, and deduplicates.
  */
 export function parseGeminiApiKeys(raw?: string | null): string[] {
   const parts = String(raw || '')
-    .split(/[\r\n,]+/)
-    .map((k) => k.trim().replace(/[\r\n\s]+/g, ''))
+    .split(/[\r\n,;\s]+/)
+    .map((k) => k.trim())
     .filter((k) => k.length >= 10 && !k.includes('••••'));
   return Array.from(new Set(parts));
 }
@@ -228,6 +232,8 @@ function getOrCreateKeyEntry(key: string): KeyPoolEntry {
       cooldownUntil: null,
       lastUsedAt: 0,
       lastError: null,
+      lastRawError: null,
+      lastModelTried: null,
     };
     keyStates.set(key, entry);
   }
@@ -312,8 +318,137 @@ export async function getApiKeyPoolSnapshot(): Promise<ApiKeyPoolSnapshotItem[]>
       remainingSec,
       lastUsedAt: entry.lastUsedAt > 0 ? new Date(entry.lastUsedAt).toISOString() : null,
       lastError: entry.lastError,
+      lastRawError: entry.lastRawError || entry.lastError,
+      lastModelTried: entry.lastModelTried,
     };
   });
+}
+
+export interface KeyDiagnosticResult {
+  index: number;
+  keyMask: string;
+  ok: boolean;
+  httpStatus: number;
+  modelUsed: string;
+  durationMs: number;
+  detail: string;
+}
+
+/**
+ * Diagnostics tool for Super Admin (/api/admin/ai-monitor/test-keys):
+ * Sends a tiny "OK" prompt sequentially through every key in the Pool with the preferred model
+ * (and fallback gemini-2.5-flash-lite if needed) to report exact live Google API status per key.
+ */
+export async function testAllApiKeysInPool(): Promise<KeyDiagnosticResult[]> {
+  const { apiKeys, preferredModel } = await getGeminiConfig();
+  const testModels = Array.from(new Set([preferredModel, 'gemini-2.5-flash-lite']));
+  const results: KeyDiagnosticResult[] = [];
+
+  for (let i = 0; i < apiKeys.length; i++) {
+    const key = apiKeys[i];
+    const keyMask = `Key #${i + 1} • ${maskApiKey(key)}`;
+    const entry = getOrCreateKeyEntry(key);
+    let finalRes: KeyDiagnosticResult | null = null;
+
+    for (const model of testModels) {
+      const started = Date.now();
+      entry.lastModelTried = model;
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            model
+          )}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+              generationConfig: { maxOutputTokens: 8, temperature: 0 },
+            }),
+            signal: AbortSignal.timeout(15000),
+          }
+        );
+        const durationMs = Date.now() - started;
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok) {
+          entry.status = 'ACTIVE';
+          entry.cooldownUntil = null;
+          entry.lastError = null;
+          entry.lastRawError = null;
+          entry.lastUsedAt = Date.now();
+          finalRes = {
+            index: i + 1,
+            keyMask,
+            ok: true,
+            httpStatus: 200,
+            modelUsed: model,
+            durationMs,
+            detail: `Thành công (200 OK - ${durationMs}ms • ${model})`,
+          };
+          break;
+        }
+
+        const rawMsg = String(data?.error?.message || `HTTP ${res.status}`);
+        const isLimitZero = /\blimit\s*:\s*0\b/i.test(rawMsg);
+        const formattedErr = isLimitZero
+          ? `Model ${model} không có hạn mức Free Tier (limit: 0) — cần đổi model khác. [${rawMsg.slice(0, 140)}]`
+          : rawMsg.slice(0, 200);
+
+        entry.lastRawError = formattedErr;
+
+        if (isInvalidApiKeyError(res.status, rawMsg)) {
+          entry.status = 'INVALID';
+          entry.cooldownUntil = null;
+          entry.lastError = formattedErr;
+          finalRes = {
+            index: i + 1,
+            keyMask,
+            ok: false,
+            httpStatus: res.status,
+            modelUsed: model,
+            durationMs,
+            detail: `Lỗi thật từ Google: ${formattedErr}`,
+          };
+          break;
+        }
+
+        finalRes = {
+          index: i + 1,
+          keyMask,
+          ok: false,
+          httpStatus: res.status,
+          modelUsed: model,
+          durationMs,
+          detail: `Lỗi thật từ Google (${model}): ${formattedErr}`,
+        };
+
+        // If limit: 0 or 404 on preferredModel, try gemini-2.5-flash-lite before concluding
+        if (isLimitZero || res.status === 404) {
+          continue;
+        }
+        break;
+      } catch (err: any) {
+        const durationMs = Date.now() - started;
+        const msg = String(err?.message || err).slice(0, 200);
+        entry.lastRawError = msg;
+        finalRes = {
+          index: i + 1,
+          keyMask,
+          ok: false,
+          httpStatus: 0,
+          modelUsed: model,
+          durationMs,
+          detail: `Lỗi kết nối: ${msg}`,
+        };
+        break;
+      }
+    }
+
+    if (finalRes) results.push(finalRes);
+  }
+
+  return results;
 }
 
 /**
@@ -552,19 +687,26 @@ export async function callGeminiPartsWithFallback(
             );
 
             if (!res.ok) {
-              const detail = data?.error?.message || `HTTP ${res.status}`;
-              lastErrorMsg = `${model} (${maskApiKey(activeKey)}): ${detail}`;
+              const detail = String(data?.error?.message || `HTTP ${res.status}`);
+              const isLimitZero = /\blimit\s*:\s*0\b/i.test(detail);
+              const rawSummary = isLimitZero
+                ? `Model này không có hạn mức Free Tier (limit: 0) — cần đổi model khác (${detail.slice(0, 120)})`
+                : detail.slice(0, 200);
+
+              keyEntry.lastModelTried = model;
+              keyEntry.lastRawError = rawSummary;
+              lastErrorMsg = `${model} (${maskApiKey(activeKey)}): ${rawSummary}`;
               console.warn('[AI_POOL_CALL_WARN]', {
                 key: maskApiKey(activeKey),
                 model,
                 status: res.status,
-                detail: detail.slice(0, 160),
+                detail: rawSummary,
               });
 
               if (isInvalidApiKeyError(res.status, detail)) {
                 keyEntry.status = 'INVALID';
                 keyEntry.cooldownUntil = null;
-                keyEntry.lastError = detail.slice(0, 180);
+                keyEntry.lastError = rawSummary;
                 keyFailedQuotaOrInvalid = true;
                 break;
               }
@@ -573,26 +715,32 @@ export async function callGeminiPartsWithFallback(
                 continue;
               }
 
-              if (isGeminiQuotaOrUnavailableError(res.status, data)) {
-                if (isGeminiQuotaExceededOnly(res.status, data)) {
-                  sawQuotaLimit = true;
-                  const retrySec = parseRetryDelaySeconds(detail);
-                  if (isPerMinuteRpmError(detail, retrySec)) {
-                    const cooldownSec = Math.min(125, Math.max(10, (retrySec ?? 45) + 5));
-                    keyEntry.status = 'COOLDOWN_RPM';
-                    keyEntry.cooldownUntil = Date.now() + cooldownSec * 1000;
-                    keyEntry.lastError = `Giới hạn phút RPM (${cooldownSec}s)`;
-                    keyFailedQuotaOrInvalid = true;
-                    break; // Immediately jump to next ready key in Pool!
-                  }
-                  // Daily RPD exhaustion on this model/key -> try next model on same key or mark RPD if last model
-                  if (model === candidateModels[candidateModels.length - 1]) {
-                    const retryDate = parseRetryAfterFromGoogleError(detail);
-                    keyEntry.status = 'EXHAUSTED_RPD';
-                    keyEntry.cooldownUntil = retryDate.getTime();
-                    keyEntry.lastError = detail.slice(0, 180);
-                    keyFailedQuotaOrInvalid = true;
-                  }
+              // Strictly distinguish real 429 Quota errors vs 404/config/model errors (NEVER mark EXHAUSTED_RPD on non-429!)
+              if (res.status === 404) {
+                break; // Try next candidate model without penalizing this key
+              }
+
+              if (res.status === 429 || isGeminiQuotaExceededOnly(res.status, data)) {
+                if (isLimitZero) {
+                  // Model has limit: 0 on Free Tier -> try next candidate model without falsely marking key dead
+                  break;
+                }
+                sawQuotaLimit = true;
+                const retrySec = parseRetryDelaySeconds(detail);
+                if (isPerMinuteRpmError(detail, retrySec)) {
+                  const cooldownSec = Math.min(125, Math.max(10, (retrySec ?? 45) + 5));
+                  keyEntry.status = 'COOLDOWN_RPM';
+                  keyEntry.cooldownUntil = Date.now() + cooldownSec * 1000;
+                  keyEntry.lastError = `Giới hạn phút RPM (${cooldownSec}s)`;
+                  keyFailedQuotaOrInvalid = true;
+                  break; // Immediately jump to next ready key in Pool!
+                }
+                if (model === candidateModels[candidateModels.length - 1]) {
+                  const retryDate = parseRetryAfterFromGoogleError(detail);
+                  keyEntry.status = 'EXHAUSTED_RPD';
+                  keyEntry.cooldownUntil = retryDate.getTime();
+                  keyEntry.lastError = rawSummary;
+                  keyFailedQuotaOrInvalid = true;
                 }
                 break;
               }
@@ -614,6 +762,8 @@ export async function callGeminiPartsWithFallback(
             keyEntry.status = 'ACTIVE';
             keyEntry.cooldownUntil = null;
             keyEntry.lastError = null;
+            keyEntry.lastRawError = null;
+            keyEntry.lastModelTried = model;
 
             return {
               text: candidateText,
