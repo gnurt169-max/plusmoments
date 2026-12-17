@@ -139,7 +139,7 @@ export default function AiMonitorClient() {
               Trung Tâm Giám Sát Tiến Trình AI (Live Operations)
             </h1>
             <p className="text-xs text-stone-400 max-w-2xl">
-              Theo dõi thời gian thực hàng đợi tuần tự AiJobQueue, trạng thái hồi Token Gemini (WAITING_QUOTA) và nhật ký hoạt động của AI Wedding Concierge, Auto-Blog, Auto-Post & Ads Copilot.
+              Theo dõi thời gian thực hàng đợi tuần tự AiJobQueue, trạng thái hồi hạn mức PlusMoments AI (WAITING_QUOTA) và nhật ký hoạt động của AI Wedding Concierge, Auto-Blog, Auto-Post &amp; Trợ Thủ Quảng Cáo.
             </p>
           </div>
 
@@ -258,9 +258,9 @@ export default function AiMonitorClient() {
               <tr className="bg-stone-50 border-b border-stone-200 text-[10px] uppercase tracking-wider text-stone-500">
                 <th className="py-3 px-4">Loại tác vụ & Mô tả</th>
                 <th className="py-3 px-4">Trạng thái</th>
-                <th className="py-3 px-4">Model Gemini</th>
+                <th className="py-3 px-4">Model AI</th>
                 <th className="py-3 px-4">Lần thử / Thời gian</th>
-                <th className="py-3 px-4">Chờ hồi Token</th>
+                <th className="py-3 px-4">Chờ hồi hạn mức</th>
                 <th className="py-3 px-4">Lỗi chi tiết</th>
                 <th className="py-3 px-4">Cập nhật</th>
               </tr>

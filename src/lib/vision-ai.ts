@@ -2,16 +2,53 @@ import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
 import { prisma } from '@/lib/prisma';
-import { getGeminiConfig, isGeminiQuotaOrUnavailableError } from '@/lib/gemini-config';
+import {
+  callGeminiPartsWithFallback,
+  extractGeminiJson,
+  isGeminiQuotaExceededErrorInstance,
+} from '@/lib/gemini-config';
+
+export type MainSubjectsEnum =
+  | 'COUPLE'
+  | 'BRIDE_SOLO'
+  | 'GROOM_SOLO'
+  | 'FAMILY_GUESTS'
+  | 'BRIDESMAIDS_GROOMSMEN'
+  | 'DETAIL_OBJECT'
+  | 'VENUE';
+
+export type ContextCategoryEnum =
+  | 'LE_GIA_TIEN'
+  | 'TIEC_CUOI'
+  | 'PRE_WEDDING_STUDIO'
+  | 'PRE_WEDDING_OUTDOOR'
+  | 'HAU_TRUONG';
+
+export type ShotRoleEnum =
+  | 'HERO_PORTRAIT'
+  | 'EMOTIONAL_MOMENT'
+  | 'CLOSEUP_DETAIL'
+  | 'WIDE_ATMOSPHERE';
 
 export interface SemanticChunkDetail {
-  settingCeremony: string;
-  emotionMoment: string;
-  lightingComposition: string;
+  exactDescription?: string;
+  mainSubjects?: MainSubjectsEnum;
+  contextCategory?: ContextCategoryEnum;
+  shotRole?: ShotRoleEnum;
+  aestheticScore?: number;
+  isAdWorthy?: boolean;
   semanticTags: string[];
+  settingCeremony?: string;
+  emotionMoment?: string;
+  lightingComposition?: string;
 }
 
 export interface VisionAIChunk {
+  exactDescription?: string;
+  mainSubjects?: MainSubjectsEnum;
+  contextCategory?: ContextCategoryEnum;
+  shotRole?: ShotRoleEnum;
+  isAdWorthy?: boolean;
   visualDescription: string;
   mainSubject: string;
   colorMood: string;
@@ -146,157 +183,164 @@ async function getImageBase64(imageUrl: string): Promise<{ base64: string; mimeT
 }
 
 /**
- * Call Gemini Vision AI to analyze an image and return structured chunk
+ * Strict 1-to-1 Vision Analysis (1 image = 1 strict JSON object) with Commercial Ad-Worthy Scoring.
+ * Re-throws GeminiQuotaExceededError so callers can transition to WAITING_QUOTA instead of corrupting data.
  */
 export async function analyzeImageWithVisionAI(imageUrl: string): Promise<VisionAIChunk | null> {
-  try {
-    const { apiKey, candidateModels } = await getGeminiConfig();
-    if (!apiKey) {
-      console.warn('[VISION_AI_WARN]: Chưa cấu hình Gemini API Key.');
-      return null;
-    }
-
-    const imgData = await getImageBase64(imageUrl);
-    if (!imgData) {
-      console.warn('[VISION_AI_WARN]: Không thể đọc dữ liệu ảnh:', imageUrl);
-      return null;
-    }
-
-    const prompt = `Bạn là Giám đốc Hình ảnh & Chuyên gia Thị giác cho PlusMoments Wedding Studio (plusmoments.vn).
-Hãy phân tích sâu bức ảnh cưới này theo 4 tầng ngữ nghĩa và chấm điểm thẩm mỹ/chuyển đổi:
-1. Bối cảnh & Nghi thức (settingCeremony): VD "Lễ Gia Tiên áo dài đỏ truyền thống", "Lễ đường nhà hàng sang trọng", "Pre-wedding ngoại cảnh Đà Lạt".
-2. Cảm xúc & Khoảnh khắc (emotionMoment): VD "Cô dâu cầm quạt hoa sen mỉm cười rạng rỡ", "Nghi thức trao nhẫn xúc động", "Khoảnh khắc cặp đôi nhận bao lì xì vui vẻ".
-3. Ánh sáng, Bố cục & Góc máy (lightingComposition): VD "Ánh sáng tự nhiên mềm mại, bokeh ấm, khung dọc 9:16 chuẩn Reels/Story".
-4. Chấm điểm thẩm mỹ & thu hút (aestheticScore từ 1 đến 100):
-   - 88–98: Ảnh sắc nét, biểu cảm gương mặt tự nhiên rạng rỡ, ánh sáng điện ảnh, bố cục sạch đẹp, có sức hút dừng lướt (scroll-stopping) cho Quảng cáo & Ảnh bìa Fanpage.
-   - 65–87: Ảnh đẹp ổn định, tự nhiên nhưng góc máy hoặc biểu cảm ở mức khá.
-   - 1–55: Ảnh mờ nhòe, nhắm mắt, ngược sáng hỏng nét, HOẶC ảnh chụp bảng giá / chữ text / QR code / poster thô (isPricingOrTextGraphic = true).
-
-Trả về DUY NHẤT một khối JSON hợp lệ theo định dạng:
-{
-  "settingCeremony": "Bối cảnh & Nghi thức cụ thể",
-  "emotionMoment": "Cảm xúc & Khoảnh khắc nổi bật của nhân vật",
-  "lightingComposition": "Ánh sáng, màu sắc, bố cục & góc máy",
-  "visualDescription": "Mô tả tổng hợp tự nhiên, đầy đủ về bối cảnh, trang phục, cảm xúc và ánh sáng trong ảnh",
-  "mainSubject": "Chủ thể chính (ngắn gọn 5-10 từ)",
-  "colorMood": "Tone màu và ánh sáng",
-  "suggestedAlt": "Alt text mô tả sang trọng chuẩn Google Image SEO dưới 100 ký tự",
-  "suggestedCaption": "Chú thích ảnh tinh tế, ngắn gọn (dưới 120 ký tự)",
-  "tags": ["từ khóa ngữ nghĩa 1", "từ khóa ngữ nghĩa 2", "từ khóa ngữ nghĩa 3"],
-  "chunkName": "Cụm chủ đề phù hợp nhất (1 trong: Lễ Gia Tiên Truyền Thống | Nghi Thức Trao Nhẫn & Lễ Đường | Váy Cưới & Phụ Kiện Chi Tiết | Chân Dung Cô Dâu Chú Rể | Pre-Wedding Ngoại Cảnh | Studio Tối Giản Hàn Quốc | Tiệc Cưới & Không Gian Sang Trọng | Khoảnh Khắc Cảm Xúc & Phóng Sự)",
-  "aestheticScore": 90,
-  "isPricingOrTextGraphic": false
-}`;
-
-    for (const modelName of candidateModels) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: 'user',
-                  parts: [
-                    { text: prompt },
-                    {
-                      inlineData: {
-                        mimeType: imgData.mimeType,
-                        data: imgData.base64,
-                      },
-                    },
-                  ],
-                },
-              ],
-              generationConfig: {
-                temperature: 0.2,
-                maxOutputTokens: 2048,
-                ...(attempt === 0 ? { responseMimeType: 'application/json' } : {}),
-              },
-            }),
-            signal: AbortSignal.timeout(15000),
-          });
-
-          if (!res.ok) {
-            const errText = await res.text().catch(() => '');
-            console.warn(`[VISION_AI_WARN] Model ${modelName} (attempt ${attempt + 1}) HTTP ${res.status}: ${errText.slice(0, 120)}`);
-            if (isGeminiQuotaOrUnavailableError(res.status, errText)) {
-              console.warn(`[VISION_429_FALLBACK] ${modelName} quota/unavailable (${res.status}), switching immediately to next fallback model...`);
-              break;
-            }
-            if (attempt === 0) {
-              await new Promise((r) => setTimeout(r, 800));
-              continue;
-            }
-            break;
-          }
-
-          const data = await res.json();
-          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          const parsed = extractJson(rawText);
-
-          if (parsed && (parsed.visualDescription || parsed.suggestedAlt || parsed.settingCeremony)) {
-            const isPricing = Boolean(parsed.isPricingOrTextGraphic);
-            const rawScore = Number(parsed.aestheticScore);
-            const aestheticScore = isPricing
-              ? Math.min(45, Number.isFinite(rawScore) ? Math.max(1, Math.round(rawScore)) : 35)
-              : Number.isFinite(rawScore)
-              ? Math.max(1, Math.min(100, Math.round(rawScore)))
-              : 78;
-            const isBestHero = aestheticScore >= 88 && !isPricing;
-            const semanticTags = Array.isArray(parsed.tags) ? parsed.tags.map(String).filter(Boolean) : [];
-            const settingCeremony = String(parsed.settingCeremony || '').trim();
-            const emotionMoment = String(parsed.emotionMoment || '').trim();
-            const lightingComposition = String(parsed.lightingComposition || '').trim();
-            const chunkSummary = [settingCeremony, emotionMoment, lightingComposition]
-              .filter(Boolean)
-              .join(' • ');
-
-            const rawChunk: VisionAIChunk = {
-              visualDescription:
-                parsed.visualDescription ||
-                chunkSummary ||
-                'Khoảnh khắc chụp ảnh cưới nghệ thuật tại PlusMoments Studio',
-              mainSubject: parsed.mainSubject || 'Ảnh cưới nghệ thuật',
-              colorMood: parsed.colorMood || lightingComposition || 'Phong cách sang trọng, tối giản',
-              suggestedAlt: parsed.suggestedAlt || 'Ảnh cưới nghệ thuật sang trọng tại PlusMoments Studio',
-              suggestedCaption: parsed.suggestedCaption || '',
-              tags: semanticTags,
-              chunkName: parsed.chunkName || undefined,
-              settingCeremony,
-              emotionMoment,
-              lightingComposition,
-              semanticChunks: {
-                settingCeremony,
-                emotionMoment,
-                lightingComposition,
-                semanticTags,
-              },
-              chunkSummary,
-              aestheticScore,
-              isBestHero,
-              isPricingOrTextGraphic: isPricing,
-              aiStatus: 'DONE',
-              analyzedAt: new Date().toISOString(),
-            };
-            rawChunk.chunkName = inferChunkName(rawChunk);
-            return rawChunk;
-          }
-          break;
-        } catch (err: any) {
-          console.warn(`[VISION_AI_WARN] Model ${modelName} (attempt ${attempt + 1}) failed:`, err.message);
-          if (attempt === 0) {
-            await new Promise((r) => setTimeout(r, 800));
-          }
-        }
-      }
-    }
-
+  const imgData = await getImageBase64(imageUrl);
+  if (!imgData) {
+    console.warn('[VISION_AI_WARN]: Không thể đọc dữ liệu ảnh:', imageUrl);
     return null;
+  }
+
+  const prompt = `Bạn là Giám đốc Hình ảnh thương mại của PlusMoments Wedding Studio (plusmoments.vn).
+QUY TẮC TUYỆT ĐỐI 1-1: CHỈ mô tả 100% những gì THỰC SỰ nhìn thấy trong ĐÚNG bức ảnh đính kèm này. TUYỆT ĐỐI KHÔNG suy diễn hay bịa thêm chi tiết không có trong khung hình.
+
+Hãy chấm điểm thẩm mỹ thương mại và trả về DUY NHẤT 1 đối tượng JSON hợp lệ (không bọc markdown):
+{
+  "exactDescription": "Mô tả chính xác 100% nhân vật, trang phục, hành động, bối cảnh và ánh sáng thực sự xuất hiện trong ĐÚNG tấm ảnh này (20-40 từ tiếng Việt tự nhiên)",
+  "mainSubjects": "1 trong: COUPLE | BRIDE_SOLO | GROOM_SOLO | FAMILY_GUESTS | BRIDESMAIDS_GROOMSMEN | DETAIL_OBJECT | VENUE",
+  "contextCategory": "1 trong: LE_GIA_TIEN | TIEC_CUOI | PRE_WEDDING_STUDIO | PRE_WEDDING_OUTDOOR | HAU_TRUONG",
+  "shotRole": "1 trong: HERO_PORTRAIT | EMOTIONAL_MOMENT | CLOSEUP_DETAIL | WIDE_ATMOSPHERE",
+  "aestheticScore": 85,
+  "isAdWorthy": true,
+  "isPricingOrTextGraphic": false,
+  "semanticTags": ["từ khóa 1", "từ khóa 2", "từ khóa 3"],
+  "suggestedAlt": "Alt text mô tả chuẩn SEO dưới 95 ký tự",
+  "chunkName": "1 trong: Lễ Gia Tiên Truyền Thống | Nghi Thức Trao Nhẫn & Lễ Đường | Váy Cưới & Phụ Kiện Chi Tiết | Chân Dung Cô Dâu Chú Rể | Pre-Wedding Ngoại Cảnh | Studio Tối Giản Hàn Quốc | Tiệc Cưới & Không Gian Sang Trọng | Khoảnh Khắc Cảm Xúc & Phóng Sự"
+}
+
+TIÊU CHÍ NGHIÊM NGẶT CHO isAdWorthy (CHỈ true KHI ĐẠT ĐỦ TẤT CẢ):
+- Ảnh sắc nét, ánh sáng đẹp, bố cục sạch sẽ, thần thái sang trọng.
+- Nhân vật chính là Cô Dâu / Chú Rể (COUPLE hoặc BRIDE_SOLO) hoặc chi tiết nghệ thuật đắt giá (DETAIL_OBJECT).
+- KHÔNG nhắm mắt, KHÔNG cười lố/méo mặt, KHÔNG vướng người thừa phía trước, KHÔNG phải ảnh chụp khách mời (FAMILY_GUESTS), phù dâu/phù rể (BRIDESMAIDS_GROOMSMEN), hay poster bảng giá.`;
+
+  try {
+    const aiRes = await callGeminiPartsWithFallback({
+      parts: [
+        { text: prompt },
+        {
+          inlineData: {
+            mimeType: imgData.mimeType,
+            data: imgData.base64,
+          },
+        },
+      ],
+      temperature: 0.15,
+      maxOutputTokens: 1024,
+      responseMimeType: 'application/json',
+      timeoutMs: 25000,
+    });
+
+    const parsed = extractGeminiJson(aiRes.text) || extractJson(aiRes.text);
+    if (!parsed || (!parsed.exactDescription && !parsed.visualDescription)) {
+      return null;
+    }
+
+    const VALID_SUBJECTS: MainSubjectsEnum[] = [
+      'COUPLE',
+      'BRIDE_SOLO',
+      'GROOM_SOLO',
+      'FAMILY_GUESTS',
+      'BRIDESMAIDS_GROOMSMEN',
+      'DETAIL_OBJECT',
+      'VENUE',
+    ];
+    const VALID_CONTEXTS: ContextCategoryEnum[] = [
+      'LE_GIA_TIEN',
+      'TIEC_CUOI',
+      'PRE_WEDDING_STUDIO',
+      'PRE_WEDDING_OUTDOOR',
+      'HAU_TRUONG',
+    ];
+    const VALID_ROLES: ShotRoleEnum[] = [
+      'HERO_PORTRAIT',
+      'EMOTIONAL_MOMENT',
+      'CLOSEUP_DETAIL',
+      'WIDE_ATMOSPHERE',
+    ];
+
+    const mainSubjects: MainSubjectsEnum = VALID_SUBJECTS.includes(parsed.mainSubjects)
+      ? parsed.mainSubjects
+      : 'COUPLE';
+    const contextCategory: ContextCategoryEnum = VALID_CONTEXTS.includes(parsed.contextCategory)
+      ? parsed.contextCategory
+      : 'LE_GIA_TIEN';
+    const shotRole: ShotRoleEnum = VALID_ROLES.includes(parsed.shotRole)
+      ? parsed.shotRole
+      : 'EMOTIONAL_MOMENT';
+
+    const isPricing = Boolean(parsed.isPricingOrTextGraphic);
+    const rawScore = Number(parsed.aestheticScore);
+    const aestheticScore = isPricing
+      ? Math.min(45, Number.isFinite(rawScore) ? Math.max(1, Math.round(rawScore)) : 35)
+      : Number.isFinite(rawScore)
+        ? Math.max(1, Math.min(100, Math.round(rawScore)))
+        : 76;
+
+    const commercialAllowedSubjects: MainSubjectsEnum[] = ['COUPLE', 'BRIDE_SOLO', 'DETAIL_OBJECT'];
+    const isAdWorthy =
+      Boolean(parsed.isAdWorthy) &&
+      !isPricing &&
+      aestheticScore >= 82 &&
+      commercialAllowedSubjects.includes(mainSubjects);
+
+    const isBestHero =
+      isAdWorthy &&
+      aestheticScore >= 86 &&
+      (mainSubjects === 'COUPLE' || mainSubjects === 'BRIDE_SOLO') &&
+      (shotRole === 'HERO_PORTRAIT' || shotRole === 'EMOTIONAL_MOMENT');
+
+    const exactDescription = String(parsed.exactDescription || parsed.visualDescription || '').trim();
+    const semanticTags = Array.isArray(parsed.semanticTags)
+      ? parsed.semanticTags.map(String).filter(Boolean)
+      : Array.isArray(parsed.tags)
+        ? parsed.tags.map(String).filter(Boolean)
+        : [];
+
+    const semanticChunks: SemanticChunkDetail = {
+      exactDescription,
+      mainSubjects,
+      contextCategory,
+      shotRole,
+      aestheticScore,
+      isAdWorthy,
+      semanticTags,
+      settingCeremony: contextCategory,
+      emotionMoment: exactDescription,
+      lightingComposition: shotRole,
+    };
+
+    const rawChunk: VisionAIChunk = {
+      exactDescription,
+      mainSubjects,
+      contextCategory,
+      shotRole,
+      isAdWorthy,
+      visualDescription: exactDescription,
+      mainSubject: mainSubjects,
+      colorMood: contextCategory,
+      suggestedAlt: String(parsed.suggestedAlt || exactDescription.slice(0, 95)).trim(),
+      suggestedCaption: exactDescription.slice(0, 120),
+      tags: semanticTags,
+      chunkName: parsed.chunkName || undefined,
+      settingCeremony: contextCategory,
+      emotionMoment: exactDescription,
+      lightingComposition: shotRole,
+      semanticChunks,
+      chunkSummary: exactDescription,
+      aestheticScore,
+      isBestHero,
+      isPricingOrTextGraphic: isPricing,
+      aiStatus: 'DONE',
+      analyzedAt: new Date().toISOString(),
+    };
+    rawChunk.chunkName = inferChunkName(rawChunk);
+    return rawChunk;
   } catch (error) {
+    if (isGeminiQuotaExceededErrorInstance(error)) {
+      throw error;
+    }
     console.error('[VISION_AI_EXCEPTION]:', error);
     return null;
   }

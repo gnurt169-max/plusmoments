@@ -23,7 +23,7 @@ import {
   X,
   Target,
   Heart,
-  Sparkles,
+  Aperture,
   CalendarClock,
   CalendarDays,
   SearchCheck,
@@ -62,7 +62,7 @@ const navItems: NavItem[] = [
   { name: 'Trả Ảnh Khách (Proofing)', href: '/admin/proofing', icon: CheckSquare, scope: 'ALBUMS' },
 
   // Module 3: PACKAGES
-  { name: 'Quản Lý Gói Dịch Vụ', href: '/admin/packages', icon: Sparkles, scope: 'PACKAGES' },
+  { name: 'Quản Lý Gói Dịch Vụ', href: '/admin/packages', icon: Aperture, scope: 'PACKAGES' },
   { name: 'Đơn Hàng & Đặt Cọc', href: '/admin/orders', icon: CreditCard, scope: 'PACKAGES' },
   { name: 'Mã Giảm Giá (Voucher)', href: '/admin/vouchers', icon: Ticket, scope: 'PACKAGES' },
 

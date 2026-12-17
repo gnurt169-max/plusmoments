@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Search, Sparkles, Clock, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Search, Aperture, Clock, CheckCircle2 } from 'lucide-react';
 import type { ChunkMatchProofItem } from '@/lib/media-usage-guard';
 
 interface ChunkMatchInspectorProps {
@@ -54,8 +54,8 @@ export default function ChunkMatchInspector({ proofs, compact = false }: ChunkMa
         <div className="rounded-xl border border-stone-200 bg-stone-50/90 overflow-hidden shadow-sm">
           <div className="px-3 py-2 bg-stone-900 text-stone-100 flex items-center justify-between text-[11px]">
             <span className="font-semibold flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              Đối Chiếu AI ↔ Knowledge Chunks ({items.length} ảnh)
+              <Aperture className="w-3.5 h-3.5 text-amber-400" />
+              Đối Chiếu PlusMoments AI ↔ Knowledge Chunks ({items.length} ảnh)
             </span>
             <span className="text-amber-300 font-mono font-bold">Độ khớp TB: {avgScore}%</span>
           </div>

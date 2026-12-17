@@ -5,7 +5,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
-  Sparkles,
+  Aperture,
   X,
   Send,
   Loader2,
@@ -71,11 +71,48 @@ interface ConciergeResponseData {
   } | null;
 }
 
-const SAMPLE_PROMPTS = [
-  'Tổ chức lễ gia tiên tại TP.HCM và tiệc tối 200 khách, ngân sách khoảng 20 triệu, thích phong cách điện ảnh tự nhiên',
-  'Chụp Pre-Wedding ngoại cảnh Đà Lạt 1 ngày, tone màu ấm lãng mạn, ngân sách khoảng 15 triệu',
-  'Đám cưới ấm cúng tại tư gia khoảng 80 khách, cần gói chụp phóng sự tinh gọn dưới 15 triệu',
+const DYNAMIC_INSPIRATION_PROMPTS = [
+  'Tổ chức lễ gia tiên tại TP.HCM và tiệc tối 200 khách, ngân sách khoảng 20 triệu, thích phong cách phóng sự tự nhiên',
+  'Chụp Pre-Wedding ngoại cảnh Đà Lạt 1 ngày, ánh nắng sớm đồi thông, ngân sách khoảng 15 triệu',
+  'Đám cưới thân mật tại tư gia 80 khách ở Quận 3, cần gói chụp phóng sự tinh gọn dưới 15 triệu',
+  'Tiệc cưới buổi tối tại khách sạn 5 sao 300 khách, cần 2 máy chụp phóng sự và 1 máy quay phim highlight',
+  'Gợi ý bảng giá chụp phóng sự cưới trọn ngày Gia Tiên + Tiệc Tối tại Sài Gòn mùa cưới cuối năm',
+  'Chụp ảnh cưới Studio tối giản phông trơn Hàn Quốc kết hợp áo dài truyền thống, ngân sách 12–15 triệu',
+  'Hỏi timeline chụp lễ Gia Tiên sáng 7h đến 11h để tận dụng ánh sáng tự nhiên đẹp nhất',
+  'Hai vợ chồng khá ngại ống kính, muốn chụp Pre-Wedding ngoại cảnh Sài Gòn thật tự nhiên không gượng',
+  'Đám cưới sân vườn ngoài trời chiều hoàng hôn 150 khách, thích tone màu phim điện ảnh ấm áp',
+  'Tư vấn chọn chất liệu áo dài gia tiên và váy cưới ăn ảnh nhất dưới ánh đèn sảnh tiệc tối',
+  'Chụp Pre-Wedding nửa ngày tại bảo tàng & kiến trúc cổ điển TP.HCM, ngân sách khoảng 10 triệu',
+  'Lễ nhà thờ sáng và tiệc tối nhà hàng 250 khách, cần ekip chụp quay đồng bộ giao ảnh nhanh',
+  'Tổ chức lễ đính hôn nhỏ gọn 50 khách tại nhà riêng, cần 1 nhiếp ảnh gia phóng sự chuyên nghiệp',
+  'Chụp ảnh cưới ngoại cảnh biển Hồ Tràm 1 ngày, ưu tiên khoảnh khắc tự nhiên lúc hoàng hôn',
+  'Cần tư vấn gói quay phim phóng sự cưới kết hợp chụp hình trọn ngày tại TP.HCM tầm 25 triệu',
+  'Đám cưới mùa mưa TP.HCM, nhờ tư vấn phương án ánh sáng và lịch trình chụp không bị gián đoạn',
+  'Muốn chụp bộ ảnh Pre-Wedding phong cách Editorial tối giản tại Studio, giữ màu bền đẹp 10–20 năm',
+  'Lễ rước dâu từ Thủ Đức sang Quận 1 và tiệc trưa 180 khách, nên chọn gói dịch vụ nào hợp lý?',
 ];
+
+const SEEN_PROMPTS_STORAGE_KEY = 'pm_concierge_seen_prompts_v1';
+
+function pickNextNonRepeatingPrompt(): string {
+  if (typeof window === 'undefined') return DYNAMIC_INSPIRATION_PROMPTS[0];
+  try {
+    const raw = window.localStorage.getItem(SEEN_PROMPTS_STORAGE_KEY);
+    let seen: number[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(seen)) seen = [];
+    let unseen = DYNAMIC_INSPIRATION_PROMPTS.map((_, i) => i).filter((i) => !seen.includes(i));
+    if (unseen.length === 0) {
+      seen = [];
+      unseen = DYNAMIC_INSPIRATION_PROMPTS.map((_, i) => i);
+    }
+    const chosenIdx = unseen[Math.floor(Math.random() * unseen.length)];
+    seen.push(chosenIdx);
+    window.localStorage.setItem(SEEN_PROMPTS_STORAGE_KEY, JSON.stringify(seen));
+    return DYNAMIC_INSPIRATION_PROMPTS[chosenIdx];
+  } catch {
+    return DYNAMIC_INSPIRATION_PROMPTS[Math.floor(Math.random() * DYNAMIC_INSPIRATION_PROMPTS.length)];
+  }
+}
 
 function formatVnd(n: number): string {
   if (!n || n <= 0) return 'Báo giá thiết kế riêng';
@@ -88,6 +125,7 @@ export function AiWeddingConciergeWidget() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [prompt, setPrompt] = useState('');
+  const [dynamicSuggestion, setDynamicSuggestion] = useState(DYNAMIC_INSPIRATION_PROMPTS[0]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [result, setResult] = useState<ConciergeResponseData | null>(null);
@@ -147,11 +185,14 @@ export function AiWeddingConciergeWidget() {
       {/* Floating Launcher Pill (Bottom-Left on Desktop, Above Mobile Bar on Mobile) */}
       <button
         type="button"
-        onClick={() => setIsOpen(true)}
+        onClick={() => {
+          setDynamicSuggestion(pickNextNonRepeatingPrompt());
+          setIsOpen(true);
+        }}
         aria-label="Mở Trợ Lý AI Tư Vấn Concept Cưới"
         className="fixed left-4 bottom-20 md:bottom-6 z-40 px-4 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] border border-[#D4B996]/50 shadow-[0_12px_32px_rgba(28,25,23,0.3)] inline-flex items-center gap-2 text-xs font-medium tracking-wide transition-all cursor-pointer"
       >
-        <Sparkles className="w-4 h-4 text-[#E5C99B] shrink-0" />
+        <Aperture className="w-4 h-4 text-[#E5C99B] shrink-0" />
         <span className="hidden sm:inline">AI Tư Vấn Concept</span>
         <span className="sm:hidden">AI Tư Vấn</span>
       </button>
@@ -169,7 +210,7 @@ export function AiWeddingConciergeWidget() {
             <div className="px-5 py-4 bg-[#1C1917] text-[#FAF7F2] flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#D4B996]">
-                  ✦ PLUSMOMENTS AI WEDDING CONCIERGE
+                  PLUSMOMENTS AI WEDDING CONCIERGE
                 </p>
                 <h2 className="font-serif text-lg sm:text-xl font-normal truncate">
                   Trợ Lý AI Gợi Ý Concept &amp; Gói Dịch Vụ Cưới
@@ -220,20 +261,19 @@ export function AiWeddingConciergeWidget() {
                   </button>
                 </div>
 
-                {/* Quick Sample Chips */}
-                <div className="flex flex-wrap gap-1.5">
-                  {SAMPLE_PROMPTS.map((sample, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => handleSubmit(sample)}
-                      className="text-left text-[11px] px-3 py-1.5 rounded-full bg-[#F3EDE4] hover:bg-[#E7DCCB] text-[#57534E] border border-[#A68256]/25 transition-colors cursor-pointer line-clamp-1"
-                    >
-                      ✦ {sample.slice(0, 58)}...
-                    </button>
-                  ))}
-                </div>
+                {/* 1-Line Dynamic Non-Repeating Inspiration */}
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleSubmit(dynamicSuggestion)}
+                  className="w-full text-left text-[11px] px-3.5 py-2 rounded-xl bg-[#F3EDE4]/90 hover:bg-[#E7DCCB] text-[#57534E] border border-[#A68256]/25 transition-colors cursor-pointer flex items-center justify-between gap-2 group"
+                >
+                  <span className="truncate">
+                    <strong className="text-[#8C6D46] font-medium">Gợi ý nhanh:</strong>{' '}
+                    {dynamicSuggestion}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#A68256] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                </button>
 
                 {errorMsg && (
                   <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 space-y-2.5">
@@ -285,11 +325,11 @@ export function AiWeddingConciergeWidget() {
                   <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-mono uppercase tracking-wider text-[#8C6D46] font-semibold">
-                        ✦ Phân Tích Đề Xuất Cá Nhân Hóa
+                        Phân Tích Đề Xuất Cá Nhân Hóa
                       </span>
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        <span>Gemini AI Live</span>
+                        <span>PlusMoments AI</span>
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm text-[#1C1917] leading-relaxed">
@@ -470,7 +510,7 @@ export function AiWeddingConciergeWidget() {
                       rel="noopener noreferrer"
                       className="flex-1 min-w-[160px] py-2.5 px-4 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-white text-xs font-semibold text-center transition-colors"
                     >
-                      ✦ Nhắn Zalo Tư Vấn Ngay (0901577993)
+                      Nhắn Zalo Tư Vấn Ngay (0901577993)
                     </a>
                     <button
                       type="button"

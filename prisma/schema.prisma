@@ -543,9 +543,13 @@ model MediaFile {
   chunkTitle      String?      // Tên cụm/chunk: "Lễ Gia Tiên Truyền Thống", "Váy Cưới & Phụ Kiện", v.v.
   chunkGroup      String?      // Alias nhóm phân loại
   aiContext       String?      @db.Text // Mô tả chi tiết ngữ cảnh thị giác do AI phân tích
-  chunkSummary    String?      @db.Text // Tóm tắt ngữ cảnh 3 lớp (Bối cảnh, Cảm xúc, Ánh sáng)
-  semanticChunks  Json?        // { settingCeremony, emotionMoment, lightingComposition, semanticTags: [] }
-  aestheticScore  Int          @default(0) // Thang điểm thẩm mỹ & thu hút 1-100
+  chunkSummary     String?      @db.Text // Tóm tắt ngữ cảnh 3 lớp (Bối cảnh, Cảm xúc, Ánh sáng)
+  semanticChunks   Json?        // { exactDescription, mainSubjects, contextCategory, shotRole, aestheticScore, isAdWorthy, semanticTags: [] }
+  mainSubjects     String?      // "COUPLE" | "BRIDE_SOLO" | "GROOM_SOLO" | "FAMILY_GUESTS" | "BRIDESMAIDS_GROOMSMEN" | "DETAIL_OBJECT" | "VENUE"
+  contextCategory  String?      // "LE_GIA_TIEN" | "TIEC_CUOI" | "PRE_WEDDING_STUDIO" | "PRE_WEDDING_OUTDOOR" | "HAU_TRUONG"
+  shotRole         String?      // "HERO_PORTRAIT" | "EMOTIONAL_MOMENT" | "CLOSEUP_DETAIL" | "WIDE_ATMOSPHERE"
+  aestheticScore   Int          @default(0) // Thang điểm thẩm mỹ & thu hút 1-100
+  isAdWorthy       Boolean      @default(false) // CHỈ true khi ảnh sắc nét, thần thái sang trọng, nhân vật chính Cô Dâu/Chú Rể
   isBestHero       Boolean      @default(false) // Cờ Ảnh Đẹp Nhất / Hero Shot cho Ads & Auto-Post
   pineconeSynced   Boolean      @default(false) // Đã đồng bộ vector lên Pinecone
   usedInPostCount  Int          @default(0) // Tổng số lần ảnh đã được đưa vào bài đăng Fanpage hoặc Ads

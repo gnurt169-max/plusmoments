@@ -14,7 +14,7 @@ import {
   FileCheck2,
   Maximize2,
   X,
-  Sparkles,
+  Aperture,
   Layers,
   SlidersHorizontal,
   Folder,
@@ -1489,6 +1489,23 @@ export default function AdminMediaPage() {
     };
   }, [displayImages]);
 
+  const handleRechunkAllMedia = useCallback(async () => {
+    setIsStartingAi(true);
+    showToast('Đang đưa toàn bộ Kho Media vào hàng đợi cải tạo Chunks chuẩn 1-1...');
+    try {
+      const res = await fetch('/api/admin/media/rechunk-all', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể kích hoạt cải tạo Chunks.');
+      }
+      showToast(data.message || `Đã đưa ${data.queuedCount} ảnh vào hàng đợi cải tạo Chunks chuẩn 1-1.`);
+    } catch (err: any) {
+      showToast(`Lỗi cải tạo Chunks: ${err?.message || err}`);
+    } finally {
+      setIsStartingAi(false);
+    }
+  }, [showToast]);
+
   const handleBackfillAllLegacyChunks = useCallback(async (silent = false) => {
     setIsStartingAi(true);
     if (!silent) {
@@ -1837,7 +1854,7 @@ export default function AdminMediaPage() {
             {isDeduplicating ? (
               <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
             ) : (
-              <Sparkles className="w-4 h-4 text-amber-600" />
+              <Aperture className="w-4 h-4 text-amber-600" />
             )}
             <span>{isDeduplicating ? 'Đang Quét Dọn...' : 'Dọn Dẹp Trùng Lặp'}</span>
           </button>
@@ -2447,7 +2464,7 @@ export default function AdminMediaPage() {
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+                      <Aperture className="w-3.5 h-3.5 text-amber-200" />
                       <span>Convert Chunks Chưa Xử Lý ({chunkCounts.notChunked})</span>
                     </>
                   )}
@@ -2460,8 +2477,16 @@ export default function AdminMediaPage() {
                   className="px-3.5 py-1.5 rounded-xl bg-[#161412] hover:bg-[#2A2622] text-[#FAF7F2] text-xs font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
                   title="Quét và tạo Semantic Chunks + chấm điểm Hero cho toàn bộ ảnh cũ chưa xử lý trên toàn hệ thống"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#E5C99B]" />
-                  <span>✦ Tự Động Chunk Tất Cả Ảnh Cũ Chưa Xử Lý</span>
+                  <span>Tự Động Chunk Tất Cả Ảnh Cũ Chưa Xử Lý</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRechunkAllMedia}
+                  disabled={isStartingAi || aiJob?.status === 'RUNNING'}
+                  className="px-3.5 py-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-medium flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+                  title="Phân tích lại độc lập từng ảnh 1-1 theo chuẩn thương mại mới (isAdWorthy, mainSubjects, shotRole) qua hàng đợi tuần tự"
+                >
+                  <span>Cải Tạo Lại Toàn Bộ Chunks (Chuẩn 1-1)</span>
                 </button>
               </div>
             ) : (
@@ -2752,7 +2777,7 @@ export default function AdminMediaPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-semibold text-charcoal-900 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                        <Aperture className="w-3.5 h-3.5 text-amber-600" />
                         <span>
                           {aiJob.status === 'RUNNING' && 'Tiến Trình AI Đọc Ngữ Cảnh & Chia Chunks'}
                           {aiJob.status === 'COMPLETED' && 'Đã Hoàn Tất Phân Loại Chunks AI'}
@@ -2920,7 +2945,7 @@ export default function AdminMediaPage() {
                               }`}
                             title={`Xem ${chunk.count} ảnh thuộc cụm "${chunk.name}"`}
                           >
-                            <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                            <Aperture className="w-3 h-3 text-amber-500 shrink-0" />
                             <span className="font-medium">{chunk.name}</span>
                             <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-mono font-bold">
                               {chunk.count}
@@ -2996,7 +3021,7 @@ export default function AdminMediaPage() {
                 <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
                   <div className="flex items-center gap-3">
                     <span className="p-2 rounded-xl bg-amber-500 text-white shadow-xs">
-                      <Sparkles className="w-4 h-4" />
+                      <Aperture className="w-4 h-4" />
                     </span>
                     <div>
                       <h4 className="text-xs font-semibold text-charcoal-900">
@@ -3118,7 +3143,7 @@ export default function AdminMediaPage() {
                                 className="px-2 py-0.5 rounded-md bg-emerald-700/95 backdrop-blur-xs text-white text-[9px] font-semibold flex items-center gap-1 shadow-xs"
                                 title={`Đã chunk: ${item.chunkTitle || item.chunkName || 'Ảnh cưới'}${item.chunkSummary ? `\n${item.chunkSummary}` : item.aiContext ? `\nNgữ cảnh: ${item.aiContext}` : ''}${item.pineconeSynced ? '\n🌲 Đã đồng bộ Pinecone Vector DB' : ''}`}
                               >
-                                <span>✦ Đã Chunk{Number(item.aestheticScore || 0) > 0 ? ` • ${item.aestheticScore}đ` : ''}</span>
+                                <span>Đã Chunk{Number(item.aestheticScore || 0) > 0 ? ` • ${item.aestheticScore}đ` : ''}</span>
                                 {item.pineconeSynced && (
                                   <span title="Đã lưu vector vào Pinecone Vector DB" className="text-[10px]">
                                     🌲
@@ -3243,7 +3268,7 @@ export default function AdminMediaPage() {
                               className="relative z-20 pointer-events-auto py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-700 hover:to-yellow-700 text-white shadow-2xs transition-all flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
                               title="Bấm để AI đọc ngữ cảnh và tạo chunk cho tấm ảnh này"
                             >
-                              <Sparkles className="w-3 h-3 text-amber-200" />
+                              <Aperture className="w-3 h-3 text-amber-200" />
                               <span>Convert Chunks</span>
                             </button>
                           ) : (
@@ -4061,7 +4086,7 @@ export default function AdminMediaPage() {
       >
         <div className="space-y-4 pt-1">
           <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs flex items-start gap-2.5">
-            <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <Aperture className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <span className="font-semibold block">Gom nhóm thông minh từ AI</span>
               <p className="text-[11px] text-amber-800 leading-relaxed font-light">

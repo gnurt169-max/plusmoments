@@ -605,10 +605,27 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
     )
   );
 
+  // Commercial Ad-Worthy Filter:
+  // Hard-exclude FAMILY_GUESTS & BRIDESMAIDS_GROOMSMEN; strongly prioritize isAdWorthy === true,
+  // aestheticScore >= 82, and mainSubjects in ['COUPLE', 'BRIDE_SOLO', 'DETAIL_OBJECT'].
+  const COMMERCIAL_SUBJECTS = new Set(['COUPLE', 'BRIDE_SOLO', 'DETAIL_OBJECT']);
+  const DISALLOWED_AD_SUBJECTS = new Set(['FAMILY_GUESTS', 'BRIDESMAIDS_GROOMSMEN']);
+
+  const eligibleCommercial = allMedia.filter(
+    (f) =>
+      !isNonAdAsset(f.url, f.name, f.folder?.name || '', allowTextGraphics) &&
+      !DISALLOWED_AD_SUBJECTS.has(String((f as any).mainSubjects || ''))
+  );
+  const strictAdWorthy = eligibleCommercial.filter(
+    (f) =>
+      Boolean((f as any).isAdWorthy) &&
+      Number(f.aestheticScore || 0) >= 82 &&
+      (!((f as any).mainSubjects) || COMMERCIAL_SUBJECTS.has(String((f as any).mainSubjects)))
+  );
+  const effectiveMediaPool = strictAdWorthy.length >= 4 ? strictAdWorthy : eligibleCommercial;
+
   // Filter out non-ad assets & score every photo
-  const rawPool = allMedia
-    .filter((f) => !isNonAdAsset(f.url, f.name, f.folder?.name || '', allowTextGraphics))
-    .map((f) => {
+  const rawPool = effectiveMediaPool.map((f) => {
       const chunk = extractChunkSummary(f);
       const haystack = stripVietnameseAccents(
         `${chunk.title} ${chunk.summary} ${f.chunkSummary || ''} ${f.folder?.name || ''} ${f.name}`
@@ -618,10 +635,19 @@ export async function curateAdPhotosFromKnowledgeChunks(input: {
           ? 30
           : 10;
 
-      // Prioritize AI-scored Best Hero shots & high aestheticScore (>= 75)
+      // Prioritize commercial isAdWorthy + HERO_PORTRAIT / EMOTIONAL_MOMENT of COUPLE/BRIDE_SOLO
+      if ((f as any).isAdWorthy) score += 65;
+      if ((f as any).mainSubjects === 'COUPLE') score += 35;
+      else if ((f as any).mainSubjects === 'BRIDE_SOLO') score += 25;
+      else if ((f as any).mainSubjects === 'DETAIL_OBJECT') score += 15;
+      if ((f as any).shotRole === 'HERO_PORTRAIT' || (f as any).shotRole === 'EMOTIONAL_MOMENT') {
+        score += 25;
+      }
+
+      // Prioritize AI-scored Best Hero shots & high aestheticScore (>= 82)
       if (f.isBestHero) score += 50;
       const aes = Number(f.aestheticScore || 0);
-      if (aes >= 75) score += Math.round(aes * 0.45);
+      if (aes >= 82) score += Math.round(aes * 0.5);
       else if (aes > 0) score += Math.round(aes * 0.2);
 
       // Boost matching campaign keywords

@@ -5,6 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { analyzeImageWithVisionAI, inferChunkName, VisionAIChunk } from '@/lib/vision-ai';
 import { resolveFolder, resolveValidFolderId } from '@/lib/media-folder-resolver';
 import { syncMediaVectorToPinecone } from '@/lib/pinecone-service';
+import { isGeminiQuotaExceededErrorInstance } from '@/lib/gemini-config';
+import { recordAiJobWaitingQuota, sleepMs } from '@/lib/ai-job-queue';
 
 export interface AiChunkCluster {
   id: string;
@@ -46,33 +48,9 @@ function ensureStorageDirectory(): void {
 }
 
 export async function syncJobResultsToMediaDatabase(job: AiChunkJob): Promise<number> {
+  // STRICT 1-TO-1 DISCIPLINE: Never bulk-overwrite per-image aiContext with a shared cluster description!
   if (!job.chunksCreated || job.chunksCreated.length === 0) return 0;
-  let updatedCount = 0;
-  try {
-    for (const cluster of job.chunksCreated) {
-      const targets = cluster.imageIds || [];
-      if (targets.length === 0) continue;
-      const res = await prisma.mediaFile.updateMany({
-        where: {
-          OR: [
-            { id: { in: targets } },
-            { url: { in: targets } },
-          ],
-        },
-        data: {
-          isChunked: true,
-          chunkStatus: 'CHUNKED',
-          chunkTitle: cluster.name,
-          chunkGroup: cluster.name,
-          aiContext: cluster.description || cluster.name,
-        },
-      });
-      updatedCount += res.count;
-    }
-  } catch (err) {
-    console.error('[SYNC_JOB_RESULTS_TO_DB_ERROR]:', err);
-  }
-  return updatedCount;
+  return 0;
 }
 
 export async function loadAiChunkJobs(): Promise<AiChunkJob[]> {
@@ -582,20 +560,22 @@ export async function startAiChunkJob(params: {
                   console.warn('[PINECONE_SYNC_IN_JOB_WARN]:', pineErr);
                 }
 
-                // Ghi đồng bộ trực tiếp vào bản ghi ảnh trong Database (Single Source of Truth)
-                await prisma.mediaFile.updateMany({
-                  where: {
-                    OR: [{ id: file.id }, { url: file.url }],
-                  },
+                // STRICT 1-TO-1 UPDATE by exact file.id (never updateMany across shared URLs)
+                await prisma.mediaFile.update({
+                  where: { id: file.id },
                   data: {
                     isChunked: true,
                     chunkStatus: 'CHUNKED',
                     chunkTitle: chunkName,
                     chunkGroup: chunkName,
-                    aiContext: contextText,
-                    chunkSummary,
+                    aiContext: analyzed.exactDescription || contextText,
+                    chunkSummary: analyzed.exactDescription || chunkSummary,
                     semanticChunks: semanticChunksPayload as any,
+                    mainSubjects: analyzed.mainSubjects || null,
+                    contextCategory: analyzed.contextCategory || null,
+                    shotRole: analyzed.shotRole || null,
                     aestheticScore,
+                    isAdWorthy: Boolean(analyzed.isAdWorthy),
                     isBestHero,
                     aiContextChunk: enrichedChunk as any,
                     pineconeSynced: Boolean(isPineconeUpserted),
@@ -832,16 +812,21 @@ async function processSingleAutoVisionItem(target: string): Promise<void> {
       chunkStatus: 'CHUNKED',
       chunkTitle: chunkName,
       chunkGroup: chunkName,
-      aiContext: contextText,
-      chunkSummary,
+      aiContext: analyzed.exactDescription || contextText,
+      chunkSummary: analyzed.exactDescription || chunkSummary,
       semanticChunks: semanticChunksPayload as any,
+      mainSubjects: analyzed.mainSubjects || null,
+      contextCategory: analyzed.contextCategory || null,
+      shotRole: analyzed.shotRole || null,
       aestheticScore,
+      isAdWorthy: Boolean(analyzed.isAdWorthy),
       isBestHero,
       aiContextChunk: {
         ...analyzed,
         chunkName,
-        chunkSummary,
+        chunkSummary: analyzed.exactDescription || chunkSummary,
         aestheticScore,
+        isAdWorthy: Boolean(analyzed.isAdWorthy),
         isBestHero,
         semanticChunks: semanticChunksPayload,
         aiStatus: 'DONE',
@@ -856,26 +841,80 @@ async function runAutoVisionWorker(): Promise<void> {
   if (isAutoVisionWorkerRunning) return;
   isAutoVisionWorkerRunning = true;
   try {
-    const BATCH_SIZE = 3;
+    // STRICT SEQUENTIAL WORKER (Concurrency = 1) with WAITING_QUOTA on 429
     while (autoVisionQueue.length > 0) {
-      const batch = autoVisionQueue.splice(0, BATCH_SIZE);
-      await Promise.all(
-        batch.map(async (target) => {
-          queuedTargetSet.delete(target);
-          try {
-            await processSingleAutoVisionItem(target);
-          } catch (err) {
-            console.warn('[AUTO_VISION_ITEM_ERR]:', target, err);
-          }
-        })
-      );
-      if (autoVisionQueue.length > 0) {
-        await new Promise((r) => setTimeout(r, 450));
+      const target = autoVisionQueue.shift();
+      if (!target) continue;
+      queuedTargetSet.delete(target);
+      try {
+        await processSingleAutoVisionItem(target);
+        if (autoVisionQueue.length > 0) {
+          await sleepMs(2500);
+        }
+      } catch (err: any) {
+        if (isGeminiQuotaExceededErrorInstance(err)) {
+          autoVisionQueue.unshift(target);
+          queuedTargetSet.add(target);
+          await recordAiJobWaitingQuota({
+            jobType: 'MEDIA_CHUNK',
+            label: `Cải tạo Chunks Kho Media (còn ${autoVisionQueue.length} ảnh)`,
+            retryAfter: err.retryAfter,
+            lastError: err.rawDetail,
+          }).catch(() => {});
+          console.warn('[AUTO_VISION_WAITING_QUOTA] Paused sequential chunking until quota recovery.');
+          break;
+        }
+        console.warn('[AUTO_VISION_ITEM_ERR]:', target, err);
       }
     }
   } finally {
     isAutoVisionWorkerRunning = false;
   }
+}
+
+/**
+ * Enqueues ALL WEBP MediaFiles (excluding customer invitations) for strict 1-to-1 re-chunking
+ * into the sequential worker & AiJobQueue.
+ */
+export async function enqueueRechunkAllMediaLibrary(): Promise<{ queuedCount: number }> {
+  const allFiles = await prisma.mediaFile.findMany({
+    where: {
+      format: 'WEBP',
+      NOT: [{ url: { contains: 'invitation-' } }],
+    },
+    orderBy: [{ createdAt: 'desc' }],
+    select: { id: true },
+  });
+
+  if (allFiles.length === 0) return { queuedCount: 0 };
+
+  await prisma.mediaFile.updateMany({
+    where: { id: { in: allFiles.map((f) => f.id) } },
+    data: {
+      chunkStatus: 'PENDING',
+    },
+  });
+
+  await prisma.aiJobQueue
+    .create({
+      data: {
+        jobType: 'MEDIA_CHUNK',
+        status: 'PROCESSING',
+        label: `Cải tạo Chunks chuẩn 1-1 (${allFiles.length} ảnh Kho Media)`,
+        attempts: 1,
+      },
+    })
+    .catch(() => {});
+
+  for (const f of allFiles) {
+    if (!queuedTargetSet.has(f.id)) {
+      queuedTargetSet.add(f.id);
+      autoVisionQueue.push(f.id);
+    }
+  }
+
+  void runAutoVisionWorker();
+  return { queuedCount: allFiles.length };
 }
 
 /**

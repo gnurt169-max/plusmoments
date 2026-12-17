@@ -223,7 +223,7 @@ export default async function AdminDashboardPage({
           <div className="flex items-center gap-2.5">
             <Clock className="w-4 h-4 text-amber-600 shrink-0" />
             <span className="font-medium">
-              ⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc{' '}
+              Hệ thống AI đang chờ hồi hạn mức (tự chạy lại lúc{' '}
               <strong className="font-mono">{quotaWait.nextRetryTimeVn || '--:--'}</strong>)
               {quotaWait.label ? ` — ${quotaWait.label}` : ''}
             </span>

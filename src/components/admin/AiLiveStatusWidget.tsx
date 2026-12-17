@@ -107,10 +107,10 @@ export default function AiLiveStatusWidget() {
               </span>
               <span className="text-xs font-semibold truncate">
                 {isRunning
-                  ? `⚡ Đang chạy: ${data.currentRunningJob?.label || data.currentRunningJob?.jobType || 'Tác vụ AI'}`
+                  ? `Đang chạy: ${data.currentRunningJob?.label || data.currentRunningJob?.jobType || 'Tác vụ AI'}`
                   : isWaiting
-                    ? `⏳ Đang chờ hồi Token Gemini — Tự chạy lại lúc ${data.quotaWait?.nextRetryTimeVn || '--:--'} (${formatCountdown(data.quotaWait?.nextRetryAt)})`
-                    : `● Hệ thống AI sẵn sàng (Model: ${data.activeModel})`}
+                    ? `Hệ thống AI đang chờ hồi hạn mức — Tự chạy lại lúc ${data.quotaWait?.nextRetryTimeVn || '--:--'} (${formatCountdown(data.quotaWait?.nextRetryAt)})`
+                    : `● Hệ thống PlusMoments AI sẵn sàng (${data.activeModel})`}
               </span>
             </div>
             <p

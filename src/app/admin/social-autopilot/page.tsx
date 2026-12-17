@@ -5,7 +5,7 @@ import ChunkMatchInspector from '@/components/admin/ChunkMatchInspector';
 import type { ChunkMatchProofItem } from '@/lib/media-usage-guard';
 import type { ActiveQuotaWaitInfo } from '@/lib/ai-job-queue';
 import {
-  Sparkles,
+  Aperture,
   Clock,
   Send,
   RefreshCw,
@@ -577,7 +577,7 @@ export default function AdminSocialAutopilotPage() {
       }
       showBanner(
         'success',
-        data.message || `✦ AI đã viết lại bình luận đầu tiên khớp ngữ cảnh cho Bài #${post.slotIndex}!`
+        data.message || `AI đã viết lại bình luận đầu tiên khớp ngữ cảnh cho Bài #${post.slotIndex}!`
       );
     } catch (err: any) {
       showBanner('error', err?.message || 'Lỗi gọi AI viết lại bình luận đầu tiên.');
@@ -875,7 +875,7 @@ export default function AdminSocialAutopilotPage() {
               type="button"
               onClick={handleRewritePendingPosts}
               disabled={rewritingPending || loading}
-              title="Dùng Gemini AI viết lại toàn bộ bài đang chờ đăng (READY / SCHEDULED / DRAFT) theo 5 góc độ biên tập mới, loại bỏ hoàn toàn câu văn lặp lại"
+              title="Dùng PlusMoments AI viết lại toàn bộ bài đang chờ đăng (READY / SCHEDULED / DRAFT) theo 5 góc độ biên tập mới, loại bỏ hoàn toàn câu văn lặp lại"
               className="px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-amber-500/40 bg-stone-900/90 hover:bg-stone-800 text-amber-200 transition-colors cursor-pointer disabled:opacity-50"
             >
               {rewritingPending ? (
@@ -884,7 +884,7 @@ export default function AdminSocialAutopilotPage() {
                   <span>Đang viết lại...</span>
                 </>
               ) : (
-                <span>✦ AI Viết Lại Toàn Bộ Bài Chờ Đăng</span>
+                <span>AI Viết Lại Toàn Bộ Bài Chờ Đăng</span>
               )}
             </button>
             <button
@@ -900,7 +900,7 @@ export default function AdminSocialAutopilotPage() {
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4" />
+                  <Aperture className="w-4 h-4" />
                   <span>Tạo Ngay {postsPerDay} Bài Cho Hôm Nay</span>
                 </>
               )}
@@ -939,7 +939,7 @@ export default function AdminSocialAutopilotPage() {
           <div className="flex items-center gap-2.5">
             <Clock className="w-4 h-4 text-amber-600 shrink-0" />
             <span className="font-medium leading-relaxed">
-              ⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc{' '}
+              ⏳ Đang chờ hồi hạn mức PlusMoments AI (tự chạy lại lúc{' '}
               <strong className="font-mono">{quotaWait.nextRetryTimeVn || '--:--'}</strong>)
               {quotaWait.label ? ` — ${quotaWait.label}` : ''}. Hệ thống tuyệt đối không sinh bài bằng văn mẫu tĩnh.
             </span>
@@ -1354,7 +1354,7 @@ export default function AdminSocialAutopilotPage() {
                     <span>Đang viết lại cả {todayPosts.length} bài...</span>
                   </>
                 ) : (
-                  <span>✦ Viết Lại Cả {todayPosts.length === 3 ? '3' : todayPosts.length} Bài Hôm Nay</span>
+                  <span>Viết Lại Cả {todayPosts.length === 3 ? '3' : todayPosts.length} Bài Hôm Nay</span>
                 )}
               </button>
             )}
@@ -1368,7 +1368,7 @@ export default function AdminSocialAutopilotPage() {
         ) : todayPosts.length === 0 ? (
           <div className="bg-white rounded-2xl border border-dashed border-stone-300 p-12 text-center space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200">
-              <Sparkles className="w-6 h-6" />
+              <Aperture className="w-6 h-6" />
             </div>
             <h3 className="font-serif font-bold text-stone-900 text-base">
               Chưa có bài đăng nào trong hàng đợi hôm nay
@@ -1389,7 +1389,7 @@ export default function AdminSocialAutopilotPage() {
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <Aperture className="w-4 h-4 text-amber-400" />
                   <span>Tạo Ngay {postsPerDay} Bài Cho Hôm Nay</span>
                 </>
               )}
@@ -1435,7 +1435,7 @@ export default function AdminSocialAutopilotPage() {
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-semibold">
-                          <Sparkles className="w-3 h-3" />
+                          <Aperture className="w-3 h-3" />
                           Sẵn sàng đăng
                         </span>
                       )}
@@ -1580,7 +1580,7 @@ export default function AdminSocialAutopilotPage() {
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 text-[11px] font-medium border border-stone-200">
                           <BookOpen className="w-3 h-3 text-amber-600" />
-                          ✦ Bộ:{' '}
+                          Bộ:{' '}
                           {(post.chunksUsed || [])
                             .find((c) => c.startsWith('__ALBUM_SOURCE__:'))
                             ?.replace('__ALBUM_SOURCE__:', '') ||
@@ -1590,7 +1590,7 @@ export default function AdminSocialAutopilotPage() {
                         </span>
                         {post.styleLabel && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 text-[11px] font-medium border border-amber-200">
-                            <Sparkles className="w-3 h-3 text-amber-600" />
+                            <Aperture className="w-3 h-3 text-amber-600" />
                             {post.styleLabel}
                           </span>
                         )}
@@ -1650,7 +1650,7 @@ export default function AdminSocialAutopilotPage() {
                           const draftFc =
                             firstCommentDrafts[post.id] ??
                             (savedFc ||
-                              `✦ Mời hai bạn xem trọn bộ ảnh chất lượng cao tại ${targetUrl}, hoặc nhắn Zalo 0901 577 993 để PlusMoments tư vấn concept riêng nhé.`);
+                              `Mời hai bạn xem trọn bộ ảnh chất lượng cao tại ${targetUrl}, hoặc nhắn Zalo 0901 577 993 để PlusMoments tư vấn concept riêng nhé.`);
                           const isFcModified = draftFc.trim() !== savedFc && draftFc.trim().length > 0;
                           const isRegenFc = busy === 'regen_fc';
                           const isSavingFc = busy === 'saving_fc';
@@ -1686,10 +1686,10 @@ export default function AdminSocialAutopilotPage() {
                                     {isRegenFc ? (
                                       <Loader2 className="w-2.5 h-2.5 animate-spin" />
                                     ) : (
-                                      <Sparkles className="w-2.5 h-2.5 text-[#D4B996]" />
+                                      <Aperture className="w-2.5 h-2.5 text-[#D4B996]" />
                                     )}
                                     <span>
-                                      {isRegenFc ? 'Đang viết...' : '✦ Viết Lại Comment Theo Ngữ Cảnh'}
+                                      {isRegenFc ? 'Đang viết...' : 'Viết Lại Comment Theo Ngữ Cảnh'}
                                     </span>
                                   </button>
                                   <button
@@ -1777,7 +1777,7 @@ export default function AdminSocialAutopilotPage() {
                           {busy === 'rewriting' ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
                           ) : (
-                            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                            <Aperture className="w-3.5 h-3.5 text-amber-600" />
                           )}
                           <span>AI Viết Lại Bài Này</span>
                         </button>
