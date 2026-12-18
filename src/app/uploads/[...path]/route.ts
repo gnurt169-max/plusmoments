@@ -97,6 +97,44 @@ export async function GET(
     }
 
     if (!resolvedFile) {
+      // Localhost Development Fallback Proxy:
+      // When testing on localhost with a Production DB snapshot, automatically proxy missing /uploads/* images
+      // directly from https://plusmoments.vn so all Albums, Media Library & Ads photos display sharply without copying 314MB locally.
+      const host = (request.headers.get('host') || '').toLowerCase();
+      const isLocalDev =
+        process.env.NODE_ENV !== 'production' ||
+        host.startsWith('localhost') ||
+        host.startsWith('127.0.0.1') ||
+        host.startsWith('[::1]');
+
+      if (isLocalDev) {
+        const remoteBase = (
+          process.env.PRODUCTION_MEDIA_BASE_URL || 'https://plusmoments.vn'
+        ).replace(/\/+$/, '');
+        const encodedPath = rawSegments.map((s) => encodeURIComponent(decodeURIComponent(s))).join('/');
+        const remoteUrl = `${remoteBase}/uploads/${encodedPath}`;
+        try {
+          const remoteRes = await fetch(remoteUrl, {
+            signal: AbortSignal.timeout(15000),
+            headers: { Accept: 'image/*,*/*;q=0.8' },
+          });
+          if (remoteRes.ok) {
+            const arrayBuf = await remoteRes.arrayBuffer();
+            const contentType = remoteRes.headers.get('content-type') || 'image/webp';
+            return new NextResponse(Buffer.from(arrayBuf), {
+              status: 200,
+              headers: {
+                'Content-Type': contentType,
+                'Cache-Control': 'public, max-age=86400',
+                'X-Media-Source': 'production-proxy',
+              },
+            });
+          }
+        } catch (proxyErr) {
+          console.warn('[LOCAL_UPLOAD_PROXY_WARN]:', remoteUrl, proxyErr);
+        }
+      }
+
       return new NextResponse('File Not Found', { status: 404 });
     }
 

@@ -49,6 +49,7 @@ import { BrandLogo } from '@/components/common/BrandLogo';
 import { SingleImagePicker } from '@/components/admin/ImageFieldPicker';
 import { EmailSettingsCard } from '@/components/admin/EmailSettingsCard';
 import { BankSettingsCard } from '@/components/admin/BankSettingsCard';
+import { DatabaseSnapshotSyncCard } from '@/components/admin/DatabaseSnapshotSyncCard';
 import { resolveGoogleMapsUrl } from '@/lib/maps-converter';
 
 const GOOGLE_FONTS_LIST = [
@@ -4442,6 +4443,9 @@ export default function AdminSettingsPage() {
         ========================================================================= */}
         {activeTab === 'system' && (
           <div className="space-y-6">
+            {/* SUPER-ADMIN EXCLUSIVE: DATA SNAPSHOT SYNC (PRODUCTION <-> LOCALHOST) */}
+            {currentUserRole === 'SUPER_ADMIN' && <DatabaseSnapshotSyncCard />}
+
             {/* ONE-CLICK JSON DATABASE BACKUP CARD */}
             <div className="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 shadow-xs">
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-6 border-b border-stone-100">
