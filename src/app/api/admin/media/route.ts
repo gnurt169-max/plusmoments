@@ -148,12 +148,20 @@ export async function GET(request: Request) {
     // Sort by modifiedAt descending (newest images first)
     media.sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
 
-    // Enrich with database ownership & AI chunk info
+    // Enrich disk files with database ownership & AI chunk info, AND include 100% of DB MediaFile records
+    // even when physical .webp files do not exist on localhost disk (PostgreSQL = Source of Truth).
     try {
       const dbFiles = await prisma.mediaFile.findMany({
         select: {
           id: true,
+          name: true,
           url: true,
+          size: true,
+          format: true,
+          width: true,
+          height: true,
+          createdAt: true,
+          updatedAt: true,
           folderId: true,
           isChunked: true,
           chunkStatus: true,
@@ -169,9 +177,13 @@ export async function GET(request: Request) {
           uploadedById: true,
           uploadedBy: { select: { fullName: true, username: true } },
         },
+        orderBy: { createdAt: 'desc' },
       });
       const dbMap = new Map(dbFiles.map((f) => [f.url, f]));
+      const seenDiskUrls = new Set<string>();
+
       for (const item of media) {
+        seenDiskUrls.add(item.url);
         const match = dbMap.get(item.url);
         if (match) {
           item.id = match.id || item.id;
@@ -205,6 +217,65 @@ export async function GET(request: Request) {
           item.pineconeSynced = Boolean(match.pineconeSynced);
         }
       }
+
+      // Append ALL PostgreSQL MediaFile records not present on local disk (essential for localhost snapshot testing)
+      for (const dbFile of dbFiles) {
+        if (!dbFile.url || seenDiskUrls.has(dbFile.url)) continue;
+        if (dbFile.url.endsWith('-sm.webp') || dbFile.url.endsWith('-md.webp')) continue;
+
+        const chunk = (dbFile.aiContextChunk as any) || null;
+        const aiStatus: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' =
+          chunk?.aiStatus ||
+          (chunk?.visualDescription || chunk?.mainSubject ? 'DONE' : 'PENDING');
+        const chunkName = dbFile.chunkTitle || chunk?.chunkName || undefined;
+        const isChunked =
+          Boolean(dbFile.isChunked) ||
+          dbFile.chunkStatus === 'CHUNKED' ||
+          Boolean(dbFile.chunkTitle) ||
+          Boolean(chunkName) ||
+          aiStatus === 'DONE';
+        const w = dbFile.width ?? undefined;
+        const h = dbFile.height ?? undefined;
+        const orientation: ImageOrientation | undefined =
+          w && h ? (w > h ? 'landscape' : h > w ? 'portrait' : 'square') : undefined;
+
+        media.push({
+          id: dbFile.id,
+          filename: path.basename(dbFile.url),
+          name: dbFile.name || path.basename(dbFile.url),
+          url: dbFile.url,
+          size: dbFile.size || 0,
+          formattedSize: formatBytes(dbFile.size || 0),
+          format: (dbFile.format || 'WEBP').toUpperCase(),
+          width: w,
+          height: h,
+          orientation,
+          createdAt: dbFile.createdAt.toISOString(),
+          modifiedAt: dbFile.updatedAt.toISOString(),
+          uploadedById: dbFile.uploadedById,
+          uploaderName: dbFile.uploadedBy?.fullName || dbFile.uploadedBy?.username || null,
+          folderId: dbFile.folderId || null,
+          aiContextChunk: chunk,
+          aiStatus,
+          chunkName,
+          isChunked,
+          chunkStatus: isChunked
+            ? 'CHUNKED'
+            : (dbFile.chunkStatus as any) ||
+              (aiStatus === 'RUNNING' ? 'PROCESSING' : aiStatus === 'FAILED' ? 'FAILED' : 'NOT_CHUNKED'),
+          chunkTitle: dbFile.chunkTitle || chunkName || null,
+          chunkGroup: dbFile.chunkGroup || dbFile.chunkTitle || null,
+          aiContext: dbFile.aiContext || chunk?.visualDescription || null,
+          chunkSummary: dbFile.chunkSummary || chunk?.chunkSummary || null,
+          semanticChunks: dbFile.semanticChunks || chunk?.semanticChunks || null,
+          aestheticScore: Number(dbFile.aestheticScore || chunk?.aestheticScore || 0),
+          isBestHero: Boolean(dbFile.isBestHero || chunk?.isBestHero),
+          pineconeSynced: Boolean(dbFile.pineconeSynced),
+        });
+      }
+
+      // Re-sort combined media list by modifiedAt descending
+      media.sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
     } catch (e) {
       console.warn('[MEDIA_ENRICH_WARN] Could not enrich media with DB owners:', e);
     }
@@ -214,25 +285,28 @@ export async function GET(request: Request) {
       (m) => !m.url.startsWith('/uploads/folders/') && !m.url.startsWith('/uploads/invitations/')
     );
 
-    // Query DB folders to map IDs
+    // Query DB folders to map IDs & guarantee 100% DB folder visibility even when local disk has no folders
     const dbMediaFolders = await prisma.mediaFolder.findMany({
-      select: { id: true, slug: true, name: true },
+      select: { id: true, slug: true, name: true, createdAt: true, updatedAt: true },
+      orderBy: { updatedAt: 'desc' },
     });
     const dbFolderMap = new Map(dbMediaFolders.map((df) => [df.slug, df]));
 
-    // Read list of folders
+    // Read list of folders from disk + merge all DB MediaFolder records
     const folderEntries = await fs.promises.readdir(foldersBaseDir, { withFileTypes: true });
     const folders: any[] = [];
+    const seenFolderSlugs = new Set<string>();
 
     for (const entry of folderEntries) {
       if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
 
       const folderSlug = entry.name;
+      seenFolderSlugs.add(folderSlug);
       const folderFullPath = path.join(foldersBaseDir, folderSlug);
       const dbMatch = dbFolderMap.get(folderSlug);
 
       let folderName = dbMatch?.name || folderSlug.replace(/[-_]/g, ' ');
-      let createdAt = new Date().toISOString();
+      let createdAt = dbMatch?.createdAt?.toISOString() || new Date().toISOString();
       let driveFolderId: string | undefined;
 
       const metaPath = path.join(folderFullPath, 'metadata.json');
@@ -246,9 +320,11 @@ export async function GET(request: Request) {
         } catch {}
       }
 
-      // Filter images belonging to this folder from full media list
-      const folderImages = media.filter((m) =>
-        m.url.startsWith(`/uploads/folders/${folderSlug}/`)
+      // Filter images belonging to this folder (matching either DB folderId or URL prefix)
+      const folderImages = media.filter(
+        (m) =>
+          (dbMatch?.id && m.folderId === dbMatch.id) ||
+          m.url.startsWith(`/uploads/folders/${folderSlug}/`)
       );
 
       const totalFolderBytes = folderImages.reduce((sum, img) => sum + img.size, 0);
@@ -268,6 +344,38 @@ export async function GET(request: Request) {
         createdAt,
         modifiedAt:
           folderImages.length > 0 ? folderImages[0].modifiedAt : createdAt,
+      });
+    }
+
+    // Add ALL DB MediaFolder records whose physical directory does not exist on localhost disk
+    for (const df of dbMediaFolders) {
+      if (seenFolderSlugs.has(df.slug)) continue;
+      seenFolderSlugs.add(df.slug);
+
+      const folderImages = media.filter(
+        (m) =>
+          m.folderId === df.id ||
+          m.url.startsWith(`/uploads/folders/${df.slug}/`)
+      );
+      const totalFolderBytes = folderImages.reduce((sum, img) => sum + img.size, 0);
+      const createdAt = df.createdAt.toISOString();
+
+      folders.push({
+        id: df.id,
+        slug: df.slug,
+        name: df.name,
+        path: `/uploads/folders/${df.slug}`,
+        isInvitation: false,
+        category: 'album',
+        imageCount: folderImages.length,
+        totalBytes: totalFolderBytes,
+        formattedSize: formatBytes(totalFolderBytes),
+        coverImage: folderImages.length > 0 ? folderImages[0].url : null,
+        createdAt,
+        modifiedAt:
+          folderImages.length > 0
+            ? folderImages[0].modifiedAt
+            : df.updatedAt.toISOString(),
       });
     }
 

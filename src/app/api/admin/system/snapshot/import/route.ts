@@ -12,7 +12,7 @@ import {
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-const CHUNK_SIZE = 250;
+const CHUNK_SIZE = 200;
 
 export async function POST(request: Request) {
   try {
@@ -83,11 +83,19 @@ export async function POST(request: Request) {
 
     const incomingData = snapshotPayload.data as Record<string, any[]>;
     const importedCounts: Record<string, number> = {};
+    const expectedCounts: Record<string, number> = {};
     const skippedTables: string[] = [];
 
+    for (const table of SNAPSHOT_TABLES) {
+      const rows = incomingData[table.key];
+      if (Array.isArray(rows)) {
+        expectedCounts[table.key] = rows.length;
+      }
+    }
+
     // Run entire overwrite inside a single Prisma transaction (timeout 120s)
-    // Deletes in REVERSE topological order (children first) and inserts in FORWARD order (parents first),
-    // ensuring zero FK violations even without Postgres SUPERUSER privileges.
+    // Deletes in REVERSE topological order (children first) and inserts in FORWARD order (parents first:
+    // MediaFolder before MediaFile, Album before AlbumMedia, etc.), in batches of 200 rows.
     await prisma.$transaction(
       async (tx) => {
         const txAny = tx as unknown as Record<string, any>;
@@ -114,7 +122,7 @@ export async function POST(request: Request) {
           await delegate.deleteMany({});
         }
 
-        // 2. Insert snapshot rows in FORWARD order (parents -> children) in chunks of 250
+        // 2. Insert snapshot rows in FORWARD order (parents -> children) in batches of 200
         for (const table of SNAPSHOT_TABLES) {
           const rows = incomingData[table.key];
           if (!Array.isArray(rows)) continue;
@@ -155,6 +163,19 @@ export async function POST(request: Request) {
       }
     );
 
+    const parity = SNAPSHOT_TABLES.filter((t) => expectedCounts[t.key] !== undefined).map((t) => {
+      const expectedCount = expectedCounts[t.key] || 0;
+      const importedCount = importedCounts[t.key] || 0;
+      return {
+        key: t.key,
+        label: t.label,
+        expectedCount,
+        importedCount,
+        matched: expectedCount === importedCount,
+      };
+    });
+
+    const totalExpected = Object.values(expectedCounts).reduce((sum, n) => sum + n, 0);
     const totalImported = Object.values(importedCounts).reduce((sum, n) => sum + n, 0);
 
     return NextResponse.json({
@@ -162,10 +183,13 @@ export async function POST(request: Request) {
       environment: isLocal ? 'LOCALHOST' : 'PRODUCTION',
       sourceHost: snapshotPayload.sourceHost || 'unknown',
       exportedAt: snapshotPayload.exportedAt || null,
+      totalExpected,
       totalImported,
+      expectedCounts,
       importedCounts,
+      parity,
       skippedTables,
-      message: `Đã nạp thành công ${totalImported.toLocaleString('vi-VN')} bản ghi từ snapshot (${
+      message: `Đã nạp thành công ${totalImported.toLocaleString('vi-VN')}/${totalExpected.toLocaleString('vi-VN')} bản ghi từ snapshot (${
         snapshotPayload.sourceHost || 'Production'
       }) vào cơ sở dữ liệu!`,
     });

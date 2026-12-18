@@ -520,10 +520,13 @@ export async function readFolderImages(resolved: ResolvedFolder): Promise<Folder
     }
   }
 
-  // Nếu trên đĩa không có file nhưng trong Database có
-  if (images.length === 0 && dbFiles.length > 0) {
+  // Always merge ANY DB MediaFile records not present on local disk (Source of Truth for localhost testing)
+  const seenImageUrls = new Set(images.map((img) => img.url));
+  if (dbFiles.length > 0) {
     for (const file of dbFiles) {
+      if (!file.url || seenImageUrls.has(file.url)) continue;
       if (file.url.endsWith('-sm.webp') || file.url.endsWith('-md.webp')) continue;
+      seenImageUrls.add(file.url);
 
       let width = file.width ?? undefined;
       let height = file.height ?? undefined;

@@ -22,6 +22,14 @@ interface ParsedSnapshotPreview {
   totalRecords: number;
 }
 
+interface ParityRow {
+  key: string;
+  label: string;
+  expectedCount: number;
+  importedCount: number;
+  matched: boolean;
+}
+
 const TABLE_LABEL_MAP = new Map(SNAPSHOT_TABLES.map((t) => [t.key, t.label]));
 
 export function DatabaseSnapshotSyncCard() {
@@ -32,7 +40,7 @@ export function DatabaseSnapshotSyncCard() {
   const [preview, setPreview] = useState<ParsedSnapshotPreview | null>(null);
   const [prodConfirmText, setProdConfirmText] = useState('');
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [importSummary, setImportSummary] = useState<Record<string, number> | null>(null);
+  const [importParity, setImportParity] = useState<ParityRow[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -88,7 +96,7 @@ export function DatabaseSnapshotSyncCard() {
     if (!file) return;
 
     setNotice(null);
-    setImportSummary(null);
+    setImportParity(null);
     setProdConfirmText('');
 
     try {
@@ -149,7 +157,19 @@ export function DatabaseSnapshotSyncCard() {
         throw new Error(data.error || 'Nạp dữ liệu snapshot thất bại.');
       }
 
-      setImportSummary(data.importedCounts || {});
+      if (Array.isArray(data.parity)) {
+        setImportParity(data.parity);
+      } else if (data.importedCounts) {
+        setImportParity(
+          Object.entries(data.importedCounts).map(([key, count]) => ({
+            key,
+            label: TABLE_LABEL_MAP.get(key) || key,
+            expectedCount: Number(data.expectedCounts?.[key] ?? count),
+            importedCount: Number(count),
+            matched: Number(data.expectedCounts?.[key] ?? count) === Number(count),
+          }))
+        );
+      }
       setPreview(null);
       setProdConfirmText('');
       setNotice({
@@ -265,23 +285,63 @@ export function DatabaseSnapshotSyncCard() {
         </div>
       )}
 
-      {importSummary && (
-        <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2">
-          <p className="text-[11px] font-semibold text-[#161412]">
-            Thống kê bản ghi vừa nạp thành công:
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {Object.entries(importSummary)
-              .filter(([, count]) => count > 0)
-              .map(([key, count]) => (
-                <span
-                  key={key}
-                  className="px-2 py-0.5 rounded-md bg-white border border-[#E5DDD0] text-[10px] font-mono text-[#57534E]"
-                >
-                  {TABLE_LABEL_MAP.get(key) || key}:{' '}
-                  <strong className="text-[#161412]">{count}</strong>
-                </span>
-              ))}
+      {importParity && importParity.length > 0 && (
+        <div className="rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] overflow-hidden">
+          <div className="px-3.5 py-2.5 bg-[#161412] text-[#FAF7F2] flex items-center justify-between text-[11px]">
+            <span className="font-semibold">
+              Đối Chiếu Sau Khi Nạp (File JSON vs Thực Tế Trong PostgreSQL)
+            </span>
+            <span className="font-mono text-[#E5C99B]">
+              {importParity.filter((r) => r.expectedCount > 0 || r.importedCount > 0).length} bảng có dữ liệu
+            </span>
+          </div>
+          <div className="max-h-64 overflow-y-auto">
+            <table className="w-full text-[11px] text-left border-collapse">
+              <thead className="bg-stone-100/90 text-stone-600 sticky top-0">
+                <tr>
+                  <th className="py-1.5 px-3 font-semibold">Bảng Dữ Liệu</th>
+                  <th className="py-1.5 px-3 font-semibold text-right">Trong File JSON</th>
+                  <th className="py-1.5 px-3 font-semibold text-right">Đã Nạp Vào DB</th>
+                  <th className="py-1.5 px-3 font-semibold text-right">Trạng Thái</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5DDD0]/80 bg-white">
+                {importParity
+                  .filter((r) => r.expectedCount > 0 || r.importedCount > 0)
+                  .map((row) => (
+                    <tr
+                      key={row.key}
+                      className={
+                        row.key === 'MediaFolder' || row.key === 'MediaFile'
+                          ? 'bg-amber-50/40 font-medium'
+                          : ''
+                      }
+                    >
+                      <td className="py-1.5 px-3 text-[#161412]">
+                        {row.label}{' '}
+                        <span className="text-[10px] font-mono text-stone-400">({row.key})</span>
+                      </td>
+                      <td className="py-1.5 px-3 text-right font-mono text-stone-700">
+                        {row.expectedCount.toLocaleString('vi-VN')}
+                      </td>
+                      <td className="py-1.5 px-3 text-right font-mono font-bold text-[#161412]">
+                        {row.importedCount.toLocaleString('vi-VN')}
+                      </td>
+                      <td className="py-1.5 px-3 text-right">
+                        {row.matched ? (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                            Khớp 100%
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-semibold">
+                            Lệch {row.expectedCount - row.importedCount}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
