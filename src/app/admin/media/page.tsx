@@ -1541,16 +1541,90 @@ export default function AdminMediaPage() {
     }
   }, [showToast]);
 
+  const isMediaItemChunked = useCallback((m: MediaItem): boolean => {
+    return Boolean(
+      m.isChunked &&
+        m.chunkStatus === 'CHUNKED' &&
+        (m.chunkSummary || m.aiContext || m.chunkTitle)
+    );
+  }, []);
+
+  const isEligibleForChunking = useCallback((m: MediaItem): boolean => {
+    const u = String(m.url || '').toLowerCase();
+    if (!u) return false;
+    if (u.includes('invitation-') || u.endsWith('-sm.webp') || u.endsWith('-md.webp')) return false;
+    return true;
+  }, []);
+
+  const [isPausedLiveRefresh, setIsPausedLiveRefresh] = useState(false);
+
+  // Scoped chunking stats:
+  // - Inside a specific folder -> counts ONLY that folder ("Tiến trình thư mục: {folderName}")
+  // - At Root (Kho Media Gốc) -> counts ALL eligible images across ALL 26 folders ("Tiến trình toàn Kho Media")
+  const globalMediaChunkStats = useMemo(() => {
+    const rawSource = currentFolder ? folderImages : allMedia.length > 0 ? allMedia : displayImages;
+    const eligible = rawSource.filter(isEligibleForChunking);
+    const total = eligible.length;
+    const unchunkedList: MediaItem[] = [];
+    let chunked = 0;
+    for (const m of eligible) {
+      if (isMediaItemChunked(m)) {
+        chunked += 1;
+      } else {
+        unchunkedList.push(m);
+      }
+    }
+    const notChunked = unchunkedList.length; // Guarantees chunked + notChunked === total 100%
+    const percent = total > 0 ? Math.round((chunked / total) * 100) : 100;
+    return {
+      scopeLabel: currentFolder
+        ? `Tiến trình thư mục: ${currentFolder.name}`
+        : 'Tiến trình toàn Kho Media',
+      total,
+      chunked,
+      notChunked,
+      percent,
+      unchunkedList,
+    };
+  }, [currentFolder, folderImages, allMedia, displayImages, isEligibleForChunking, isMediaItemChunked]);
+
   const handleBackfillAllLegacyChunks = useCallback(async (silent = false) => {
+    const targetList = globalMediaChunkStats.unchunkedList;
+    if (targetList.length === 0) {
+      if (!silent) {
+        showToast(
+          currentFolder
+            ? `100% ảnh trong thư mục "${currentFolder.name}" đã được phân tích Chunks!`
+            : '100% ảnh trong toàn Kho Media đã được phân tích Chunks!'
+        );
+      }
+      return;
+    }
+
     setIsStartingAi(true);
     if (!silent) {
-      showToast('Đang quét toàn bộ ảnh cũ chưa xử lý để phân tích ngữ nghĩa & chấm điểm Hero...');
+      showToast(
+        currentFolder
+          ? `Đang đẩy ${targetList.length} ảnh chưa Chunk trong thư mục "${currentFolder.name}" vào hàng đợi...`
+          : `Đang đẩy toàn bộ ${targetList.length} ảnh chưa Chunk trên tất cả thư mục vào hàng đợi...`
+      );
     }
     try {
+      const payloadItems = targetList.map((m) => ({
+        id: m.id,
+        url: m.url,
+        filename: m.filename,
+        name: m.name,
+      }));
       const res = await fetch('/api/admin/media/ai-chunk-jobs/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ backfillAll: true }),
+        body: JSON.stringify({
+          backfillAll: !currentFolder,
+          folderId: currentFolder?.id || undefined,
+          folderSlug: currentFolder?.slug || undefined,
+          items: payloadItems,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -1562,10 +1636,10 @@ export default function AdminMediaPage() {
         setIsAiDrawerExpanded(true);
         prevJobProgressRef.current = { processed: data.job.processed, status: data.job.status };
         if (data.job.total > 0) {
-          showToast(`🚀 Đang tự động chunk & chấm điểm Hero cho ${data.job.total} ảnh cũ...`);
-          onRefreshMediaList();
+          showToast(`Đang tự động phân tích & chấm điểm Hero cho ${data.job.total} ảnh...`);
+          onRefreshMediaList(true);
         } else if (!silent) {
-          showToast('100% ảnh trong hệ thống đã được Chunk và chấm điểm Hero!');
+          showToast('100% ảnh trong phạm vi này đã được Chunk!');
         }
       }
     } catch (err: any) {
@@ -1573,24 +1647,7 @@ export default function AdminMediaPage() {
     } finally {
       setIsStartingAi(false);
     }
-  }, [showToast, onRefreshMediaList]);
-
-  const [isPausedLiveRefresh, setIsPausedLiveRefresh] = useState(false);
-
-  // Global library-wide chunking stats for the top live progress bar
-  const globalMediaChunkStats = useMemo(() => {
-    const source = allMedia.length > 0 ? allMedia : displayImages;
-    const total = source.length;
-    let chunked = 0;
-    for (const m of source) {
-      if (Boolean(m.isChunked) || m.chunkStatus === 'CHUNKED' || Boolean(m.chunkTitle) || m.aiStatus === 'DONE') {
-        chunked += 1;
-      }
-    }
-    const notChunked = Math.max(0, total - chunked);
-    const percent = total > 0 ? Math.round((chunked / total) * 100) : 100;
-    return { total, chunked, notChunked, percent };
-  }, [allMedia, displayImages]);
+  }, [globalMediaChunkStats.unchunkedList, currentFolder, showToast, onRefreshMediaList]);
 
   useEffect(() => {
     if (autoBackfillTriggeredRef.current) return;
@@ -2010,7 +2067,7 @@ export default function AdminMediaPage() {
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#161412]">
-                  <span>Tiến Trình Phân Tích &amp; Lập Chỉ Mục Kho Media</span>
+                  <span>{globalMediaChunkStats.scopeLabel}</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#FAF7F2] text-[#8C6D46] border border-[#E5DDD0]">
                     {globalMediaChunkStats.percent}%
                   </span>

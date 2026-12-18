@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -132,6 +132,16 @@ export function AiWeddingConciergeWidget() {
   const [addedToCart, setAddedToCart] = useState(false);
   const [consultOpen, setConsultOpen] = useState(false);
 
+  // Lock background page scroll while AI Concierge Modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
   const handleSubmit = async (customPrompt?: string) => {
     const query = (customPrompt ?? prompt).trim();
     if (query.length < 6) {
@@ -200,12 +210,15 @@ export function AiWeddingConciergeWidget() {
       {/* AI Concierge Modal */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#141210]/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-[#141210]/70 backdrop-blur-md flex items-center justify-center p-4 overflow-hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsOpen(false);
           }}
         >
-          <div className="w-full max-w-2xl max-h-[90dvh] rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 shadow-2xl flex flex-col overflow-hidden">
+          <div
+            data-lenis-prevent
+            className="relative flex flex-col w-full max-w-2xl max-h-[88vh] overflow-hidden rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 shadow-2xl"
+          >
             {/* Header */}
             <div className="px-5 py-4 bg-[#1C1917] text-[#FAF7F2] flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
@@ -227,7 +240,7 @@ export function AiWeddingConciergeWidget() {
             </div>
 
             {/* Body */}
-            <div className="p-5 overflow-y-auto space-y-5 flex-1">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
               {/* Prompt Form */}
               <form
                 onSubmit={(e) => {
@@ -244,6 +257,12 @@ export function AiWeddingConciergeWidget() {
                     rows={3}
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        if (prompt.trim() && !loading) handleSubmit();
+                      }
+                    }}
                     placeholder="VD: Tổ chức lễ gia tiên tại TP.HCM và tiệc tối 200 khách, ngân sách khoảng 20 triệu, thích phong cách điện ảnh tự nhiên..."
                     className="w-full p-3.5 pr-12 rounded-xl bg-white border border-[#D4B996]/70 text-xs sm:text-sm text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#A68256]"
                   />

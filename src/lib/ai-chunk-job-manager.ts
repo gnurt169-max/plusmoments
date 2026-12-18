@@ -8,6 +8,49 @@ import { syncMediaVectorToPinecone } from '@/lib/pinecone-service';
 import { isGeminiQuotaExceededErrorInstance } from '@/lib/gemini-config';
 import { recordAiJobWaitingQuota, sleepMs } from '@/lib/ai-job-queue';
 
+/**
+ * Canonical Prisma WHERE filter for unchunked valid media images across ALL folders.
+ * Shared across stats queries and batch chunk runner so counters and "Chạy tiếp" always match 100%.
+ */
+export const UNCHUNKED_MEDIA_WHERE = {
+  AND: [
+    {
+      NOT: [
+        { url: { contains: 'invitation-' } },
+        { url: { endsWith: '-sm.webp' } },
+        { url: { endsWith: '-md.webp' } },
+      ],
+    },
+    {
+      OR: [
+        { isChunked: false },
+        { chunkStatus: { not: 'CHUNKED' } },
+        {
+          AND: [
+            { chunkSummary: null },
+            { aiContext: null },
+            { chunkTitle: null },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+export function isMediaRecordChunked(f: {
+  isChunked?: boolean | null;
+  chunkStatus?: string | null;
+  chunkSummary?: string | null;
+  aiContext?: string | null;
+  chunkTitle?: string | null;
+}): boolean {
+  return Boolean(
+    f.isChunked &&
+      f.chunkStatus === 'CHUNKED' &&
+      (f.chunkSummary || f.aiContext || f.chunkTitle)
+  );
+}
+
 export interface AiChunkCluster {
   id: string;
   name: string;
@@ -400,19 +443,24 @@ export async function startAiChunkJob(params: {
       targetMedia = dbFiles;
     }
   } else {
-    // Full Backfill: ALL unchunked legacy images across the entire Media Library
-    const unchunked = await prisma.mediaFile.findMany({
-      where: {
-        OR: [
-          { isChunked: false },
-          { chunkStatus: { not: 'CHUNKED' } },
-          { aestheticScore: 0 },
-        ],
+    // Full Backfill: ALL unchunked images across ALL folders in the entire Media Library (no folderId: null restriction)
+    targetMedia = await prisma.mediaFile.findMany({
+      where: UNCHUNKED_MEDIA_WHERE,
+      select: {
+        id: true,
+        name: true,
+        url: true,
+        folderId: true,
+        aiContextChunk: true,
+        chunkStatus: true,
+        chunkTitle: true,
+        isChunked: true,
+        chunkSummary: true,
+        aiContext: true,
+        aestheticScore: true,
       },
-      select: { id: true, name: true, url: true, folderId: true, aiContextChunk: true, chunkStatus: true, chunkTitle: true, isChunked: true, aestheticScore: true },
       orderBy: { createdAt: 'desc' },
     });
-    targetMedia = unchunked.filter((f) => !f.isChunked || f.chunkStatus !== 'CHUNKED' || (f.aestheticScore || 0) === 0);
   }
 
   const jobId = `job_ai_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
