@@ -8,10 +8,13 @@ import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { AdminHeader } from '@/components/admin/AdminHeader';
 import { AdminForbiddenView } from '@/components/admin/AdminForbiddenView';
 import { ForceChangePasswordGate } from '@/components/admin/ForceChangePasswordGate';
+import { GlobalAiProgressBar } from '@/components/admin/GlobalAiProgressBar';
 import { getFreshAdminSession } from '@/lib/auth';
 import {
   canAccessAdminPath,
   getRequiredScopeForAdminPath,
+  isAdsCopilotOwner,
+  isSuperAdminUser,
 } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
@@ -47,6 +50,7 @@ export default async function AdminLayout({
 
   const isAuthorizedForRoute = session ? canAccessAdminPath(session, pathname) : true;
   const requiredScope = getRequiredScopeForAdminPath(pathname);
+  const isSuperAdmin = Boolean(session && (isSuperAdminUser(session) || isAdsCopilotOwner(session)));
 
   return (
     <MediaImportProvider>
@@ -59,6 +63,9 @@ export default async function AdminLayout({
           <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden">
             {/* TOP ADMIN HEADER */}
             <AdminHeader />
+
+            {/* SUPER-ADMIN EXCLUSIVE GLOBAL LIVE AI PROGRESS BAR */}
+            {isSuperAdmin && <GlobalAiProgressBar />}
 
             {/* SCROLLABLE MAIN CONTENT AREA */}
             <main id="main-content" className="flex-1 overflow-y-auto bg-[#F8F7F4]">

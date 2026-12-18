@@ -28,7 +28,7 @@ interface KeyPoolEntry {
   lastModelTried: string | null;
 }
 
-const MIN_PER_KEY_SPACING_MS = 5500;
+const MIN_PER_KEY_SPACING_MS = 4500;
 
 interface GeminiThrottleState {
   active: boolean;
@@ -36,6 +36,9 @@ interface GeminiThrottleState {
   highQueue: Array<() => void>;
   normalQueue: Array<() => void>;
   keyStates: Map<string, KeyPoolEntry>;
+  lastKeyHash: string;
+  lastActiveKeyIndex: number;
+  inFlightKeys: Set<string>;
 }
 
 const globalForGemini = globalThis as unknown as {
@@ -50,10 +53,16 @@ function getThrottleState(): GeminiThrottleState {
       highQueue: [],
       normalQueue: [],
       keyStates: new Map<string, KeyPoolEntry>(),
+      lastKeyHash: '',
+      lastActiveKeyIndex: 0,
+      inFlightKeys: new Set<string>(),
     };
   }
   if (!globalForGemini.__pmGeminiThrottleState.keyStates) {
     globalForGemini.__pmGeminiThrottleState.keyStates = new Map<string, KeyPoolEntry>();
+  }
+  if (!globalForGemini.__pmGeminiThrottleState.inFlightKeys) {
+    globalForGemini.__pmGeminiThrottleState.inFlightKeys = new Set<string>();
   }
   return globalForGemini.__pmGeminiThrottleState;
 }
@@ -259,6 +268,30 @@ export function resetApiKeyPool(): void {
 }
 
 /**
+ * Dynamic Key Sync:
+ * Compares live DB+env keys against RAM pool. Immediately registers newly added keys as ACTIVE
+ * and prunes removed keys while preserving cooldown states of existing keys (zero restart needed).
+ */
+function syncDynamicKeyPool(apiKeys: string[]): void {
+  const state = getThrottleState();
+  const nextHash = apiKeys.join('|');
+  if (state.lastKeyHash === nextHash) return;
+
+  const validSet = new Set(apiKeys);
+  // Prune keys removed by Super Admin
+  for (const existingKey of Array.from(state.keyStates.keys())) {
+    if (!validSet.has(existingKey)) {
+      state.keyStates.delete(existingKey);
+    }
+  }
+  // Ensure every new key is immediately registered as ACTIVE
+  for (const k of apiKeys) {
+    getOrCreateKeyEntry(k);
+  }
+  state.lastKeyHash = nextHash;
+}
+
+/**
  * Unified AI configuration loader supporting Multi-Key Pool (SystemSetting + env).
  */
 export async function getGeminiConfig(): Promise<ResolvedGeminiConfig> {
@@ -275,6 +308,8 @@ export async function getGeminiConfig(): Promise<ResolvedGeminiConfig> {
   const dbKeys = parseGeminiApiKeys(setting?.geminiApiKey);
   const envKeys = parseGeminiApiKeys(process.env.GEMINI_API_KEY);
   const apiKeys = Array.from(new Set([...dbKeys, ...envKeys]));
+
+  syncDynamicKeyPool(apiKeys);
 
   const envModel =
     sanitizeGeminiModelName(process.env.GEMINI_MODEL || process.env.AI_MODEL) ||
@@ -296,6 +331,10 @@ export async function getGeminiConfig(): Promise<ResolvedGeminiConfig> {
     preferredModel,
     candidateModels,
   };
+}
+
+export function getLastActiveKeyIndex(): number {
+  return getThrottleState().lastActiveKeyIndex || 0;
 }
 
 /**
@@ -452,7 +491,10 @@ export async function testAllApiKeysInPool(): Promise<KeyDiagnosticResult[]> {
 }
 
 /**
- * Priority mutex wrapper (high-priority Homepage Concierge jumps ahead of background queues).
+ * Per-Key RPM Pacing wrapper (NO global server bottleneck when 10+ keys exist):
+ * - If `specificKey` is provided, only paces that specific key (>= 4.5s since its own `lastUsedAt`),
+ *   allowing other keys in the Pool to serve requests concurrently in Round-Robin / LRU order!
+ * - If no `specificKey` is provided (legacy callers), falls back to serialized queue pacing.
  */
 export async function withGlobalGeminiThrottle<T>(
   priority: 'high' | 'normal',
@@ -460,6 +502,28 @@ export async function withGlobalGeminiThrottle<T>(
   specificKey?: string
 ): Promise<T> {
   const state = getThrottleState();
+
+  if (specificKey) {
+    const entry = getOrCreateKeyEntry(specificKey);
+    // Wait briefly if this exact key is already mid-flight
+    let waitSpins = 0;
+    while (state.inFlightKeys.has(specificKey) && waitSpins < 40) {
+      await throttleSleep(150);
+      waitSpins += 1;
+    }
+    state.inFlightKeys.add(specificKey);
+    try {
+      const elapsedForKey = Date.now() - entry.lastUsedAt;
+      if (entry.lastUsedAt > 0 && elapsedForKey < MIN_PER_KEY_SPACING_MS) {
+        await throttleSleep(MIN_PER_KEY_SPACING_MS - elapsedForKey);
+      }
+      entry.lastUsedAt = Date.now();
+      return await task();
+    } finally {
+      state.inFlightKeys.delete(specificKey);
+      state.lastCallFinishedAt = Date.now();
+    }
+  }
 
   if (state.active) {
     await new Promise<void>((resolve) => {
@@ -473,18 +537,9 @@ export async function withGlobalGeminiThrottle<T>(
 
   state.active = true;
   try {
-    if (specificKey) {
-      const entry = getOrCreateKeyEntry(specificKey);
-      const elapsedForKey = Date.now() - entry.lastUsedAt;
-      if (entry.lastUsedAt > 0 && elapsedForKey < MIN_PER_KEY_SPACING_MS) {
-        await throttleSleep(MIN_PER_KEY_SPACING_MS - elapsedForKey);
-      }
-      entry.lastUsedAt = Date.now();
-    } else {
-      const elapsed = Date.now() - state.lastCallFinishedAt;
-      if (state.lastCallFinishedAt > 0 && elapsed < MIN_PER_KEY_SPACING_MS) {
-        await throttleSleep(MIN_PER_KEY_SPACING_MS - elapsed);
-      }
+    const elapsed = Date.now() - state.lastCallFinishedAt;
+    if (state.lastCallFinishedAt > 0 && elapsed < MIN_PER_KEY_SPACING_MS) {
+      await throttleSleep(MIN_PER_KEY_SPACING_MS - elapsed);
     }
     return await task();
   } finally {
@@ -576,7 +631,7 @@ function getEarliestPoolRecovery(apiKeys: string[]): {
   }
 
   const now = Date.now();
-  const hasShortRpmRecovery = earliestRpm !== null && earliestRpm - now <= 60_000;
+  const hasShortRpmRecovery = earliestRpm !== null && earliestRpm - now <= 45_000;
   return {
     earliestAt: earliestRpm ?? earliestAny,
     hasShortRpmRecovery,
@@ -584,10 +639,12 @@ function getEarliestPoolRecovery(apiKeys: string[]): {
 }
 
 /**
- * Shared Multi-Key Pool & Round-Robin AI caller:
- * - Distributes load Round-Robin across all configured API keys with per-key 5.5s RPM throttling.
- * - Immediately fails over to the next ready key on 429 RPM, 429 RPD, or Invalid Key.
- * - Only sleeps (if RPM <= 60s) or enters WAITING_QUOTA when ALL keys in the Pool are unavailable.
+ * Rock-Solid Dynamic Multi-Key Pool & Full-Pool Failover AI caller:
+ * - Dynamically syncs newly added keys from DB on every call (zero server restart).
+ * - Per-key 4.5s RPM pacing (Round-Robin / Least-Recently-Used) with NO global server bottleneck.
+ * - True Full-Pool Failover loop: NEVER throws early while another ACTIVE key exists in the Pool.
+ *   Marks cooldown/exhausted/invalid ONLY on the specific failing key and immediately continues to Key #N.
+ * - Only sleeps (if any key recovers RPM in <= 45s) or enters WAITING_QUOTA when 100% of N keys are exhausted.
  */
 export async function callGeminiPartsWithFallback(
   options: CallGeminiPartsOptions
@@ -609,6 +666,7 @@ export async function callGeminiPartsWithFallback(
 
   const priority = options.priority || 'normal';
   const executionMode = options.executionMode || 'background';
+  const state = getThrottleState();
 
   let lastErrorMsg = 'Không thể kết nối hệ thống AI.';
   let sawQuotaLimit = false;
@@ -620,8 +678,8 @@ export async function callGeminiPartsWithFallback(
     if (readyKeys.length === 0) {
       const recovery = getEarliestPoolRecovery(apiKeys);
       if (recovery.hasShortRpmRecovery && recovery.earliestAt && poolRpmSleepCycles < 2) {
-        const waitSec = Math.max(3, Math.ceil((recovery.earliestAt - Date.now()) / 1000) + 1);
-        if (executionMode === 'background' || waitSec <= 15) {
+        const waitSec = Math.max(2, Math.ceil((recovery.earliestAt - Date.now()) / 1000) + 1);
+        if (executionMode === 'background' || waitSec <= 45) {
           poolRpmSleepCycles += 1;
           await updateMonitorRpmPauseNotice(waitSec);
           await throttleSleep(waitSec * 1000);
@@ -634,10 +692,13 @@ export async function callGeminiPartsWithFallback(
       throw new GeminiQuotaExceededError(lastErrorMsg, retryAfterDate);
     }
 
+    // Try EVERY ready key in the Pool (Least-Recently-Used first) before ever giving up
     for (const activeKey of readyKeys) {
       const keyEntry = getOrCreateKeyEntry(activeKey);
       if (keyEntry.status !== 'ACTIVE') continue;
 
+      const keyIndex = apiKeys.indexOf(activeKey) + 1;
+      state.lastActiveKeyIndex = keyIndex;
       let keyFailedQuotaOrInvalid = false;
 
       for (const model of candidateModels) {
@@ -695,14 +756,16 @@ export async function callGeminiPartsWithFallback(
 
               keyEntry.lastModelTried = model;
               keyEntry.lastRawError = rawSummary;
-              lastErrorMsg = `${model} (${maskApiKey(activeKey)}): ${rawSummary}`;
-              console.warn('[AI_POOL_CALL_WARN]', {
+              lastErrorMsg = `Key #${keyIndex} • ${model} (${maskApiKey(activeKey)}): ${rawSummary}`;
+              console.warn('[AI_POOL_FAILOVER]', {
+                keyIndex,
                 key: maskApiKey(activeKey),
                 model,
                 status: res.status,
                 detail: rawSummary,
               });
 
+              // 1. Invalid / Revoked / 403 key -> mark ONLY this key INVALID and immediately slide to next key!
               if (isInvalidApiKeyError(res.status, detail)) {
                 keyEntry.status = 'INVALID';
                 keyEntry.cooldownUntil = null;
@@ -711,41 +774,43 @@ export async function callGeminiPartsWithFallback(
                 break;
               }
 
+              // 2. 400 on JSON mime mode -> retry same key in plain-text mode
               if (res.status === 400 && useJsonMime) {
                 continue;
               }
 
-              // Strictly distinguish real 429 Quota errors vs 404/config/model errors (NEVER mark EXHAUSTED_RPD on non-429!)
+              // 3. 404 Model Not Found -> try next candidate model without penalizing this key
               if (res.status === 404) {
-                break; // Try next candidate model without penalizing this key
+                break;
               }
 
+              // 4. Real 429 Quota (RPM or RPD) -> mark ONLY this key and immediately slide to next key!
               if (res.status === 429 || isGeminiQuotaExceededOnly(res.status, data)) {
                 if (isLimitZero) {
-                  // Model has limit: 0 on Free Tier -> try next candidate model without falsely marking key dead
+                  // Model has limit: 0 on Free Tier -> try next candidate model without penalizing key
                   break;
                 }
                 sawQuotaLimit = true;
                 const retrySec = parseRetryDelaySeconds(detail);
                 if (isPerMinuteRpmError(detail, retrySec)) {
-                  const cooldownSec = Math.min(125, Math.max(10, (retrySec ?? 45) + 5));
+                  const cooldownSec = Math.min(90, Math.max(15, (retrySec ?? 55) + 5));
                   keyEntry.status = 'COOLDOWN_RPM';
                   keyEntry.cooldownUntil = Date.now() + cooldownSec * 1000;
                   keyEntry.lastError = `Giới hạn phút RPM (${cooldownSec}s)`;
                   keyFailedQuotaOrInvalid = true;
-                  break; // Immediately jump to next ready key in Pool!
+                  break; // Immediately slide to next ACTIVE key in Pool!
                 }
-                if (model === candidateModels[candidateModels.length - 1]) {
-                  const retryDate = parseRetryAfterFromGoogleError(detail);
-                  keyEntry.status = 'EXHAUSTED_RPD';
-                  keyEntry.cooldownUntil = retryDate.getTime();
-                  keyEntry.lastError = rawSummary;
-                  keyFailedQuotaOrInvalid = true;
-                }
+                // Daily RPD exhausted on this key -> mark EXHAUSTED_RPD and immediately slide to next key!
+                const retryDate = parseRetryAfterFromGoogleError(detail);
+                keyEntry.status = 'EXHAUSTED_RPD';
+                keyEntry.cooldownUntil = retryDate.getTime();
+                keyEntry.lastError = rawSummary;
+                keyFailedQuotaOrInvalid = true;
                 break;
               }
 
-              throw new Error(lastErrorMsg);
+              // 5. Any other transient error (500, 503, 502, 400) -> do NOT abort Pool; slide to next model/key!
+              break;
             }
 
             const candidateText =
@@ -755,7 +820,7 @@ export async function callGeminiPartsWithFallback(
                 .trim() || '';
 
             if (!candidateText) {
-              lastErrorMsg = `${model}: Hệ thống AI trả về phản hồi rỗng.`;
+              lastErrorMsg = `Key #${keyIndex} • ${model}: Hệ thống AI trả về phản hồi rỗng.`;
               break;
             }
 
@@ -770,27 +835,36 @@ export async function callGeminiPartsWithFallback(
               modelUsed: model,
             };
           } catch (err: any) {
-            lastErrorMsg = err?.message || String(err);
-            const lower = lastErrorMsg.toLowerCase();
+            const msg = String(err?.message || err);
+            lastErrorMsg = `Key #${keyIndex} • ${model}: ${msg}`;
+            const lower = msg.toLowerCase();
             if (lower.includes('quota') || lower.includes('429') || lower.includes('resource_exhausted')) {
               sawQuotaLimit = true;
+              keyEntry.status = 'COOLDOWN_RPM';
+              keyEntry.cooldownUntil = Date.now() + 60_000;
+              keyEntry.lastError = msg.slice(0, 180);
+              keyFailedQuotaOrInvalid = true;
               break;
             }
-            if (lower.includes('aborted') || lower.includes('timeout') || lower.includes('fetch')) {
-              break;
-            }
-            throw err;
+            // Network/timeout/transient error -> slide to next model/key without aborting Pool!
+            break;
           }
         }
       }
     }
 
-    // After trying all currently ready keys, check if we should sleep for a short RPM recovery or fail
+    // After trying ALL ready keys in this pass, check if more keys became ready or if short RPM sleep applies
+    const remainingReady = getRoundRobinReadyKeys(apiKeys);
+    if (remainingReady.length > 0 && poolRpmSleepCycles < 1) {
+      poolRpmSleepCycles += 1;
+      continue;
+    }
+
     if (sawQuotaLimit) {
       const recovery = getEarliestPoolRecovery(apiKeys);
       if (recovery.hasShortRpmRecovery && recovery.earliestAt && poolRpmSleepCycles < 2) {
-        const waitSec = Math.max(3, Math.ceil((recovery.earliestAt - Date.now()) / 1000) + 1);
-        if (executionMode === 'background' || waitSec <= 15) {
+        const waitSec = Math.max(2, Math.ceil((recovery.earliestAt - Date.now()) / 1000) + 1);
+        if (executionMode === 'background' || waitSec <= 45) {
           poolRpmSleepCycles += 1;
           await updateMonitorRpmPauseNotice(waitSec);
           await throttleSleep(waitSec * 1000);

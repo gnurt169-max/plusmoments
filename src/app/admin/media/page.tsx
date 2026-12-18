@@ -297,8 +297,40 @@ export default function AdminMediaPage() {
       }
 
       setFolders(data.folders || []);
-      setRootMedia(data.rootMedia || []);
-      setAllMedia(data.media || []);
+      setRootMedia((prev) => {
+        const next: MediaItem[] = data.rootMedia || [];
+        if (prev.length !== next.length) return next;
+        const changed = next.some((img, idx) => {
+          const p = prev[idx];
+          return (
+            !p ||
+            p.id !== img.id ||
+            p.isChunked !== img.isChunked ||
+            p.chunkStatus !== img.chunkStatus ||
+            p.aestheticScore !== img.aestheticScore ||
+            p.isBestHero !== img.isBestHero ||
+            p.chunkTitle !== img.chunkTitle
+          );
+        });
+        return changed ? next : prev;
+      });
+      setAllMedia((prev) => {
+        const next: MediaItem[] = data.media || [];
+        if (prev.length !== next.length) return next;
+        const changed = next.some((img, idx) => {
+          const p = prev[idx];
+          return (
+            !p ||
+            p.id !== img.id ||
+            p.isChunked !== img.isChunked ||
+            p.chunkStatus !== img.chunkStatus ||
+            p.aestheticScore !== img.aestheticScore ||
+            p.isBestHero !== img.isBestHero ||
+            p.chunkTitle !== img.chunkTitle
+          );
+        });
+        return changed ? next : prev;
+      });
       setStats(data.stats || null);
     } catch (err: any) {
       if (!silent) {
@@ -333,8 +365,11 @@ export default function AdminMediaPage() {
               if (!prev) return true;
               return (
                 prev.id !== img.id ||
+                prev.isChunked !== img.isChunked ||
                 prev.chunkStatus !== img.chunkStatus ||
                 prev.chunkTitle !== img.chunkTitle ||
+                prev.aestheticScore !== img.aestheticScore ||
+                prev.isBestHero !== img.isBestHero ||
                 prev.aiStatus !== img.aiStatus ||
                 prev.url !== img.url
               );
@@ -1540,6 +1575,23 @@ export default function AdminMediaPage() {
     }
   }, [showToast, onRefreshMediaList]);
 
+  const [isPausedLiveRefresh, setIsPausedLiveRefresh] = useState(false);
+
+  // Global library-wide chunking stats for the top live progress bar
+  const globalMediaChunkStats = useMemo(() => {
+    const source = allMedia.length > 0 ? allMedia : displayImages;
+    const total = source.length;
+    let chunked = 0;
+    for (const m of source) {
+      if (Boolean(m.isChunked) || m.chunkStatus === 'CHUNKED' || Boolean(m.chunkTitle) || m.aiStatus === 'DONE') {
+        chunked += 1;
+      }
+    }
+    const notChunked = Math.max(0, total - chunked);
+    const percent = total > 0 ? Math.round((chunked / total) * 100) : 100;
+    return { total, chunked, notChunked, percent };
+  }, [allMedia, displayImages]);
+
   useEffect(() => {
     if (autoBackfillTriggeredRef.current) return;
     if (loading || isStartingAi || aiJob?.status === 'RUNNING') return;
@@ -1548,6 +1600,48 @@ export default function AdminMediaPage() {
       handleBackfillAllLegacyChunks(true);
     }
   }, [loading, isStartingAi, aiJob?.status, chunkCounts.notChunked, handleBackfillAllLegacyChunks]);
+
+  // Smooth 4-second in-place auto-polling while MEDIA_CHUNK job is running or unchunked photos remain.
+  // Automatically stops as soon as 100% of photos in the library are chunked and no job is running.
+  useEffect(() => {
+    const hasWorkRemaining =
+      aiJob?.status === 'RUNNING' || globalMediaChunkStats.notChunked > 0;
+    if (loading || isPausedLiveRefresh || !hasWorkRemaining) return;
+
+    const interval = setInterval(async () => {
+      try {
+        onRefreshMediaListRef.current(true);
+        const statusRes = await fetch('/api/admin/media/ai-chunk-jobs/status', {
+          cache: 'no-store',
+        });
+        if (statusRes.ok) {
+          const statusData = await statusRes.json();
+          if (statusData?.job) {
+            setAiJob(statusData.job);
+          }
+        }
+      } catch {
+        // Silent background refresh
+      }
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [loading, isPausedLiveRefresh, aiJob?.status, globalMediaChunkStats.notChunked]);
+
+  const handlePauseChunkJob = useCallback(async () => {
+    try {
+      await fetch('/api/admin/media/ai-chunk-jobs/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: aiJob?.jobId }),
+      });
+      setIsPausedLiveRefresh(true);
+      showToast('Đã tạm dừng tiến trình phân tích ảnh.');
+      onRefreshMediaList(true);
+    } catch {
+      showToast('Không thể tạm dừng tiến trình lúc này.');
+    }
+  }, [aiJob?.jobId, showToast, onRefreshMediaList]);
 
   const handleBulkConvertChunks = useCallback(async () => {
     const unchunkedItems = displayImages
@@ -1891,6 +1985,99 @@ export default function AdminMediaPage() {
           </button>
         </div>
       </div>
+
+      {/* LIVE MEDIA CHUNK PROGRESS BAR (AUTO-POLLING IN-PLACE EVERY 4S) */}
+      {!loading && globalMediaChunkStats.total > 0 && (
+        <div className="bg-white rounded-2xl border border-stone-200/90 p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                  aiJob?.status === 'RUNNING'
+                    ? 'bg-amber-50 border-amber-300 text-amber-800'
+                    : globalMediaChunkStats.notChunked === 0
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-stone-100 border-stone-200 text-stone-700'
+                }`}
+              >
+                {aiJob?.status === 'RUNNING' ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#A68256]" />
+                ) : globalMediaChunkStats.notChunked === 0 ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <Aperture className="w-4 h-4 text-[#A68256]" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#161412]">
+                  <span>Tiến Trình Phân Tích &amp; Lập Chỉ Mục Kho Media</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#FAF7F2] text-[#8C6D46] border border-[#E5DDD0]">
+                    {globalMediaChunkStats.percent}%
+                  </span>
+                  {aiJob?.status === 'RUNNING' && !isPausedLiveRefresh && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Tự động cập nhật mỗi 4s
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-stone-500 mt-0.5 truncate">
+                  Tổng <strong className="text-stone-800">{globalMediaChunkStats.total}</strong> ảnh •{' '}
+                  <strong className="text-emerald-700">{globalMediaChunkStats.chunked} Đã Chunk</strong> •{' '}
+                  <strong className={globalMediaChunkStats.notChunked > 0 ? 'text-amber-700' : 'text-stone-600'}>
+                    {globalMediaChunkStats.notChunked} Chưa Chunk
+                  </strong>
+                  {aiJob?.status === 'RUNNING' && aiJob.currentFileName && (
+                    <>
+                      {' '}• Đang xử lý: <span className="font-mono text-[#8C6D46]">{aiJob.currentFileName}</span>
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {aiJob?.status === 'RUNNING' ? (
+                <button
+                  type="button"
+                  onClick={handlePauseChunkJob}
+                  className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Pause className="w-3 h-3" />
+                  <span>Tạm dừng</span>
+                </button>
+              ) : globalMediaChunkStats.notChunked > 0 ? (
+                <button
+                  type="button"
+                  disabled={isStartingAi}
+                  onClick={() => {
+                    setIsPausedLiveRefresh(false);
+                    handleBackfillAllLegacyChunks(false);
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#161412] hover:bg-[#A68256] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  <Play className="w-3 h-3" />
+                  <span>Chạy tiếp ({globalMediaChunkStats.notChunked} ảnh)</span>
+                </button>
+              ) : (
+                <span className="text-[11px] font-medium text-emerald-700">
+                  Đã hoàn tất 100%
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="w-full h-2 rounded-full bg-stone-100 overflow-hidden border border-stone-200/70">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                globalMediaChunkStats.notChunked === 0
+                  ? 'bg-emerald-500'
+                  : 'bg-gradient-to-r from-[#A68256] to-[#D4AF37]'
+              }`}
+              style={{ width: `${Math.max(2, Math.min(100, globalMediaChunkStats.percent))}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* ERROR BANNER */}
       {errorMessage && (
