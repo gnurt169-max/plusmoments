@@ -33,3 +33,32 @@ yarn-error.log*
 # OS Files
 .DS_Store
 *.pem
+
+# Documents & Heavy Media
+*.docx
+*.doc
+*.pdf
+*.mp4
+*.mov
+*.avi
+*.mkv
+
+# AI Agents, Skills, Prompts & Rules (Never push to Git)
+*skill*.md
+*SKILL*.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.agent/
+.agents/
+.antigravity/
+.cursor/
+.cursorrules
+.clinerules
+.windsurfrules
+.claude/
+.gemini/
+.ai/
+skills/
+prompts/
+
