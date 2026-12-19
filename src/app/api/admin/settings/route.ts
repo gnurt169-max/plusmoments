@@ -40,6 +40,7 @@ export async function GET() {
       if (settings.geminiApiKey) settings.geminiApiKey = '••••••••••••••••';
       if (settings.googleDriveApiKey) settings.googleDriveApiKey = '••••••••••••••••';
       if (settings.pineconeApiKey) settings.pineconeApiKey = '••••••••••••••••';
+      if (settings.turnstileSecretKey) settings.turnstileSecretKey = '••••••••••••••••';
     }
 
     return NextResponse.json({ success: true, settings, currentUserRole: authCheck.session.role });
@@ -184,6 +185,8 @@ export async function PUT(request: Request) {
       'footerWorkingHours',
       'footerCopyrightText',
       'footerPolicyLinks',
+      'turnstileSiteKey',
+      'turnstileSecretKey',
       'zaloUrl',
     ];
 
@@ -277,16 +280,26 @@ export async function PUT(request: Request) {
       'googleDriveApiKey',
       'isMaintenanceMode',
       'maintenanceNotice',
+      'turnstileSiteKey',
+      'turnstileSecretKey',
     ];
 
     if (authCheck.session.role !== AdminRole.SUPER_ADMIN) {
       for (const field of superAdminOnlyFields) {
         delete updateData[field];
       }
-    } else if (typeof updateData.geminiApiKey === 'string') {
-      const cleanedKeys = parseGeminiApiKeys(updateData.geminiApiKey);
-      updateData.geminiApiKey = cleanedKeys.join('\n');
-      resetApiKeyPool();
+    } else {
+      if (typeof updateData.geminiApiKey === 'string') {
+        const cleanedKeys = parseGeminiApiKeys(updateData.geminiApiKey);
+        updateData.geminiApiKey = cleanedKeys.join('\n');
+        resetApiKeyPool();
+      }
+      if (typeof updateData.turnstileSiteKey === 'string') {
+        updateData.turnstileSiteKey = updateData.turnstileSiteKey.trim();
+      }
+      if (typeof updateData.turnstileSecretKey === 'string') {
+        updateData.turnstileSecretKey = updateData.turnstileSecretKey.trim();
+      }
     }
 
     const updated = await prisma.systemSetting.upsert({

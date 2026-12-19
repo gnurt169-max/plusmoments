@@ -6,12 +6,46 @@ import {
   setCustomerSessionCookie,
 } from '@/lib/customer-auth';
 import { isValidEmailAddress } from '@/lib/mail';
+import { verifyHumanVerification } from '@/lib/bot-verification';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
+    const clientIp = getClientIp(request);
     const body = await request.json();
+
+    // 1. Server-side Human Verification (Honeypot + Cloudflare Turnstile / Signed HMAC Challenge)
+    const humanCheck = await verifyHumanVerification(
+      request,
+      {
+        captchaToken: body.captchaToken,
+        challengeToken: body.challengeToken,
+        website_url: body.website_url,
+        honeypot: body.honeypot,
+      },
+      'Vui lòng xác nhận bạn không phải là người máy trước khi đăng ký.'
+    );
+    if (!humanCheck.ok) {
+      return NextResponse.json(
+        { success: false, error: humanCheck.error },
+        { status: humanCheck.status || 400 }
+      );
+    }
+
+    // 2. IP-based rate limit (max 10 registrations / 15 minutes)
+    const rl = checkRateLimit(`customer-register:${clientIp}`, 10, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Bạn đã thao tác quá nhanh. Vui lòng thử lại sau ít phút.',
+        },
+        { status: 429 }
+      );
+    }
+
     const fullName = String(body.fullName || '').trim();
     const email = String(body.email || '').trim().toLowerCase();
     const phone = String(body.phone || '').replace(/[^0-9+]/g, '').trim();

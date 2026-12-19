@@ -208,6 +208,10 @@ model SystemSetting {
   // Dynamic Pricing Page FAQs
   pricingFaqs             Json?    // Array: [{ id: "...", question: "...", answer: "...", order: 1 }]
 
+  // Anti-Bot / Human Verification (Cloudflare Turnstile — optional, falls back to built-in signed challenge)
+  turnstileSiteKey        String?  @default("")
+  turnstileSecretKey      String?  @default("")
+
   updatedAt               DateTime @updatedAt
   createdAt               DateTime @default(now())
 }

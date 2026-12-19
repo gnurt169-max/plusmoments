@@ -9,7 +9,6 @@ import {
   Clock,
   CheckCircle2,
   XCircle,
-  Sparkles,
   Loader2,
   Save,
   ExternalLink,
@@ -20,6 +19,9 @@ import {
 } from 'lucide-react';
 import { DELIVERY_STATUS_STEPS } from '@/lib/shipping';
 import { useWishlist } from '@/context/WishlistContext';
+import HumanVerification, {
+  type HumanVerificationPayload,
+} from '@/components/auth/HumanVerification';
 
 interface CustomerProfile {
   id: string;
@@ -83,6 +85,14 @@ export default function CustomerAccountPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [botResetKey, setBotResetKey] = useState(0);
+  const [humanCheck, setHumanCheck] = useState<HumanVerificationPayload>({
+    verified: false,
+    mode: 'builtin',
+    captchaToken: '',
+    challengeToken: '',
+    website_url: '',
+  });
 
   const loadAccount = useCallback(async () => {
     setLoading(true);
@@ -113,17 +123,32 @@ export default function CustomerAccountPage() {
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setErrorMsg('');
     setSuccessMsg('');
+
+    if (!humanCheck.verified) {
+      setErrorMsg(
+        authTab === 'login'
+          ? 'Vui lòng xác nhận bạn không phải là người máy trước khi đăng nhập.'
+          : 'Vui lòng xác nhận bạn không phải là người máy trước khi đăng ký.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       const endpoint =
         authTab === 'login' ? '/api/customer/login' : '/api/customer/register';
+      const botPayload = {
+        captchaToken: humanCheck.captchaToken,
+        challengeToken: humanCheck.challengeToken,
+        website_url: humanCheck.website_url,
+      };
       const payload =
         authTab === 'login'
-          ? { email, password }
-          : { fullName, email, phone, password, weddingDate };
+          ? { email, password, ...botPayload }
+          : { fullName, email, phone, password, weddingDate, ...botPayload };
 
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -132,10 +157,12 @@ export default function CustomerAccountPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        setBotResetKey((k) => k + 1);
         throw new Error(data.error || 'Xác thực thất bại.');
       }
 
       setPassword('');
+      setBotResetKey((k) => k + 1);
       await loadAccount();
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi kết nối máy chủ.');
@@ -189,7 +216,6 @@ export default function CustomerAccountPage() {
       <div className="max-w-4xl mx-auto space-y-8">
         <header className="text-center space-y-2">
           <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-[#A68256] font-medium">
-            <Sparkles className="w-3.5 h-3.5" />
             <span>PLUSMOMENTS CLIENT PORTAL</span>
           </span>
           <h1 className="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917]">
@@ -205,6 +231,7 @@ export default function CustomerAccountPage() {
                 onClick={() => {
                   setAuthTab('login');
                   setErrorMsg('');
+                  setBotResetKey((k) => k + 1);
                 }}
                 className={`py-2 rounded-full text-xs uppercase tracking-wider font-medium cursor-pointer transition-colors ${
                   authTab === 'login'
@@ -219,6 +246,7 @@ export default function CustomerAccountPage() {
                 onClick={() => {
                   setAuthTab('register');
                   setErrorMsg('');
+                  setBotResetKey((k) => k + 1);
                 }}
                 className={`py-2 rounded-full text-xs uppercase tracking-wider font-medium cursor-pointer transition-colors ${
                   authTab === 'register'
@@ -312,10 +340,15 @@ export default function CustomerAccountPage() {
                 </div>
               )}
 
+              <HumanVerification
+                resetKey={botResetKey}
+                onChange={setHumanCheck}
+              />
+
               <button
                 type="submit"
-                disabled={submitting}
-                className="w-full py-3 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                disabled={submitting || !humanCheck.verified}
+                className="w-full py-3 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {submitting
                   ? 'Đang xử lý...'

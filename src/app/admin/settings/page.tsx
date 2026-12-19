@@ -32,6 +32,7 @@ import {
   Compass,
   Wrench,
   ShieldAlert,
+  ShieldCheck,
   Lock,
   CreditCard,
   Mail,
@@ -299,6 +300,10 @@ export default function AdminSettingsPage() {
     pineconeIndexHost: '',
     pineconeNamespace: 'plusmoments-media',
 
+    // Anti-Bot Human Verification (Cloudflare Turnstile — optional)
+    turnstileSiteKey: '',
+    turnstileSecretKey: '',
+
     // Maintenance Mode (Super Admin Only)
     isMaintenanceMode: false,
     maintenanceNotice: 'PlusMoments đang tiến hành nâng cấp hệ thống định kỳ. Chúng tôi sẽ trở lại trong ít phút.',
@@ -470,6 +475,9 @@ export default function AdminSettingsPage() {
             pineconeApiKey: s.pineconeApiKey || '',
             pineconeIndexHost: s.pineconeIndexHost || '',
             pineconeNamespace: s.pineconeNamespace || 'plusmoments-media',
+
+            turnstileSiteKey: s.turnstileSiteKey || '',
+            turnstileSecretKey: s.turnstileSecretKey || '',
 
             isMaintenanceMode: Boolean(s.isMaintenanceMode),
             maintenanceNotice:
@@ -4445,6 +4453,65 @@ export default function AdminSettingsPage() {
           <div className="space-y-6">
             {/* SUPER-ADMIN EXCLUSIVE: DATA SNAPSHOT SYNC (PRODUCTION <-> LOCALHOST) */}
             {currentUserRole === 'SUPER_ADMIN' && <DatabaseSnapshotSyncCard />}
+
+            {currentUserRole === 'SUPER_ADMIN' && (
+              <div className="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 shadow-xs space-y-5">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="p-2 rounded-xl bg-[#FAF7F2] text-[#A68256] border border-[#E6DFD5]">
+                      <ShieldCheck className="w-5 h-5" />
+                    </span>
+                    <h2 className="text-lg font-serif font-medium text-stone-900">
+                      Xác Thực Chống Bot — Cloudflare Turnstile (Tùy Chọn)
+                    </h2>
+                  </div>
+                  <p className="text-xs text-stone-500 font-light leading-relaxed">
+                    Để trống sẽ tự động dùng bộ xác thực chống bot nội bộ của PlusMoments (HMAC-SHA256 + Honeypot). Khi chạy trên localhost, hệ thống cũng tự động dùng chế độ nội bộ để không làm gián đoạn quá trình kiểm thử.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                      TURNSTILE_SITE_KEY
+                    </label>
+                    <input
+                      type="text"
+                      name="pm_turnstile_site_key"
+                      autoComplete="off"
+                      value={formData.turnstileSiteKey}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          turnstileSiteKey: e.target.value,
+                        }))
+                      }
+                      placeholder="0x4AAAAAAA..."
+                      className="w-full px-3.5 py-2.5 text-xs font-mono bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                      TURNSTILE_SECRET_KEY
+                    </label>
+                    <input
+                      type="password"
+                      name="pm_turnstile_secret_key"
+                      autoComplete="new-password"
+                      value={formData.turnstileSecretKey}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          turnstileSecretKey: e.target.value,
+                        }))
+                      }
+                      placeholder="0x4AAAAAAA..."
+                      className="w-full px-3.5 py-2.5 text-xs font-mono bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* ONE-CLICK JSON DATABASE BACKUP CARD */}
             <div className="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 shadow-xs">
