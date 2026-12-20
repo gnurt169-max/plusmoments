@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight, Aperture } from 'lucide-react';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import {
   extractPackageHighlights,
@@ -26,7 +26,7 @@ function normalizeFeatureKey(str: string): string {
   return str
     .toLowerCase()
     .trim()
-    .replace(/^[-•*✦✓✔▪▸►]+\s*/, '')
+    .replace(/^[-•*\u2726✓✔▪▸►]+\s*/, '')
     .replace(/[.,;:\s]+$/g, '')
     .replace(/\s+/g, ' ');
 }
@@ -34,10 +34,10 @@ function normalizeFeatureKey(str: string): string {
 function getColumnBadge(pkg: PricingPackageData, idx: number) {
   const upper = (pkg.name || '').toUpperCase();
   if (upper.includes('LUXURY') || (idx === 3 && !upper.includes('PREMIUM'))) {
-    return { isLuxury: true, isPremium: false, label: '✦ SIGNATURE' };
+    return { isLuxury: true, isPremium: false, label: 'SIGNATURE' };
   }
   if (upper.includes('PREMIUM') || idx >= 4) {
-    return { isLuxury: false, isPremium: true, label: '✦ HAUTE COUTURE' };
+    return { isLuxury: false, isPremium: true, label: 'HAUTE COUTURE' };
   }
   return { isLuxury: false, isPremium: false, label: null };
 }
@@ -73,7 +73,7 @@ export function FullComparisonMatrix({
 
       const add = (raw: string) => {
         if (!raw || typeof raw !== 'string') return;
-        const cleaned = raw.trim().replace(/^[-•*✦✓✔▪▸►]+\s*/, '');
+        const cleaned = raw.trim().replace(/^[-•*\u2726✓✔▪▸►]+\s*/, '');
         const norm = normalizeFeatureKey(cleaned);
         if (cleaned && norm && !normSet.has(norm)) {
           normSet.add(norm);
@@ -166,7 +166,7 @@ export function FullComparisonMatrix({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 sm:p-6 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-            <Sparkles className="w-3.5 h-3.5" />
+            <Aperture className="w-3.5 h-3.5" />
             <span>Đối Chiếu Toàn Diện {packages.length} Gói</span>
           </div>
           <p className="text-xs sm:text-sm text-[#57534E] font-light">
@@ -275,7 +275,7 @@ export function FullComparisonMatrix({
                           aria-hidden="true"
                           className="text-[#A68256] text-[10px] mt-1 shrink-0"
                         >
-                          ✦
+                          PM
                         </span>
                         <span>{row.title}</span>
                       </div>
@@ -297,7 +297,7 @@ export function FullComparisonMatrix({
                           {included ? (
                             isUpgradeHere ? (
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EFE7DB] border border-[#A68256]/45 text-[#8C6D46] text-[10px] font-semibold whitespace-nowrap">
-                                ✦ Nâng cấp
+                                Nâng cấp
                               </span>
                             ) : (
                               <span
@@ -416,7 +416,7 @@ export function FullComparisonMatrix({
                   className="rounded-xl overflow-hidden border border-[#A68256]/22 bg-[#FDFBF7]"
                 >
                   <div className="px-3.5 py-2.5 bg-[#F3EDE4]/75 text-xs text-[#1C1917] font-medium flex items-start gap-2">
-                    <span className="text-[#A68256] text-[10px] mt-0.5">✦</span>
+                    
                     <span>{row.title}</span>
                   </div>
                   <div className="grid grid-cols-2 divide-x divide-[#A68256]/15 text-[11px]">
@@ -429,7 +429,7 @@ export function FullComparisonMatrix({
                     </div>
                     <div className="py-2.5 px-2 text-center bg-[#F7F0E4]/55">
                       {hasB ? (
-                        <span className="text-[#8C6D46] font-semibold">✦ Bao gồm</span>
+                        <span className="text-[#8C6D46] font-semibold">Bao gồm</span>
                       ) : (
                         <span className="text-[#A8A29E]">— Chưa gồm</span>
                       )}

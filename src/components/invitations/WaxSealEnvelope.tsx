@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, X } from 'lucide-react';
+import { Aperture, X } from 'lucide-react';
 import { LUXURY_EASE } from '@/lib/motion-tokens';
 import type { FineArtPalette } from '@/lib/invitations/templates';
 
@@ -41,7 +41,7 @@ export function WaxSealEnvelope({
   const monogram =
     groomInitial || brideInitial
       ? `${groomInitial}${groomInitial && brideInitial ? ' & ' : ''}${brideInitial}`
-      : '✦';
+      : '';
 
   const displayGuest = guestName?.trim() ? guestName.trim() : 'Quý Khách';
 
@@ -209,7 +209,7 @@ export function WaxSealEnvelope({
                 className="w-5 h-px my-0.5 opacity-45"
                 style={{ backgroundColor: palette.waxSealInk }}
               />
-              <Sparkles
+              <Aperture
                 className="w-2.5 h-2.5 opacity-75"
                 style={{ color: palette.waxSealInk }}
               />
@@ -291,7 +291,7 @@ export function WaxSealEnvelope({
                 border: `1px solid ${palette.border}`,
               }}
             >
-              <Sparkles className="w-3 h-3" />
+              <Aperture className="w-3 h-3" />
               <span>Chạm dấu sáp để mở thiệp</span>
             </span>
           </div>

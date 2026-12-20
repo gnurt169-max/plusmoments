@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { KeyRound, Sparkles, X, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
+import { KeyRound, Aperture, X, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 
 interface CustomerPinModalProps {
   isOpen: boolean;

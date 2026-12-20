@@ -9,7 +9,7 @@ import {
   ChevronRight,
   ZoomIn,
   ZoomOut,
-  Sparkles,
+  Aperture,
 } from 'lucide-react';
 import { LUXURY_EASE } from '@/lib/motion-tokens';
 
@@ -209,7 +209,7 @@ export function CouturePackageLightbox({
               />
 
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#A68256]/18 border border-[#A68256]/45 text-[#E5C99B] text-[10px] sm:text-[11px] uppercase tracking-[0.18em] font-medium truncate max-w-[160px] sm:max-w-xs">
-                <span aria-hidden="true">✦</span>
+                
                 <span className="font-serif tracking-[0.14em] truncate">
                   GÓI {cleanPackageName.toUpperCase()}
                 </span>
@@ -252,8 +252,8 @@ export function CouturePackageLightbox({
                   }}
                   className="luxury-cta-shimmer min-h-[40px] px-3.5 sm:px-4 py-2 rounded-full bg-[#A68256] hover:bg-[#8E6D45] border border-[#E5C99B]/50 text-[#FAF7F2] text-[10px] sm:text-[11px] uppercase tracking-[0.15em] font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-lg"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#FAF7F2] shrink-0 hidden sm:inline" />
-                  <span>Tư Vấn Gói Này ✦</span>
+                  <Aperture className="w-3.5 h-3.5 text-[#FAF7F2] shrink-0 hidden sm:inline" />
+                  <span>Tư Vấn Gói Này</span>
                 </button>
               )}
 

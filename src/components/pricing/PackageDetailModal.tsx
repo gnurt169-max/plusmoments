@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useId, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Sparkles,
+  Aperture,
   Maximize2,
   Loader2,
   ArrowRight,
@@ -278,7 +278,7 @@ export function PackageDetailModal({
     [mediaItems]
   );
 
-  // Focus consultation form inside PackageDetailModal when user clicks "Tư Vấn Gói Này ✦" in Lightbox
+  // Focus consultation form inside PackageDetailModal when user clicks "Tư Vấn Gói Này" in Lightbox
   const handleLightboxConsult = useCallback(() => {
     setIsLightboxOpen(false);
     setTimeout(() => {
@@ -463,7 +463,7 @@ export function PackageDetailModal({
                   </>
                 ) : (
                   <div className="w-full h-full flex items-center justify-center bg-stone-100 text-stone-400">
-                    <Sparkles className="w-8 h-8 text-stone-300" />
+                    <Aperture className="w-8 h-8 text-stone-300" />
                   </div>
                 )}
               </div>
@@ -570,7 +570,7 @@ export function PackageDetailModal({
                 <div className="pt-2 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-xs font-semibold tracking-wider uppercase text-[#7A6243]">
-                      <Sparkles className="w-4 h-4 text-[#C5A880] shrink-0" />
+                      <Aperture className="w-4 h-4 text-[#C5A880] shrink-0" />
                       <span>ALBUM THỰC TẾ & CẨM NANG THAM KHẢO:</span>
                     </div>
                     <span className="text-[11px] text-stone-500 font-light">
@@ -708,7 +708,7 @@ export function PackageDetailModal({
             {coreHighlightsList.length > 0 && (
               <div className="p-4 rounded-2xl bg-[#FAF6EE] border border-amber-300/60 shadow-2xs space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-semibold tracking-wider uppercase text-amber-900">
-                  <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                  <Aperture className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>ĐIỂM NHẤN CỐT LÕI TRỌN GÓI:</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -855,7 +855,7 @@ export function PackageDetailModal({
             <div className="pt-2 border-t border-stone-200">
               <div className="flex items-center justify-between mb-3">
                 <p className="font-serif text-sm font-medium text-charcoal-900 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-700" />
+                  <Aperture className="w-4 h-4 text-amber-700" />
                   <span>Đăng Ký Tư Vấn &amp; Đặt Lịch Chụp:</span>
                 </p>
                 <span className="text-[11px] text-amber-800 font-medium bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
@@ -1018,7 +1018,7 @@ export function PackageDetailModal({
                         </>
                       ) : (
                         <>
-                          <Sparkles className="w-4 h-4 text-amber-300" />
+                          <Aperture className="w-4 h-4 text-amber-300" />
                           <span>GỬI YÊU CẦU TƯ VẤN GÓI NÀY</span>
                           <ArrowRight className="w-4 h-4 text-amber-300" />
                         </>

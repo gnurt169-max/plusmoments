@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Maximize2, Heart, Sparkles } from 'lucide-react';
+import { Maximize2, Heart, Aperture } from 'lucide-react';
 import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import type { GalleryMediaItem } from '@/components/albums/AlbumMasonryGallery';
 
@@ -328,7 +328,7 @@ export function AlbumLookbookGallery({
             transition={{ duration: 0.3, ease: LUXURY_EASE }}
             className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[#1C1917]/95 border border-[#C5A070]/40 text-[#FAF7F2] text-xs tracking-wide backdrop-blur-md flex items-center gap-2 pointer-events-none"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#D4B996]" />
+            <Aperture className="w-3.5 h-3.5 text-[#D4B996]" />
             <span>{toastMessage}</span>
           </motion.div>
         )}
@@ -337,7 +337,7 @@ export function AlbumLookbookGallery({
       {/* Quiet Luxury Lookbook Filter & Status Strip */}
       <div className="max-w-5xl mx-auto mb-8 md:mb-12 flex flex-wrap items-center justify-between gap-4 border-b border-[#A68256]/20 pb-4">
         <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#78716C]">
-          <span className="text-[#A68256]">✦</span>
+          
           <span>Lookbook Exhibition</span>
           <span className="text-[#A68256]/40">•</span>
           <span className="font-mono text-[#1C1917]">

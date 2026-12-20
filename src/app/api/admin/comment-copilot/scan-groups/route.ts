@@ -119,7 +119,7 @@ export async function POST(request: Request) {
 
     const message =
       foundLeadsCount > 0
-        ? `✦ Đã quét ${targetSources.length} Group${hasCookie ? ' (bằng phiên đọc Group)' : ''}, phát hiện ${foundLeadsCount} bài đăng tiềm năng mới và soạn sẵn bình luận duyệt tay!`
+        ? `Đã quét ${targetSources.length} Group${hasCookie ? ' (bằng phiên đọc Group)' : ''}, phát hiện ${foundLeadsCount} bài đăng tiềm năng mới và soạn sẵn bình luận duyệt tay!`
         : anyCookieExpired
           ? 'Phiên Cookie đọc Group đã hết hạn, vui lòng cập nhật lại Cookie mới hoặc dùng nút Bookmarklet trên trình duyệt.'
           : privateGroupNames.length > 0

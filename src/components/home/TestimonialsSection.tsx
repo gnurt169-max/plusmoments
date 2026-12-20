@@ -37,7 +37,7 @@ export function TestimonialsSection({
       <div className="text-center max-w-2xl mx-auto space-y-3.5 mb-14 sm:mb-16">
         <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
           <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-          <span>✦ Thư Tình &amp; Hồi Ức</span>
+          <span>Thư Tình &amp; Hồi Ức</span>
           <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
         </div>
         <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-normal leading-[1.12] text-[#1C1917]">

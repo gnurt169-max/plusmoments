@@ -17,7 +17,7 @@ import {
   Loader2,
   AlertTriangle,
   Receipt,
-  Sparkles,
+  Aperture,
 } from 'lucide-react';
 
 interface SelectedAddonItem {
@@ -347,7 +347,7 @@ export default function CheckoutPage({
 
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold tracking-wider uppercase">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Aperture className="w-3.5 h-3.5" />
               <span>Giao Dịch Đã Khớp Tự Động</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-serif font-light text-white tracking-wide">
@@ -497,7 +497,7 @@ export default function CheckoutPage({
                 <div className="mt-4 p-3.5 rounded-2xl bg-stone-950/70 border border-amber-500/20 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                      <Aperture className="w-3.5 h-3.5 text-amber-400" />
                       Chi Tiết Dự Toán Gói Chụp
                     </span>
                     {order.totalEstimatedPrice && order.amount < order.totalEstimatedPrice && (
@@ -668,7 +668,7 @@ export default function CheckoutPage({
             <div className="p-4 rounded-2xl bg-stone-950/90 border border-[#C5A880]/35 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] uppercase font-mono tracking-wider text-[#C5A880] font-semibold">
-                  ✦ Cổng Thanh Toán Sandbox ({order.paymentMethod || 'VNPAY_SANDBOX'})
+                  Cổng Thanh Toán Sandbox ({order.paymentMethod || 'VNPAY_SANDBOX'})
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-300">
                   HMAC-SHA256

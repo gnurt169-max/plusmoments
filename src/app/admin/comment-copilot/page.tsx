@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
-  Sparkles,
+  Aperture,
   MessageSquarePlus,
   ExternalLink,
   Copy,
@@ -203,7 +203,7 @@ export default function AdminCommentCopilotPage() {
           );
           if (newlyArrived.length > 0 && prevKnown.size > 0) {
             showToast(
-              `✦ Có ${newlyArrived.length} bài đăng mới vừa từ Facebook Group đổ về!`
+              `Có ${newlyArrived.length} bài đăng mới vừa từ Facebook Group đổ về!`
             );
           }
         }
@@ -413,7 +413,7 @@ export default function AdminCommentCopilotPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error);
-      showToast(data.message || '✦ AI đã phân tích bài trong Group kín và soạn bình luận!');
+      showToast(data.message || 'AI đã phân tích bài trong Group kín và soạn bình luận!');
       setPrivatePostUrl('');
       setPrivatePostText('');
       setShowPrivateGroupHelper(false);
@@ -478,7 +478,7 @@ export default function AdminCommentCopilotPage() {
           )
         );
       }
-      showToast(data.message || '✦ Đã viết lại câu bình luận theo góc tiếp cận mới!');
+      showToast(data.message || 'Đã viết lại câu bình luận theo góc tiếp cận mới!');
     } catch (err: any) {
       alert(err?.message || 'Lỗi khi viết lại câu trả lời.');
     } finally {
@@ -589,7 +589,7 @@ export default function AdminCommentCopilotPage() {
       {/* Toast */}
       {toastMsg && (
         <div className="fixed bottom-6 right-6 z-50 max-w-md px-4 py-3 rounded-2xl bg-[#1C1917] text-[#FAF7F2] border border-[#A68256]/40 shadow-xl text-xs sm:text-sm flex items-center gap-2.5">
-          <Sparkles className="w-4 h-4 text-[#D4B996] shrink-0" />
+          <Aperture className="w-4 h-4 text-[#D4B996] shrink-0" />
           <span>{toastMsg}</span>
         </div>
       )}
@@ -598,7 +598,7 @@ export default function AdminCommentCopilotPage() {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#A68256]/25 pb-5">
         <div className="space-y-1">
           <p className="text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-semibold">
-            ✦ AI SOCIAL COMMENT COPILOT
+            AI SOCIAL COMMENT COPILOT
           </p>
           <h1 className="font-serif text-2xl sm:text-3xl text-[#1C1917] font-normal">
             Quét Bài Đăng Group &amp; Kéo Khách Về Website
@@ -902,7 +902,7 @@ export default function AdminCommentCopilotPage() {
                       <span>Đang quét {sources.length} Group...</span>
                     </>
                   ) : (
-                    <span>✦ Quét Bài Đăng Mới Từ Tất Cả Group</span>
+                    <span>Quét Bài Đăng Mới Từ Tất Cả Group</span>
                   )}
                 </button>
               )}
@@ -1037,7 +1037,7 @@ export default function AdminCommentCopilotPage() {
                       {analyzingPrivatePost ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <span>✦ Phân Tích Bài Này &amp; Đẩy Sang Phải</span>
+                        <span>Phân Tích Bài Này &amp; Đẩy Sang Phải</span>
                       )}
                     </button>
                   </form>
@@ -1154,7 +1154,7 @@ export default function AdminCommentCopilotPage() {
                 </p>
                 <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
                   Thêm link các Facebook Group cưới hỏi ở cột trái rồi bấm{' '}
-                  <strong className="text-[#1C1917]">✦ Quét Bài Đăng Mới Từ Tất Cả Group</strong> để hệ thống thu thập bài đăng tìm ekip của dâu rể và soạn sẵn bình luận duyệt tay.
+                  <strong className="text-[#1C1917]">Quét Bài Đăng Mới Từ Tất Cả Group</strong> để hệ thống thu thập bài đăng tìm ekip của dâu rể và soạn sẵn bình luận duyệt tay.
                 </p>
               </div>
             ) : (
@@ -1179,7 +1179,7 @@ export default function AdminCommentCopilotPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             {isBrandNew && (
                               <span className="px-2 py-0.5 rounded-full bg-[#1C1917] text-[#D4B996] text-[10px] font-bold uppercase tracking-wider animate-pulse">
-                                ✦ MỚI VỪA ĐĂNG
+                                MỚI VỪA ĐĂNG
                               </span>
                             )}
                             <span className="font-semibold text-sm text-[#1C1917]">

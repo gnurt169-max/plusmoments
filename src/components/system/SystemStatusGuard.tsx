@@ -238,7 +238,7 @@ export function SystemStatusGuard() {
               animation: 'pmBreathe 2.4s ease-in-out infinite',
             }}
           >
-            ✦
+            PM
           </span>
         </div>
 

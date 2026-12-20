@@ -15,7 +15,7 @@ import {
   Loader2,
   Globe,
   StopCircle,
-  Sparkles,
+  Aperture,
   Check,
   Settings,
 } from 'lucide-react';
@@ -369,7 +369,7 @@ export default function AdminSeoIndexAuditorPage() {
       {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium shadow-xl border border-stone-700 flex items-center gap-2 max-w-md">
-          <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <Aperture className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span>{toast}</span>
         </div>
       )}

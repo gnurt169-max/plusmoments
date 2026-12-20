@@ -9,7 +9,7 @@ import { ImageGalleryJsonLd, BreadcrumbJsonLd } from '@/components/seo/JsonLdSch
 import { toAbsoluteUrl } from '@/lib/utils';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
 import { ScrollCue } from '@/components/ui/ScrollCue';
-import { Sparkles, ArrowRight } from 'lucide-react';
+import { Aperture, ArrowRight } from 'lucide-react';
 
 const ConsultationForm = dynamic(
   () => import('@/components/home/ConsultationForm').then((mod) => mod.ConsultationForm),
@@ -103,7 +103,7 @@ export default async function BoSuuTapPage() {
       <EditorialReveal className="text-center max-w-3xl mx-auto space-y-4">
         <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
           <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-          <span>✦ Portfolio &amp; Lookbook</span>
+          <span>Portfolio &amp; Lookbook</span>
           <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
         </div>
 
@@ -133,7 +133,7 @@ export default async function BoSuuTapPage() {
           <div className="max-w-2xl mx-auto text-center space-y-3.5 mb-8">
             <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Đồng Hành Cùng Bạn</span>
+              <span>Đồng Hành Cùng Bạn</span>
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
             </div>
             <h2 className="font-serif text-3xl sm:text-4xl font-normal leading-[1.12] text-[#1C1917]">

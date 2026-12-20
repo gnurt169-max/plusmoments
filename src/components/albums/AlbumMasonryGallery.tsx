@@ -8,7 +8,7 @@ import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import {
   Maximize2,
   Heart,
-  Sparkles,
+  Aperture,
   Columns,
   Grid3X3,
   Layers,
@@ -208,7 +208,7 @@ export function AlbumMasonryGallery({
           onClick={() => handleOpenLightbox(0)}
           className="w-full py-3 px-4 rounded-2xl bg-charcoal-900 text-amber-200 text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 shadow-luxury active:scale-95 transition-all cursor-pointer"
         >
-          <Sparkles className="w-4 h-4 text-amber-300" />
+          <Aperture className="w-4 h-4 text-amber-300" />
           <span>Vuốt Xem Toàn Màn Hình (Story/Carousel)</span>
         </button>
       </div>
@@ -265,7 +265,7 @@ export function AlbumMasonryGallery({
           {viewFilter === 'all' && portraitItems.length > 0 && (
             <div className="flex items-center justify-between border-b border-stone-200/80 pb-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-luxury-600" />
+                <Aperture className="w-4 h-4 text-luxury-600" />
                 <h3 className="font-serif text-lg sm:text-xl font-light text-charcoal-900">
                   Góc Máy Toàn Cảnh & Điện Ảnh
                 </h3>
@@ -303,7 +303,7 @@ export function AlbumMasonryGallery({
           {viewFilter === 'all' && landscapeItems.length > 0 && (
             <div className="flex items-center justify-between border-b border-stone-200/80 pb-3 pt-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-luxury-600" />
+                <Aperture className="w-4 h-4 text-luxury-600" />
                 <h3 className="font-serif text-lg sm:text-xl font-light text-charcoal-900">
                   Chân Dung Nghệ Thuật & Cảm Xúc
                 </h3>

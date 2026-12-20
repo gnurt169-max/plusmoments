@@ -16,7 +16,7 @@ import {
   Clock,
   Award,
   Ticket,
-  Sparkles,
+  Aperture,
   BookOpen,
   Share2,
 } from 'lucide-react';
@@ -370,7 +370,7 @@ export default async function AdminDashboardPage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#D4B996] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Aperture className="w-3.5 h-3.5" />
               <span>INNOVATION &amp; AI OMNICHANNEL AUTOMATION</span>
             </p>
             <h2 className="font-serif text-xl font-normal mt-0.5">

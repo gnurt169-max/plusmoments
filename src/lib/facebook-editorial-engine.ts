@@ -95,8 +95,8 @@ export function isCorruptedFirstComment(text?: string | null): boolean {
   if (/\(\d{1,3}\)\s*\S+|\b\d{1,3}\)\s+[a-zA-ZÀ-ỹ]/u.test(trimmed)) {
     return true;
   }
-  // Extract the lead paragraph before the "✦ Xem trọn" / "✦ Đọc trọn" footer
-  const leadPart = trimmed.split(/\n\s*✦/)[0]?.trim() || trimmed;
+  // Extract the lead paragraph before the "Xem trọn" / "Đọc trọn" footer
+  const leadPart = trimmed.split(/\n\s*/)[0]?.trim() || trimmed;
   if (leadPart.length < 25) return true;
   // Lead must end with proper sentence punctuation (not cut off mid-word)
   if (!/[.!?…]$/.test(leadPart)) {
@@ -120,14 +120,14 @@ export function assembleFacebookFirstComment(params: {
     .replace(/zalo\s*tư\s*vấn[^.\n]*/gi, '')
     .replace(/\(\d{1,3}\)\s*/g, '')
     .replace(/\b\d{1,3}\)\s*/g, '')
-    .replace(/^["'“”✦✨📖\s]+|["'“”\s]+$/g, '')
+    .replace(/^["'“”\u2726\u2728📖\s]+|["'“”\s]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
   const ctaLine =
     params.type === 'blog'
-      ? `✦ Đọc trọn bài hướng dẫn chi tiết tại: ${cleanUrl}`
-      : `✦ Xem trọn bộ hình ảnh & chi tiết tại: ${cleanUrl}`;
+      ? `Đọc trọn bài hướng dẫn chi tiết tại: ${cleanUrl}`
+      : `Xem trọn bộ hình ảnh & chi tiết tại: ${cleanUrl}`;
 
   return `${cleanLead}\n\n${ctaLine}\nZalo tư vấn concept riêng: ${hotline}`;
 }

@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { isOptimizedUploadWebp } from '@/lib/image-utils';
 import {
   CheckCircle2,
-  Sparkles,
+  Aperture,
   Phone,
   MessageCircle,
   Copy,
@@ -181,7 +181,7 @@ export function ThankYouClientView({
         {/* Title & Subtitle */}
         <div className="space-y-3 max-w-2xl mx-auto">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-champagne/50 text-luxury-800 text-[11px] uppercase tracking-widest font-semibold">
-            <Sparkles className="w-3 h-3 text-luxury-600" />
+            <Aperture className="w-3 h-3 text-luxury-600" />
             <span>Xác Nhận Đặt Lịch Tư Vấn Thành Công</span>
           </div>
 

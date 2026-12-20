@@ -660,7 +660,7 @@ export async function startAiChunkJob(params: {
                 const pineconeTag = isPineconeUpserted ? ' [🌲 Pinecone]' : '';
                 const heroTag = isBestHero ? ' ★ HERO' : '';
                 newJob.logs = [
-                  `[${new Date().toLocaleTimeString('vi-VN')}] ✨ (${currentItemIdx + 1}/${newJob.total}): "${file.name}" → [${chunkName}] • ${aestheticScore}đ${heroTag}${pineconeTag}`,
+                  `[${new Date().toLocaleTimeString('vi-VN')}] (${currentItemIdx + 1}/${newJob.total}): "${file.name}" → [${chunkName}] • ${aestheticScore}đ${heroTag}${pineconeTag}`,
                   ...newJob.logs.slice(0, 39),
                 ];
               } else {

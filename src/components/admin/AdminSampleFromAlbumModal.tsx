@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Search, Sparkles, Loader2, Image as ImageIcon, Check } from 'lucide-react';
+import { X, Search, Aperture, Loader2, Image as ImageIcon, Check } from 'lucide-react';
 import { INVITATION_TEMPLATES, type FineArtThemeId } from '@/lib/invitations/templates';
 
 interface AlbumOption {
@@ -114,7 +114,7 @@ export function AdminSampleFromAlbumModal({
         <div className="px-6 py-4 bg-[#FAF8F5] border-b border-stone-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#8C6D46]/12 text-[#8C6D46] flex items-center justify-center">
-              <Sparkles className="w-4 h-4" />
+              <Aperture className="w-4 h-4" />
             </div>
             <div>
               <h3 className="font-serif text-lg font-medium text-stone-900">
@@ -287,7 +287,7 @@ export function AdminSampleFromAlbumModal({
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5" />
+                <Aperture className="w-3.5 h-3.5" />
                 <span>Tạo Thiệp Mẫu Ngay</span>
               </>
             )}

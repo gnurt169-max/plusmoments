@@ -141,7 +141,7 @@ export function VerticalFloatingContact() {
           onClick={() => setIsConsultModalOpen(true)}
           className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 rounded-full bg-[#A68256] active:bg-[#8E6D45] text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-semibold transition-colors cursor-pointer"
         >
-          <span>Tư Vấn ✦</span>
+          <span>Tư Vấn</span>
         </button>
       </div>
     </aside>

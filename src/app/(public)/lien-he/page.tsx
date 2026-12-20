@@ -171,7 +171,7 @@ export default async function ContactPage() {
     <div className="pt-28 sm:pt-32 pb-24 max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 space-y-14">
       <EditorialReveal className="text-center max-w-2xl mx-auto space-y-3">
         <p className="text-[11px] uppercase tracking-[0.24em] text-[#A68256] font-medium">
-          ✦ GHÉ THĂM STUDIO &amp; ĐẶT LỊCH EKIP
+          GHÉ THĂM STUDIO &amp; ĐẶT LỊCH EKIP
         </p>
         <h1 className="font-serif text-4xl sm:text-5xl font-normal text-[#1C1917] leading-[1.15]">
           Liên Hệ &amp; <em className="italic text-[#A68256]">Đặt Lịch Hẹn</em>

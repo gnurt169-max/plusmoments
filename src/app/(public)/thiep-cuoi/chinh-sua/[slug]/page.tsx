@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  Sparkles,
+  Aperture,
   Camera,
   Upload,
   Calendar,
@@ -1454,8 +1454,8 @@ export default function EditWeddingInvitationPage() {
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer"
                   title="Kích hoạt lại animation trượt Chú Rể và Cô Dâu"
                 >
-                  <Sparkles className="w-3 h-3 text-[#D4AF37]" />
-                  <span>✨ Thử hiệu ứng cuộn</span>
+                  <Aperture className="w-3 h-3 text-[#D4AF37]" />
+                  <span>Thử hiệu ứng cuộn</span>
                 </button>
               </div>
             </div>
@@ -1504,7 +1504,7 @@ export default function EditWeddingInvitationPage() {
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-800 text-stone-200 text-[11px] cursor-pointer"
               >
-                <span>✨ Thử hiệu ứng cuộn</span>
+                <span>Thử hiệu ứng cuộn</span>
               </button>
             </div>
             <button

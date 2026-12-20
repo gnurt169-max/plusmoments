@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Search, FolderOpen, Check, Loader2, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { X, Search, FolderOpen, Check, Loader2, Image as ImageIcon, Aperture } from 'lucide-react';
 
 interface AlbumMediaSummary {
   id: string;
@@ -322,7 +322,7 @@ export function AdminAlbumPhotoPickerModal({
                 onClick={handleConfirm}
                 className="h-9 px-5 rounded-lg bg-[#8C6D46] hover:bg-[#725735] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Aperture className="w-3.5 h-3.5" />
                 <span>Thêm {selectedUrls.length} Ảnh Vào Thiệp</span>
               </button>
             )}

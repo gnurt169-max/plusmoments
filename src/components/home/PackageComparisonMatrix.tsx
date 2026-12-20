@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Sparkles, ChevronDown, ArrowRight } from 'lucide-react';
+import { Aperture, ChevronDown, ArrowRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LUXURY_EASE } from '@/lib/motion-tokens';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
@@ -37,7 +37,7 @@ function normalizeFeature(str: string): string {
   return str
     .toLowerCase()
     .trim()
-    .replace(/^[-•*✦✓✔▪▸►]+\s*/, '')
+    .replace(/^[-•*\u2726✓✔▪▸►]+\s*/, '')
     .replace(/[.,;:\s]+$/g, '')
     .replace(/\s+/g, ' ');
 }
@@ -61,7 +61,7 @@ function getColumnHighlightMeta(
   if (upperName.includes('LUXURY')) {
     return {
       isHighlighted: true,
-      badgeText: '✦ SIGNATURE',
+      badgeText: 'SIGNATURE',
       tierType: 'signature',
     };
   }
@@ -70,7 +70,7 @@ function getColumnHighlightMeta(
   if (pkg.isFeatured) {
     return {
       isHighlighted: true,
-      badgeText: '✦ SIGNATURE',
+      badgeText: 'SIGNATURE',
       tierType: 'signature',
     };
   }
@@ -86,7 +86,7 @@ function getColumnHighlightMeta(
   if (pkg.isPopular) {
     return {
       isHighlighted: true,
-      badgeText: '✦ PHỔ BIẾN',
+      badgeText: 'PHỔ BIẾN',
       tierType: 'popular',
     };
   }
@@ -153,7 +153,7 @@ export function PackageComparisonMatrix({
 
       const add = (raw: string) => {
         if (!raw || typeof raw !== 'string') return;
-        const cleaned = raw.trim().replace(/^[-•*✦✓✔▪▸►]+\s*/, '');
+        const cleaned = raw.trim().replace(/^[-•*\u2726✓✔▪▸►]+\s*/, '');
         const norm = normalizeFeature(cleaned);
         if (cleaned && norm && !normSet.has(norm)) {
           normSet.add(norm);
@@ -207,7 +207,7 @@ export function PackageComparisonMatrix({
     // 1) Nhóm theo bậc gói xuất hiện đầu tiên tăng dần (TIER 01 -> TIER 02 -> TIER 03 -> TIER 04 -> TIER 05)
     //    => Các quyền lợi nền tảng từ CLASSIC luôn ở đầu bảng; tiếp theo là quyền lợi mở rộng từ BASIC, DELUXE, LUXURY, PREMIUM
     // 2) Trong cùng một bậc khởi đầu: sắp xếp độ phủ (count) từ cao xuống thấp
-    //    => Các quyền lợi phủ rộng sang tất cả gói cao hơn đứng trên cùng, tạo hình bậc thang kim cương ✦ phủ dày dần về bên phải
+    //    => Các quyền lợi phủ rộng sang tất cả gói cao hơn đứng trên cùng, tạo hình bậc thang kim cương phủ dày dần về bên phải
     // 3) Cùng độ phủ: ưu tiên quyền lợi vươn tới gói cao hơn (lastPackageIdx giảm dần)
     return Array.from(featureMap.values()).sort((a, b) => {
       if (a.firstPackageIdx !== b.firstPackageIdx) {
@@ -271,11 +271,11 @@ export function PackageComparisonMatrix({
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-full bg-[#A68256]/15 text-[#A68256] border border-[#A68256]/25 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4 text-[#A68256]" />
+              <Aperture className="w-4 h-4 text-[#A68256]" />
             </div>
             <div className="min-w-0">
               <span className="text-[10px] tracking-[0.22em] uppercase font-semibold text-[#A68256] block">
-                ✦ ĐỐI CHIẾU MINH BẠCH
+                ĐỐI CHIẾU MINH BẠCH
               </span>
               <h3 className="font-serif text-base sm:text-lg lg:text-xl text-[#1C1917] font-normal leading-snug">
                 So Sánh Nhanh Quyền Lợi Giữa {packages.length} Gói Dịch Vụ
@@ -376,7 +376,7 @@ export function PackageComparisonMatrix({
                     {/* Tiêu đề quyền lợi trải rộng 100% chiều ngang */}
                     <div className="text-xs font-medium text-[#1C1917] bg-[#F6F2EB] px-3 py-2 rounded-t-lg border border-[#EAE3D9] flex items-start gap-2 leading-relaxed">
                       <span className="text-[#A68256] font-bold shrink-0 mt-0.5 text-[11px]">
-                        ✦
+                        PM
                       </span>
                       <span>{feat.title}</span>
                     </div>
@@ -391,7 +391,7 @@ export function PackageComparisonMatrix({
                       >
                         {hasA ? (
                           <span className="font-semibold text-[#8C6D46]">
-                            ✦ Có bao gồm
+                            Có bao gồm
                           </span>
                         ) : (
                           <span className="font-normal text-[#A8A29E]">
@@ -408,7 +408,7 @@ export function PackageComparisonMatrix({
                       >
                         {hasB ? (
                           <span className="font-semibold text-[#8C6D46]">
-                            ✦ Có bao gồm
+                            Có bao gồm
                           </span>
                         ) : (
                           <span className="font-normal text-[#A8A29E]">
@@ -507,13 +507,13 @@ export function PackageComparisonMatrix({
                       <td className="p-3.5 lg:px-5 text-[#1C1917] font-medium text-xs lg:text-[13px] leading-snug">
                         <div className="flex items-start gap-2">
                           <span className="text-[#A68256] text-xs font-bold shrink-0 mt-0.5 select-none">
-                            ✦
+                            PM
                           </span>
                           <span>{feat.title}</span>
                         </div>
                       </td>
 
-                      {/* Package Columns: ✦ if matched, — if not */}
+                      {/* Package Columns: if matched, — if not */}
                       {packages.map((pkg, colIdx) => {
                         const hasFeature = checkPackageHasFeature(pkg.id, feat.normalizedKey);
                         const meta = getColumnHighlightMeta(pkg, colIdx, packages.length);
@@ -537,7 +537,7 @@ export function PackageComparisonMatrix({
                                   aria-label="Nâng cấp mới tại gói này"
                                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F3EDE4] border border-[#A68256]/40 text-[#8C6D46] text-[10px] font-semibold tracking-wide whitespace-nowrap"
                                 >
-                                  <span>✦ Nâng cấp</span>
+                                  <span>Nâng cấp</span>
                                 </span>
                               ) : (
                                 <span

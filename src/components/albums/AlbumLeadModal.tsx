@@ -240,7 +240,7 @@ export function AlbumLeadModal({
               <div className="absolute inset-0 bg-gradient-to-t from-[#1C1917]/85 via-[#1C1917]/30 to-transparent" />
               <div className="absolute bottom-3 left-5 right-14">
                 <p className="text-[10px] uppercase tracking-[0.22em] text-[#D4B996] font-medium">
-                  ✦ CURATED LOOKBOOK
+                  CURATED LOOKBOOK
                 </p>
                 <p className="font-serif text-lg text-[#FAF7F2] font-normal leading-snug line-clamp-1 mt-0.5">
                   {albumTitle}
@@ -258,7 +258,7 @@ export function AlbumLeadModal({
               <div className="absolute inset-0 bg-gradient-to-t from-[#1C1917]/88 via-[#1C1917]/30 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 p-7 space-y-2.5">
                 <p className="text-[10px] uppercase tracking-[0.24em] text-[#D4B996] font-medium">
-                  ✦ CURATED LOOKBOOK
+                  CURATED LOOKBOOK
                 </p>
                 <h4 className="font-serif text-2xl font-normal text-[#FAF7F2] leading-snug">
                   {albumTitle}
@@ -284,7 +284,7 @@ export function AlbumLeadModal({
                   </div>
                   <div className="space-y-2">
                     <p className="text-[10px] uppercase tracking-[0.24em] text-[#A68256] font-semibold">
-                      ✦ PLUSMOMENTS CONCIERGE
+                      PLUSMOMENTS CONCIERGE
                     </p>
                     <h3 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917]">
                       Cảm Ơn Hai Bạn Đã Chia Sẻ
@@ -327,7 +327,7 @@ export function AlbumLeadModal({
                   {/* Header */}
                   <motion.div variants={formItemVariants} className="space-y-2 pr-8 md:pr-6">
                     <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-                      ✦ BẠN VỪA KHÁM PHÁ TRỌN VẸN BỘ SƯU TẬP
+                      BẠN VỪA KHÁM PHÁ TRỌN VẸN BỘ SƯU TẬP
                     </p>
                     <h3
                       id="album-lead-modal-title"
@@ -497,7 +497,7 @@ export function AlbumLeadModal({
                           </>
                         ) : (
                           <>
-                            <span>✦ NHẬN TƯ VẤN CONCEPT &amp; LỊCH TRÌNH RIÊNG</span>
+                            <span>NHẬN TƯ VẤN CONCEPT &amp; LỊCH TRÌNH RIÊNG</span>
                             <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
                           </>
                         )}

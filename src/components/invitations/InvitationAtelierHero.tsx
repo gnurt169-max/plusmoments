@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Sparkles,
+  Aperture,
   ArrowDown,
   ArrowRight,
   KeyRound,
@@ -88,7 +88,7 @@ export function InvitationAtelierHero({
             <div className="lg:col-span-7 space-y-6 lg:pr-4">
               <div className="inline-flex items-center gap-2.5 text-[11px] sm:text-xs font-sans uppercase tracking-[0.22em] font-medium text-[#A68256]">
                 <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-                <span>✦ ĐẶC QUYỀN THIỆP CƯỚI ĐIỆN TỬ BESPOKE • PLUSMOMENTS</span>
+                <span>ĐẶC QUYỀN THIỆP CƯỚI ĐIỆN TỬ BESPOKE • PLUSMOMENTS</span>
               </div>
 
               <h1 className="font-serif font-normal text-4xl md:text-5xl lg:text-6xl leading-[1.12] tracking-tight text-[#1C1917]">
@@ -108,7 +108,7 @@ export function InvitationAtelierHero({
                   href="/thiep-cuoi/tao-moi"
                   className="group relative overflow-hidden inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs sm:text-[13px] uppercase tracking-[0.16em] font-medium transition-all duration-300 shadow-[0_12px_30px_rgba(166,130,86,0.28)]"
                 >
-                  <Sparkles className="w-4 h-4 text-[#F7E7C8] shrink-0" aria-hidden="true" />
+                  <Aperture className="w-4 h-4 text-[#F7E7C8] shrink-0" aria-hidden="true" />
                   <span>Tự Thiết Kế Thiệp Ngay (Miễn Phí)</span>
                 </Link>
 
@@ -142,9 +142,9 @@ export function InvitationAtelierHero({
 
               {/* Quiet Luxury Trust Micro-Bar */}
               <div className="pt-4 border-t border-[#A68256]/20 flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] uppercase tracking-[0.16em] text-[#8C8275]">
-                <span>✦ 4 Chất Liệu Giấy Mỹ Thuật</span>
-                <span>✦ Cá Nhân Hóa Tên Khách (?to=)</span>
-                <span>✦ Miễn Phí Khởi Tạo</span>
+                <span>4 Chất Liệu Giấy Mỹ Thuật</span>
+                <span>Cá Nhân Hóa Tên Khách (?to=)</span>
+                <span>Miễn Phí Khởi Tạo</span>
               </div>
             </div>
 
@@ -325,7 +325,7 @@ export function InvitationAtelierHero({
                                 color: palette.isDark ? '#1C1917' : '#FAF7F2',
                               }}
                             >
-                              <span>✦ Chạm Mở Con Dấu Sáp</span>
+                              <span>Chạm Mở Con Dấu Sáp</span>
                             </button>
                           </motion.div>
                         ) : (

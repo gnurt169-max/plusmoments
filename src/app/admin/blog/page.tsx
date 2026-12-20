@@ -12,7 +12,7 @@ import {
   FolderDown,
   ArrowUp,
   ArrowDown,
-  Sparkles,
+  Aperture,
   Copy,
   Image as ImageIcon,
   Bot,
@@ -294,7 +294,7 @@ export default function AdminBlogPage() {
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Không thể cập nhật nhịp xuất bản SEO.');
       }
-      showToast('✦ Đã cập nhật nhịp xuất bản SEO & cấu hình Google Index!');
+      showToast('Đã cập nhật nhịp xuất bản SEO & cấu hình Google Index!');
       fetchBlogAutopilot();
     } catch (err: any) {
       alert(err?.message || 'Lỗi cập nhật cấu hình Auto-Blog.');
@@ -623,7 +623,7 @@ export default function AdminBlogPage() {
           };
           return { ...prev, postImages: next };
         });
-        showToast(`✨ Đã tạo Alt Text & Caption chuẩn SEO cho ảnh #${idx + 1}!`);
+        showToast(`Đã tạo Alt Text & Caption chuẩn SEO cho ảnh #${idx + 1}!`);
       } else {
         alert(data.message || 'Không thể tạo Alt Text.');
       }
@@ -667,7 +667,7 @@ export default function AdminBlogPage() {
             };
           }),
         }));
-        showToast(`✨ Đã tự động tạo Alt Text & Caption chuẩn SEO cho toàn bộ ${formData.postImages.length} ảnh!`);
+        showToast(`Đã tự động tạo Alt Text & Caption chuẩn SEO cho toàn bộ ${formData.postImages.length} ảnh!`);
       } else {
         alert(data.message || 'Không thể tạo Alt Text hàng loạt.');
       }
@@ -705,7 +705,7 @@ export default function AdminBlogPage() {
           summary: data.data.excerpt || prev.summary,
           content: data.data.content || prev.content,
         }));
-        showToast('✨ AI đã tự động phác thảo tóm tắt và nội dung bài viết theo ngữ cảnh thực tế của bộ ảnh!');
+        showToast('AI đã tự động phác thảo tóm tắt và nội dung bài viết theo ngữ cảnh thực tế của bộ ảnh!');
       } else {
         alert(data.message || 'Lỗi khi gọi AI soạn thảo bài viết.');
       }
@@ -873,7 +873,7 @@ export default function AdminBlogPage() {
           metaTitle: resData.metaTitle || prev.metaTitle,
           metaDescription: resData.metaDescription || prev.metaDescription,
         }));
-        showToast('✨ Gemini AI đã tạo thẻ SEO Meta Title & Description chuẩn Google!');
+        showToast('Gemini AI đã tạo thẻ SEO Meta Title & Description chuẩn Google!');
       }
     } catch (err: any) {
       alert(err.message || 'Không thể kết nối Gemini AI.');
@@ -1008,7 +1008,7 @@ export default function AdminBlogPage() {
                         : 'bg-stone-400'
                     }`}
                   />
-                  <span>✦ Nhịp Xuất Bản SEO &amp; Trạng Thái Google Index</span>
+                  <span>Nhịp Xuất Bản SEO &amp; Trạng Thái Google Index</span>
                 </span>
 
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white text-[#1C1917] border border-[#A68256]/35">
@@ -1071,7 +1071,7 @@ export default function AdminBlogPage() {
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-3.5 h-3.5" />
+                    <Aperture className="w-3.5 h-3.5" />
                     <span>Nâng Cấp Bài Ngắn</span>
                   </>
                 )}
@@ -1474,7 +1474,7 @@ export default function AdminBlogPage() {
                                   {upgradingPostId === post.id ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
                                   ) : (
-                                    <Sparkles className="w-3 h-3" />
+                                    <Aperture className="w-3 h-3" />
                                   )}
                                   <span>Nâng Cấp SEO</span>
                                 </button>
@@ -1676,7 +1676,7 @@ export default function AdminBlogPage() {
             </select>
             {formData.packageId && (
               <div className="flex items-center gap-2 pt-1 text-xs text-amber-900 bg-white/90 p-2.5 rounded-xl border border-amber-200/60 shadow-2xs">
-                <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                <Aperture className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>
                   Đã liên kết:{' '}
                   <strong>
@@ -1782,7 +1782,7 @@ export default function AdminBlogPage() {
                   disabled={isAIGenerating || !formData.title.trim()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#2E2824] hover:bg-[#1A1614] text-white text-xs font-medium rounded-lg transition disabled:opacity-50 cursor-pointer shadow-2xs"
                 >
-                  <span>✨</span>
+                  
                   <span>{isAIGenerating ? 'AI đang soạn thảo...' : 'AI Hỗ Trợ Viết Bài'}</span>
                 </button>
                 <button
@@ -1841,8 +1841,8 @@ export default function AdminBlogPage() {
                       title="AI tự động phân tích và điền toàn bộ Alt Text chuẩn SEO cho tất cả ảnh"
                       className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                      <span>{isGeneratingAllAlt ? 'AI đang tạo Alt Text...' : '✨ Tạo Toàn Bộ Alt Text'}</span>
+                      <Aperture className="w-3.5 h-3.5 text-amber-600" />
+                      <span>{isGeneratingAllAlt ? 'AI đang tạo Alt Text...' : 'Tạo Toàn Bộ Alt Text'}</span>
                     </button>
 
                     <button
@@ -1931,7 +1931,7 @@ export default function AdminBlogPage() {
                               className="inline-flex items-center gap-1 text-[10px] text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded transition disabled:opacity-50 cursor-pointer font-medium"
                               title="AI tự động phân tích và tạo Alt Text chuẩn SEO cho ảnh này"
                             >
-                              <span>✨</span>
+                              
                               <span>{generatingAltIdx === idx ? 'Đang tạo...' : 'AI Tạo Alt Text'}</span>
                             </button>
                             <span className="text-[10px] text-stone-400">Google Image & AI SEO</span>
@@ -2036,7 +2036,7 @@ export default function AdminBlogPage() {
                 ) : (
                   <Bot className="w-3 h-3 text-luxury-400" />
                 )}
-                <span>{generatingSEO ? 'Đang tạo SEO...' : '✨ AI Viết Thẻ SEO'}</span>
+                <span>{generatingSEO ? 'Đang tạo SEO...' : 'AI Viết Thẻ SEO'}</span>
               </button>
             </div>
 

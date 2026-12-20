@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Sparkles, CheckCircle2, Tag } from 'lucide-react';
+import { Aperture, CheckCircle2, Tag } from 'lucide-react';
 import { formatVND } from '@/lib/utils';
 
 export interface SideRailPackage {
@@ -120,7 +120,7 @@ export function AlbumLeftRail({
                 href="#consultation-section"
                 className="w-full h-9 rounded-xl bg-amber-900 hover:bg-amber-950 text-white text-[11px] font-semibold tracking-wider uppercase flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
               >
-                <Sparkles className="w-3 h-3 text-amber-200" />
+                <Aperture className="w-3 h-3 text-amber-200" />
                 <span>Tư Vấn Gói Này</span>
               </a>
             </div>

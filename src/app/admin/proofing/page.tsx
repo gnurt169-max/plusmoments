@@ -19,7 +19,7 @@ import {
   RotateCcw,
   CheckCircle2,
   Clock,
-  Sparkles,
+  Aperture,
   Loader2,
   X,
   Send,
@@ -264,7 +264,7 @@ export default function AdminProofingPage() {
         throw new Error(data.error || 'Lỗi khi tạo dự án.');
       }
 
-      showToast(`✨ Đã tạo dự án trả ảnh cho ${createForm.coupleName} thành công!`);
+      showToast(`Đã tạo dự án trả ảnh cho ${createForm.coupleName} thành công!`);
       setIsCreateOpen(false);
       fetchGalleries();
     } catch (err: any) {
@@ -488,7 +488,7 @@ export default function AdminProofingPage() {
     const text = `PlusMoments Studio xin gửi tới hai bạn ${item.coupleName} cổng xem & chọn ảnh cưới riêng tư:
 🔗 Đường dẫn mở nhanh: ${proofingUrl}
 🔑 Mã PIN: ${item.pinCode}
-✨ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${item.maxPhotobook} ảnh In Photobook. Chúc hai bạn xem ảnh thật nhiều cảm xúc!`;
+Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${item.maxPhotobook} ảnh In Photobook. Chúc hai bạn xem ảnh thật nhiều cảm xúc!`;
 
     navigator.clipboard.writeText(text);
     setCopiedId(item.id);
@@ -524,7 +524,7 @@ export default function AdminProofingPage() {
 
     const sections = [
       `=== DANH SÁCH CHỌN ẢNH: ${item.coupleName} ===`,
-      `\n✦ FILE CHỈNH ẢNH / RETOUCH (${retouchFiles.length}):\n${retouchFiles.join(', ') || '(Chưa chọn)'}`,
+      `\nFILE CHỈNH ẢNH / RETOUCH (${retouchFiles.length}):\n${retouchFiles.join(', ') || '(Chưa chọn)'}`,
       `\n📖 FILE IN PHOTOBOOK (${photobookFiles.length}):\n${photobookFiles.join(', ') || '(Chưa chọn)'}`,
       `\n✎ GHI CHÚ RETOUCH CHI TIẾT (${retouchLines.length}):\n${retouchLines.join('\n') || '(Không có ghi chú)'}`,
     ];
@@ -589,7 +589,7 @@ export default function AdminProofingPage() {
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-[100] px-4 py-3 bg-stone-900 text-amber-300 text-xs rounded-xl shadow-2xl border border-amber-500/30 flex items-center gap-2 animate-bounce">
-          <Sparkles className="w-4 h-4 text-amber-400" />
+          <Aperture className="w-4 h-4 text-amber-400" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -738,7 +738,7 @@ export default function AdminProofingPage() {
                       <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
                         <div className="flex items-center justify-between text-[11px] text-stone-600">
                           <span className="flex items-center gap-1 font-medium text-stone-800">
-                            <Sparkles className="w-3 h-3 text-[#A68256]" />
+                            <Aperture className="w-3 h-3 text-[#A68256]" />
                             <span>Chỉnh Ảnh:</span>
                           </span>
                           <span className="font-mono font-bold text-stone-900">

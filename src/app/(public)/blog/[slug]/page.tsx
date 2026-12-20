@@ -10,7 +10,7 @@ import { ProtectedImage } from '@/components/common/ProtectedImage';
 import { SafeImage } from '@/components/common/SafeImage';
 import { LinkedPackageCard } from '@/components/common/LinkedPackageCard';
 import { isOptimizedUploadWebp } from '@/lib/image-utils';
-import { ArrowLeft, ArrowRight, Calendar, User, Sparkles, Images } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Calendar, User, Images } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import DOMPurify from 'isomorphic-dompurify';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
@@ -20,6 +20,10 @@ import { NextStoryTeaser } from '@/components/common/NextStoryTeaser';
 import { GoogleDriveVideoList, type GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import { resolveMediaListDimensions } from '@/lib/server-image-dimensions';
 import { sanitizeEditorialCaption } from '@/lib/blog-media-selector';
+import {
+  sanitizeBlogMarkdownContent,
+  stripLeadingMarkdownHashes,
+} from '@/lib/blog-markdown';
 
 interface Props {
   params: { slug: string };
@@ -83,15 +87,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function extractTocHeadings(content: string): Array<{ id: string; text: string }> {
   if (!content) return [];
+  const normalized = sanitizeBlogMarkdownContent(content);
   const headings: Array<{ id: string; text: string }> = [];
-  const hasHtmlH2 = /<h2[\s>]/i.test(content);
+  const hasHtmlH2 = /<h2[\s>]/i.test(normalized);
   let idx = 1;
 
   if (hasHtmlH2) {
     const htmlRegex = /<h2[^>]*>([\s\S]*?)<\/h2>/gi;
     let match: RegExpExecArray | null;
-    while ((match = htmlRegex.exec(content)) !== null) {
-      const clean = match[1].replace(/<[^>]+>/g, '').trim();
+    while ((match = htmlRegex.exec(normalized)) !== null) {
+      const clean = stripLeadingMarkdownHashes(match[1].replace(/<[^>]+>/g, ''));
       if (clean) {
         headings.push({ id: `muc-${idx}`, text: clean });
         idx += 1;
@@ -100,8 +105,8 @@ function extractTocHeadings(content: string): Array<{ id: string; text: string }
   } else {
     const mdRegex = /^##\s+(.+)$/gim;
     let match: RegExpExecArray | null;
-    while ((match = mdRegex.exec(content)) !== null) {
-      const clean = match[1].replace(/\*\*|\*/g, '').trim();
+    while ((match = mdRegex.exec(normalized)) !== null) {
+      const clean = stripLeadingMarkdownHashes(match[1].replace(/\*\*|\*/g, ''));
       if (clean) {
         headings.push({ id: `muc-${idx}`, text: clean });
         idx += 1;
@@ -114,15 +119,16 @@ function extractTocHeadings(content: string): Array<{ id: string; text: string }
 
 function extractFaqItems(content: string): Array<{ question: string; answer: string }> {
   if (!content) return [];
+  const normalized = sanitizeBlogMarkdownContent(content);
   const faqs: Array<{ question: string; answer: string }> = [];
 
   // Locate FAQ section starting from "## Câu Hỏi Thường Gặp" / "## FAQ" / "<h2>...Câu Hỏi...</h2>"
-  const faqStartMatch = content.match(
+  const faqStartMatch = normalized.match(
     /(?:^##\s+[^\n]*(?:câu hỏi thường gặp|faq|giải đáp)[^\n]*$|<h2[^>]*>[^<]*(?:câu hỏi thường gặp|faq|giải đáp)[^<]*<\/h2>)/im
   );
   if (!faqStartMatch || faqStartMatch.index === undefined) return [];
 
-  const afterFaqHeader = content.slice(faqStartMatch.index + faqStartMatch[0].length);
+  const afterFaqHeader = normalized.slice(faqStartMatch.index + faqStartMatch[0].length);
   // Stop at the next H2 or horizontal rule if another section follows
   const nextSectionMatch = afterFaqHeader.match(/(?:\n##\s+|<h2[\s>])/i);
   const faqBody =
@@ -130,11 +136,13 @@ function extractFaqItems(content: string): Array<{ question: string; answer: str
       ? afterFaqHeader.slice(0, nextSectionMatch.index)
       : afterFaqHeader;
 
-  // Support Markdown ### Question + answer paragraphs
-  const mdQaRegex = /^###\s+(.+)\n+([\s\S]*?)(?=\n###\s+|\n---|$)/gm;
+  // Support Markdown ### / #### Question + answer paragraphs
+  const mdQaRegex = /^#{3,6}\s+(.+)\n+([\s\S]*?)(?=\n#{3,6}\s+|\n---|$)/gm;
   let match: RegExpExecArray | null;
   while ((match = mdQaRegex.exec(faqBody)) !== null) {
-    const question = match[1].replace(/\*\*|\*/g, '').replace(/^\d+\.\s*/, '').trim();
+    const question = stripLeadingMarkdownHashes(
+      match[1].replace(/\*\*|\*/g, '').replace(/^\d+\.\s*/, '')
+    );
     const answer = match[2]
       .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
       .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -149,9 +157,9 @@ function extractFaqItems(content: string): Array<{ question: string; answer: str
 
   // Fallback for HTML <h3>Question</h3><p>Answer</p>
   if (faqs.length === 0) {
-    const htmlQaRegex = /<h3[^>]*>([\s\S]*?)<\/h3>\s*<p[^>]*>([\s\S]*?)<\/p>/gi;
+    const htmlQaRegex = /<h[34][^>]*>([\s\S]*?)<\/h[34]>\s*<p[^>]*>([\s\S]*?)<\/p>/gi;
     while ((match = htmlQaRegex.exec(faqBody)) !== null) {
-      const question = match[1].replace(/<[^>]+>/g, '').trim();
+      const question = stripLeadingMarkdownHashes(match[1].replace(/<[^>]+>/g, ''));
       const answer = match[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
       if (question && answer.length >= 20) {
         faqs.push({ question, answer: answer.slice(0, 500) });
@@ -228,11 +236,36 @@ function convertMarkdownTablesToHtml(input: string): string {
 
 function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number }): string {
   if (!raw) return '';
-  let str = raw.trim();
+  let str = sanitizeBlogMarkdownContent(raw);
 
-  // If text does not contain HTML tags, convert markdown formatting into luxurious HTML
-  const hasHtml = /<[a-z][\s\S]*>/i.test(str);
-  if (!hasHtml) {
+  // Convert Markdown headings even if the chunk contains mixed inline HTML tags
+  const convertMarkdownHeadings = (input: string) => {
+    let out = input;
+    out = out.replace(
+      /^\s*#{4,6}\s+(.*$)/gim,
+      (_full, titleText: string) =>
+        `<h4 class="font-serif text-lg sm:text-xl font-normal text-[#1C1917] mt-6 mb-2.5 tracking-tight">${stripLeadingMarkdownHashes(titleText)}</h4>`
+    );
+    out = out.replace(
+      /^\s*###\s+(.*$)/gim,
+      (_full, titleText: string) =>
+        `<h3 class="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] mt-8 mb-3 tracking-tight">${stripLeadingMarkdownHashes(titleText)}</h3>`
+    );
+    out = out.replace(/^\s*##\s+(.*$)/gim, (_full, titleText: string) => {
+      const idx = headingCounter ? ++headingCounter.current : 1;
+      return `<h2 id="muc-${idx}" class="scroll-mt-28 font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] mt-12 mb-4 border-b border-[#A68256]/25 pb-3 tracking-tight">${stripLeadingMarkdownHashes(titleText)}</h2>`;
+    });
+    out = out.replace(
+      /^\s*#\s+(.*$)/gim,
+      (_full, titleText: string) =>
+        `<h2 class="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917] mt-10 mb-4">${stripLeadingMarkdownHashes(titleText)}</h2>`
+    );
+    return out;
+  };
+
+  // Detect block-level HTML (not stray inline tags or comparisons like "< 100")
+  const hasBlockHtml = /<(?:p|div|h[1-6]|ul|ol|table|blockquote|section|article)\b/i.test(str);
+  if (!hasBlockHtml) {
     // 1. Markdown tables (before paragraph splitting)
     str = convertMarkdownTablesToHtml(str);
 
@@ -245,19 +278,8 @@ function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number })
       '<blockquote class="not-prose my-6 pl-5 pr-5 py-4 border-l-2 border-[#A68256] bg-[#F3EDE4]/75 rounded-r-sm text-[#1C1917] italic font-serif text-base sm:text-[17px] leading-[1.8]">$1</blockquote>'
     );
 
-    // 4. Markdown headers (with anchor IDs for Table of Contents)
-    str = str.replace(
-      /^###\s+(.*$)/gim,
-      '<h3 class="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] mt-8 mb-3 tracking-tight">$1</h3>'
-    );
-    str = str.replace(/^##\s+(.*$)/gim, (_full, titleText: string) => {
-      const idx = headingCounter ? ++headingCounter.current : 1;
-      return `<h2 id="muc-${idx}" class="scroll-mt-28 font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] mt-12 mb-4 border-b border-[#A68256]/25 pb-3 tracking-tight">${titleText}</h2>`;
-    });
-    str = str.replace(
-      /^#\s+(.*$)/gim,
-      '<h2 class="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917] mt-10 mb-4">$1</h2>'
-    );
+    // 4. Markdown headers (# .. ###### with anchor IDs for Table of Contents)
+    str = convertMarkdownHeadings(str);
 
     // 5. Markdown links [text](url) -> internal/external styled anchors
     str = str.replace(
@@ -277,7 +299,8 @@ function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number })
     str = str.replace(/^\s*[-*]\s+(.*$)/gim, '<li class="my-1.5 text-[#57534E] leading-[1.8]">$1</li>');
     str = str.replace(/((?:<li.*<\/li>\s*)+)/gim, '<ul class="list-disc pl-5 my-5 space-y-1.5 text-[#57534E]">$1</ul>');
 
-    // 8. Paragraphs
+    // 8. Paragraphs (ensure heading blocks are always isolated on their own paragraph boundary)
+    str = str.replace(/(<\/h[2-4]>)\s*\n(?!\n)/gi, '$1\n\n');
     const paras = str.split(/\n\s*\n/);
     str = paras
       .map((p) => {
@@ -298,6 +321,8 @@ function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number })
       })
       .join('\n');
   } else {
+    // Also convert any stray Markdown headings embedded inside mixed HTML content
+    str = convertMarkdownHeadings(str);
     // Enhance existing HTML tags with luxurious styling classes + anchor IDs for TOC
     str = str
       .replace(/<h2([^>]*)>/gi, (_m, attrs: string) => {
@@ -305,7 +330,8 @@ function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number })
         const hasId = /\bid\s*=/i.test(attrs);
         return `<h2${hasId ? '' : ` id="muc-${idx}"`}${attrs} class="scroll-mt-28 font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] mt-12 mb-4 border-b border-[#A68256]/25 pb-3 tracking-tight">`;
       })
-      .replace(/<h3>/gi, '<h3 class="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] mt-8 mb-3 tracking-tight">')
+      .replace(/<h3([^>]*)>/gi, '<h3$1 class="font-serif text-xl sm:text-2xl font-normal text-[#1C1917] mt-8 mb-3 tracking-tight">')
+      .replace(/<h4([^>]*)>/gi, '<h4$1 class="font-serif text-lg sm:text-xl font-normal text-[#1C1917] mt-6 mb-2.5 tracking-tight">')
       .replace(/<p>/gi, '<p class="text-[#57534E] leading-[1.85] mb-5 font-light text-base sm:text-[17px]">')
       .replace(/<ul>/gi, '<ul class="list-disc pl-5 my-5 space-y-1.5 text-[#57534E]">')
       .replace(/<ol>/gi, '<ol class="list-decimal pl-5 my-5 space-y-1.5 text-[#57534E]">')
@@ -322,6 +348,9 @@ function formatHtmlOrMarkdown(raw: string, headingCounter?: { current: number })
       .replace(/<th>/gi, '<th class="px-4 py-3 bg-[#F3EDE4] font-serif text-xs sm:text-sm font-medium text-[#1C1917] border-b border-[#A68256]/30">')
       .replace(/<td>/gi, '<td class="px-4 py-3 text-xs sm:text-sm text-[#57534E] font-light border-b border-[#A68256]/15 leading-relaxed">');
   }
+
+  // Final defensive guard: strip any lingering raw "### " prefix inside rendered HTML tags
+  str = str.replace(/(<(?:h[1-6]|p|li|strong|em|span)[^>]*>)\s*#{1,6}\s+/gi, '$1');
 
   return str;
 }
@@ -813,7 +842,7 @@ export default async function BlogPostPage({ params }: Props) {
         <div className="space-y-4 text-center max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
             <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-            <span>✦ {post.category}</span>
+            <span>{post.category}</span>
             <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
           </div>
 
@@ -864,7 +893,7 @@ export default async function BlogPostPage({ params }: Props) {
                 <details open className="group">
                   <summary className="list-none cursor-pointer px-5 sm:px-6 py-4 flex items-center justify-between border-b border-[#A68256]/15 select-none">
                     <span className="text-[11px] uppercase tracking-[0.22em] font-semibold text-[#8E6D45] flex items-center gap-2">
-                      <span>✦ Mục Lục Bài Viết</span>
+                      <span>Mục Lục Bài Viết</span>
                       <span className="text-[10px] font-mono text-[#78716C] font-normal">
                         ({tocHeadings.length} phần)
                       </span>
@@ -897,7 +926,7 @@ export default async function BlogPostPage({ params }: Props) {
               <div className="not-prose my-8 space-y-4">
                 <div className="flex items-center justify-between border-b border-stone-200 pb-3">
                   <span className="text-xs uppercase tracking-widest text-[#1C1917] font-semibold flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-[#8C6D46]" />
+                    <span className="w-4 h-px bg-[#A68256]" aria-hidden="true" />
                     <span>Video Đính Kèm Trong Bài Viết</span>
                   </span>
                   <span className="text-xs font-mono text-stone-500">
@@ -1047,7 +1076,7 @@ export default async function BlogPostPage({ params }: Props) {
           <div id="linked-package-section" className="pt-8">
             <LinkedPackageCard
               packageData={post.package}
-              badgeText="✨ GÓI DỊCH VỤ ĐỀ XUẤT TRONG BÀI VIẾT"
+              badgeText="GÓI DỊCH VỤ ĐỀ XUẤT TRONG BÀI VIẾT"
             />
           </div>
         )}
@@ -1066,7 +1095,7 @@ export default async function BlogPostPage({ params }: Props) {
               <div className="flex items-end justify-between gap-4">
                 <div>
                   <span className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#A68256]">
-                    ✦ CẨM NANG CƯỚI LIÊN QUAN
+                    CẨM NANG CƯỚI LIÊN QUAN
                   </span>
                   <h2 className="font-serif text-2xl sm:text-3xl font-light text-charcoal-900 mt-1">
                     Bài Viết Liên Quan &amp; Mới Cập Nhật
@@ -1134,7 +1163,9 @@ export default async function BlogPostPage({ params }: Props) {
         {/* 4. Bottom Consultation Box */}
         <div id="consultation-section" className="pt-12 border-t border-champagne-dark/30">
           <div className="bg-white border-2 border-champagne-gold/40 rounded-3xl p-8 sm:p-10 shadow-lg text-center space-y-4">
-            <Sparkles className="w-8 h-8 text-luxury-500 mx-auto" />
+            <div className="mx-auto w-10 h-10 rounded-full border border-[#A68256]/40 bg-[#FAF7F2] text-[#A68256] font-serif text-xs tracking-[0.18em] flex items-center justify-center">
+              PM
+            </div>
             <h2 className="font-serif text-2xl font-light text-charcoal-900">
               Bạn Đang Chuẩn Bị Cho Ngày Cưới?
             </h2>

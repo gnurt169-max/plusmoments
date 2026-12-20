@@ -193,7 +193,7 @@ export async function POST(request: Request) {
 
     const message =
       result.savedCount > 0
-        ? `✦ Đã nhận ${result.receivedCount} bài & AI lọc được ${result.savedCount} bài tiềm năng mới!`
+        ? `Đã nhận ${result.receivedCount} bài & AI lọc được ${result.savedCount} bài tiềm năng mới!`
         : result.skippedDuplicates > 0
           ? `Đã kiểm tra ${result.receivedCount} bài (${result.skippedDuplicates} bài đã có trên hệ thống).`
           : `Đã nhận ${result.receivedCount} bài — chưa có bài nào có nhu cầu cưới hỏi rõ ràng (điểm ≥ 5).`;

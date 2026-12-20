@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Sparkles, CalendarCheck2 } from 'lucide-react';
+import { Aperture, CalendarCheck2 } from 'lucide-react';
 import {
   WeddingDemandCalendar,
   type CalendarConceptPhotosProp,
@@ -57,7 +57,7 @@ export function ContactCalendarSection({
         >
           <div className="space-y-2 mb-7">
             <div className="inline-flex items-center gap-1.5 text-[#A68256] text-xs uppercase tracking-[0.2em] font-semibold">
-              <Sparkles className="w-4 h-4" />
+              <Aperture className="w-4 h-4" />
               <span>Đăng Ký Tư Vấn Trực Tiếp</span>
             </div>
             <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917]">

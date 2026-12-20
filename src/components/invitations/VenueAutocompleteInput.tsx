@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MapPin, Search, Check, ExternalLink, Edit3, Sparkles, Building2, Loader2 } from 'lucide-react';
+import { MapPin, Search, Check, ExternalLink, Edit3, Aperture, Building2, Loader2 } from 'lucide-react';
 import { HcmcWeddingVenue } from '@/data/hcmc-wedding-venues';
 
 interface VenueAutocompleteInputProps {

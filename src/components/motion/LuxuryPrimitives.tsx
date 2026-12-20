@@ -265,7 +265,7 @@ export function BrandPhilosophySection({
               className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium"
             >
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Brand Manifesto</span>
+              <span>Brand Manifesto</span>
             </motion.div>
 
             <h2 className="font-serif text-3xl sm:text-4xl lg:text-[44px] font-normal leading-[1.12] tracking-tight text-[#1C1917]">
@@ -328,7 +328,7 @@ export function BrandPhilosophySection({
                   className="space-y-2.5"
                 >
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.2em] text-[#A68256] font-medium">
-                    <span>✦</span>
+                    
                     <span>{pillar.num}</span>
                   </span>
                   <h3 className="font-serif text-lg sm:text-xl font-normal leading-snug text-[#1C1917]">

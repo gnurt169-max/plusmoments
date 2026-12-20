@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ShieldCheck,
   FileText,
-  Sparkles,
+  Aperture,
   RotateCcw,
   Save,
   Loader2,
@@ -138,7 +138,7 @@ export default function AdminLegalPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#D4B996]">
-              ✦ META LIVE MODE &amp; NĐ 13/2023/NĐ-CP COMPLIANCE
+              META LIVE MODE &amp; NĐ 13/2023/NĐ-CP COMPLIANCE
             </p>
             <h1 className="font-serif text-xl sm:text-2xl font-normal mt-1">
               Quản Trị Chính Sách Quyền Riêng Tư &amp; Điều Khoản Dịch Vụ
@@ -274,9 +274,9 @@ export default function AdminLegalPage() {
               {aiRefreshing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5" />
+                <Aperture className="w-3.5 h-3.5" />
               )}
-              <span>✦ AI Cập Nhật Từ Dữ Liệu Web Mới Nhất</span>
+              <span>AI Cập Nhật Từ Dữ Liệu Web Mới Nhất</span>
             </button>
 
             <button

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Phone, Sparkles, X, ChevronUp, Gift } from 'lucide-react';
+import { Phone, Aperture, X, ChevronUp, Gift } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
 import { trackHotlineClick, trackZaloClick } from '@/lib/tracking';
 
@@ -126,7 +126,7 @@ export function MobileBottomBar() {
             <div className="flex flex-col text-left">
               <span className="text-[11px] font-semibold text-amber-200 tracking-tight leading-tight flex items-center gap-1">
                 <span>Đặt Lịch Tư Vấn</span>
-                <Sparkles className="w-2.5 h-2.5 text-amber-300" />
+                <Aperture className="w-2.5 h-2.5 text-amber-300" />
               </span>
               <span className="text-[9px] text-stone-300 font-light leading-none">
                 Tư vấn concept miễn phí

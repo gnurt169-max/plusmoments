@@ -9,7 +9,7 @@ import {
   Trash2,
   CheckCircle2,
   Loader2,
-  Sparkles,
+  Aperture,
   ExternalLink,
   Folder,
   Bot,
@@ -224,7 +224,7 @@ export default function AdminAlbumsPage() {
 
         setAiCoverReason(reason);
         setIsAiOrdered(true);
-        showToast(`✨ AI đã thẩm định ${folderImages.length} ảnh: chọn ảnh bìa đẹp nhất & tối ưu dàn trang Album!`);
+        showToast(`AI đã thẩm định ${folderImages.length} ảnh: chọn ảnh bìa đẹp nhất & tối ưu dàn trang Album!`);
       } else {
         // Fallback: load raw folder images
         setFormData((prev) => ({
@@ -490,7 +490,7 @@ export default function AdminAlbumsPage() {
         );
         showToast(
           nextFeatured
-            ? `✨ Đã đưa album "${album.title}" lên Nổi Bật Trang Chủ!`
+            ? `Đã đưa album "${album.title}" lên Nổi Bật Trang Chủ!`
             : `Đã bỏ cờ nổi bật của album "${album.title}".`
         );
       } else {
@@ -545,7 +545,7 @@ export default function AdminAlbumsPage() {
         ...prev,
         description: story || prev.description,
       }));
-      showToast('✨ Gemini AI đã tạo câu chuyện tình yêu cho album!');
+      showToast('Gemini AI đã tạo câu chuyện tình yêu cho album!');
     } catch (err: any) {
       alert(err.message || 'Không thể kết nối Gemini AI.');
     } finally {
@@ -711,7 +711,7 @@ export default function AdminAlbumsPage() {
           ? resData.verifiedKeywords.filter((v: any) => v.present).length
           : formData.seoKeywords.length;
         showToast(
-          `✨ AI đã tạo trọn bộ SEO + Bài viết 450–600 từ & Alt ảnh (đạt ${verifiedCount}/${
+          `AI đã tạo trọn bộ SEO + Bài viết 450–600 từ & Alt ảnh (đạt ${verifiedCount}/${
             resData.seoKeywords?.length || 1
           } từ khóa mục tiêu)!`
         );
@@ -1130,7 +1130,7 @@ export default function AdminAlbumsPage() {
                             : 'bg-stone-100 text-stone-500 border border-stone-200 hover:bg-stone-200 hover:text-stone-700'
                         }`}
                       >
-                        <Sparkles
+                        <Aperture
                           className={`w-3 h-3 ${album.featured ? 'text-amber-600 fill-amber-500' : 'text-stone-400'}`}
                         />
                         <span>{album.featured ? 'Nổi Bật' : 'Thường'}</span>
@@ -1303,7 +1303,7 @@ export default function AdminAlbumsPage() {
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      <Aperture className="w-3.5 h-3.5 text-amber-300" />
                       <span>⚡ AI Phân Tích Ảnh Đã Chọn</span>
                     </>
                   )}
@@ -1486,7 +1486,7 @@ export default function AdminAlbumsPage() {
             </select>
             {formData.packageId && (
               <div className="flex items-center gap-2 pt-1 text-xs text-amber-900 bg-white/90 p-2.5 rounded-xl border border-amber-200/60 shadow-2xs">
-                <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                <Aperture className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>
                   Đã liên kết:{' '}
                   <strong>
@@ -1505,10 +1505,10 @@ export default function AdminAlbumsPage() {
           <div className="space-y-2">
             {aiCoverReason && (
               <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/90 border border-amber-300/80 text-xs text-amber-950 shadow-2xs">
-                <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <Aperture className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <div className="font-semibold text-amber-900 flex items-center gap-1.5">
-                    <span>✨ AI Đề Xuất Bìa Đẹp Nhất:</span>
+                    <span>AI Đề Xuất Bìa Đẹp Nhất:</span>
                   </div>
                   <p className="text-[11px] text-stone-600 font-light leading-relaxed">
                     {aiCoverReason}
@@ -1580,7 +1580,7 @@ export default function AdminAlbumsPage() {
             {isAiOrdered && (
               <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs">
                 <div className="flex items-center gap-2 text-stone-700 font-medium">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <Aperture className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>Đã tối ưu bố cục Masonry & mạch kể chuyện ({formData.batchMediaUrls.split('\n').filter(Boolean).length} ảnh)</span>
                 </div>
                 {originalMediaUrls.length > 0 && (
@@ -1615,7 +1615,7 @@ export default function AdminAlbumsPage() {
                 className="inline-flex items-center gap-1.5 px-3 py-1 bg-stone-900 hover:bg-stone-800 text-luxury-300 hover:text-luxury-200 border border-luxury-500/40 text-[11px] font-medium rounded-lg shadow-sm transition-all disabled:opacity-50 cursor-pointer"
               >
                 {generatingAI ? <Loader2 className="w-3 h-3 animate-spin" /> : <Bot className="w-3 h-3 text-luxury-400" />}
-                <span>{generatingAI ? 'Đang viết...' : '✨ AI Tạo Câu Chuyện Tình Yêu'}</span>
+                <span>{generatingAI ? 'Đang viết...' : 'AI Tạo Câu Chuyện Tình Yêu'}</span>
               </button>
             </div>
             <textarea
@@ -1655,7 +1655,7 @@ export default function AdminAlbumsPage() {
                     <Bot className="w-3.5 h-3.5 text-luxury-400" />
                   )}
                   <span>
-                    {generatingSEO ? 'AI Đang Viết Bài SEO...' : '✨ AI Viết Bài & SEO Theo Key Hot'}
+                    {generatingSEO ? 'AI Đang Viết Bài SEO...' : 'AI Viết Bài & SEO Theo Key Hot'}
                   </span>
                 </button>
               </div>
@@ -1837,7 +1837,7 @@ export default function AdminAlbumsPage() {
                 className="w-4 h-4 text-luxury-600 accent-luxury-600 rounded cursor-pointer"
               />
               <span className="text-xs font-medium flex items-center gap-1.5">
-                <Sparkles className={`w-3.5 h-3.5 ${formData.featured ? 'text-amber-600 fill-amber-500' : 'text-stone-400'}`} />
+                <Aperture className={`w-3.5 h-3.5 ${formData.featured ? 'text-amber-600 fill-amber-500' : 'text-stone-400'}`} />
                 Đưa lên Bộ Sưu Tập Nổi Bật Trang Chủ (Featured on Homepage)
               </span>
             </label>

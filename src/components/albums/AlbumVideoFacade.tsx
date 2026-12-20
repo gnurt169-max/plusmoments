@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Play, Sparkles, Film } from 'lucide-react';
+import { Play, Aperture, Film } from 'lucide-react';
 
 interface AlbumVideoFacadeProps {
   videoUrl: string;
@@ -130,7 +130,7 @@ export function AlbumVideoFacade({
                 Thưởng Thức Phim Cưới Highlight
               </h3>
               <p className="text-xs sm:text-sm text-stone-300 font-light drop-shadow flex items-center justify-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                <Aperture className="w-3.5 h-3.5 text-amber-300" />
                 <span>Nhấp để bắt đầu phát video độ phân giải cao</span>
               </p>
             </div>

@@ -13,7 +13,7 @@ import {
   Save,
   Send,
   Plug,
-  Sparkles,
+  Aperture,
   FileText,
   ShoppingBag,
   Code2,

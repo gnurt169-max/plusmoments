@@ -9,7 +9,7 @@ import {
   Code2,
   Globe,
   PhoneCall,
-  Sparkles,
+  Aperture,
   RefreshCw,
   Eye,
   HardDrive,
@@ -798,7 +798,7 @@ export default function AdminSettingsPage() {
       const data = await res.json();
       if (data.success) {
         setGeminiTestResult(data.rawText);
-        showToast('✨ Thử nghiệm câu chuyện tình yêu bằng Gemini thành công!');
+        showToast('Thử nghiệm câu chuyện tình yêu bằng Gemini thành công!');
       } else {
         setModelsSyncError(data.error || 'Lỗi khi gọi AI thử nghiệm.');
       }
@@ -1068,7 +1068,7 @@ export default function AdminSettingsPage() {
               : 'text-stone-600 hover:text-stone-900 hover:bg-white/60'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5 text-luxury-400" />
+          <Aperture className="w-3.5 h-3.5 text-luxury-400" />
           <span>Nhận Diện & Bảng Màu</span>
         </button>
 
@@ -1216,7 +1216,7 @@ export default function AdminSettingsPage() {
               <div className="bg-white rounded-2xl border border-stone-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-6 sm:p-8 space-y-6">
                 <div className="border-b border-stone-100 pb-5">
                   <h3 className="font-serif text-lg font-medium text-stone-900 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#C5A880]" />
+                    <Aperture className="w-4 h-4 text-[#C5A880]" />
                     <span>Nhận Diện Thương Hiệu & Logo Hệ Thống</span>
                   </h3>
                   <p className="text-xs text-stone-400 font-light mt-0.5 leading-relaxed">
@@ -1632,7 +1632,7 @@ export default function AdminSettingsPage() {
                       className="px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-[11px] font-medium transition-all flex items-center gap-1.5 cursor-pointer"
                       title="Chuyển sang phong cách Luxury Noir (Nền tối huyền bí & Vàng Gold)"
                     >
-                      <span>✨ Noir Dark Gold</span>
+                      <span>Noir Dark Gold</span>
                     </button>
                   </div>
                 </div>
@@ -3795,7 +3795,7 @@ export default function AdminSettingsPage() {
             {/* Architecture Explanatory Box */}
             <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-2">
               <div className="flex items-center gap-2 text-stone-800 text-xs font-semibold uppercase tracking-wider">
-                <Sparkles className="w-3.5 h-3.5 text-luxury-600" />
+                <Aperture className="w-3.5 h-3.5 text-luxury-600" />
                 <span>Quy Trình Tối Ưu Nén WebP Tự Động</span>
               </div>
               <p className="text-xs text-stone-600 leading-relaxed font-light">
@@ -4102,7 +4102,7 @@ export default function AdminSettingsPage() {
                             {isFlashLite
                               ? '⚡ [Khuyên dùng — Free Tier cao] '
                               : is38
-                              ? '✨ [20 lượt/ngày Free Tier] '
+                              ? '[20 lượt/ngày Free Tier] '
                               : ''}
                             {m.displayName || m.id} ({m.id})
                           </option>
@@ -4129,7 +4129,7 @@ export default function AdminSettingsPage() {
                           ⚡ gemini-flash-lite-latest (Dự phòng Free Tier tự động)
                         </option>
                         <option value="gemini-3.8-flash">
-                          ✨ gemini-3.8-flash (Chất lượng suy luận cao — Giới hạn 20 lượt/ngày trên Free Tier)
+                          gemini-3.8-flash (Chất lượng suy luận cao — Giới hạn 20 lượt/ngày trên Free Tier)
                         </option>
                       </>
                     )}
@@ -4239,7 +4239,7 @@ export default function AdminSettingsPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="text-xs font-medium uppercase tracking-wider text-stone-800 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-luxury-600" />
+                      <Aperture className="w-3.5 h-3.5 text-luxury-600" />
                       <span>Thử Nghiệm Sinh Nội Dung Studio (Interactive Sandbox)</span>
                     </h4>
                     <p className="text-[11px] text-stone-400 mt-0.5">
@@ -4260,7 +4260,7 @@ export default function AdminSettingsPage() {
                       </>
                     ) : (
                       <>
-                        <Sparkles className="w-3.5 h-3.5 text-luxury-600" />
+                        <Aperture className="w-3.5 h-3.5 text-luxury-600" />
                         <span>Chạy Thử Nghiệm Prompt</span>
                       </>
                     )}
@@ -4270,7 +4270,7 @@ export default function AdminSettingsPage() {
                 {geminiTestResult && (
                   <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-2 animate-fade-in">
                     <span className="font-semibold text-stone-900 block font-serif">
-                      ✨ Kết quả sinh thử nghiệm ({formData.geminiModel}):
+                      Kết quả sinh thử nghiệm ({formData.geminiModel}):
                     </span>
                     <p className="text-stone-700 whitespace-pre-wrap leading-relaxed font-light italic">
                       "{geminiTestResult}"
@@ -4739,7 +4739,7 @@ export default function AdminSettingsPage() {
 
                 <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                   <span className="font-semibold text-stone-900 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-luxury-600" />
+                    <Aperture className="w-4 h-4 text-luxury-600" />
                     <span>Cơ Chế An Toàn</span>
                   </span>
                   <p className="text-[11px] text-stone-500 font-mono">Prisma Upsert Logic</p>

@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { Sparkles, MailOpen, Eye, ArrowRight, RotateCcw, UserCheck } from 'lucide-react';
+import { Aperture, MailOpen, Eye, ArrowRight, RotateCcw, UserCheck } from 'lucide-react';
 import {
   INVITATION_TEMPLATES,
   type FineArtThemeId,
@@ -97,7 +97,7 @@ export function InvitationThemeShowcase({
           <div className="space-y-3">
             <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
               <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Live Interactive Theme Preview</span>
+              <span>Live Interactive Theme Preview</span>
             </span>
             <h2 className="font-serif font-normal text-3xl sm:text-4xl lg:text-5xl text-[#1C1917] leading-[1.15]">
               Trải Nghiệm 4 Chất Liệu Giấy Mỹ Thuật Haute Couture
@@ -205,8 +205,8 @@ export function InvitationThemeShowcase({
               href="/lien-he?subject=thiep-cuoi-bespoke"
               className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-medium transition-colors"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#D4B996]" />
-              <span>Đặt Thiết Kế Thiệp Riêng Với PlusMoments ✦</span>
+              <Aperture className="w-3.5 h-3.5 text-[#D4B996]" />
+              <span>Đặt Thiết Kế Thiệp Riêng Với PlusMoments</span>
             </Link>
 
             <Link

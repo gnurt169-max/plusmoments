@@ -76,7 +76,7 @@ export default function GlobalError({
               animation: 'pmGlobalBreathe 2.8s ease-in-out infinite',
             }}
           >
-            ✦
+            PM
           </div>
 
           <p
@@ -148,8 +148,7 @@ export default function GlobalError({
                 cursor: 'pointer',
               }}
             >
-              Thử Tải Lại Trang ✦
-            </button>
+              Thử Tải Lại Trang             </button>
 
             <a
               href="/"

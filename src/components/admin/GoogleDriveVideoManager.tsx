@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Plus, Trash2, Film, CheckCircle2, AlertTriangle, Eye, EyeOff, Video, Sparkles, HelpCircle } from 'lucide-react';
+import { Plus, Trash2, Film, CheckCircle2, AlertTriangle, Eye, EyeOff, Video, Aperture, HelpCircle } from 'lucide-react';
 import { extractGoogleDriveFileId, GoogleDriveVideoItem, GoogleDriveVideoPlayer } from '@/components/ui/GoogleDriveVideoPlayer';
 
 interface GoogleDriveVideoManagerProps {

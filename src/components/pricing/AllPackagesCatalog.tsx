@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
-import { Sparkles } from 'lucide-react';
+import { Aperture } from 'lucide-react';
 import { PackageCard } from '@/components/packages/PackageCard';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
 import type { PricingPackageData } from './LuxuryPricingSection';
@@ -103,7 +103,7 @@ export function AllPackagesCatalog({
       {/* PACKAGES GRID: VERTICAL STACK ON MOBILE (< md), 2-COL TABLET, 3-COL DESKTOP */}
       {filteredPackages.length === 0 ? (
         <div className="text-center py-16 bg-stone-50 rounded-3xl border border-dashed border-stone-300 max-w-2xl mx-auto space-y-3">
-          <Sparkles className="w-8 h-8 text-stone-400 mx-auto" />
+          <Aperture className="w-8 h-8 text-stone-400 mx-auto" />
           <p className="font-serif text-lg text-charcoal-800">
             Chưa có gói dịch vụ nào trong danh mục này
           </p>

@@ -13,7 +13,7 @@ import {
   Loader2,
   Eye,
   EyeOff,
-  Sparkles,
+  Aperture,
   Save,
   Check,
 } from 'lucide-react';
@@ -540,7 +540,7 @@ export function TestimonialsManager() {
 
                         {isFeat && (
                           <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-medium border border-amber-200/60 flex items-center gap-1">
-                            <Sparkles className="w-2.5 h-2.5 text-amber-500" />
+                            <Aperture className="w-2.5 h-2.5 text-amber-500" />
                             Nổi bật
                           </span>
                         )}

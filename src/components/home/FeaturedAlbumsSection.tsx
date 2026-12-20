@@ -284,7 +284,7 @@ export function FeaturedAlbumsSection({
                     {/* Huy hiệu tinh tế cho tác phẩm tiêu điểm */}
                     {isSignature && (
                       <div className="absolute top-3.5 left-3.5 bg-[#181512]/70 backdrop-blur-md text-[#D4B996] text-[10px] font-sans font-medium tracking-[0.22em] uppercase px-3 py-1 rounded-sm border border-[#D4B996]/40 flex items-center gap-1.5 z-10 pointer-events-none">
-                        <span>✦</span>
+                        
                         <span>Signature Story</span>
                       </div>
                     )}
@@ -294,7 +294,7 @@ export function FeaturedAlbumsSection({
                 {/* Museum Placard Caption tối giản bên dưới tác phẩm */}
                 <div className="mt-4 text-left space-y-1.5">
                   <p className="text-[11px] font-sans uppercase tracking-[0.22em] text-[#8C8275] font-medium">
-                    ✦ {album.concept || 'Editorial Wedding'}
+                    {album.concept || 'Editorial Wedding'}
                     {album.coupleNames ? ` • ${album.coupleNames}` : ''}
                   </p>
 

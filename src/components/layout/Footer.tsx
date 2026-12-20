@@ -329,7 +329,7 @@ export async function Footer(props: FooterProps) {
           {/* CỘT 2: BỘ SƯU TẬP CƯỚI (100% REAL DATABASE DATA) */}
           <div>
             <p className="font-sans text-[11px] uppercase tracking-[0.22em] text-[#C5A070] mb-5 font-semibold">
-              ✦ {col1Title}
+              {col1Title}
             </p>
             <ul className="space-y-2.5 text-xs font-light text-[#FAF7F2]/75">
               {albums.map((album) => (
@@ -356,7 +356,7 @@ export async function Footer(props: FooterProps) {
           {/* CỘT 3: GÓI DỊCH VỤ (100% REAL DATABASE DATA) */}
           <div>
             <p className="font-sans text-[11px] uppercase tracking-[0.22em] text-[#C5A070] mb-5 font-semibold">
-              ✦ {col2Title}
+              {col2Title}
             </p>
             <ul className="space-y-2.5 text-xs font-light text-[#FAF7F2]/75">
               {packages.map((pkg) => (

@@ -758,7 +758,7 @@ export function CinematicVideoModal({
                 }}
                 className="luxury-cta-shimmer min-h-[44px] px-6 py-2.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] border border-[#E5C99B]/55 text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer"
               >
-                <span>✦ TƯ VẤN GÓI DỊCH VỤ NÀY</span>
+                <span>TƯ VẤN GÓI DỊCH VỤ NÀY</span>
               </button>
             )}
           </footer>

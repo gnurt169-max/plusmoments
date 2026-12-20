@@ -70,7 +70,7 @@ export default function NotFound() {
             margin: '0 0 10px',
           }}
         >
-          ✦ KHÔNG TÌM THẤY TRANG
+          KHÔNG TÌM THẤY TRANG
         </p>
 
         <h1
@@ -119,8 +119,7 @@ export default function NotFound() {
               justifyContent: 'center',
             }}
           >
-            Quay Về Trang Chủ ✦
-          </Link>
+            Quay Về Trang Chủ           </Link>
         </div>
 
         {/* Quick Navigation Pills */}

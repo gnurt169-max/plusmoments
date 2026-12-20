@@ -4,7 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  Sparkles,
+  Aperture,
   Phone,
   MessageCircle,
   Gift,
@@ -74,7 +74,7 @@ export function LandingPageClientView({
           TOP URGENCY BANNER (Sticky on Desktop)
       ========================================================================= */}
       <div className="bg-gradient-to-r from-luxury-800 via-luxury-700 to-amber-900 text-white py-2.5 px-4 text-center text-xs font-medium tracking-wide flex items-center justify-center gap-2 shadow-sm">
-        <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+        <Aperture className="w-3.5 h-3.5 text-amber-300 shrink-0" />
         <span>
           {settings.landingPageDeadline} • <strong>Chỉ Còn {settings.landingPageSlotsRemaining} Suất Giảm {settings.landingPageDiscountAmount}</strong>
         </span>

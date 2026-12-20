@@ -343,7 +343,7 @@ export function WeddingDemandCalendar({
       <div className="space-y-2 max-w-2xl">
         <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
           <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>✦ BESPOKE WEDDING ALMANAC • LỊCH ĐỎ – LỊCH XANH</span>
+          <span>BESPOKE WEDDING ALMANAC • LỊCH ĐỎ – LỊCH XANH</span>
         </div>
         <h2 className="font-serif text-[28px] sm:text-4xl font-normal leading-[1.18] text-[#1C1917]">
           {title}
@@ -378,7 +378,7 @@ export function WeddingDemandCalendar({
                   aria-hidden="true"
                   className={isActive ? 'text-[#E6C896]' : 'text-[#8B1E1E]'}
                 >
-                  ✦
+                  PM
                 </span>
               )}
               {opt.dot && (
@@ -611,7 +611,7 @@ export function WeddingDemandCalendar({
                             isSelected ? 'text-[#D4B996]' : 'text-[#9B2C2C]'
                           }`}
                         >
-                          ✦
+                          PM
                         </span>
                       ) : day.demandLevel === 'MEDIUM' ? (
                         <span
@@ -685,7 +685,7 @@ export function WeddingDemandCalendar({
           {quickPickAuspiciousDays.length > 0 && (
             <div className="px-4 sm:px-5 py-4 bg-[#FAF7F2]/85 rounded-b-2xl space-y-2.5">
               <p className="text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
-                ✦ Ngày Đại Cát Nổi Bật Trong Tháng
+                Ngày Đại Cát Nổi Bật Trong Tháng
               </p>
               <div className="flex flex-nowrap overflow-x-auto no-scrollbar snap-x gap-2 pb-0.5 sm:flex-wrap">
                 {quickPickAuspiciousDays.map((day) => {
@@ -701,7 +701,7 @@ export function WeddingDemandCalendar({
                           : 'bg-[#FDFBF7] text-[#8B1E1E] border-[#9B2C2C]/25 hover:border-[#9B2C2C]/60 hover:bg-[#FDF4F4]'
                       }`}
                     >
-                      <span className={active ? 'text-[#D4B996] mr-1' : 'text-[#9B2C2C] mr-1'}>✦</span>
+                      
                       <span className="font-medium">
                         {pad2(day.day)}/{pad2(day.month)}
                       </span>
@@ -743,7 +743,7 @@ export function WeddingDemandCalendar({
             />
             <div className="absolute bottom-3 left-5 right-5 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C1917]/75 backdrop-blur-md border border-[#D4B996]/35 text-[10px] uppercase tracking-[0.18em] text-[#FAF7F2]">
-                <span className="text-[#D4B996]">✦</span>
+                
                 <span>{conceptBanner.tag}</span>
               </span>
             </div>
@@ -852,7 +852,7 @@ export function WeddingDemandCalendar({
                       onClick={() => handleHoldClick(selectedDay)}
                       className="w-full min-h-[48px] px-6 py-3.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs uppercase tracking-[0.2em] font-medium inline-flex items-center justify-center transition-all duration-300 shadow-[0_10px_28px_rgba(166,130,86,0.28)] cursor-pointer"
                     >
-                      <span>✦ Giữ Lịch Ngày {selectedDay.displayDate}</span>
+                      <span>Giữ Lịch Ngày {selectedDay.displayDate}</span>
                     </button>
 
                     <a

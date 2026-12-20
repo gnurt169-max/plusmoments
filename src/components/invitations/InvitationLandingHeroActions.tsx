@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Sparkles, KeyRound, ArrowRight } from 'lucide-react';
+import { Aperture, KeyRound, ArrowRight } from 'lucide-react';
 import { CustomerPinModal } from './CustomerPinModal';
 
 export function InvitationLandingHeroActions() {
@@ -15,7 +15,7 @@ export function InvitationLandingHeroActions() {
           href="/thiep-cuoi/tao-moi"
           className="w-full sm:w-auto h-13 px-8 rounded-full bg-[#8C6D46] hover:bg-[#725735] active:scale-95 text-white text-sm font-semibold tracking-wider uppercase transition-all shadow-md flex items-center justify-center gap-2"
         >
-          <Sparkles className="w-4 h-4 text-amber-200" />
+          <Aperture className="w-4 h-4 text-amber-200" />
           <span>Tự Thiết Kế Thiệp Ngay (Miễn Phí)</span>
         </Link>
 

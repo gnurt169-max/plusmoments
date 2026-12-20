@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import { SafeImage } from '@/components/common/SafeImage';
 import {
-  Sparkles,
+  Aperture,
   Camera,
   BookOpen,
   ArrowRight,
@@ -170,7 +170,7 @@ export function LuxuryPricingSection({
                 {/* Popular Ribbon Tag */}
                 {pkg.isPopular && (
                   <div className="absolute top-4 right-4 z-20 px-3.5 py-1 rounded-full bg-gradient-to-r from-luxury-600 to-amber-700 text-white text-[10px] uppercase tracking-widest font-semibold shadow-lg flex items-center gap-1.5 border border-champagne-gold/40">
-                    <Sparkles className="w-3 h-3 text-amber-200" />
+                    <Aperture className="w-3 h-3 text-amber-200" />
                     <span>Lựa Chọn Nhiều Nhất</span>
                   </div>
                 )}
@@ -190,7 +190,7 @@ export function LuxuryPricingSection({
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-stone-900 text-stone-400">
-                      <Sparkles className="w-8 h-8 text-amber-500/40" />
+                      <Aperture className="w-8 h-8 text-amber-500/40" />
                     </div>
                   )}
 
@@ -232,7 +232,7 @@ export function LuxuryPricingSection({
                               ? BookOpen
                               : idx % 3 === 1
                               ? Camera
-                              : Sparkles;
+                              : Aperture;
                           return (
                             <li
                               key={idx}
@@ -278,7 +278,7 @@ export function LuxuryPricingSection({
                           : 'bg-charcoal-900 hover:bg-luxury-800 text-white hover:scale-[1.02] active:scale-[0.98]'
                       }`}
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      <Aperture className="w-3.5 h-3.5 text-amber-300" />
                       <span>Liên Hệ Tư Vấn Gói Này</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>

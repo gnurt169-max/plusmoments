@@ -8,7 +8,7 @@ import {
   ShoppingBag,
   Star,
   CheckCircle2,
-  Sparkles,
+  Aperture,
   Send,
   Loader2,
   ArrowRight,
@@ -209,7 +209,7 @@ export function PackageDetailClient({
             <div className="space-y-3 pb-5 border-b border-[#A68256]/22">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#A68256]">
-                  ✦ {pkg.category}
+                  {pkg.category}
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F3EDE4] text-[11px] text-[#8C6D46] font-medium">
                   <Star className="w-3 h-3 fill-[#A68256] text-[#A68256]" />
@@ -258,7 +258,7 @@ export function PackageDetailClient({
               <ul className="space-y-2.5">
                 {pkg.deliverablesList.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2.5 text-sm text-[#57534E]">
-                    <span className="text-[#A68256] text-xs mt-1 shrink-0">✦</span>
+                    
                     <span>{item}</span>
                   </li>
                 ))}
@@ -316,7 +316,7 @@ export function PackageDetailClient({
             {crossSellAddons.length > 0 && (
               <div className="pt-4 border-t border-[#A68256]/18 space-y-2.5">
                 <p className="text-[11px] uppercase tracking-[0.18em] text-[#8C6D46] font-semibold">
-                  ✦ Dịch Vụ Thường Đặt Cùng Gói Này
+                  Dịch Vụ Thường Đặt Cùng Gói Này
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {crossSellAddons.map((addon) => (
@@ -375,7 +375,7 @@ export function PackageDetailClient({
           <div className="lg:col-span-7 space-y-5">
             <div className="space-y-1">
               <span className="text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-                ✦ ĐÁNH GIÁ TỪ KHÁCH HÀNG THỰC TẾ
+                ĐÁNH GIÁ TỪ KHÁCH HÀNG THỰC TẾ
               </span>
               <h2 className="font-serif text-2xl sm:text-3xl text-[#1C1917]">
                 Xếp Hạng &amp; Cảm Nhận ({reviews.length})
@@ -506,7 +506,7 @@ export function PackageDetailClient({
           <section className="space-y-6 pt-10 border-t border-[#A68256]/22">
             <div className="space-y-1">
               <span className="text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-                <Sparkles className="w-3.5 h-3.5 inline mr-1" />
+                <Aperture className="w-3.5 h-3.5 inline mr-1" />
                 GỢI Ý DÀNH RIÊNG CHO HAI BẠN
               </span>
               <h2 className="font-serif text-2xl sm:text-3xl text-[#1C1917]">

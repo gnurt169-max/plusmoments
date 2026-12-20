@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  Sparkles,
+  Aperture,
   Camera,
   Upload,
   Calendar,
@@ -512,7 +512,7 @@ export default function CreateWeddingInvitationPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200/80 pb-5">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C6D46] uppercase tracking-wider mb-1">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Aperture className="w-3.5 h-3.5" />
               <span>Trình Thiết Kế Thiệp Cưới Trực Tiếp</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-serif text-stone-900">
@@ -536,7 +536,7 @@ export default function CreateWeddingInvitationPage() {
               disabled={isSubmitting || isUploading}
               className="h-10 px-6 rounded-xl bg-[#8C6D46] hover:bg-[#725735] text-white text-xs font-semibold uppercase tracking-wider flex items-center gap-2 shadow-sm transition-all disabled:opacity-50"
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+              <Aperture className="w-3.5 h-3.5 text-amber-200" />
               <span>{isSubmitting ? 'Đang Xuất Bản...' : 'Xuất Bản Thiệp Ngay'}</span>
             </button>
           </div>
@@ -611,7 +611,7 @@ export default function CreateWeddingInvitationPage() {
 
                 {templateId === 'noir-photobooth' && (
                   <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#A68256]/35 text-[11px] text-[#57534E] leading-relaxed">
-                    <strong className="text-[#8C6D46]">✦ Gợi ý cho mẫu Noir Photobooth &amp; Silver Tray:</strong>{' '}
+                    <strong className="text-[#8C6D46]">Gợi ý cho mẫu Noir Photobooth &amp; Silver Tray:</strong>{' '}
                     Ảnh bìa sẽ hiện trên màn hình máy ảnh cổ điển, 3 ảnh đầu tiên trong Bộ Sưu Tập sẽ tự động tạo thành <strong>Dải Phim Photobooth 3 khung hình đen trắng</strong>, và ảnh thứ 4 (hoặc ảnh bìa) làm nền Khay Bạc Đĩa Than ở Màn 2.
                   </div>
                 )}
@@ -1534,7 +1534,7 @@ export default function CreateWeddingInvitationPage() {
                     onClick={handleSubmit}
                     className="h-12 px-8 rounded-xl bg-[#8C6D46] hover:bg-[#725735] text-white text-xs font-semibold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all disabled:opacity-50 cursor-pointer"
                   >
-                    <Sparkles className="w-4 h-4 text-amber-200" />
+                    <Aperture className="w-4 h-4 text-amber-200" />
                     <span>{isSubmitting ? 'Đang Xuất Bản...' : 'Hoàn Tất & Xuất Bản Thiệp'}</span>
                   </button>
                 </div>
@@ -1571,8 +1571,8 @@ export default function CreateWeddingInvitationPage() {
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-medium transition-colors cursor-pointer"
                   title="Kích hoạt lại animation trượt Chú Rể và Cô Dâu"
                 >
-                  <Sparkles className="w-3 h-3 text-[#D4AF37]" />
-                  <span>✨ Thử hiệu ứng cuộn</span>
+                  <Aperture className="w-3 h-3 text-[#D4AF37]" />
+                  <span>Thử hiệu ứng cuộn</span>
                 </button>
               </div>
             </div>
@@ -1621,7 +1621,7 @@ export default function CreateWeddingInvitationPage() {
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-800 text-stone-200 text-[11px] cursor-pointer"
               >
-                <span>✨ Thử hiệu ứng cuộn</span>
+                <span>Thử hiệu ứng cuộn</span>
               </button>
             </div>
             <button

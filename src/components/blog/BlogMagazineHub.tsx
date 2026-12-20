@@ -123,7 +123,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
         <header className="text-center max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-3 text-[11px] sm:text-xs font-sans uppercase tracking-[0.24em] text-[#A68256] font-medium">
             <span className="w-7 h-px bg-[#D4B996]" aria-hidden="true" />
-            <span>✦ THE PLUSMOMENTS JOURNAL</span>
+            <span>THE PLUSMOMENTS JOURNAL</span>
             <span className="w-7 h-px bg-[#D4B996]" aria-hidden="true" />
           </div>
 
@@ -283,7 +283,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
               <div className="lg:col-span-5 p-8 md:p-12 flex flex-col justify-between">
                 <div>
                   <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-                    ✦ BÀI VIẾT TIÊU ĐIỂM
+                    BÀI VIẾT TIÊU ĐIỂM
                   </span>
 
                   {/* Category & Date Meta (Zero Reading Time) */}
@@ -351,7 +351,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
         {filteredPosts.length === 0 ? (
           <div className="mt-14 rounded-2xl bg-[#F3EDE4]/70 border border-[#A68256]/25 py-16 px-6 text-center max-w-2xl mx-auto">
             <p className="text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-              ✦ KHÔNG TÌM THẤY BÀI VIẾT PHÙ HỢP
+              KHÔNG TÌM THẤY BÀI VIẾT PHÙ HỢP
             </p>
             <p className="mt-3 font-serif text-2xl font-normal text-[#1C1917]">
               Chưa có bài biên tập nào khớp lựa chọn hiện tại
@@ -373,7 +373,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
               {isDefaultView && (
                 <div className="flex items-center justify-between pb-4 mb-8 border-b border-[#A68256]/20">
                   <span className="text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-                    ✦ TUYỂN TẬP BÀI BIÊN TẬP
+                    TUYỂN TẬP BÀI BIÊN TẬP
                   </span>
                   <span className="text-xs text-[#8C8275] font-light">
                     {gridPosts.length} bài viết tiếp theo
@@ -419,7 +419,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
         >
           <div className="max-w-3xl mx-auto">
             <p className="text-[11px] uppercase tracking-[0.24em] text-[#A68256] font-medium">
-              ✦ PLUSMOMENTS BESPOKE ATELIER
+              PLUSMOMENTS BESPOKE ATELIER
             </p>
             <h2 className="mt-4 font-serif text-2xl sm:text-3xl lg:text-4xl font-normal leading-[1.26] text-[#1C1917]">
               Từ trang viết cảm hứng đến những khung hình{' '}
@@ -441,7 +441,7 @@ export function BlogMagazineHub({ posts, initialCategory }: BlogMagazineHubProps
                 href="/lien-he"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] text-[#FAF7F2] hover:bg-[#A68256] transition-colors duration-300 text-xs uppercase tracking-[0.18em] font-medium"
               >
-                <span>Đặt Lịch Tư Vấn Concept ✦</span>
+                <span>Đặt Lịch Tư Vấn Concept</span>
               </Link>
             </div>
           </div>

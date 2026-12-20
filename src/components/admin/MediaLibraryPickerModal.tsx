@@ -16,7 +16,7 @@ import {
   HardDrive,
   RectangleHorizontal,
   RectangleVertical,
-  Sparkles,
+  Aperture,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { DriveMediaPicker } from '@/components/admin/DriveMediaPicker';
@@ -363,8 +363,8 @@ export function MediaLibraryPickerModal({
                         : 'text-[#8C6D46] bg-[#FAF7F2] hover:bg-[#F3EDE4] border border-[#A68256]/35 font-medium'
                     }`}
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>✦ Đề Xuất Bởi AI ({aiCurator.items.length})</span>
+                    <Aperture className="w-3.5 h-3.5" />
+                    <span>Đề Xuất Bởi AI ({aiCurator.items.length})</span>
                   </button>
 
                   <button
@@ -382,9 +382,9 @@ export function MediaLibraryPickerModal({
                     {aiCurator.loading ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Aperture className="w-3.5 h-3.5" />
                     )}
-                    <span>✦ AI Tự Chọn 4 Ảnh Khớp Chiến Dịch (Từ Knowledge Chunks)</span>
+                    <span>AI Tự Chọn 4 Ảnh Khớp Chiến Dịch (Từ Knowledge Chunks)</span>
                   </button>
                 </>
               )}
@@ -502,7 +502,7 @@ export function MediaLibraryPickerModal({
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E5DDD0]">
                   <div>
                     <h4 className="font-serif text-base font-medium text-[#161412]">
-                      ✦ Top Ảnh Đề Xuất Từ Knowledge Chunks ({aiCurator.items.length} ảnh)
+                      Top Ảnh Đề Xuất Từ Knowledge Chunks ({aiCurator.items.length} ảnh)
                     </h4>
                     <p className="text-[11px] text-stone-500">
                       AI đã tự động chọn sẵn 4 ảnh điểm ngữ cảnh cao nhất (#1 HERO + 3 ảnh bổ trợ). Bạn có thể đổi 1–2 tấm tùy ý rồi bấm Chèn ảnh.
@@ -526,7 +526,7 @@ export function MediaLibraryPickerModal({
                   </div>
                 ) : aiCurator.items.length === 0 ? (
                   <div className="py-16 text-center text-xs text-stone-400">
-                    Bấm nút &ldquo;✦ AI Tự Chọn 4 Ảnh Khớp Chiến Dịch&rdquo; phía trên để AI phân tích Knowledge Chunks.
+                    Bấm nút &ldquo;AI Tự Chọn 4 Ảnh Khớp Chiến Dịch&rdquo; phía trên để AI phân tích Knowledge Chunks.
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -590,7 +590,7 @@ export function MediaLibraryPickerModal({
                           </div>
                           <div className="p-3 space-y-1 flex-1 bg-[#FDFBF7]">
                             <p className="text-[11px] font-semibold text-[#161412] line-clamp-1">
-                              ✦ {item.chunkLabel}
+                              {item.chunkLabel}
                             </p>
                             <p className="text-[10px] text-stone-500 line-clamp-2 leading-relaxed">
                               {item.reason}

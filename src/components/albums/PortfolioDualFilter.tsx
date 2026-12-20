@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlbumCard, AlbumCardData } from './AlbumCard';
 import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
-import { Sparkles, MapPin, Film, RotateCcw, ArrowRight, Loader2 } from 'lucide-react';
+import { Aperture, MapPin, Film, RotateCcw, ArrowRight, Loader2 } from 'lucide-react';
 
 interface PortfolioDualFilterProps {
   albums: AlbumCardData[];
@@ -329,7 +329,7 @@ export function PortfolioDualFilter({
         <div className="space-y-2.5">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
             <span className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#C5A880]" />
+              <Aperture className="w-3.5 h-3.5 text-[#C5A880]" />
               <span>1. Phong Cách / Concept:</span>
             </span>
             <span className="text-[11px] text-stone-600 font-light normal-case">

@@ -249,7 +249,7 @@ export const INVITATION_TEMPLATES: Record<FineArtThemeId, InvitationTemplateConf
     subtitle: 'Interactive Atelier • Photobooth 2 Màn Điện Ảnh',
     description:
       'Trải nghiệm tương tác 2 màn độc bản: máy ảnh lấy liền kim loại phay xước tự động nhả dải phim 3 khung hình B&W, mở ra khay bạc hoàng gia với phong bì lụa trắng & đĩa than phát nhạc.',
-    badge: 'New Interactive ✦',
+    badge: 'New Interactive',
     occasion: 'Tiệc hiện đại • Luxury Black-Tie • Độc Bản',
     previewCover: '/images/templates/cinematic-noir.jpg',
     defaultThemeColor: '#D4B996',

@@ -635,7 +635,7 @@ function buildHauteCoutureCustomerConfirmationHtml(params: {
     <!-- Minimalist Bespoke Atelier Header -->
     <div style="background-color: #1C1917; padding: 32px 24px; text-align: center; border-bottom: 2px solid #A68256;">
       <p style="margin: 0 0 8px 0; font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: #D4B996;">
-        ✦ BESPOKE WEDDING ATELIER
+        BESPOKE WEDDING ATELIER
       </p>
       <h1 style="margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 26px; font-weight: 400; letter-spacing: 0.18em; color: #FAF7F2;">
         PLUSMOMENTS
@@ -657,7 +657,7 @@ function buildHauteCoutureCustomerConfirmationHtml(params: {
 
       <!-- Clean Registration Summary -->
       <p style="margin: 0 0 10px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.22em; color: #A68256; font-weight: 600;">
-        ✦ Thông Tin Đăng Ký Tư Vấn
+        Thông Tin Đăng Ký Tư Vấn
       </p>
       <table style="width: 100%; border-collapse: collapse; background-color: #FAF7F2; border: 1px solid #E5D9C5; border-radius: 10px; overflow: hidden; margin-bottom: 28px;">
         ${rowsHtml}
@@ -666,7 +666,7 @@ function buildHauteCoutureCustomerConfirmationHtml(params: {
       <!-- Dual Action Buttons -->
       <div style="text-align: center; margin-bottom: 8px;">
         <a href="${esc(params.zaloUrl)}" target="_blank" style="display: inline-block; padding: 13px 24px; margin: 6px; background-color: #A68256; color: #FAF7F2; text-decoration: none; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;">
-          ✦ NHẮN ZALO NHANH
+          NHẮN ZALO NHANH
         </a>
         <a href="${esc(params.siteUrl)}/bo-suu-tap" target="_blank" style="display: inline-block; padding: 12px 24px; margin: 6px; background-color: #1C1917; color: #FAF7F2; text-decoration: none; border-radius: 999px; font-size: 11px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase;">
           XEM BỘ SƯU TẬP

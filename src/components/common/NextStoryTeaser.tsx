@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Sparkles, Compass } from 'lucide-react';
+import { ArrowRight, Aperture, Compass } from 'lucide-react';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 
 export interface NextStoryTeaserProps {
@@ -79,7 +79,7 @@ export function NextStoryTeaser({
             <div className="space-y-2">
               {coupleNames && (
                 <div className="flex items-center gap-1.5 text-xs text-[#8C6D46] font-medium tracking-wide">
-                  <Sparkles className="w-3 h-3 text-amber-500" />
+                  <Aperture className="w-3 h-3 text-amber-500" />
                   <span>{coupleNames}</span>
                 </div>
               )}

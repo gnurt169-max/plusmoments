@@ -8,7 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   X,
-  Sparkles,
+  Aperture,
 } from 'lucide-react';
 import { useMediaImport } from '@/context/MediaImportContext';
 
@@ -201,7 +201,7 @@ export function BackgroundImportWidget() {
             {/* Action buttons */}
             <div className="flex items-center justify-between pt-1">
               <span className="text-[10px] text-stone-400 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-luxury-500" />
+                <Aperture className="w-3 h-3 text-luxury-500" />
                 <span>Nén ảnh 2048px tự động</span>
               </span>
 

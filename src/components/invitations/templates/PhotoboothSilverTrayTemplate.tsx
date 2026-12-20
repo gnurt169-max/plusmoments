@@ -14,7 +14,7 @@ import {
   Send,
   X,
   CheckCircle2,
-  Sparkles,
+  Aperture,
   QrCode,
   RotateCcw,
   Camera,
@@ -371,8 +371,7 @@ export function PhotoboothSilverTrayTemplate({
             {/* Header Typography */}
             <div className="relative z-10 text-center space-y-2 mb-6 sm:mb-8 max-w-md mx-auto">
               <p className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.28em] text-[#D4B996]">
-                ✦ WE ARE GETTING MARRIED! ✦
-              </p>
+                WE ARE GETTING MARRIED!               </p>
               <h1 className="font-serif italic font-normal text-3xl sm:text-5xl text-[#FAF7F2] tracking-wide leading-tight">
                 {coupleDisplay}
               </h1>
@@ -471,8 +470,7 @@ export function PhotoboothSilverTrayTemplate({
                             />
                             <div className="relative z-10 w-full h-full border border-[#D4B996]/45 rounded-lg flex flex-col items-center justify-center px-2 py-3 space-y-2 bg-[#0F0E0D]/55 backdrop-blur-[1px]">
                               <span className="text-[8px] sm:text-[9px] font-mono uppercase tracking-[0.28em] text-[#D4B996]">
-                                ✦ SAVE THE DATE ✦
-                              </span>
+                                SAVE THE DATE                               </span>
                               <div className="w-8 h-px bg-[#A68256]/60" />
                               <p className="font-serif italic text-base sm:text-xl text-[#FAF7F2] leading-snug">
                                 {coupleDisplay}
@@ -588,7 +586,7 @@ export function PhotoboothSilverTrayTemplate({
               >
                 <span>TAP TO JOIN US</span>
                 <span aria-hidden="true" className="text-[#D4B996]">
-                  ✦
+                  PM
                 </span>
                 <span className="text-[11px] tracking-[0.14em] opacity-90">MỞ THIỆP MỜI</span>
               </button>
@@ -659,8 +657,7 @@ export function PhotoboothSilverTrayTemplate({
               <div className="text-center space-y-1.5 mb-5 sm:mb-7">
                 {recipientName && (
                   <p className="text-[11px] uppercase tracking-[0.22em] text-[#D4B996]">
-                    ✦ Kính Mời {recipientName} ✦
-                  </p>
+                    Kính Mời {recipientName}                   </p>
                 )}
                 <h2 className="font-serif italic text-3xl sm:text-5xl font-normal text-[#FAF7F2]">
                   {coupleDisplay}
@@ -882,7 +879,7 @@ export function PhotoboothSilverTrayTemplate({
                 href="/thiep-cuoi"
                 className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.22em] text-[#A8A29E] hover:text-[#D4B996] transition-colors"
               >
-                <Sparkles className="w-3 h-3 text-[#A68256]" />
+                <Aperture className="w-3 h-3 text-[#A68256]" />
                 <span>Crafted by PlusMoments Atelier</span>
               </Link>
             </footer>
@@ -924,8 +921,7 @@ export function PhotoboothSilverTrayTemplate({
 
               <div className="text-center space-y-2 pb-4 border-b border-[#A68256]/25">
                 <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-[#A68256]">
-                  ✦ TRÂN TRỌNG KÍNH MỜI ✦
-                </p>
+                  TRÂN TRỌNG KÍNH MỜI                 </p>
                 <h3 className="font-serif italic text-3xl text-[#1C1917]">{coupleDisplay}</h3>
                 {(data.groomParents || data.brideParents) && (
                   <div className="grid grid-cols-2 gap-3 pt-2 text-[11px] text-[#57534E]">
@@ -974,7 +970,7 @@ export function PhotoboothSilverTrayTemplate({
                 {/* Dresscode */}
                 <div className="p-4 rounded-xl bg-[#FDFBF7] border border-[#A68256]/22 space-y-2.5">
                   <span className="block text-[11px] uppercase tracking-[0.18em] text-[#A68256] font-semibold">
-                    ✦ Dresscode Gợi Ý
+                    Dresscode Gợi Ý
                   </span>
                   <div className="flex items-center justify-between gap-2">
                     {DRESSCODE_SWATCHES.map((sw) => (
@@ -1067,8 +1063,7 @@ export function PhotoboothSilverTrayTemplate({
 
               <div className="text-center space-y-1">
                 <span className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#A68256]">
-                  ✦ SHARE YOUR DETAILS ✦
-                </span>
+                  SHARE YOUR DETAILS                 </span>
                 <h3 className="font-serif text-2xl text-[#1C1917]">
                   Xác Nhận Tham Dự &amp; Gửi Lời Chúc
                 </h3>
@@ -1121,7 +1116,7 @@ export function PhotoboothSilverTrayTemplate({
                           : 'bg-white text-[#57534E] border-[#D4B996]/50'
                       }`}
                     >
-                      ✦ Sẽ Tham Dự
+                      Sẽ Tham Dự
                     </button>
                     <button
                       type="button"
@@ -1263,8 +1258,7 @@ export function PhotoboothSilverTrayTemplate({
                 <X className="w-4 h-4" />
               </button>
               <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#A68256]">
-                ✦ HỘP MỪNG CƯỚI ✦
-              </p>
+                HỘP MỪNG CƯỚI               </p>
               <h3 className="font-serif text-xl text-[#1C1917]">{coupleDisplay}</h3>
               {groomQrUrl && (
                 <img

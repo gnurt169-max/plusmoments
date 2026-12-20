@@ -16,7 +16,7 @@ import {
   Loader2,
   RefreshCw,
   Copy,
-  Sparkles,
+  Aperture,
   Bot,
   Target,
 } from 'lucide-react';
@@ -259,7 +259,7 @@ export default function AdminLeadsPage() {
 
   const handleCopyReply = (text: string) => {
     navigator.clipboard.writeText(text);
-    showToast('✨ Đã sao chép tin nhắn tư vấn vào bộ nhớ tạm!');
+    showToast('Đã sao chép tin nhắn tư vấn vào bộ nhớ tạm!');
   };
 
   const handleGenerateLeadReply = async () => {
@@ -284,7 +284,7 @@ export default function AdminLeadsPage() {
         throw new Error(data.error || 'Lỗi khi tạo tin nhắn phản hồi.');
       }
       setAiSuggestedReply(data.result?.replyMessage || '');
-      showToast('✨ Gemini AI đã soạn tin nhắn tư vấn thành công!');
+      showToast('Gemini AI đã soạn tin nhắn tư vấn thành công!');
     } catch (err: any) {
       alert(err.message || 'Không thể kết nối Gemini AI.');
     } finally {
@@ -1078,9 +1078,9 @@ export default function AdminLeadsPage() {
                   {generatingReply ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Sparkles className="w-3.5 h-3.5" />
+                    <Aperture className="w-3.5 h-3.5" />
                   )}
-                  <span>{generatingReply ? 'Đang Soạn...' : '✨ AI Soạn Tin Tư Vấn'}</span>
+                  <span>{generatingReply ? 'Đang Soạn...' : 'AI Soạn Tin Tư Vấn'}</span>
                 </button>
               </div>
 

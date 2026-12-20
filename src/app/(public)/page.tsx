@@ -29,7 +29,7 @@ import { EditorialReveal } from '@/components/ui/EditorialReveal';
 import { BrandPhilosophySection, ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
 import { ScrollCue } from '@/components/ui/ScrollCue';
 import {
-  Sparkles,
+  Aperture,
   ArrowRight,
 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
@@ -321,7 +321,7 @@ export default async function HomePage() {
           <div className="text-center max-w-2xl mx-auto space-y-3.5 mb-14 sm:mb-20 px-4">
             <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Portfolio Tuyệt Tác</span>
+              <span>Portfolio Tuyệt Tác</span>
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
             </div>
             <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-normal leading-[1.12] text-[#1C1917]">
@@ -360,7 +360,7 @@ export default async function HomePage() {
             totalPackagesCount={totalPackagesCount}
             title="Dịch Vụ Cưới Thiết Kế Riêng"
             subtitle="Mỗi câu chuyện tình yêu là một tác phẩm độc bản. Toàn bộ gói dịch vụ được tùy biến linh hoạt theo phong cách và lịch trình riêng của hai bạn."
-            badge="✦ BESPOKE WEDDING COLLECTIONS"
+            badge="BESPOKE WEDDING COLLECTIONS"
             darkTheme={false}
             isSummary={true}
           />
@@ -405,7 +405,7 @@ export default async function HomePage() {
           <div className="max-w-2xl mx-auto text-center space-y-3.5 mb-10">
             <div className="inline-flex items-center gap-2 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Private Consultation</span>
+              <span>Private Consultation</span>
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
             </div>
             <h2 className="font-serif text-3xl sm:text-4xl font-normal leading-[1.12] text-[#1C1917]">

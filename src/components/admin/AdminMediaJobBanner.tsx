@@ -11,7 +11,7 @@ import {
   HardDrive,
   UploadCloud,
   Server,
-  Sparkles,
+  Aperture,
 } from 'lucide-react';
 
 export interface MediaJob {
@@ -304,7 +304,7 @@ export function AdminMediaJobBanner() {
         {/* CURRENT FILE BEING PROCESSED */}
         {primaryJob.status === 'running' && primaryJob.currentFileName && (
           <div className="flex items-center gap-1.5 text-[11px] text-stone-400 truncate bg-stone-800/60 p-2 rounded-xl border border-stone-800">
-            <Sparkles className="w-3 h-3 text-[#C5A880] shrink-0" />
+            <Aperture className="w-3 h-3 text-[#C5A880] shrink-0" />
             <span className="truncate">Đang nén: {primaryJob.currentFileName}</span>
           </div>
         )}

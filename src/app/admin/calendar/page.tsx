@@ -12,7 +12,7 @@ import {
   Pin,
   RotateCcw,
   Save,
-  Sparkles,
+  Aperture,
   Users,
   CreditCard,
   CheckCircle2,
@@ -297,7 +297,7 @@ export default function AdminWeddingCalendarPage() {
             </p>
           </div>
           <span className="w-10 h-10 rounded-full bg-[#A68256]/12 text-[#A68256] flex items-center justify-center">
-            <Sparkles className="w-4 h-4" />
+            <Aperture className="w-4 h-4" />
           </span>
         </div>
       </div>
@@ -521,7 +521,7 @@ export default function AdminWeddingCalendarPage() {
               <div className="p-5 border-b border-stone-200/80 bg-[#FAF7F2]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
-                    ✦ Chi Tiết &amp; Ghi Đè Ngày
+                    Chi Tiết &amp; Ghi Đè Ngày
                   </span>
                   {selectedDay.isOverridden && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#A68256]/15 text-[#856740] text-[10px] font-semibold">
@@ -542,7 +542,7 @@ export default function AdminWeddingCalendarPage() {
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {selectedDay.lunar.isHoangDao && (
                     <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-medium">
-                      ✦ Ngày Hoàng Đạo
+                      Ngày Hoàng Đạo
                     </span>
                   )}
                   {selectedDay.holidayLabel && (

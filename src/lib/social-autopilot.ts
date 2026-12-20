@@ -1189,7 +1189,7 @@ export async function generateSingleAutoPost(
 QUY TẮC BẮT BUỘC:
 1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Mô tả chân thật đúng ánh mắt, cử chỉ, ánh sáng, không gian và trang phục thực tế nhìn thấy trong ảnh. Tuyệt đối không bịa sai chi tiết không có trong ảnh.
 2. CẤM TUYỆT ĐỐI MẪU CŨ:
-   - KHÔNG mở đầu bằng tiêu đề viết hoa toàn bộ (cấm "💌 TIÊU ĐỀ...", cấm "✨ TÊN ALBUM...").
+   - KHÔNG mở đầu bằng tiêu đề viết hoa toàn bộ (cấm "💌 TIÊU ĐỀ...", cấm "TÊN ALBUM...").
    - KHÔNG dùng mở đầu khuôn mẫu "Gửi [Tên cô dâu] & [Tên chú rể], ngày hôm ấy...".
    - KHÔNG dùng câu mở đầu lặp lại kiểu "Nhiều cặp đôi hay băn khoăn trước ngày trọng đại..." hay kết bài kiểu "Còn hai bạn đang chuẩn bị cưới vào tháng mấy năm nay?...".
    - KHÔNG liệt kê gạch đầu dòng khô cứng ("• Cặp đôi: ... • Concept: ... • Địa điểm: ...").
@@ -1197,7 +1197,7 @@ QUY TẮC BẮT BUỘC:
    - KHÔNG chèn bất kỳ đường link URL nào (https://..., plusmoments.vn/...) vào "caption" chính để tránh bị Facebook bóp reach (link chỉ đặt trong "firstComment").
    - KHÔNG nêu giá tiền số (VNĐ, triệu đồng, % giảm giá).
 3. QUY TẮC "NỐI MẠCH CẢM XÚC" CHO "firstCommentLead" (45 – 70 TỪ, CHỈ VIẾT LỜI DẪN — KHÔNG GÕ URL):
-   - CẤM TUYỆT ĐỐI câu rập khuôn kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé...".
+   - CẤM TUYỆT ĐỐI câu rập khuôn kiểu "Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé...".
    - Viết 2–3 câu hoàn chỉnh, trọn ý, kết thúc bằng dấu chấm câu rõ ràng (.), nối tiếp trực tiếp 1 chi tiết đắt giá vừa nhắc trong "caption" (tên cặp đôi, ánh sáng lễ đường/nắng chiều, trang phục áo dài/váy cưới, khoảnh khắc gia đình...).
    - KHÔNG tự gõ lại đường link URL hay số Zalo (hệ thống sẽ tự động nối đường link đích sạch xuống dòng mới ở cuối).
 4. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI:
@@ -1436,7 +1436,7 @@ Hãy viết 1 đoạn bình luận tự nhiên dài 2–3 câu hoàn chỉnh (kh
 QUY TẮC BẮT BUỘC:
 1. Viết trực tiếp 2–3 câu văn xuôi tự nhiên, trọn ý, kết thúc bằng dấu chấm câu rõ ràng (.).
 2. TUYỆT ĐỐI KHÔNG đánh số từ, KHÔNG dùng ngoặc đơn đếm từ kiểu (1) (2)..., KHÔNG markdown, KHÔNG tự chèn URL hay số Zalo (hệ thống sẽ tự động nối đường link đích sạch xuống dưới).
-3. CẤM TUYỆT ĐỐI câu khuôn mẫu cũ kiểu "✨ Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé..." và cấm dùng emoji rườm rà.
+3. CẤM TUYỆT ĐỐI câu khuôn mẫu cũ kiểu "Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé..." và cấm dùng emoji rườm rà.
 4. BẮT BUỘC KHỚP 100% NGỮ CẢNH BÀI VIẾT:
    - Nếu là bài Bộ Sưu Tập (Album): Nối tiếp 1 chi tiết đắt giá nhất ngay trong Caption vừa đăng (tên cặp đôi, ánh sáng, trang phục, bối cảnh địa điểm, khoảnh khắc gia đình/bạn thân...) và mời dâu rể cảm nhận trọn vẹn câu chuyện bộ ảnh (không nêu giá số).
    - Nếu là bài Cẩm Nang Cưới (Blog): Tóm tắt 1 mẹo thực chiến đắt giá nhất trong bài viết như lời nhắn nhủ chân thành cho các cặp đôi sắp cưới.

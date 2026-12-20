@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-  Sparkles,
+  Aperture,
   Target,
   Copy,
   Check,
@@ -174,7 +174,7 @@ export function GoogleAdsArchitectView() {
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 text-amber-200" />
+                  <Aperture className="w-4 h-4 text-amber-200" />
                   <span>AI Phân Tích &amp; Tạo Kịch Bản</span>
                 </>
               )}

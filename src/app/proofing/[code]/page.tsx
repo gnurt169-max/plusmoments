@@ -18,7 +18,7 @@ import {
   Check,
   AlertCircle,
   RotateCcw,
-  Sparkles,
+  Aperture,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -410,7 +410,7 @@ export default function ClientProofingPage({
           colors: ['#A68256', '#D4B996', '#FBF9F5', '#8B2635'],
         });
       } catch {}
-      showToast('✦ Đã gửi danh sách chọn ảnh thành công tới PlusMoments!');
+      showToast('Đã gửi danh sách chọn ảnh thành công tới PlusMoments!');
     } catch (err: any) {
       showToast(err.message || 'Lỗi gửi danh sách.', 'warn');
     } finally {
@@ -510,7 +510,7 @@ export default function ClientProofingPage({
               <div className="absolute inset-0 bg-gradient-to-t from-[#141210]/80 via-transparent to-transparent" />
               <div className="absolute bottom-5 left-6 right-6 text-[#FAF7F2]">
                 <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-[#D4B996]">
-                  ✦ PLUSMOMENTS ATELIER
+                  PLUSMOMENTS ATELIER
                 </p>
                 <h1 className="font-serif text-3xl font-normal mt-0.5">
                   {gallery.coupleName}
@@ -523,7 +523,7 @@ export default function ClientProofingPage({
             {!gallery?.coverImage && (
               <div className="text-center space-y-1">
                 <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-[#A68256]">
-                  ✦ PLUSMOMENTS ATELIER
+                  PLUSMOMENTS ATELIER
                 </p>
                 <h1 className="font-serif text-3xl text-[#1C1917]">
                   {gallery?.coupleName || 'Private Wedding Lookbook'}
@@ -585,7 +585,7 @@ export default function ClientProofingPage({
               : 'bg-[#141210] text-[#FAF7F2] border-[#A68256]/50'
           }`}
         >
-          <Sparkles className="w-4 h-4 text-[#D4B996] shrink-0" strokeWidth={1.6} />
+          <Aperture className="w-4 h-4 text-[#D4B996] shrink-0" strokeWidth={1.6} />
           <span>{toast.text}</span>
         </div>
       )}
@@ -668,7 +668,7 @@ export default function ClientProofingPage({
                 className="px-4 sm:px-5 py-2 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-[11px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
               >
                 <Send className="w-3.5 h-3.5" strokeWidth={1.6} />
-                <span>✦ Gửi Chốt Danh Sách</span>
+                <span>Gửi Chốt Danh Sách</span>
               </button>
             )}
           </div>
@@ -696,7 +696,7 @@ export default function ClientProofingPage({
         {/* Studio Welcome Message */}
         {gallery?.studioMessage && (
           <div className="p-4 rounded-xl bg-white/80 border border-[#EAE3D9] text-xs sm:text-sm text-[#44403C] font-light flex items-start gap-2.5">
-            <Sparkles className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5" strokeWidth={1.6} />
+            <Aperture className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5" strokeWidth={1.6} />
             <span>{gallery.studioMessage}</span>
           </div>
         )}
@@ -1260,7 +1260,7 @@ export default function ClientProofingPage({
                 className="px-5 py-2.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {isSubmittingFinal && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>✦ Xác Nhận Gửi Studio</span>
+                <span>Xác Nhận Gửi Studio</span>
               </button>
             </div>
           </form>

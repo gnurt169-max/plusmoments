@@ -477,7 +477,7 @@ export function ConsultationForm({
             </>
           ) : (
             <>
-              <span>✦ GỬI YÊU CẦU TƯ VẤN &amp; NHẬN CATALOG</span>
+              <span>GỬI YÊU CẦU TƯ VẤN &amp; NHẬN CATALOG</span>
               <ArrowRight className="w-4 h-4" />
             </>
           )}

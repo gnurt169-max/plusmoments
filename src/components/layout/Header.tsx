@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Phone, MapPin, ArrowRight, ShoppingBag, User } from 'lucide-react';
+import { X, Phone, MapPin, ArrowRight, ArrowUpRight, ShoppingBag, User } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
 import { useCart } from '@/context/CartContext';
 import { BrandLogo } from '@/components/common/BrandLogo';
@@ -202,7 +202,7 @@ export function Header(props: HeaderProps) {
                   }`}
                 >
                   <span>Tư Vấn Concept</span>
-                  <span className="text-[#FAF7F2]/90 text-xs leading-none" aria-hidden="true">✦</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#FAF7F2]/90 shrink-0" aria-hidden="true" />
                 </button>
               </MagneticWrap>
             </div>
@@ -297,7 +297,7 @@ export function Header(props: HeaderProps) {
             {/* Editorial Magazine Table of Contents */}
             <nav className="flex-1 px-5 pt-8 pb-6" aria-label="Menu di động toàn màn hình">
               <p className="text-[10px] font-sans uppercase tracking-[0.24em] text-[#A68256] font-semibold pb-4">
-                ✦ Mục Lục PlusMoments
+                Mục Lục PlusMoments
               </p>
               <ul>
                 {navLinks.map((link, index) => {
@@ -374,7 +374,7 @@ export function Header(props: HeaderProps) {
                 }}
                 className="w-full min-h-[48px] rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center gap-2 active:scale-[0.99] transition-colors cursor-pointer"
               >
-                <span>Đặt Lịch Tư Vấn Riêng ✦</span>
+                <span>Đặt Lịch Tư Vấn Riêng</span>
               </button>
             </div>
           </motion.div>

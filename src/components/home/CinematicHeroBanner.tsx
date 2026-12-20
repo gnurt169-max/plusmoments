@@ -451,7 +451,7 @@ export function CinematicHeroBanner({
       <div className="relative z-20 max-w-4xl mx-auto px-4 sm:px-5 text-center flex flex-col items-center my-auto w-full">
         {/* 1. Tagline Badge */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#C5A059]/40 bg-black/60 backdrop-blur-md mb-4 sm:mb-6 shadow-md">
-          <span className="text-[#E5C585] text-xs">✦</span>
+          
           <span className="text-[10px] sm:text-[11px] font-sans tracking-[0.22em] text-[#E5C585] uppercase font-semibold">
             {heroBadge}
           </span>

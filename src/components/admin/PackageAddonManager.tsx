@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  Sparkles,
+  Aperture,
   ToggleLeft,
   ToggleRight,
   Calculator,
@@ -245,7 +245,7 @@ export function PackageAddonManager({ onSuccessNotification }: PackageAddonManag
               {seeding ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <Aperture className="w-3.5 h-3.5 text-amber-600" />
               )}
               <span>{seeding ? 'Đang Nạp...' : 'Khởi Tạo 5 Mẫu Phổ Biến'}</span>
             </button>

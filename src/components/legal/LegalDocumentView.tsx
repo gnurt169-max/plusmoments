@@ -174,7 +174,7 @@ export function LegalDocumentView({
         <header className="text-center max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-3 text-[11px] font-sans uppercase tracking-[0.24em] text-[#A68256] font-medium">
             <span className="w-7 h-px bg-[#D4B996]" aria-hidden="true" />
-            <span>✦ {eyebrow}</span>
+            <span>{eyebrow}</span>
             <span className="w-7 h-px bg-[#D4B996]" aria-hidden="true" />
           </div>
 
@@ -212,7 +212,7 @@ export function LegalDocumentView({
           <aside className="lg:col-span-4 lg:sticky lg:top-28 space-y-5">
             <div className="p-6 rounded-2xl bg-[#FDFBF7] border border-[#E5DDD0]">
               <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#A68256] font-semibold mb-4">
-                ✦ Mục Lục Nhanh
+                Mục Lục Nhanh
               </p>
               <nav aria-label="Mục lục tài liệu pháp lý" className="space-y-2">
                 {toc.map((item) => (
@@ -248,7 +248,7 @@ export function LegalDocumentView({
             {/* VERIFIED STUDIO CONTACT FOOTER CARD */}
             <div className="mt-10 pt-8 border-t border-[#E5DDD0]">
               <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#A68256] font-semibold mb-3">
-                ✦ Thông Tin Xác Thực Đơn Vị Chủ Quản
+                Thông Tin Xác Thực Đơn Vị Chủ Quản
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs text-[#57534E]">
                 <div className="flex items-start gap-2.5">

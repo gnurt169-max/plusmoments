@@ -329,7 +329,7 @@ export async function POST(request: Request) {
           ? `⏳ Đã viết lại ${result.rewrittenCount}/${result.totalFound} bài — tạm dừng chờ hồi Token Gemini (tự chạy lại lúc ${result.nextRetryTimeVn || 'sau ít phút'}).`
           : result.totalFound === 0
             ? 'Hôm nay chưa có bài nào trong hàng đợi để viết lại.'
-            : `✦ Đã AI viết lại tuần tự ${result.rewrittenCount}/${result.totalFound} bài hôm nay theo góc nhìn Nhiếp ảnh gia & khớp ảnh theo ngữ cảnh!`,
+            : `Đã AI viết lại tuần tự ${result.rewrittenCount}/${result.totalFound} bài hôm nay theo góc nhìn Nhiếp ảnh gia & khớp ảnh theo ngữ cảnh!`,
       });
     }
 
@@ -342,7 +342,7 @@ export async function POST(request: Request) {
           ? `⏳ Đã viết lại ${result.rewrittenCount}/${result.totalFound} bài — tạm dừng chờ hồi Token Gemini (tự chạy lại lúc ${result.nextRetryTimeVn || 'sau ít phút'}).`
           : result.totalFound === 0
             ? 'Hiện không có bài chờ đăng nào (READY / SCHEDULED / DRAFT) để viết lại.'
-            : `✦ Đã AI viết lại tuần tự ${result.rewrittenCount}/${result.totalFound} bài chờ đăng!`,
+            : `Đã AI viết lại tuần tự ${result.rewrittenCount}/${result.totalFound} bài chờ đăng!`,
       });
     }
 
@@ -376,7 +376,7 @@ export async function POST(request: Request) {
         message: (result as any).waitingQuota
           ? `⏳ Đang chờ hồi Token Gemini (tự chạy lại lúc ${(result as any).nextRetryTimeVn || 'sau ít phút'}). Đã tạo ${result.generatedCount} bài trước khi tạm dừng.`
           : result.generatedCount > 0
-            ? `✨ Đã tạo mới tuần tự ${result.generatedCount} bài (tổng ${result.posts.length} bài sẵn sàng cho hôm nay)!`
+            ? `Đã tạo mới tuần tự ${result.generatedCount} bài (tổng ${result.posts.length} bài sẵn sàng cho hôm nay)!`
             : `Hôm nay đã có đủ ${result.posts.length} bài trong hàng đợi.`,
       });
     }
@@ -446,8 +446,8 @@ export async function POST(request: Request) {
           success: true,
           post: updated,
           message: refreshPhotos
-            ? `✨ AI đã đổi bộ ảnh khớp ngữ cảnh & viết lại Bài #${updated.slotIndex}!`
-            : `✨ AI đã viết lại nội dung hoàn toàn mới cho Bài #${updated.slotIndex}!`,
+            ? `AI đã đổi bộ ảnh khớp ngữ cảnh & viết lại Bài #${updated.slotIndex}!`
+            : `AI đã viết lại nội dung hoàn toàn mới cho Bài #${updated.slotIndex}!`,
         });
       } catch (err: any) {
         if (isGeminiQuotaExceededErrorInstance(err)) {
@@ -520,7 +520,7 @@ export async function POST(request: Request) {
         success: true,
         post: updated,
         firstComment: updated.firstComment,
-        message: `✦ AI đã viết lại bình luận đầu tiên khớp 100% ngữ cảnh cho Bài #${updated.slotIndex}!`,
+        message: `AI đã viết lại bình luận đầu tiên khớp 100% ngữ cảnh cho Bài #${updated.slotIndex}!`,
       });
     }
 

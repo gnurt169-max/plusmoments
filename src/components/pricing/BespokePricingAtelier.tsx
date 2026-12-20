@@ -5,13 +5,13 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Sparkles,
+  Award,
   ArrowRight,
   MessageCircle,
   ChevronDown,
   Camera,
   BookOpen,
-  Wand2,
+  Aperture,
   ShieldCheck,
   CalendarClock,
   SlidersHorizontal,
@@ -148,10 +148,10 @@ function getIdealAudienceText(pkg: PricingPackageData, idx: number): string {
 function getDossierBadge(pkg: PricingPackageData, idx: number) {
   const upper = (pkg.name || '').toUpperCase();
   if (upper.includes('LUXURY') || (idx === 3 && !upper.includes('PREMIUM'))) {
-    return { type: 'signature' as const, label: '✦ SIGNATURE' };
+    return { type: 'signature' as const, label: 'SIGNATURE' };
   }
   if (upper.includes('PREMIUM') || idx >= 4) {
-    return { type: 'premium' as const, label: '✦ HAUTE COUTURE' };
+    return { type: 'premium' as const, label: 'HAUTE COUTURE' };
   }
   return { type: null, label: '' };
 }
@@ -160,7 +160,7 @@ function normalizeText(s: string): string {
   return s
     .toLowerCase()
     .trim()
-    .replace(/^[-•*✦✓✔▪▸►]+\s*/, '')
+    .replace(/^[-•*\u2726✓✔▪▸►]+\s*/, '')
     .replace(/[.,;:\s]+$/g, '')
     .replace(/\s+/g, ' ');
 }
@@ -339,7 +339,7 @@ export function BespokePricingAtelier({
       <header className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6 pb-12 md:pb-16">
         <span className="inline-flex items-center gap-2.5 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
           <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-          <span>✦ BESPOKE WEDDING PACKAGES &amp; ATELIER</span>
+          <span>BESPOKE WEDDING PACKAGES &amp; ATELIER</span>
           <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
         </span>
 
@@ -360,7 +360,7 @@ export function BespokePricingAtelier({
               <span>Minh bạch ekip &amp; hạng mục bàn giao</span>
             </div>
             <div className="flex items-center justify-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#A68256] shrink-0" />
+              <Award className="w-4 h-4 text-[#A68256] shrink-0" />
               <span>Cam kết không phát sinh chi phí ẩn</span>
             </div>
             <div className="flex items-center justify-center gap-2">
@@ -404,7 +404,7 @@ export function BespokePricingAtelier({
                   }`}
                 >
                   {pkg.name}
-                  {badge.type === 'signature' ? ' ✦' : ''}
+                  {badge.type === 'signature' ? '' : ''}
                 </button>
               );
             })}
@@ -604,7 +604,7 @@ export function BespokePricingAtelier({
 
         {packages.length === 0 ? (
           <div className="p-16 rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/30 text-center space-y-3">
-            <Sparkles className="w-7 h-7 text-[#A68256]/60 mx-auto" />
+            <Award className="w-7 h-7 text-[#A68256]/60 mx-auto" />
             <p className="font-serif text-xl text-[#1C1917]">
               Các gói dịch vụ đang được cập nhật.
             </p>
@@ -731,7 +731,7 @@ export function BespokePricingAtelier({
                     aria-hidden="true"
                     className="text-[#A68256] text-[10px] mt-1.5 shrink-0 select-none"
                   >
-                    ✦
+                    PM
                   </span>
                   <span
                     className={
@@ -885,7 +885,7 @@ export function BespokePricingAtelier({
                       <div className="space-y-2 pb-5 border-b border-[#A68256]/22">
                         <div className="flex flex-wrap items-center gap-2.5">
                           <span className="text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-                            ✦ {tierCode} • BESPOKE COLLECTION
+                            {tierCode} • BESPOKE COLLECTION
                           </span>
                           {isSignature && (
                             <span className="px-2.5 py-0.5 rounded-full bg-[#A68256]/15 border border-[#A68256]/35 text-[10px] uppercase tracking-[0.16em] font-semibold text-[#8C6D46]">
@@ -931,7 +931,7 @@ export function BespokePricingAtelier({
                       {/* Progressive Value Inheritance Lead-In (Tier 02+) */}
                       {prevPkg && (
                         <div className="px-4 py-2.5 rounded-xl bg-[#EFE7DB]/85 border border-[#A68256]/28 text-xs sm:text-[13px] text-[#8C6D46] font-medium">
-                          ✦ Kế thừa trọn vẹn gói{' '}
+                          Kế thừa trọn vẹn gói{' '}
                           <strong className="font-semibold text-[#1C1917]">
                             {prevPkg.name}
                           </strong>{' '}
@@ -974,7 +974,7 @@ export function BespokePricingAtelier({
                             {grouped.perks.length > 0 && (
                               <div className="space-y-2">
                                 <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] font-semibold text-[#1C1917]">
-                                  <Wand2 className="w-3.5 h-3.5 text-[#A68256]" />
+                                  <Aperture className="w-3.5 h-3.5 text-[#A68256]" />
                                   <span>Đặc Quyền Hậu Kỳ &amp; Trải Nghiệm</span>
                                 </div>
                                 <ul className="space-y-1.5 pl-1">
@@ -1020,7 +1020,7 @@ export function BespokePricingAtelier({
                           ) : (
                             <>
                               <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                              <span>Chọn Gói {pkg.name} Vào Giỏ ✦</span>
+                              <span>Chọn Gói {pkg.name} Vào Giỏ</span>
                             </>
                           )}
                         </button>
@@ -1105,7 +1105,7 @@ export function BespokePricingAtelier({
             <div className="text-center max-w-2xl mx-auto space-y-3">
               <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
                 <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-                <span>✦ Ma Trận Đối Chiếu Minh Bạch</span>
+                <span>Ma Trận Đối Chiếu Minh Bạch</span>
                 <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
               </span>
               <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917]">
@@ -1135,7 +1135,7 @@ export function BespokePricingAtelier({
           <div className="text-center max-w-2xl mx-auto space-y-3">
             <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
               <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Quy Trình Đồng Hành Tận Tâm</span>
+              <span>Quy Trình Đồng Hành Tận Tâm</span>
               <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
             </span>
             <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917]">
@@ -1186,7 +1186,7 @@ export function BespokePricingAtelier({
           <div className="text-center space-y-3">
             <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
               <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Giải Đáp Cho Dâu Rể</span>
+              <span>Giải Đáp Cho Dâu Rể</span>
               <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
             </span>
             <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917]">
@@ -1252,7 +1252,7 @@ export function BespokePricingAtelier({
         <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/30 p-8 sm:p-12 shadow-[0_14px_45px_rgba(28,25,23,0.04)] space-y-6">
           <div className="text-center space-y-3">
             <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Award className="w-3.5 h-3.5" />
               <span>Private Atelier Consultation</span>
             </span>
             <h2 className="font-serif text-2xl sm:text-4xl font-normal text-[#1C1917] leading-tight">

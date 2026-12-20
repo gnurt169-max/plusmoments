@@ -435,8 +435,7 @@ export default function CustomerAccountPage() {
                       href="/bang-gia"
                       className="inline-flex px-5 py-2.5 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs uppercase tracking-wider"
                     >
-                      Khám Phá Gói Dịch Vụ ✦
-                    </Link>
+                      Khám Phá Gói Dịch Vụ                     </Link>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -546,8 +545,7 @@ export default function CustomerAccountPage() {
                       href="/bang-gia"
                       className="inline-flex px-6 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.16em]"
                     >
-                      Chọn Gói Dịch Vụ Ngay ✦
-                    </Link>
+                      Chọn Gói Dịch Vụ Ngay                     </Link>
                   </div>
                 ) : (
                   orders.map((order) => {

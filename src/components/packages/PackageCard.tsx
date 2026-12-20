@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef } from 'react';
-import { Sparkles, ArrowRight, Plus, Minus, Heart } from 'lucide-react';
+import { Aperture, ArrowRight, Plus, Minus, Heart } from 'lucide-react';
 import { useWishlist } from '@/context/WishlistContext';
 import { AnimatePresence, motion } from 'framer-motion';
 import { extractPackageHighlights, extractPackageInclusions } from '@/lib/package-features';
@@ -24,7 +24,7 @@ function normalizeBenefit(str: string): string {
   return str
     .toLowerCase()
     .trim()
-    .replace(/^[-•*✦✓✔▪▸►]+\s*/, '')
+    .replace(/^[-•*\u2726✓✔▪▸►]+\s*/, '')
     .replace(/[.,;:\s]+$/g, '')
     .replace(/\s+/g, ' ');
 }
@@ -110,7 +110,7 @@ function resolveTierBadge(
   const upperName = (pkg.name || '').toUpperCase();
 
   if (upperName.includes('LUXURY')) {
-    return { type: 'signature', label: '✦ SIGNATURE' };
+    return { type: 'signature', label: 'SIGNATURE' };
   }
   if (upperName.includes('PREMIUM')) {
     return { type: 'premium', label: '★ HAUTE COUTURE' };
@@ -118,13 +118,13 @@ function resolveTierBadge(
 
   // Never misplace SIGNATURE onto Tier 01/02 (CLASSIC / BASIC)
   if (variant === 'haute' && tierIndex === 3) {
-    return { type: 'signature', label: '✦ SIGNATURE' };
+    return { type: 'signature', label: 'SIGNATURE' };
   }
   if (variant === 'haute' && tierIndex >= 4) {
     return { type: 'premium', label: '★ HAUTE COUTURE' };
   }
   if (pkg.isFeatured && tierIndex >= 2) {
-    return { type: 'signature', label: '✦ SIGNATURE' };
+    return { type: 'signature', label: 'SIGNATURE' };
   }
 
   return { type: null, label: '' };
@@ -299,14 +299,14 @@ export function PackageCard({
       {/* Progressive Value Inheritance Banner (Tier 02+) */}
       {previousPkg && (
         <div className="mb-3.5 px-3 py-2 rounded-lg bg-[#F3EDE4]/85 border border-[#A68256]/25 text-[11px] leading-snug text-[#8C6D46] font-medium">
-          ✦ Trọn vẹn quyền lợi gói{' '}
+          Trọn vẹn quyền lợi gói{' '}
           <span className="font-semibold text-[#1C1917]">{previousPkg.name}</span>, bổ sung đặc quyền:
         </div>
       )}
 
       {!previousPkg && (
         <div className="mb-2.5 text-[10px] uppercase tracking-[0.2em] font-semibold text-[#A68256]">
-          ✦ Quyền Lợi Cốt Lõi
+          Quyền Lợi Cốt Lõi
         </div>
       )}
 
@@ -321,7 +321,7 @@ export function PackageCard({
                 aria-hidden="true"
                 className="text-[#A68256] shrink-0 mt-1 text-[10px] select-none"
               >
-                ✦
+                PM
               </span>
               <span
                 className={
@@ -384,7 +384,7 @@ export function PackageCard({
             : 'bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2]'
         }`}
       >
-        <span>Tư Vấn Gói {pkg.name} ✦</span>
+        <span>Tư Vấn Gói {pkg.name}</span>
         <ArrowRight className="w-3.5 h-3.5 text-[#D4B996] shrink-0" />
       </button>
     </div>
@@ -421,7 +421,7 @@ export function PackageCard({
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-[#1E1C1A] text-stone-400">
-              <Sparkles className="w-8 h-8 text-amber-500/40" />
+              <Aperture className="w-8 h-8 text-amber-500/40" />
             </div>
           )}
 
@@ -449,7 +449,7 @@ export function PackageCard({
           <div className="pb-4 border-b border-[#A68256]/22">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] tracking-[0.24em] uppercase font-medium text-[#A68256]">
-                ✦ {tierLabel} • HAUTE COUTURE
+                {tierLabel} • HAUTE COUTURE
               </span>
               {isSignature && (
                 <span className="hidden xl:inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#A68256]/15 border border-[#A68256]/35 text-[9px] uppercase tracking-[0.18em] font-semibold text-[#8C6D46]">
@@ -504,7 +504,7 @@ export function PackageCard({
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-[#1E1C1A] text-stone-400">
-            <Sparkles className="w-8 h-8 text-amber-500/40" />
+            <Aperture className="w-8 h-8 text-amber-500/40" />
           </div>
         )}
 
@@ -524,7 +524,7 @@ export function PackageCard({
       <div className="p-6 md:p-7 flex-1 flex flex-col">
         <div className="pb-4 border-b border-[#A68256]/20">
           <span className="text-[10px] tracking-[0.24em] uppercase font-medium text-[#A68256] block">
-            ✦ {tierLabel}
+            {tierLabel}
           </span>
           <h3 className="font-serif text-2xl text-[#1C1917] font-normal mt-1 tracking-tight leading-[1.15]">
             {pkg.name}

@@ -43,6 +43,7 @@ import {
   BLOG_EDITORIAL_CATEGORY_NAMES,
   normalizeBlogCategory,
 } from '@/lib/blog-categories';
+import { sanitizeBlogMarkdownContent } from '@/lib/blog-markdown';
 
 export const DEFAULT_BLOG_TARGET_KEYWORDS = [
   'chụp ảnh cưới',
@@ -718,7 +719,7 @@ TIÊU CHUẨN BẮT BUỘC (EXPERT WEDDING SEO EDITORIAL — CẤU TRÚC 7 TẦN
      3) Kinh nghiệm thực chiến từ ekip PlusMoments tại TP.HCM
      4) Những sai lầm phổ biến dâu rể hay gặp & cách khắc phục
      5) Bảng đối chiếu / lịch trình gợi ý chi tiết
-     6) Khối Câu Hỏi Thường Gặp (\`## Câu Hỏi Thường Gặp Về ...\`) gồm **3–4 câu hỏi thực tế dạng \`###\`** với câu trả lời súc tích 2–4 câu đi thẳng vào trọng tâm (tối ưu Featured Snippets & FAQPage JSON-LD).
+     6) Khối Câu Hỏi Thường Gặp (\`## Câu Hỏi Thường Gặp Về ...\`) gồm **3–4 câu hỏi thực tế dạng \`###\`** mỗi câu hỏi nằm trên một dòng riêng (có dòng trống trước và sau, TUYỆT ĐỐI không viết gộp chung dòng với đoạn văn và không chèn ký tự \`###\` vào bên trong thẻ HTML), với câu trả lời súc tích 2–4 câu đi thẳng vào trọng tâm (tối ưu Featured Snippets & FAQPage JSON-LD).
    - **BẮT BUỘC CÓ ÍT NHẤT 1 BẢNG ĐỐI CHIẾU / LỊCH TRÌNH (Markdown Table \`| Cột 1 | Cột 2 | Cột 3 |\`)** rõ ràng, 4–6 dòng dữ liệu thực tế.
    - **BẮT BUỘC CÓ ÍT NHẤT 2 HỘP LỜI KHUYÊN CHUYÊN GIA (Markdown Blockquote \`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`)**.
    - **BẮT BUỘC CHÈN ĐẦY ĐỦ 2–3 ẢNH MINH HỌA THỰC TẾ ĐƯỢC CUNG CẤP** vào ĐÚNG MỤC \`##\` KHỚP 100% VỚI MÔ TẢ THỊ GIÁC THỰC TẾ CỦA TỪNG ẢNH (tuyệt đối không viết một đằng chèn ảnh một nẻo). Cú pháp:
@@ -829,11 +830,13 @@ ${inlinePhotos
     finalSlug = `${rawSlug}-${dateStr}-${Math.floor(100 + Math.random() * 900)}`;
   }
 
-  const finalContent = sanitizeRoboticCaptionsInMarkdown(
-    ensureInlineImagesAndInternalLinks(
-      String(parsed.content || ''),
-      inlinePhotos,
-      featuredAlbum
+  const finalContent = sanitizeBlogMarkdownContent(
+    sanitizeRoboticCaptionsInMarkdown(
+      ensureInlineImagesAndInternalLinks(
+        String(parsed.content || ''),
+        inlinePhotos,
+        featuredAlbum
+      )
     )
   );
 
@@ -1202,7 +1205,7 @@ TIÊU CHUẨN BẮT BUỘC:
    - Ít nhất **1 Bảng đối chiếu / Lịch trình gợi ý (Markdown Table \`| ... | ... |\`)** gồm 3–4 cột, 4–6 hàng.
    - Ít nhất **2 Hộp Lời Khuyên Chuyên Gia (Blockquote \`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`)**.
    - Chèn đầy đủ **2–3 ảnh minh họa thực tế** vào ĐÚNG MỤC \`##\` KHỚP 100% VỚI NỘI DUNG THỊ GIÁC THỰC TẾ CỦA TỪNG ẢNH theo cú pháp \`![Alt SEO khớp khung hình](URL)\` + đúng 1 câu chú thích tạp chí độc bản in nghiêng \`*...*\` (15–28 từ, giọng nhiếp ảnh gia, kết thúc bằng \`(Tên Album)\`). CẤM tuyệt đối tiền tố máy móc như "Chú thích ánh sáng & cảm xúc —", "Hình ảnh minh họa cho...", "Ảnh trích từ...".
-   - Mục \`## Câu Hỏi Thường Gặp\` gồm **3–4 câu hỏi \`###\`** trả lời súc tích 2–4 câu (tối ưu Featured Snippets & FAQPage JSON-LD).
+   - Mục \`## Câu Hỏi Thường Gặp\` gồm **3–4 câu hỏi \`###\`** mỗi câu hỏi trên 1 dòng riêng tách biệt bằng dòng trống (không viết liền dòng với đoạn văn, không lồng \`###\` bên trong thẻ HTML), trả lời súc tích 2–4 câu (tối ưu Featured Snippets & FAQPage JSON-LD).
    - Lồng ghép tự nhiên 3 liên kết nội bộ tới: \`/bo-suu-tap\`, \`/bang-gia\`, \`/lich-cuoi\`, \`/thiep-cuoi\`.
 3. TUYỆT ĐỐI KHÔNG NÊU GIÁ SỐ (VNĐ, triệu đồng, % giảm giá) và CẤM sáo ngữ AI: ${EDITORIAL_CLICHE_BLACKLIST.map((x) => `"${x}"`).join(', ')}.
 4. CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng schema.`;
@@ -1275,11 +1278,13 @@ ${inlinePhotos
     throw new Error('AI trả về nội dung nâng cấp chưa đủ độ dài hoặc sai cấu trúc JSON. Vui lòng thử lại.');
   }
 
-  const finalContent = sanitizeRoboticCaptionsInMarkdown(
-    ensureInlineImagesAndInternalLinks(
-      String(parsed.content || ''),
-      inlinePhotos,
-      featuredAlbum
+  const finalContent = sanitizeBlogMarkdownContent(
+    sanitizeRoboticCaptionsInMarkdown(
+      ensureInlineImagesAndInternalLinks(
+        String(parsed.content || ''),
+        inlinePhotos,
+        featuredAlbum
+      )
     )
   );
   const newWordCount = finalContent.split(/\s+/).filter(Boolean).length;

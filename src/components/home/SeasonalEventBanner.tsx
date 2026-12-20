@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Sparkles, Clock, Ticket, Copy, Check, ArrowRight } from 'lucide-react';
+import { Aperture, Clock, Ticket, Copy, Check, ArrowRight } from 'lucide-react';
 
 export interface ActiveSeasonalVoucher {
   code: string;
@@ -63,7 +63,7 @@ export function SeasonalEventBanner({ voucher }: SeasonalEventBannerProps) {
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-7 space-y-2.5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#A68256]/20 border border-[#D4B996]/40 text-[#E5C99B] text-[10px] font-mono uppercase tracking-[0.2em]">
-              <Sparkles className="w-3 h-3" />
+              <Aperture className="w-3 h-3" />
               <span>SỰ KIỆN MÙA CƯỚI • FLASH SHOWCASE {badgeText}</span>
             </div>
 

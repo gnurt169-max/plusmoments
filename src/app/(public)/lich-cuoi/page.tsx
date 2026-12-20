@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight, Aperture } from 'lucide-react';
 import { getTodayVietnamParts } from '@/lib/wedding-calendar';
 import {
   getCalendarConceptPhotos,
@@ -88,7 +88,7 @@ export default async function WeddingCalendarPublicPage() {
         <header className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.24em] text-[#A68256] font-medium">
             <span className="w-7 h-px bg-[#D4B996]" aria-hidden="true" />
-            <span>✦ WEDDING DEMAND &amp; AUSPICIOUS CALENDAR</span>
+            <span>WEDDING DEMAND &amp; AUSPICIOUS CALENDAR</span>
             <span className="w-7 h-px bg-[#D4B996]" aria-hidden="true" />
           </div>
           <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.4rem] font-normal leading-[1.12] tracking-tight text-[#1C1917]">
@@ -116,7 +116,7 @@ export default async function WeddingCalendarPublicPage() {
         <section className="pt-8 border-t border-[#A68256]/20 space-y-10">
           <div className="max-w-2xl space-y-2">
             <p className="text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-              ✦ CẨM NANG CHỌN NGÀY CHỤP &amp; CƯỚI
+              CẨM NANG CHỌN NGÀY CHỤP &amp; CƯỚI
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#1C1917]">
               Kết Hợp Lịch Đỏ &amp; Lịch Xanh Để Trọn Vẹn Cảm Xúc
@@ -149,7 +149,7 @@ export default async function WeddingCalendarPublicPage() {
         {/* Bottom Conversion Strip */}
         <section className="rounded-2xl bg-[#F3EDE4] border border-[#A68256]/28 p-8 sm:p-12 text-center space-y-5">
           <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-[#A68256] font-medium">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <Aperture className="w-3.5 h-3.5" aria-hidden="true" />
             <span>BESPOKE STUDIO CONCIERGE</span>
           </span>
           <h2 className="font-serif text-2xl sm:text-4xl font-normal text-[#1C1917] max-w-2xl mx-auto leading-tight">
@@ -167,7 +167,7 @@ export default async function WeddingCalendarPublicPage() {
               href="/lien-he"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] transition-colors text-xs uppercase tracking-[0.18em] font-medium"
             >
-              <span>Đặt Lịch Tư Vấn Riêng ✦</span>
+              <span>Đặt Lịch Tư Vấn Riêng</span>
             </Link>
           </div>
         </section>

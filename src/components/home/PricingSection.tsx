@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Sparkles, ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { Aperture, ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import { PackageCard } from '@/components/packages/PackageCard';
@@ -34,7 +34,7 @@ export function PricingSection({
   packages,
   title = 'Dịch Vụ Cưới Thiết Kế Riêng',
   subtitle = 'Mỗi câu chuyện tình yêu là một tác phẩm độc bản. Toàn bộ gói dịch vụ được tùy biến linh hoạt theo phong cách và lịch trình riêng của hai bạn.',
-  badge = '✦ BESPOKE WEDDING COLLECTIONS',
+  badge = 'BESPOKE WEDDING COLLECTIONS',
   darkTheme = false,
   isSummary = true,
 }: PricingSectionProps) {
@@ -78,7 +78,7 @@ export function PricingSection({
       {/* 3 + 2 ARCHITECTURAL SERVICE TIERS LAYOUT (ANTI-CRAMPED) */}
       {visiblePackages.length === 0 ? (
         <div className="text-center py-16 bg-[#FDFBF7] rounded-2xl border border-dashed border-[#A68256]/30 max-w-xl mx-auto space-y-3">
-          <Sparkles className="w-8 h-8 text-[#A68256]/60 mx-auto" />
+          <Aperture className="w-8 h-8 text-[#A68256]/60 mx-auto" />
           <p className="font-serif text-lg text-[#1C1917]">
             Chưa có gói dịch vụ nào được cập nhật
           </p>
@@ -92,7 +92,7 @@ export function PricingSection({
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-[#A68256]/20 pb-3">
               <span className="text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
-                ✦ Tầng 01 • Bộ Sưu Tập Tiêu Chuẩn
+                Tầng 01 • Bộ Sưu Tập Tiêu Chuẩn
               </span>
               <span className="hidden sm:inline text-xs font-serif italic text-[#78716C]">
                 Tinh tế &amp; Trọn vẹn những khoảnh khắc nền tảng
@@ -133,7 +133,7 @@ export function PricingSection({
             <div className="space-y-4 pt-2">
               <div className="flex items-center justify-between border-b border-[#A68256]/25 pb-3">
                 <span className="text-[11px] uppercase tracking-[0.22em] font-semibold text-[#A68256]">
-                  ✦ Tầng 02 • Bộ Sưu Tập Haute Couture &amp; Signature
+                  Tầng 02 • Bộ Sưu Tập Haute Couture &amp; Signature
                 </span>
                 <span className="hidden sm:inline text-xs font-serif italic text-[#78716C]">
                   Trải nghiệm điện ảnh thượng hạng thiết kế độc bản

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Sparkles, ArrowRight } from 'lucide-react';
+import { Aperture, ArrowRight } from 'lucide-react';
 import { formatVND } from '@/lib/utils';
 import { extractPackageHighlights } from '@/lib/package-features';
 
@@ -34,7 +34,7 @@ interface LinkedPackageCardProps {
 
 export function LinkedPackageCard({
   packageData,
-  badgeText = '✨ GÓI DỊCH VỤ TRẢI NGHIỆM THỰC TẾ',
+  badgeText = 'GÓI DỊCH VỤ TRẢI NGHIỆM THỰC TẾ',
   className = '',
 }: LinkedPackageCardProps) {
   const [isConsultModalOpen, setIsConsultModalOpen] = useState(false);
@@ -82,7 +82,7 @@ export function LinkedPackageCard({
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-stone-100 text-stone-400">
-                  <Sparkles className="w-6 h-6 text-amber-500/50" />
+                  <Aperture className="w-6 h-6 text-amber-500/50" />
                 </div>
               )}
             </div>
@@ -137,7 +137,7 @@ export function LinkedPackageCard({
               aria-label={`Tư vấn gói dịch vụ cưới ${packageData.name}`}
               className="w-full px-5 py-3 rounded-full bg-[#9A6436] hover:bg-[#855328] active:scale-95 text-white text-xs uppercase tracking-wider font-semibold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-200" aria-hidden="true" />
+              <Aperture className="w-3.5 h-3.5 text-amber-200" aria-hidden="true" />
               <span>Tư Vấn Concept Này</span>
             </button>
 

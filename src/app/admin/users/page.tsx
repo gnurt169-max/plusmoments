@@ -18,7 +18,7 @@ import {
   Crown,
   Copy,
   Check,
-  Sparkles,
+  Aperture,
   X,
   History,
 } from 'lucide-react';
@@ -530,7 +530,7 @@ export default function AdminUsersPage() {
         <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/40 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#A68256] font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Aperture className="w-3.5 h-3.5" />
               <span>Sẵn Sàng Bàn Giao Tài Khoản Qua Zalo</span>
             </div>
             <p className="text-sm font-medium text-[#1C1917]">
@@ -970,7 +970,7 @@ export default function AdminUsersPage() {
                 <div className="rounded-2xl bg-[#FAF7F2] border border-[#A68256]/25 p-4 space-y-4">
                   <div className="space-y-2">
                     <p className="text-[11px] uppercase tracking-wider font-semibold text-[#A68256]">
-                      ✦ Chọn Nhanh 1-Click Theo 6 Vai Trò Nhóm
+                      Chọn Nhanh 1-Click Theo 6 Vai Trò Nhóm
                     </p>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {MODULE_PRESETS.map((preset) => {
@@ -1169,7 +1169,7 @@ export default function AdminUsersPage() {
                 <div className="rounded-2xl bg-[#FAF7F2] border border-[#A68256]/25 p-4 space-y-4">
                   <div className="space-y-2">
                     <p className="text-[11px] uppercase tracking-wider font-semibold text-[#A68256]">
-                      ✦ 1-Click Preset 6 Phân Hệ
+                      1-Click Preset 6 Phân Hệ
                     </p>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {MODULE_PRESETS.map((preset) => {

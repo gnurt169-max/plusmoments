@@ -7,6 +7,7 @@ import DOMPurify from 'isomorphic-dompurify';
 import { regenerateLlmsTxt } from '@/lib/llms-generator';
 import { normalizeBlogCategory } from '@/lib/blog-categories';
 import { ensureBlogCategoriesConsolidatedOnce } from '@/lib/blog-categories-server';
+import { sanitizeBlogMarkdownContent } from '@/lib/blog-markdown';
 
 const ALLOWED_BLOG_FIELDS = [
   'title',
@@ -110,7 +111,7 @@ export async function POST(request: Request) {
         title,
         slug: slug.trim().toLowerCase().replace(/\s+/g, '-'),
         summary: summary || title,
-        content: DOMPurify.sanitize(content),
+        content: sanitizeBlogMarkdownContent(DOMPurify.sanitize(content)),
         coverImage,
         author: author || session.fullName || 'PlusMoments Editorial',
         ...(session.userId ? { authorUser: { connect: { id: session.userId } } } : {}),
@@ -236,7 +237,7 @@ export async function PUT(request: Request) {
       );
     }
     if (updateData.content) {
-      updateData.content = DOMPurify.sanitize(updateData.content);
+      updateData.content = sanitizeBlogMarkdownContent(DOMPurify.sanitize(updateData.content));
     }
     if (rawFields.readingMinutes !== undefined) {
       updateData.readingMinutes = Number(rawFields.readingMinutes);

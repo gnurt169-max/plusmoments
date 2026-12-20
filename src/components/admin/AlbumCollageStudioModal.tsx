@@ -6,7 +6,7 @@ import {
   Download,
   Upload,
   RefreshCw,
-  Sparkles,
+  Aperture,
   Layers,
   LayoutGrid,
   Image as ImageIcon,
@@ -25,7 +25,7 @@ import {
   Move,
   ZoomIn,
   RotateCcw,
-  Sparkle,
+  Award,
 } from 'lucide-react';
 
 export type CollageLayoutType =
@@ -1808,7 +1808,7 @@ export function AlbumCollageStudioModal({
                   16:9 STUDIO
                 </span>
                 <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  <Sparkles className="w-2.5 h-2.5" />
+                  <Aperture className="w-2.5 h-2.5" />
                   Kéo Ảnh & Lăn Chuột 60FPS
                 </span>
               </div>
@@ -2542,7 +2542,7 @@ export function AlbumCollageStudioModal({
             <div className="p-4 border-b border-stone-200 space-y-3 bg-stone-50/50">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-stone-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#8C6D46]" />
+                  <Aperture className="w-3.5 h-3.5 text-[#8C6D46]" />
                   <span>4. Nhận Diện Thương Hiệu Watermark</span>
                 </span>
                 <label className="relative inline-flex items-center cursor-pointer">

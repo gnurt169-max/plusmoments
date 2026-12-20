@@ -48,7 +48,7 @@ export function FeaturedBlogSection({ posts }: FeaturedBlogSectionProps) {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-12 md:mb-14 border-b border-[#A68256]/25">
           <div className="max-w-2xl">
             <p className="text-xs uppercase tracking-[0.22em] text-[#A68256] font-medium mb-3">
-              ✦ CẢM HỨNG &amp; KINH NGHIỆM
+              CẢM HỨNG &amp; KINH NGHIỆM
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-normal text-[#1C1917] tracking-tight leading-[1.15]">
               Cẩm Nang Cưới PlusMoments
@@ -244,7 +244,7 @@ export function FeaturedBlogSection({ posts }: FeaturedBlogSectionProps) {
             <EditorialReveal delay={240} className="mt-auto">
               <div className="rounded-xl bg-[#F3EDE4]/80 border border-[#A68256]/25 p-5 sm:p-6 flex flex-col gap-4">
                 <p className="text-[10px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
-                  ✦ PLUSMOMENTS EDITORIAL JOURNAL
+                  PLUSMOMENTS EDITORIAL JOURNAL
                 </p>
                 <p className="text-sm text-[#57534E] font-light leading-relaxed">
                   Cập nhật bài viết chuyên sâu mới mỗi ngày từ đội ngũ biên tập viên &amp; nhiếp ảnh gia PlusMoments.
@@ -254,7 +254,7 @@ export function FeaturedBlogSection({ posts }: FeaturedBlogSectionProps) {
                     href="/blog"
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#A68256]/55 text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF7F2] hover:border-[#1C1917] transition-all duration-300 text-[11px] uppercase tracking-[0.18em] font-medium"
                   >
-                    <span>Xem Tất Cả Bài Viết ✦</span>
+                    <span>Xem Tất Cả Bài Viết</span>
                   </Link>
                 </div>
               </div>

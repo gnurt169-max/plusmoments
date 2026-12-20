@@ -10,7 +10,7 @@ import {
   Send,
   Navigation,
   QrCode,
-  Sparkles,
+  Aperture,
   CheckCircle2,
   ChevronDown,
   CalendarPlus,
@@ -402,7 +402,7 @@ function ClassicFineArtInvitationView({
   const monogram =
     groomInitial || brideInitial
       ? `${groomInitial}${groomInitial && brideInitial ? ' & ' : ''}${brideInitial}`
-      : '✦';
+      : '';
 
   // Gallery & Lightbox
   const galleryItems = useMemo(
@@ -701,8 +701,7 @@ function ClassicFineArtInvitationView({
               className="text-[10px] sm:text-[11px] uppercase tracking-[0.28em] font-medium"
               style={{ color: accentColor }}
             >
-              ✦ The Wedding Invitation ✦
-            </span>
+              The Wedding Invitation             </span>
           </div>
 
           {/* Display Serif Couple Names */}
@@ -893,8 +892,7 @@ function ClassicFineArtInvitationView({
               className="text-[10px] uppercase tracking-[0.26em] font-medium block mb-2"
               style={{ color: accentColor }}
             >
-              ✦ The Couple ✦
-            </span>
+              The Couple             </span>
             <h3
               className="font-serif text-2xl sm:text-3xl font-normal mb-8"
               style={{ color: palette.ink }}
@@ -1018,8 +1016,7 @@ function ClassicFineArtInvitationView({
                 className="text-[10px] uppercase tracking-[0.26em] font-medium block"
                 style={{ color: accentColor }}
               >
-                ✦ Our Love Story ✦
-              </span>
+                Our Love Story               </span>
               {data.storyTitle && (
                 <h3
                   className="font-serif italic text-xl sm:text-2xl font-normal"
@@ -1072,8 +1069,7 @@ function ClassicFineArtInvitationView({
                 className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] font-medium block"
                 style={{ color: accentColor }}
               >
-                ✦ Wedding Lookbook ✦
-              </span>
+                Wedding Lookbook               </span>
               <h3
                 className="font-serif text-2xl sm:text-4xl font-normal"
                 style={{ color: palette.ink }}
@@ -1216,8 +1212,7 @@ function ClassicFineArtInvitationView({
                 className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] font-medium block"
                 style={{ color: accentColor }}
               >
-                ✦ Wedding Ceremony &amp; Reception ✦
-              </span>
+                Wedding Ceremony &amp; Reception               </span>
 
               <h3
                 className="font-serif text-2xl sm:text-3xl font-normal"
@@ -1349,8 +1344,7 @@ function ClassicFineArtInvitationView({
                 className="text-[10px] uppercase tracking-[0.26em] font-medium block"
                 style={{ color: accentColor }}
               >
-                ✦ R.S.V.P &amp; Guestbook ✦
-              </span>
+                R.S.V.P &amp; Guestbook               </span>
               <h3
                 className="font-serif text-2xl sm:text-3xl font-normal"
                 style={{ color: palette.ink }}
@@ -1628,8 +1622,7 @@ function ClassicFineArtInvitationView({
                 className="text-[10px] uppercase tracking-[0.26em] font-medium block"
                 style={{ color: accentColor }}
               >
-                ✦ Wedding Gift Box ✦
-              </span>
+                Wedding Gift Box               </span>
               <p
                 className="font-serif italic text-sm sm:text-base leading-relaxed max-w-sm mx-auto"
                 style={{ color: palette.muted }}
@@ -1647,7 +1640,7 @@ function ClassicFineArtInvitationView({
                 }}
               >
                 <QrCode className="w-4 h-4" />
-                <span>Gửi Mừng Cưới ✦</span>
+                <span>Gửi Mừng Cưới</span>
               </button>
             </div>
           </InvitationSectionReveal>
@@ -1695,8 +1688,7 @@ function ClassicFineArtInvitationView({
                   className="text-[10px] uppercase tracking-[0.24em] font-medium block"
                   style={{ color: accentColor }}
                 >
-                  ✦ Hộp Mừng Cưới ✦
-                </span>
+                  Hộp Mừng Cưới                 </span>
                 <h4
                   className="font-serif text-xl font-normal"
                   style={{ color: palette.ink }}

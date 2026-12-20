@@ -349,14 +349,14 @@ ${albumLines ? `- Danh sách link Album thực tế đã thực hiện:\n${album
 - Link bảng giá: https://plusmoments.vn/bang-gia
 
 Cấu trúc bài đăng bắt buộc (Format Facebook Fanpage):
-1. Icon thu hút (💎 / 💍 / ✨) + Tiêu đề giật tít truyền cảm hứng / bảng giá gói cưới IN HOA (dưới 15 từ).
+1. Icon thu hút (💎 / 💍 /) + Tiêu đề giật tít truyền cảm hứng / bảng giá gói cưới IN HOA (dưới 15 từ).
 2. Đoạn mở đầu (Hook) 2-3 câu thể hiện đúng phong cách giọng văn đã chọn, chạm đúng tâm lý dâu rể đang tìm hiểu bảng giá cưới.
 3. Chi phí đầu tư trọn gói: Nêu rõ mức giá, nhấn mạnh cam kết trọn gói 100% không phát sinh chi phí phụ.
 4. Tóm tắt quyền lợi & sản phẩm bàn giao nổi bật (3-5 gạch đầu dòng ngắn gọn, đắt giá nhất về trang phục, makeup, album photobook, ảnh cổng, file gốc).
 5. Cam kết tiến độ bàn giao đúng hẹn (${deliveryTime || deliverables || '07 - 10 ngày làm việc'}).
 6. ${albumLines ? `Chèn phần link xem Album thực tế:\n${albumLines}\n` : 'Nếu không có link album thì tuyệt đối không tạo dòng trống.'}
 7. Link xem chi tiết bảng giá: https://plusmoments.vn/bang-gia
-8. Lời kêu gọi hành động (Call To Action): "👉 Inbox ngay cho PlusMoments để nhận bảng tư vấn chi tiết và giữ slot ưu đãi cho ngày trọng đại của hai bạn nhé! ✨"
+8. Lời kêu gọi hành động (Call To Action): "👉 Inbox ngay cho PlusMoments để nhận bảng tư vấn chi tiết và giữ slot ưu đãi cho ngày trọng đại của hai bạn nhé!"
 9. Phần chữ ký studio:
    ---
    💍 ${effectiveBrandName}
@@ -387,7 +387,7 @@ ${content ? `- Trích đoạn nội dung: "${content.slice(0, 400)}"` : ''}
 - Link website: ${postUrl || 'https://plusmoments.vn'}
 
 Cấu trúc bài đăng bắt buộc (Format Facebook):
-1. Icon phù hợp mở đầu (🕊️ / 💍 / ✨) + Tiêu đề giật tít cảm xúc IN HOA (dưới 15 từ).
+1. Icon phù hợp mở đầu (🕊️ / 💍 /) + Tiêu đề giật tít cảm xúc IN HOA (dưới 15 từ).
 2. Đoạn dẫn 2-3 câu khơi gợi cảm xúc, triết lý tình yêu hoặc nét đặc biệt của cô dâu chú rể/concept.
 3. Phần thông tin bullet points:
    📸 Thông tin bộ ảnh:
@@ -396,7 +396,7 @@ Cấu trúc bài đăng bắt buộc (Format Facebook):
    • Nhiếp ảnh & Hậu kỳ: PlusMoments Team
    • Địa điểm: ${location || 'Studio & Ngoại cảnh'}
 4. Đoạn chia sẻ ngắn cảm xúc hoặc hậu trường thú vị.
-5. Lời kêu gọi hành động (Call to action): "Inbox ngay cho PlusMoments để được tư vấn thiết kế concept riêng biệt cho ngày trọng đại của bạn! ✨"
+5. Lời kêu gọi hành động (Call to action): "Inbox ngay cho PlusMoments để được tư vấn thiết kế concept riêng biệt cho ngày trọng đại của bạn!"
 6. Phần chữ ký studio:
    ---
    💍 ${effectiveBrandName}

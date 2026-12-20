@@ -181,7 +181,7 @@ export async function POST(request: Request) {
           totalScanned: batchUrlLines.length,
           highIntentCount: savedOpportunities.length,
           savedOpportunities,
-          message: `✦ Đã phân tích hàng loạt ${savedOpportunities.length} link bài tìm thợ và soạn sẵn 2 phương án câu chào cho từng bài!`,
+          message: `Đã phân tích hàng loạt ${savedOpportunities.length} link bài tìm thợ và soạn sẵn 2 phương án câu chào cho từng bài!`,
         });
       }
 
@@ -277,11 +277,11 @@ export async function POST(request: Request) {
         savedOpportunities,
         message:
           directPostLeadCreated && commentHighIntentCount > 0
-            ? `✦ Đã soạn 2 phương án chào Chủ Bài Viết Tìm Thợ + phát hiện thêm ${commentHighIntentCount} bình luận tiềm năng!`
+            ? `Đã soạn 2 phương án chào Chủ Bài Viết Tìm Thợ + phát hiện thêm ${commentHighIntentCount} bình luận tiềm năng!`
             : directPostLeadCreated
-              ? `✦ Đã phân tích bài đăng tìm thợ (kèm tra cứu Lịch Đỏ–Xanh) và soạn sẵn 2 phương án câu trả lời!`
+              ? `Đã phân tích bài đăng tìm thợ (kèm tra cứu Lịch Đỏ–Xanh) và soạn sẵn 2 phương án câu trả lời!`
               : commentHighIntentCount > 0
-                ? `✦ AI đã phát hiện ${commentHighIntentCount}/${totalCommentsScanned} bình luận tiềm năng!`
+                ? `AI đã phát hiện ${commentHighIntentCount}/${totalCommentsScanned} bình luận tiềm năng!`
                 : 'Chưa phát hiện bình luận nào có nhu cầu chụp cưới rõ ràng (điểm ≥ 6).',
       });
     }
@@ -353,7 +353,7 @@ export async function POST(request: Request) {
 
       const msg =
         foundLeadsCount > 0
-          ? `✦ Đã quét ${targetSources.length} nhóm, tìm thấy ${foundLeadsCount} bài đăng tìm thợ mới và soạn sẵn câu trả lời!`
+          ? `Đã quét ${targetSources.length} nhóm, tìm thấy ${foundLeadsCount} bài đăng tìm thợ mới và soạn sẵn câu trả lời!`
           : privateGroupNames.length > 0
             ? `Đã quét ${targetSources.length} nhóm (${privateGroupNames.join(', ')} đang bật chế độ riêng tư yêu cầu đăng nhập Facebook). Hãy mở nhóm và dán trực tiếp link/nội dung bài tìm thợ vào ô bên trên để AI gen câu trả lời ngay!`
             : `Đã quét ${targetSources.length} nhóm công khai, hiện chưa thấy bài tìm thợ mới nào (bạn có thể dán trực tiếp link bài tìm thợ vào ô bên trên).`;
@@ -434,7 +434,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         opportunity: updated,
-        message: '✦ Đã tạo lại câu bình luận theo một góc tiếp cận mới!',
+        message: 'Đã tạo lại câu bình luận theo một góc tiếp cận mới!',
       });
     }
 
@@ -565,7 +565,7 @@ export async function POST(request: Request) {
         groupReaderCookieHint: readerConfig.cookieHint,
         message: clear
           ? 'Đã ngắt kết nối phiên Cookie đọc Group (chuyển về chế độ quét công khai).'
-          : '✦ Đã lưu bảo mật phiên Cookie đọc Group (chỉ đọc bài đăng, không tự động đăng bình luận)!',
+          : 'Đã lưu bảo mật phiên Cookie đọc Group (chỉ đọc bài đăng, không tự động đăng bình luận)!',
       });
     }
 
@@ -586,7 +586,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         browserIngestKey: newKey,
-        message: '✦ Đã tạo mã khóa Bookmarklet mới. Hãy kéo lại nút Bookmarklet hoặc copy mã mới!',
+        message: 'Đã tạo mã khóa Bookmarklet mới. Hãy kéo lại nút Bookmarklet hoặc copy mã mới!',
       });
     }
 

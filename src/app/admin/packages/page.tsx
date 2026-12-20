@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  Sparkles,
+  Aperture,
   Check,
   X,
   Image as ImageIcon,
@@ -485,7 +485,7 @@ export default function AdminPackagesPage() {
             : prev.highlightPointsList,
         deliverables: r.deliverables || prev.deliverables,
       }));
-      showToast('✨ Gemini AI đã gợi ý điểm nhấn và mô tả cho gói dịch vụ!');
+      showToast('Gemini AI đã gợi ý điểm nhấn và mô tả cho gói dịch vụ!');
     } catch (err: any) {
       alert(err.message || 'Không thể kết nối Gemini AI.');
     } finally {
@@ -522,7 +522,7 @@ export default function AdminPackagesPage() {
           ...prev,
           highlightPointsList: points.slice(0, 3).map((p: any) => String(p).trim()),
         }));
-        showToast('✨ AI đã viết lại 3 điểm nhấn trải nghiệm chuẩn Luxury!');
+        showToast('AI đã viết lại 3 điểm nhấn trải nghiệm chuẩn Luxury!');
       }
     } catch (err: any) {
       alert(err.message || 'Không thể kết nối AI gợi ý điểm nhấn.');
@@ -576,8 +576,8 @@ export default function AdminPackagesPage() {
       setShowLivePreview(true);
 
       const autoMsg = data.autoFetchedFromDb
-        ? `✨ AI đã tự động tuyển chọn ${orderedList.length} ảnh xuất sắc từ Kho Media & Album, đặt ảnh bìa tại #1 và chọn layout!`
-        : `✨ AI đã sắp xếp tối ưu toàn bộ ${orderedList.length} ảnh của bạn (đặt ảnh bìa tại #1, xen kẽ đa dạng khung hình) & đề xuất layout ${
+        ? `AI đã tự động tuyển chọn ${orderedList.length} ảnh xuất sắc từ Kho Media & Album, đặt ảnh bìa tại #1 và chọn layout!`
+        : `AI đã sắp xếp tối ưu toàn bộ ${orderedList.length} ảnh của bạn (đặt ảnh bìa tại #1, xen kẽ đa dạng khung hình) & đề xuất layout ${
             data.galleryLayout === 'magazine-grid'
               ? 'Lưới Tạp Chí'
               : data.galleryLayout === 'cinematic-showcase'
@@ -980,7 +980,7 @@ export default function AdminPackagesPage() {
 
                       <td className="py-4 px-6">
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200/80">
-                          <Sparkles className="w-3 h-3 text-amber-600" />
+                          <Aperture className="w-3 h-3 text-amber-600" />
                           <span>Liên hệ tư vấn chi tiết</span>
                         </span>
                       </td>
@@ -998,7 +998,7 @@ export default function AdminPackagesPage() {
                       <td className="py-4 px-6">
                         {pkg.isPopular ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-luxury-100 text-luxury-800">
-                            <Sparkles className="w-2.5 h-2.5" />
+                            <Aperture className="w-2.5 h-2.5" />
                             Phổ Biến Nhất
                           </span>
                         ) : (
@@ -1099,8 +1099,8 @@ export default function AdminPackagesPage() {
                 onClick={handleGeneratePackageAI}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-luxury-500 to-luxury-600 hover:from-luxury-400 hover:to-luxury-500 text-stone-950 text-xs font-semibold rounded-xl shadow transition-all duration-300 disabled:opacity-50 cursor-pointer shrink-0"
               >
-                {generatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                <span>{generatingAI ? 'Đang Sáng Tạo...' : '✨ AI Gợi Ý Điểm Nhấn & Mô Tả'}</span>
+                {generatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Aperture className="w-3.5 h-3.5" />}
+                <span>{generatingAI ? 'Đang Sáng Tạo...' : 'AI Gợi Ý Điểm Nhấn & Mô Tả'}</span>
               </button>
             </div>
           </div>
@@ -1293,7 +1293,7 @@ export default function AdminPackagesPage() {
               {/* CHẾ ĐỘ HIỂN THỊ GIÁ BẢNG GIÁ ĐÃ BỎ TRƯỜNG GIÁ SỐ */}
               <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl flex items-center justify-between text-xs text-amber-900">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                  <Aperture className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>
                     Chế độ báo giá: <strong>Liên hệ tư vấn chi tiết</strong> (Ẩn giá số trên toàn bộ giao diện công khai).
                   </span>
@@ -1327,9 +1327,9 @@ export default function AdminPackagesPage() {
                   {generatingHighlightsAI ? (
                     <Loader2 className="w-3 h-3 animate-spin text-amber-700" />
                   ) : (
-                    <Sparkles className="w-3 h-3 text-amber-700" />
+                    <Aperture className="w-3 h-3 text-amber-700" />
                   )}
-                  <span>✨ AI Viết Lại 3 Điểm Nhấn Chuẩn Luxury</span>
+                  <span>AI Viết Lại 3 Điểm Nhấn Chuẩn Luxury</span>
                 </button>
                 {formData.highlightPointsList.length < 3 && (
                   <button
@@ -1349,7 +1349,7 @@ export default function AdminPackagesPage() {
                 <div className="text-center py-4 bg-white/70 rounded-xl border border-dashed border-stone-300 text-stone-400 text-xs font-light space-y-1">
                   <p>Chưa có điểm nhấn trải nghiệm (0/3 dòng).</p>
                   <p className="text-[11px] text-stone-400">
-                    Bấm <strong>&quot;✨ AI Viết Lại 3 Điểm Nhấn Chuẩn Luxury&quot;</strong> hoặc bấm <strong>&quot;Thêm&quot;</strong> để tạo tối đa 3 dòng.
+                    Bấm <strong>&quot;AI Viết Lại 3 Điểm Nhấn Chuẩn Luxury&quot;</strong> hoặc bấm <strong>&quot;Thêm&quot;</strong> để tạo tối đa 3 dòng.
                   </p>
                 </div>
               ) : (
@@ -1405,13 +1405,13 @@ export default function AdminPackagesPage() {
                 onClick={handleCuratePhotosAI}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer shrink-0"
               >
-                {curatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                {curatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Aperture className="w-3.5 h-3.5" />}
                 <span>
                   {curatingAI
                     ? 'AI Đang Tuyển Chọn & Sắp Xếp...'
                     : parsedDemoImageUrls.length === 0
-                    ? '✨ AI Tự Động Tuyển Chọn Bộ Ảnh'
-                    : '✨ AI Tối Ưu Thứ Tự & Bố Cục Ảnh'}
+                    ? 'AI Tự Động Tuyển Chọn Bộ Ảnh'
+                    : 'AI Tối Ưu Thứ Tự & Bố Cục Ảnh'}
                 </span>
               </button>
             </div>
@@ -1538,7 +1538,7 @@ export default function AdminPackagesPage() {
                 <ImageIcon className="w-8 h-8 text-stone-300 mx-auto" />
                 <p className="text-xs text-stone-600 font-medium">Bộ ảnh demo thực tế hiện đang trống (0 ảnh).</p>
                 <p className="text-[11px] text-stone-400">
-                  Bấm nút <strong>&quot;✨ AI Tự Động Tuyển Chọn Bộ Ảnh&quot;</strong> ở trên để AI tự động trích xuất 6–8 ảnh đẹp nhất từ Kho Media/Album, hoặc tải lên thủ công bên dưới.
+                  Bấm nút <strong>&quot;AI Tự Động Tuyển Chọn Bộ Ảnh&quot;</strong> ở trên để AI tự động trích xuất 6–8 ảnh đẹp nhất từ Kho Media/Album, hoặc tải lên thủ công bên dưới.
                 </p>
               </div>
             )}

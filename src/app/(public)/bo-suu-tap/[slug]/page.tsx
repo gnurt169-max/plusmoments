@@ -16,7 +16,7 @@ import { ScrollProgressBar } from '@/components/ui/ScrollProgressBar';
 import { FloatingStoryPill } from '@/components/ui/FloatingStoryPill';
 import { AlbumLeadTrigger } from '@/components/albums/AlbumLeadTrigger';
 import { ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
-import { MapPin, Calendar, Heart, Sparkles, ArrowRight, MessageCircle, ChevronRight } from 'lucide-react';
+import { MapPin, Calendar, Heart, Aperture, ArrowRight, MessageCircle, ChevronRight } from 'lucide-react';
 import { normalizeLocationLabel } from '@/lib/album-utils';
 import { resolveMediaListDimensions, resolveImageDimension } from '@/lib/server-image-dimensions';
 
@@ -60,8 +60,8 @@ function renderEditorialMarkdownBlocks(markdown: string) {
       blocks.push({ type: 'h2', content: line.replace(/^##\s+/, '').trim() });
     } else if (line.startsWith('# ')) {
       blocks.push({ type: 'h2', content: line.replace(/^#\s+/, '').trim() });
-    } else if (/^[-•*✦]\s+/.test(line)) {
-      blocks.push({ type: 'li', content: line.replace(/^[-•*✦]\s+/, '').trim() });
+    } else if (/^[-•*\u2726]\s+/.test(line)) {
+      blocks.push({ type: 'li', content: line.replace(/^[-•*\u2726]\s+/, '').trim() });
     } else {
       blocks.push({ type: 'p', content: line.replace(/\*\*(.*?)\*\*/g, '$1') });
     }
@@ -283,7 +283,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
           <div>
             <span className="inline-flex items-center gap-2.5 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ {conceptLabel}</span>
+              <span>{conceptLabel}</span>
               <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
             </span>
           </div>
@@ -338,7 +338,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
                 href="#consultation-section"
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] transition-colors"
               >
-                <span>Tư Vấn Concept Này ✦</span>
+                <span>Tư Vấn Concept Này</span>
               </a>
             </div>
           </div>
@@ -384,7 +384,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
           <div className="max-w-5xl mx-auto space-y-4 pt-4">
             <div className="flex items-center justify-between border-b border-[#A68256]/20 pb-3">
               <span className="text-[11px] uppercase tracking-[0.2em] text-[#1C1917] font-medium flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-[#A68256]" />
+                <Aperture className="w-3.5 h-3.5 text-[#A68256]" />
                 <span>Video Highlight &amp; Teaser Cưới Điện Ảnh</span>
               </span>
               <span className="text-[11px] font-mono text-[#78716C]">4K UltraHD</span>
@@ -410,7 +410,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
               <section className="max-w-5xl mx-auto space-y-4">
                 <div className="flex items-center justify-between border-b border-[#A68256]/20 pb-3">
                   <span className="text-[11px] uppercase tracking-[0.2em] text-[#1C1917] font-medium flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-[#A68256]" />
+                    <Aperture className="w-3.5 h-3.5 text-[#A68256]" />
                     <span>Thước Phim Kỷ Niệm (Wedding Film)</span>
                   </span>
                   <span className="text-[11px] font-mono text-[#78716C]">
@@ -451,7 +451,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
             <div className="space-y-3 pb-6 border-b border-[#A68256]/20">
               <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
                 <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-                <span>✦ Editorial Journal • PlusMoments Studio</span>
+                <span>Editorial Journal • PlusMoments Studio</span>
               </span>
               <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917] leading-[1.2]">
                 Câu Chuyện &amp; Ngôn Ngữ Nghệ Thuật Bộ Ảnh {album.title}
@@ -485,7 +485,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
                   if (block.type === 'li') {
                     return (
                       <div key={idx} className="flex items-start gap-2.5 pl-1">
-                        <span className="text-[#A68256] text-xs mt-1.5 shrink-0">✦</span>
+                        
                         <span>{block.content}</span>
                       </div>
                     );
@@ -557,7 +557,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
           <EditorialReveal className="bg-[#F3EDE4]/85 border border-[#A68256]/25 rounded-xl max-w-4xl mx-auto p-8 sm:p-12 md:p-14 text-center space-y-6">
             <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
               <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>✦ Bespoke Wedding Experience</span>
+              <span>Bespoke Wedding Experience</span>
               <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
             </span>
 
@@ -596,12 +596,12 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
             {album.package ? (
               <LinkedPackageCard
                 packageData={album.package}
-                badgeText="✦ BỘ ẢNH ĐƯỢC THỰC HIỆN VỚI GÓI"
+                badgeText="BỘ ẢNH ĐƯỢC THỰC HIỆN VỚI GÓI"
               />
             ) : serializedFallbackPackage ? (
               <LinkedPackageCard
                 packageData={serializedFallbackPackage as any}
-                badgeText="✦ GÓI DỊCH VỤ GỢI Ý CHO CONCEPT NÀY"
+                badgeText="GÓI DỊCH VỤ GỢI Ý CHO CONCEPT NÀY"
               />
             ) : null}
           </div>
@@ -615,7 +615,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
             <EditorialReveal className="text-center space-y-3">
               <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
                 <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
-                <span>✦ Next Exhibitions</span>
+                <span>Next Exhibitions</span>
                 <span className="w-5 h-px bg-[#D4B996]" aria-hidden="true" />
               </span>
               <h2 className="font-serif font-normal text-2xl sm:text-3xl md:text-4xl text-[#1C1917]">
@@ -652,7 +652,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
 
                   <div className="space-y-1.5 text-center px-2">
                     <span className="block text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-medium">
-                      ✦ {rel.concept || 'Wedding Story'}
+                      {rel.concept || 'Wedding Story'}
                     </span>
                     <h3 className="font-serif font-normal text-lg sm:text-xl text-[#1C1917] group-hover:text-[#A68256] transition-colors leading-snug line-clamp-2">
                       {rel.title}
@@ -675,7 +675,7 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
         <EditorialReveal id="consultation-section" className="max-w-2xl mx-auto pt-4">
           <div className="bg-[#FDFBF7] border border-[#A68256]/25 rounded-xl p-8 sm:p-12 text-center space-y-4">
             <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Aperture className="w-3.5 h-3.5" />
               <span>Private Consultation</span>
             </span>
             <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1C1917]">

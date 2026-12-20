@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       ...result,
       message:
         result.fixedCount > 0
-          ? `✨ Đã dùng Gemini Vision viết lại chú thích tạp chí độc bản cho ${result.fixedCount} bài Blog!`
+          ? `Đã dùng Gemini Vision viết lại chú thích tạp chí độc bản cho ${result.fixedCount} bài Blog!`
           : 'Không phát hiện bài viết nào còn chú thích rập khuôn máy móc.',
     });
   } catch (error: any) {

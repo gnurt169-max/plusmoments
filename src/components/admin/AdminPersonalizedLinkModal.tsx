@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { X, Copy, Check, ExternalLink, Send, UserPlus, Sparkles } from 'lucide-react';
+import { X, Copy, Check, ExternalLink, Send, UserPlus, Aperture } from 'lucide-react';
 
 interface AdminPersonalizedLinkModalProps {
   isOpen: boolean;
@@ -177,7 +177,7 @@ export function AdminPersonalizedLinkModal({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-stone-800 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#8C6D46]" />
+                <Aperture className="w-3.5 h-3.5 text-[#8C6D46]" />
                 <span>2. Tạo Hàng Loạt Nhiều Khách Mời (Mỗi dòng 1 tên)</span>
               </label>
               {batchList.length > 0 && (

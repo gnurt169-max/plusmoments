@@ -56,7 +56,7 @@ export default function LeadCustomerConfirmationEmail({
             <Text style={brandSubtitle}>BESPOKE WEDDING ATELIER</Text>
             <Heading style={brandTitle}>PLUSMOMENTS</Heading>
             <div style={badgeContainer}>
-              <span style={badge}>✦ ĐÃ TIẾP NHẬN YÊU CẦU TƯ VẤN</span>
+              <span style={badge}>ĐÃ TIẾP NHẬN YÊU CẦU TƯ VẤN</span>
             </div>
           </Section>
 

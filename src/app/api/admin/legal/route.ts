@@ -108,7 +108,7 @@ export async function POST(request: Request) {
         success: true,
         content,
         model,
-        message: `✦ Gemini AI (${model}) đã tổng hợp lại từ dữ liệu gói dịch vụ, địa chỉ & hotline mới nhất! Bấm "Lưu & Xuất Bản" để áp dụng.`,
+        message: `Gemini AI (${model}) đã tổng hợp lại từ dữ liệu gói dịch vụ, địa chỉ & hotline mới nhất! Bấm "Lưu & Xuất Bản" để áp dụng.`,
       });
     }
 

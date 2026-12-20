@@ -169,8 +169,8 @@ export async function POST(request: Request) {
         success: true,
         ...result,
         message: result.post.published
-          ? `✨ Đã biên tập & xuất bản thành công bài Blog SEO "${result.post.title}" (${result.wordCount} từ, ${result.inlineImagesCount} ảnh thật)!`
-          : `✨ Đã tạo bản nháp bài Blog SEO "${result.post.title}" (${result.wordCount} từ) — chờ Admin duyệt xuất bản.`,
+          ? `Đã biên tập & xuất bản thành công bài Blog SEO "${result.post.title}" (${result.wordCount} từ, ${result.inlineImagesCount} ảnh thật)!`
+          : `Đã tạo bản nháp bài Blog SEO "${result.post.title}" (${result.wordCount} từ) — chờ Admin duyệt xuất bản.`,
       });
     }
 
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         ...result,
-        message: `✨ Đã nâng cấp "${result.post.title}" từ ${result.oldWordCount} từ lên ${result.newWordCount} từ chuẩn chuyên gia E-E-A-T (giữ nguyên slug /blog/${result.slug})!`,
+        message: `Đã nâng cấp "${result.post.title}" từ ${result.oldWordCount} từ lên ${result.newWordCount} từ chuẩn chuyên gia E-E-A-T (giữ nguyên slug /blog/${result.slug})!`,
       });
     }
 
@@ -222,7 +222,7 @@ export async function POST(request: Request) {
         ...result,
         message:
           result.upgraded.length > 0
-            ? `✨ Đã nâng cấp ${result.upgraded.length} bài viết ngắn (< ${minWords} từ) lên chuẩn chuyên gia SEO! Còn lại ${result.remainingShortCount} bài ngắn.`
+            ? `Đã nâng cấp ${result.upgraded.length} bài viết ngắn (< ${minWords} từ) lên chuẩn chuyên gia SEO! Còn lại ${result.remainingShortCount} bài ngắn.`
             : `Tất cả bài viết hiện tại đều đã đạt từ ${minWords} từ trở lên.`,
       });
     }

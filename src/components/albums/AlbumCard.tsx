@@ -74,7 +74,7 @@ export function AlbumCard({ album, priority = false, idx = 0 }: AlbumCardProps) 
 
         <div className="space-y-1 px-0.5 sm:px-1 pb-1 mt-auto">
           <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#8C8275] font-medium truncate">
-            ✦ {album.concept || 'Editorial'}
+            {album.concept || 'Editorial'}
             {album.coupleNames ? ` • ${album.coupleNames}` : ''}
           </p>
           <h2 className="font-serif text-sm sm:text-lg text-[#1C1917] font-normal leading-snug group-hover:text-[#A68256] transition-colors line-clamp-2">

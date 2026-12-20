@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Bell, Check, Phone, ArrowRight, Sparkles } from 'lucide-react';
+import { Bell, Check, Phone, ArrowRight, Aperture } from 'lucide-react';
 
 interface RecentLead {
   id: string;
@@ -137,7 +137,7 @@ export function AdminNotificationBell() {
           <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
             {recentLeads.length === 0 ? (
               <div className="p-8 text-center text-xs text-stone-400">
-                <Sparkles className="w-6 h-6 mx-auto mb-2 text-stone-300" />
+                <Aperture className="w-6 h-6 mx-auto mb-2 text-stone-300" />
                 <span>Không có yêu cầu tư vấn mới chưa đọc.</span>
               </div>
             ) : (

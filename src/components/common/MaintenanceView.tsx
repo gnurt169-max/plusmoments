@@ -144,7 +144,7 @@ export function MaintenanceView({
               animation: 'pmMaintBreathe 2.6s ease-in-out infinite',
             }}
           >
-            ✦
+            PM
           </span>
         </div>
 

@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  Sparkles,
+  Aperture,
   Plus,
   Trash2,
   MessageSquareHeart,
@@ -280,7 +280,7 @@ export default function AdminHomePageConfig() {
               : 'text-charcoal-600 bg-white hover:bg-stone-100 border border-stone-200'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5 text-luxury-400" />
+          <Aperture className="w-3.5 h-3.5 text-luxury-400" />
           <span>Hero Banner & Triết Lý</span>
         </button>
 
@@ -351,7 +351,7 @@ export default function AdminHomePageConfig() {
 
             <div className="relative z-10 max-w-2xl space-y-4">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[10px] tracking-widest uppercase text-amber-200">
-                <Sparkles className="w-3 h-3" />
+                <Aperture className="w-3 h-3" />
                 <span>{formData.heroBadge || 'Hero Badge'}</span>
               </div>
 
@@ -498,7 +498,7 @@ export default function AdminHomePageConfig() {
 
               {/* Instruction note box */}
               <div className="p-4 bg-amber-50/70 border border-amber-200/80 rounded-xl text-xs text-amber-950 flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <Aperture className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="leading-relaxed">
                   <strong>Khuyến nghị từ PlusMoments:</strong> Nên chọn từ <strong>4 đến 8 tấm ảnh cưới xuất sắc nhất</strong> (kết hợp cả ảnh dọc 3:4 và ảnh ngang). Khi khách vào trang chủ, các ảnh sẽ lần lượt hiện ra theo đúng thứ tự từ <strong>#1</strong> đến hết và rung rinh bồng bềnh nhẹ nhàng quanh viền trang, không che khuất cụm tiêu đề chính.
                 </div>

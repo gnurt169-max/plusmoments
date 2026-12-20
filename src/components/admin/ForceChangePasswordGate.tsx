@@ -123,7 +123,7 @@ export function ForceChangePasswordGate({
             <ShieldCheck className="w-6 h-6" />
           </div>
           <p className="text-[10px] uppercase tracking-[0.24em] text-[#D4B996] font-semibold">
-            ✦ BẢO MẬT TÀI KHOẢN PLUSMOMENTS
+            BẢO MẬT TÀI KHOẢN PLUSMOMENTS
           </p>
           <h1 className="font-serif text-2xl font-normal leading-snug">
             {isBlankPassword

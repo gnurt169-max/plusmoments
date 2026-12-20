@@ -14,7 +14,7 @@ import {
   Trash2,
   Users,
   MessageSquare,
-  Sparkles,
+  Aperture,
   Calendar,
   MapPin,
   Clock,
@@ -893,7 +893,7 @@ export default function AdminInvitationsPage() {
         bride: 'Lời tự sự Cô Dâu',
         story: 'Câu chuyện tình yêu',
       };
-      showToast(`✨ AI đã viết xong ${modeLabels[mode] || 'nội dung'}!`);
+      showToast(`AI đã viết xong ${modeLabels[mode] || 'nội dung'}!`);
     } catch (err: any) {
       showToast('Lỗi kết nối AI: ' + (err.message || String(err)));
     } finally {
@@ -1506,7 +1506,7 @@ export default function AdminInvitationsPage() {
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium shadow-xl border border-stone-800 animate-slide-up flex items-center gap-2">
-          <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <Aperture className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -1538,10 +1538,10 @@ export default function AdminInvitationsPage() {
             {isSeedingSamples ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />
             ) : (
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <Aperture className="w-3.5 h-3.5 text-amber-300" />
             )}
             <span>
-              {isSeedingSamples ? 'Đang Đồng Bộ...' : '✨ Tạo 4 Thiệp Mẫu Từ Ảnh Album'}
+              {isSeedingSamples ? 'Đang Đồng Bộ...' : 'Tạo 4 Thiệp Mẫu Từ Ảnh Album'}
             </span>
           </button>
 
@@ -1739,7 +1739,7 @@ export default function AdminInvitationsPage() {
                           </span>
                           {inv.slug.startsWith('mau-thiep-') && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#8C6D46]/12 text-[#8C6D46] border border-[#8C6D46]/30">
-                              ✦ Thiệp Mẫu
+                              Thiệp Mẫu
                             </span>
                           )}
                         </div>
@@ -2319,9 +2319,9 @@ export default function AdminInvitationsPage() {
                       {generatingAiField === 'edit-all' ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Aperture className="w-3.5 h-3.5" />
                       )}
-                      <span>{generatingAiField === 'edit-all' ? 'AI đang soạn thảo...' : '✨ AI Viết Trọn Bộ Tự Sự & Câu Chuyện'}</span>
+                      <span>{generatingAiField === 'edit-all' ? 'AI đang soạn thảo...' : 'AI Viết Trọn Bộ Tự Sự & Câu Chuyện'}</span>
                     </button>
                   </div>
 
@@ -2383,9 +2383,9 @@ export default function AdminInvitationsPage() {
                             {generatingAiField === 'edit-groom' ? (
                               <Loader2 className="w-2.5 h-2.5 animate-spin text-amber-600" />
                             ) : (
-                              <Sparkles className="w-2.5 h-2.5 text-amber-600" />
+                              <Aperture className="w-2.5 h-2.5 text-amber-600" />
                             )}
-                            <span>{editForm.groomBio ? '↻ Viết lại' : '✨ AI Gợi Ý'}</span>
+                            <span>{editForm.groomBio ? '↻ Viết lại' : 'AI Gợi Ý'}</span>
                           </button>
                         </div>
                         <input
@@ -2454,9 +2454,9 @@ export default function AdminInvitationsPage() {
                             {generatingAiField === 'edit-bride' ? (
                               <Loader2 className="w-2.5 h-2.5 animate-spin text-amber-600" />
                             ) : (
-                              <Sparkles className="w-2.5 h-2.5 text-amber-600" />
+                              <Aperture className="w-2.5 h-2.5 text-amber-600" />
                             )}
-                            <span>{editForm.brideBio ? '↻ Viết lại' : '✨ AI Gợi Ý'}</span>
+                            <span>{editForm.brideBio ? '↻ Viết lại' : 'AI Gợi Ý'}</span>
                           </button>
                         </div>
                         <input
@@ -2888,9 +2888,9 @@ export default function AdminInvitationsPage() {
                       {generatingAiField === 'edit-story' ? (
                         <Loader2 className="w-3 h-3 animate-spin text-amber-700" />
                       ) : (
-                        <Sparkles className="w-3 h-3 text-amber-600" />
+                        <Aperture className="w-3 h-3 text-amber-600" />
                       )}
-                      <span>{editForm.storyTitle || editForm.storyText ? '↻ AI Viết Lại Câu Chuyện' : '✨ AI Gợi Ý Câu Chuyện'}</span>
+                      <span>{editForm.storyTitle || editForm.storyText ? '↻ AI Viết Lại Câu Chuyện' : 'AI Gợi Ý Câu Chuyện'}</span>
                     </button>
                   </div>
                   <div>
@@ -2969,7 +2969,7 @@ export default function AdminInvitationsPage() {
                       title="Chạy lại hiệu ứng trượt Chú Rể (phải) và Cô Dâu (trái)"
                     >
                       <RotateCw className="w-2.5 h-2.5 text-[#C5A059]" />
-                      <span>✨ Cuộn</span>
+                      <span>Cuộn</span>
                     </button>
                   </div>
                 </div>
@@ -3420,9 +3420,9 @@ export default function AdminInvitationsPage() {
                       {generatingAiField === 'create-all' ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Aperture className="w-3.5 h-3.5" />
                       )}
-                      <span>{generatingAiField === 'create-all' ? 'AI đang soạn thảo...' : '✨ AI Viết Trọn Bộ Tự Sự & Câu Chuyện'}</span>
+                      <span>{generatingAiField === 'create-all' ? 'AI đang soạn thảo...' : 'AI Viết Trọn Bộ Tự Sự & Câu Chuyện'}</span>
                     </button>
                   </div>
 
@@ -3478,9 +3478,9 @@ export default function AdminInvitationsPage() {
                             {generatingAiField === 'create-groom' ? (
                               <Loader2 className="w-2.5 h-2.5 animate-spin text-amber-600" />
                             ) : (
-                              <Sparkles className="w-2.5 h-2.5 text-amber-600" />
+                              <Aperture className="w-2.5 h-2.5 text-amber-600" />
                             )}
-                            <span>{createForm.groomBio ? '↻ Viết lại' : '✨ AI Gợi Ý'}</span>
+                            <span>{createForm.groomBio ? '↻ Viết lại' : 'AI Gợi Ý'}</span>
                           </button>
                         </div>
                         <input
@@ -3543,9 +3543,9 @@ export default function AdminInvitationsPage() {
                             {generatingAiField === 'create-bride' ? (
                               <Loader2 className="w-2.5 h-2.5 animate-spin text-amber-600" />
                             ) : (
-                              <Sparkles className="w-2.5 h-2.5 text-amber-600" />
+                              <Aperture className="w-2.5 h-2.5 text-amber-600" />
                             )}
-                            <span>{createForm.brideBio ? '↻ Viết lại' : '✨ AI Gợi Ý'}</span>
+                            <span>{createForm.brideBio ? '↻ Viết lại' : 'AI Gợi Ý'}</span>
                           </button>
                         </div>
                         <input
@@ -3923,9 +3923,9 @@ export default function AdminInvitationsPage() {
                         {generatingAiField === 'create-story' ? (
                           <Loader2 className="w-3 h-3 animate-spin text-amber-700" />
                         ) : (
-                          <Sparkles className="w-3 h-3 text-amber-600" />
+                          <Aperture className="w-3 h-3 text-amber-600" />
                         )}
-                        <span>{createForm.storyTitle || createForm.storyText ? '↻ AI Viết Lại Câu Chuyện' : '✨ AI Gợi Ý Câu Chuyện'}</span>
+                        <span>{createForm.storyTitle || createForm.storyText ? '↻ AI Viết Lại Câu Chuyện' : 'AI Gợi Ý Câu Chuyện'}</span>
                       </button>
                     </div>
                     <div>
@@ -4015,7 +4015,7 @@ export default function AdminInvitationsPage() {
                       title="Chạy lại hiệu ứng trượt Chú Rể (phải) và Cô Dâu (trái)"
                     >
                       <RotateCw className="w-2.5 h-2.5 text-[#C5A059]" />
-                      <span>✨ Cuộn</span>
+                      <span>Cuộn</span>
                     </button>
                   </div>
                 </div>

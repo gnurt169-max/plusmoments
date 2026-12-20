@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import {
-  Sparkles,
+  Aperture,
   MailOpen,
   UserCheck,
   QrCode,
@@ -238,7 +238,7 @@ export async function WeddingInvitationShowcasePage() {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-[#A68256]/22">
             <div className="max-w-2xl space-y-2.5">
               <p className="text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-                ✦ CURATED REAL-WEDDING SAMPLES
+                CURATED REAL-WEDDING SAMPLES
               </p>
               <h2 className="font-serif font-normal text-3xl sm:text-4xl lg:text-[2.75rem] leading-[1.15] text-[#1C1917]">
                 Bộ Sưu Tập Thiệp Mẫu Bespoke
@@ -312,7 +312,7 @@ export async function WeddingInvitationShowcasePage() {
 
                       {isNoirPhotobooth && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#A68256] text-[#FAF7F2] text-[9px] uppercase tracking-[0.14em] font-semibold shadow-sm">
-                          <span>✦ MẪU MỚI • TƯƠNG TÁC ĐỘC BẢN</span>
+                          <span>MẪU MỚI • TƯƠNG TÁC ĐỘC BẢN</span>
                         </span>
                       )}
                     </div>
@@ -387,7 +387,7 @@ export async function WeddingInvitationShowcasePage() {
                         href={createWithThemeHref}
                         className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FAF7F2] hover:bg-[#F3EDE4] border border-[#A68256]/45 text-[#1C1917] text-[11px] uppercase tracking-[0.15em] font-medium transition-colors duration-300"
                       >
-                        <span>Chọn Mẫu Này ✦</span>
+                        <span>Chọn Mẫu Này</span>
                       </Link>
                     </div>
                   </div>
@@ -405,7 +405,7 @@ export async function WeddingInvitationShowcasePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
           <div className="max-w-2xl space-y-3">
             <p className="text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-              ✦ 6 ĐẶC QUYỀN THIỆP CƯỚI BESPOKE
+              6 ĐẶC QUYỀN THIỆP CƯỚI BESPOKE
             </p>
             <h2 className="font-serif font-normal text-3xl sm:text-4xl lg:text-[2.65rem] leading-[1.16] text-[#1C1917]">
               Trải Nghiệm Trang Trọng Như Tấm Thiệp Ép Kim Thực Thụ
@@ -447,7 +447,7 @@ export async function WeddingInvitationShowcasePage() {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="space-y-2.5">
               <p className="text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-                ✦ QUY TRÌNH TINH GỌN TRONG 3 PHÚT
+                QUY TRÌNH TINH GỌN TRONG 3 PHÚT
               </p>
               <h2 className="font-serif font-normal text-3xl sm:text-4xl text-[#1C1917] leading-tight">
                 Ba Bước Tự Tạo Tấm Thiệp Mang Dấu Ấn Riêng
@@ -492,7 +492,7 @@ export async function WeddingInvitationShowcasePage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="rounded-2xl bg-[#F3EDE4] border border-[#A68256]/28 px-6 py-12 sm:px-12 sm:py-16 text-center space-y-5">
             <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <Aperture className="w-3.5 h-3.5" aria-hidden="true" />
               <span>PLUSMOMENTS BESPOKE SUITE</span>
             </span>
 
@@ -509,7 +509,7 @@ export async function WeddingInvitationShowcasePage() {
                 href="/lien-he?subject=thiep-cuoi-bespoke"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-medium transition-colors duration-300"
               >
-                <span>Đặt Lịch Tư Vấn Chụp &amp; Thiệp Riêng ✦</span>
+                <span>Đặt Lịch Tư Vấn Chụp &amp; Thiệp Riêng</span>
               </Link>
               <Link
                 href="/thiep-cuoi/tao-moi"

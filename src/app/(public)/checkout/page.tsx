@@ -9,7 +9,7 @@ import {
   Plus,
   Minus,
   ArrowRight,
-  Sparkles,
+  Aperture,
   CheckCircle2,
   Tag,
   Loader2,
@@ -191,7 +191,7 @@ export default function CheckoutPage() {
             <CheckCircle2 className="w-9 h-9 text-emerald-600" />
           </div>
           <p className="text-[11px] font-mono uppercase tracking-[0.24em] text-[#A68256]">
-            ✦ ĐƠN ĐẶT DỊCH VỤ ĐÃ ĐƯỢC TẠO
+            ĐƠN ĐẶT DỊCH VỤ ĐÃ ĐƯỢC TẠO
           </p>
           <h1 className="font-serif text-3xl text-[#1C1917]">
             Mã Đơn #{createdOrder.orderCode}
@@ -225,7 +225,7 @@ export default function CheckoutPage() {
         <header className="text-center space-y-3 max-w-2xl mx-auto">
           <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-[#A68256] font-medium">
             <ShoppingBag className="w-3.5 h-3.5" />
-            <span>✦ BOOKING BAG &amp; CHECKOUT</span>
+            <span>BOOKING BAG &amp; CHECKOUT</span>
           </span>
           <h1 className="font-serif text-3xl sm:text-5xl font-normal text-[#1C1917]">
             Giỏ Dịch Vụ &amp; Đặt Lịch
@@ -247,8 +247,7 @@ export default function CheckoutPage() {
                 href="/bang-gia"
                 className="px-6 py-3 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-medium transition-colors"
               >
-                Khám Phá Gói Dịch Vụ ✦
-              </Link>
+                Khám Phá Gói Dịch Vụ               </Link>
               <Link
                 href="/thiep-cuoi"
                 className="px-6 py-3 rounded-full border border-[#A68256]/40 text-[#1C1917] text-xs uppercase tracking-[0.16em] font-medium hover:bg-[#F3EDE4] transition-colors"
@@ -286,7 +285,7 @@ export default function CheckoutPage() {
                         />
                       ) : (
                         <div className="w-16 h-20 rounded-xl bg-[#F3EDE4] border border-[#A68256]/20 flex items-center justify-center shrink-0">
-                          <Sparkles className="w-5 h-5 text-[#A68256]" />
+                          <Aperture className="w-5 h-5 text-[#A68256]" />
                         </div>
                       )}
 
@@ -344,7 +343,7 @@ export default function CheckoutPage() {
               {addons.length > 0 && (
                 <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 p-6 space-y-4">
                   <h3 className="font-serif text-lg text-[#1C1917]">
-                    ✦ Dịch Vụ Cộng Thêm Tùy Chọn
+                    Dịch Vụ Cộng Thêm Tùy Chọn
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {addons.map((addon) => (
@@ -629,7 +628,7 @@ export default function CheckoutPage() {
                   </>
                 ) : (
                   <>
-                    <span>✦ XÁC NHẬN ĐẶT DỊCH VỤ</span>
+                    <span>XÁC NHẬN ĐẶT DỊCH VỤ</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
