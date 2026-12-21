@@ -26,7 +26,6 @@ import {
 } from '@/lib/package-features';
 import { toAbsoluteUrl } from '@/lib/utils';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
-import { BrandPhilosophySection } from '@/components/motion/LuxuryPrimitives';
 import { prisma } from '@/lib/prisma';
 import { SeasonalEventBanner } from '@/components/home/SeasonalEventBanner';
 
@@ -282,18 +281,13 @@ export default async function HomePage() {
       />
 
       {/* =========================================================================
-          MAIN PAGE CONTENT SECTIONS (MANIFESTO, PRICING, BLOG, TESTIMONIALS, CONSULTATION)
+          MAIN PAGE CONTENT SECTIONS (PRICING, BLOG, TESTIMONIALS, CONSULTATION)
       ========================================================================= */}
       <div id="explore-content" className="overflow-hidden">
-        {/* =========================================================================
-            1. BRAND MANIFESTO (WARM SAND #F3EDE4 LAYERED SURFACE)
-        ========================================================================= */}
-        <BrandPhilosophySection stats={statsList} brandBio={settings.brandBio} />
-
       {/* =========================================================================
-          2. SEASONAL EVENT SHOWCASE & BESPOKE PACKAGES (SOFT CHAMPAGNE #EFE7DB)
+          1. SEASONAL EVENT SHOWCASE & BESPOKE PACKAGES (SOFT CHAMPAGNE #EFE7DB)
       ========================================================================= */}
-      <EditorialReveal as="section" className="bg-[#EFE7DB]/70 text-[#1C1917] py-24 md:py-32 px-4 sm:px-6 lg:px-8 relative overflow-hidden border-b border-[#A68256]/22">
+      <EditorialReveal as="section" className="bg-[#EFE7DB]/70 text-[#1C1917] py-16 md:py-24 lg:py-28 px-4 sm:px-6 lg:px-8 relative overflow-hidden border-b border-[#A68256]/22">
         {activeVoucher && (
           <SeasonalEventBanner
             voucher={{

@@ -85,9 +85,6 @@ export default function AdminHomePageConfig() {
       { label: 'Váy Cưới Cao Cấp', value: '100%' },
       { label: 'Đánh Giá Tuyệt Đối', value: '5.0 ★' },
     ] as StatItem[],
-    philosophyTitle: 'Nghệ Thuật Của Những Rung Cảm',
-    philosophyText:
-      'Chúng tôi không tìm kiếm sự hoàn hảo của những bức tượng sáp. Chúng tôi đi tìm giọt nước mắt hạnh phúc của người cha, ánh mắt rung rinh của chú rể và nụ cười rạng ngời của cô dâu trong khoảnh khắc thiêng liêng nhất cuộc đời.',
   });
 
   const showToast = (msg: string) => {
@@ -130,8 +127,6 @@ export default function AdminHomePageConfig() {
             heroBannerImage: data.config.heroBannerImage || '',
             heroAlbumIds: initialIds,
             stats: parsedStats,
-            philosophyTitle: data.config.philosophyTitle || '',
-            philosophyText: data.config.philosophyText || '',
           });
         }
       })
@@ -305,8 +300,6 @@ export default function AdminHomePageConfig() {
           heroBannerImage: formData.heroBannerImage,
           heroAlbumIds: cleanOrderedIds,
           statsJson: JSON.stringify(formData.stats),
-          philosophyTitle: formData.philosophyTitle,
-          philosophyText: formData.philosophyText,
         }),
       });
 
@@ -364,7 +357,7 @@ export default function AdminHomePageConfig() {
           }`}
         >
           <Aperture className="w-3.5 h-3.5 text-luxury-400" />
-          <span>Hero Banner &amp; Triết Lý</span>
+          <span>Hero Banner &amp; Album Nổi Bật</span>
         </button>
 
         <button
@@ -762,41 +755,6 @@ export default function AdminHomePageConfig() {
                     </button>
                   </div>
                 ))}
-              </div>
-            </div>
-
-            {/* 4. Philosophy Section */}
-            <div className="bg-white p-6 sm:p-8 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-              <h3 className="font-serif text-lg font-light text-charcoal-900 border-b border-stone-100 pb-3">
-                4. Triết Lý Nghệ Thuật &amp; Thông Điệp Cưới
-              </h3>
-
-              <div>
-                <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                  Tiêu Đề Thông Điệp
-                </label>
-                <input
-                  type="text"
-                  value={formData.philosophyTitle}
-                  onChange={(e) =>
-                    setFormData({ ...formData, philosophyTitle: e.target.value })
-                  }
-                  className="w-full px-4 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-luxury-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                  Nội Dung Triết Lý
-                </label>
-                <textarea
-                  rows={3}
-                  value={formData.philosophyText}
-                  onChange={(e) =>
-                    setFormData({ ...formData, philosophyText: e.target.value })
-                  }
-                  className="w-full px-4 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-luxury-400 resize-none leading-relaxed"
-                />
               </div>
             </div>
 
