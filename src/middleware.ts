@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose/jwt/verify';
+import { getToken } from 'next-auth/jwt';
 
 const SESSION_COOKIE_NAME = 'admin_session';
 const DEFAULT_FALLBACK_SECRET = 'plusmoments_super_secure_random_key_2026_xyz';
@@ -125,8 +126,31 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    // All other /admin routes require an active valid session
+    // All other /admin routes require an active valid Admin CMS session
     if (!session) {
+      // If authenticated as an OAuth User (default role USER) without SUPER_ADMIN privilege,
+      // explicitly return 403 Forbidden rather than granting access.
+      const nextAuthSecret = (process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || '').trim();
+      if (nextAuthSecret) {
+        try {
+          const oauthToken = await getToken({ req: request, secret: nextAuthSecret });
+          if (oauthToken && oauthToken.role !== 'SUPER_ADMIN') {
+            return new NextResponse(
+              JSON.stringify({
+                error: 'Forbidden',
+                message: 'Tài khoản của bạn không có quyền truy cập khu vực quản trị.',
+              }),
+              {
+                status: 403,
+                headers: { 'Content-Type': 'application/json; charset=utf-8' },
+              }
+            );
+          }
+        } catch {
+          // Ignore malformed token and proceed to admin login redirect
+        }
+      }
+
       const loginUrl = new URL('/admin/login', request.url);
       loginUrl.searchParams.set('returnUrl', pathname);
       return NextResponse.redirect(loginUrl);

@@ -19,6 +19,7 @@ import { TrackingProvider } from '@/components/tracking/TrackingProvider';
 import { ContentProtection } from '@/components/security/ContentProtection';
 import { MaintenanceView } from '@/components/common/MaintenanceView';
 import { LuxuryMotionProvider } from '@/components/motion/LuxuryMotionProvider';
+import { AuthSessionProvider } from '@/components/providers/AuthSessionProvider';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,6 +77,7 @@ export default async function PublicLayout({
   }
 
   return (
+    <AuthSessionProvider>
     <ContactProvider
       initialContact={{
         hotline: settings.hotline,
@@ -196,5 +198,6 @@ export default async function PublicLayout({
         </WishlistProvider>
       </CartProvider>
     </ContactProvider>
+    </AuthSessionProvider>
   );
 }

@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import { useSession, signOut } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Phone, MapPin, ArrowRight, ArrowUpRight, ShoppingBag, User } from 'lucide-react';
+import { X, Phone, MapPin, ArrowRight, ArrowUpRight, ShoppingBag, ChevronDown } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
 import { useCart } from '@/context/CartContext';
 import { BrandLogo } from '@/components/common/BrandLogo';
@@ -36,9 +37,12 @@ export function Header(props: HeaderProps) {
   const zaloUrl = contact.zaloUrl || `https://zalo.me/${cleanPhone}`;
   const studioAddress = contact.address || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
 
+  const { data: authSession } = useSession();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isConsultModalOpen, setIsConsultModalOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   const pathname = usePathname();
   const isHomePage = pathname === '/';
@@ -79,6 +83,25 @@ export function Header(props: HeaderProps) {
       document.body.style.overflow = originalOverflow;
     };
   }, [mobileMenuOpen]);
+
+  // Close user dropdown on outside click or Escape key
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [userMenuOpen]);
 
   const baseNavLinks = [
     { name: 'Bộ Sưu Tập', href: '/bo-suu-tap' },
@@ -165,18 +188,86 @@ export function Header(props: HeaderProps) {
                 )}
               </Link>
 
-              <Link
-                href="/tai-khoan"
-                aria-label="Tài khoản khách hàng"
-                title="Hồ sơ & Theo dõi đơn dịch vụ"
-                className={`w-9 h-9 rounded-full inline-flex items-center justify-center border transition-colors ${
-                  isTransparentHero
-                    ? 'border-white/25 text-stone-100 hover:border-[#E5C585] hover:text-[#E5C585]'
-                    : 'border-[#A68256]/30 text-[#1C1917] hover:border-[#A68256] hover:text-[#A68256]'
-                }`}
-              >
-                <User className="w-4 h-4" />
-              </Link>
+              {authSession?.user ? (
+                <div className="relative" ref={userMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setUserMenuOpen((prev) => !prev)}
+                    aria-expanded={userMenuOpen}
+                    aria-haspopup="menu"
+                    className={`h-9 pl-1.5 pr-2.5 rounded-full inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+                      isTransparentHero
+                        ? 'border-white/30 bg-white/10 text-stone-100 hover:border-[#E5C585]'
+                        : 'border-[#A68256]/35 bg-white/80 text-[#1C1917] hover:border-[#A68256]'
+                    }`}
+                  >
+                    {authSession.user.image ? (
+                      <img
+                        src={authSession.user.image}
+                        alt={authSession.user.name || 'Avatar'}
+                        referrerPolicy="no-referrer"
+                        className="w-6 h-6 rounded-full object-cover shrink-0"
+                      />
+                    ) : (
+                      <span className="w-6 h-6 rounded-full bg-[#A68256] text-[#FAF7F2] text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
+                        {(authSession.user.name || authSession.user.email || 'U')
+                          .charAt(0)
+                          .toUpperCase()}
+                      </span>
+                    )}
+                    <span className="text-xs font-medium max-w-[100px] truncate">
+                      {authSession.user.name || authSession.user.email?.split('@')[0] || 'Tài khoản'}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" aria-hidden="true" />
+                  </button>
+
+                  {userMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 mt-2 w-52 rounded-xl bg-[#FDFBF7] border border-[#A68256]/25 shadow-[0_12px_32px_rgba(28,25,23,0.12)] py-1.5 z-50 text-[#1C1917]"
+                    >
+                      <div className="px-3.5 py-2 border-b border-[#A68256]/15">
+                        <p className="text-xs font-medium truncate">
+                          {authSession.user.name || 'Người dùng'}
+                        </p>
+                        <p className="text-[11px] text-[#78716C] truncate">
+                          {authSession.user.email}
+                        </p>
+                      </div>
+                      <Link
+                        href="/tai-khoan"
+                        role="menuitem"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="block px-3.5 py-2 text-xs text-[#1C1917] hover:bg-[#F3EDE4] transition-colors"
+                      >
+                        Thông tin cá nhân
+                      </Link>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          signOut({ callbackUrl: '/' });
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-xs text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                      >
+                        Đăng xuất
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <Link
+                  href="/login"
+                  className={`h-9 px-3.5 rounded-full inline-flex items-center justify-center border text-[11px] uppercase tracking-[0.12em] font-medium whitespace-nowrap transition-colors ${
+                    isTransparentHero
+                      ? 'border-white/30 text-stone-100 hover:border-[#E5C585] hover:text-[#E5C585]'
+                      : 'border-[#A68256]/35 text-[#1C1917] hover:border-[#A68256] hover:text-[#A68256]'
+                  }`}
+                >
+                  Đăng nhập
+                </Link>
+              )}
 
               <a
                 href={`tel:${cleanPhone}`}
@@ -337,6 +428,60 @@ export function Header(props: HeaderProps) {
 
             {/* Studio Concierge Footer */}
             <div className="shrink-0 px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] border-t border-[#A68256]/20 bg-[#F3EDE4]/60 space-y-4">
+              {/* Mobile Auth Account Row */}
+              <div className="pb-3 border-b border-[#A68256]/15">
+                {authSession?.user ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <Link
+                      href="/tai-khoan"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center gap-2.5 min-w-0"
+                    >
+                      {authSession.user.image ? (
+                        <img
+                          src={authSession.user.image}
+                          alt={authSession.user.name || 'Avatar'}
+                          referrerPolicy="no-referrer"
+                          className="w-8 h-8 rounded-full object-cover border border-[#A68256]/30 shrink-0"
+                        />
+                      ) : (
+                        <span className="w-8 h-8 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs font-medium inline-flex items-center justify-center shrink-0">
+                          {(authSession.user.name || authSession.user.email || 'U')
+                            .charAt(0)
+                            .toUpperCase()}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-[#1C1917] truncate">
+                          {authSession.user.name || 'Tài khoản'}
+                        </p>
+                        <p className="text-[11px] text-[#78716C] truncate">
+                          Thông tin cá nhân
+                        </p>
+                      </div>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        signOut({ callbackUrl: '/' });
+                      }}
+                      className="px-3 py-1.5 rounded-full border border-red-200 text-red-700 text-[11px] font-medium shrink-0 cursor-pointer"
+                    >
+                      Đăng xuất
+                    </button>
+                  </div>
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full py-2.5 px-4 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs uppercase tracking-[0.14em] font-medium text-center block"
+                  >
+                    Đăng nhập
+                  </Link>
+                )}
+              </div>
+
               <div className="space-y-2.5 text-[13px]">
                 <div className="flex items-start gap-2.5">
                   <MapPin className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5" aria-hidden="true" />
