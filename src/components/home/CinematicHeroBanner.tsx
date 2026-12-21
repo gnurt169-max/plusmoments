@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { ScrollCue } from '@/components/ui/ScrollCue';
 import { EditorialLineReveal, MagneticWrap } from '@/components/motion/LuxuryPrimitives';
 import { LUXURY_EASE } from '@/lib/motion-tokens';
@@ -247,21 +247,25 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   },
 ];
 
-// Hàm lấy tọa độ Desktop tương ứng theo quy mô tổng số ảnh Admin đã chọn
-function getFloatingSlot(index: number, total: number): FloatingSlotConfig {
-  if (total <= 4) {
+const MAX_VISIBLE_HERO_SLOTS = 8;
+// Thứ tự luân phiên xen kẽ cánh trái – cánh phải giúp chuyển cảnh êm ái, không rối mắt
+const ROTATION_SLOT_ORDER = [0, 4, 1, 5, 2, 6, 3, 7];
+
+// Hàm lấy tọa độ Desktop tương ứng theo quy mô số khe đang hiển thị (tối đa 8 vị trí quanh viền)
+function getFloatingSlot(index: number, totalVisible: number): FloatingSlotConfig {
+  if (totalVisible <= 4) {
     return SLOTS_4[index] || SLOTS_4[0];
   }
-  if (total === 5) {
+  if (totalVisible === 5) {
     // 3 ảnh cánh trái (0, 1, 2) + 2 ảnh cánh phải (3: trên, 5: dưới)
     const mapping5 = [0, 1, 2, 3, 5];
     const slotIdx = mapping5[index] ?? index;
     return SLOTS_6[slotIdx] || SLOTS_6[0];
   }
-  if (total === 6) {
+  if (totalVisible === 6) {
     return SLOTS_6[index] || SLOTS_6[0];
   }
-  return SLOTS_8_PLUS[index] || SLOTS_8_PLUS[index % SLOTS_8_PLUS.length];
+  return SLOTS_8_PLUS[index % MAX_VISIBLE_HERO_SLOTS];
 }
 
 // Cấu hình số cột trên Mobile tùy theo số lượng ảnh Admin chọn
@@ -305,7 +309,7 @@ export function CinematicHeroBanner({
     }
 
     if (fromAlbums.length > 0) {
-      return fromAlbums.slice(0, 10);
+      return fromAlbums;
     }
 
     // Fallback tương thích nếu component được gọi không truyền floatingAlbums
@@ -316,7 +320,7 @@ export function CinematicHeroBanner({
           .filter(Boolean)
       )
     );
-    return uniqueFallbackUrls.slice(0, 10).map((url, idx) => ({
+    return uniqueFallbackUrls.map((url, idx) => ({
       id: `fallback-${idx}`,
       slug: '',
       title: `Bộ Sưu Tập Cưới #${idx + 1}`,
@@ -324,6 +328,65 @@ export function CinematicHeroBanner({
       coverImage: url,
     }));
   }, [floatingAlbums, heroFloatingImages]);
+
+  // 1B. Giữ tối đa 8 vị trí lơ lửng quanh viền; nếu > 8 Album thì tự động luân phiên crossfade từng thẻ mỗi 5.5s (tạm dừng khi hover)
+  const visibleSlotCount = Math.min(resolvedFloatingAlbums.length, MAX_VISIBLE_HERO_SLOTS);
+  const [slotAlbumIndices, setSlotAlbumIndices] = useState<number[]>(() =>
+    Array.from({ length: visibleSlotCount }, (_, idx) => idx)
+  );
+  const isHoveringFloatingRef = useRef(false);
+  const nextSlotStepRef = useRef(0);
+  const nextAlbumCursorRef = useRef(MAX_VISIBLE_HERO_SLOTS);
+
+  // Reset slot assignment cleanly whenever the resolved albums list length or IDs change
+  const albumListSignature = resolvedFloatingAlbums.map((a) => a.id).join('|');
+  useEffect(() => {
+    const count = Math.min(resolvedFloatingAlbums.length, MAX_VISIBLE_HERO_SLOTS);
+    setSlotAlbumIndices(Array.from({ length: count }, (_, idx) => idx));
+    nextSlotStepRef.current = 0;
+    nextAlbumCursorRef.current = count;
+  }, [albumListSignature, resolvedFloatingAlbums.length]);
+
+  // Gentle staggered rotation when Admin selects > 8 Albums
+  useEffect(() => {
+    const total = resolvedFloatingAlbums.length;
+    if (total <= MAX_VISIBLE_HERO_SLOTS) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    const timer = window.setInterval(() => {
+      if (isHoveringFloatingRef.current) return;
+
+      setSlotAlbumIndices((prev) => {
+        if (prev.length < MAX_VISIBLE_HERO_SLOTS) return prev;
+        const slotToUpdate =
+          ROTATION_SLOT_ORDER[nextSlotStepRef.current % MAX_VISIBLE_HERO_SLOTS];
+        nextSlotStepRef.current += 1;
+
+        // Find next album index not currently displayed in any of the 8 slots (zero duplicates on screen)
+        const activeSet = new Set(prev);
+        let candidate = nextAlbumCursorRef.current % total;
+        for (let tries = 0; tries < total; tries++) {
+          if (!activeSet.has(candidate)) break;
+          candidate = (candidate + 1) % total;
+        }
+        nextAlbumCursorRef.current = (candidate + 1) % total;
+
+        const next = [...prev];
+        next[slotToUpdate] = candidate;
+        return next;
+      });
+    }, 5500);
+
+    return () => window.clearInterval(timer);
+  }, [resolvedFloatingAlbums.length, albumListSignature]);
+
+  const visibleSlotAlbums = slotAlbumIndices
+    .map((albumIdx) => resolvedFloatingAlbums[albumIdx])
+    .filter((a): a is HeroFloatingAlbum => Boolean(a));
 
   // 2. ẢNH NỀN HERO BANNER SẮC NÉT (Z-0)
   // Ưu tiên heroBanner do Admin cấu hình hoặc slide đầu tiên
@@ -428,24 +491,36 @@ export function CinematicHeroBanner({
 
       {/* =========================================================================
           3A. DESKTOP FLOATING & SWAYING ALBUM CARDS (HIDDEN ON MOBILE, MD+ ONLY)
-          - Mỗi thẻ ảnh lơ lửng là một Link trực tiếp tới /bo-suu-tap/[slug]
-          - Nằm ở z-[18] trên lớp nền mờ (z-10/z-[15]), dưới tiêu đề & CTA trung tâm (z-[25])
-          - Hover: tạm dừng trôi, nâng nhẹ scale-105, sáng viền Champagne & hiện tên Album + mũi tên →
+          - Tối đa 8 vị trí cân đối quanh viền trái/phải, tuyệt đối không che tiêu đề & nút CTA trung tâm
+          - Nếu Admin chọn > 8 Album: tự động luân phiên crossfade êm ái từng thẻ mỗi 5.5s, tạm dừng khi hover
+          - Mỗi thẻ ảnh lơ lửng là Link trực tiếp tới /bo-suu-tap/[slug]
       ========================================================================= */}
-      {resolvedFloatingAlbums.length > 0 && (
+      {visibleSlotAlbums.length > 0 && (
         <div className="hidden md:block absolute inset-0 z-[18] pointer-events-none overflow-hidden">
-          {resolvedFloatingAlbums.map((album, idx) => {
-            const slot = getFloatingSlot(idx, resolvedFloatingAlbums.length);
-            const entranceDelay = `${(0.1 + idx * 0.1).toFixed(2)}s`;
+          {visibleSlotAlbums.map((album, slotIdx) => {
+            const slot = getFloatingSlot(slotIdx, visibleSlotAlbums.length);
+            const entranceDelay = `${(0.1 + slotIdx * 0.1).toFixed(2)}s`;
             const albumHref = album.slug ? `/bo-suu-tap/${album.slug}` : '/bo-suu-tap';
             const displayLabel = album.coupleNames || album.title;
 
             return (
               <Link
-                key={`float-album-desk-${album.id}-${idx}`}
+                key={`float-slot-desk-${slotIdx}`}
                 href={albumHref}
                 aria-label={`Xem trọn bộ sưu tập ${album.title}`}
                 title={`Xem bộ sưu tập: ${album.title}`}
+                onMouseEnter={() => {
+                  isHoveringFloatingRef.current = true;
+                }}
+                onMouseLeave={() => {
+                  isHoveringFloatingRef.current = false;
+                }}
+                onFocus={() => {
+                  isHoveringFloatingRef.current = true;
+                }}
+                onBlur={() => {
+                  isHoveringFloatingRef.current = false;
+                }}
                 className={`hero-float-card group/card block absolute pointer-events-auto cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C585] focus-visible:ring-offset-2 focus-visible:ring-offset-[#14110F] rounded-2xl hover:z-[30] focus-visible:z-[30] ${slot.desktop} ${slot.aspectRatio} ${slot.zIndex} ${slot.opacityClass || ''}`}
                 style={{
                   animation: `heroEntrance 0.85s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
@@ -456,27 +531,38 @@ export function CinematicHeroBanner({
                 <div
                   className="hero-float-sway w-full h-full"
                   style={{
-                    animation: `heroGentleSway${idx % 10} ${slot.swayDuration} ease-in-out ${slot.swayDelay} infinite`,
+                    animation: `heroGentleSway${slotIdx % 10} ${slot.swayDuration} ease-in-out ${slot.swayDelay} infinite`,
                     transformOrigin: 'center center',
                   }}
                 >
                   {/* Luxury Glassmorphic Champagne Bordered Photo Card */}
                   <div className="relative w-full h-full rounded-2xl p-1 sm:p-1.5 bg-white/10 backdrop-blur-md border border-[#C5A059]/40 group-hover/card:border-[#E5C585] group-focus-visible/card:border-[#E5C585] shadow-2xl group-hover/card:shadow-[0_18px_40px_rgba(197,160,89,0.42)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-105 group-focus-visible/card:scale-105 group-hover/card:brightness-[1.06] overflow-hidden">
                     <div className="relative w-full h-full rounded-xl overflow-hidden bg-stone-900">
-                      <Image
-                        src={album.coverImage}
-                        alt={`Bộ sưu tập cưới ${album.title} — PlusMoments`}
-                        fill
-                        unoptimized
-                        sizes="(max-width: 1280px) 240px, 320px"
-                        className="object-cover object-[50%_18%] select-none transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-[1.06]"
-                      />
+                      <AnimatePresence mode="sync" initial={false}>
+                        <motion.div
+                          key={album.id}
+                          initial={{ opacity: 0, scale: 1.04 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.98 }}
+                          transition={{ duration: 0.9, ease: LUXURY_EASE }}
+                          className="absolute inset-0"
+                        >
+                          <Image
+                            src={album.coverImage}
+                            alt={`Bộ sưu tập cưới ${album.title} — PlusMoments`}
+                            fill
+                            unoptimized
+                            sizes="(max-width: 1280px) 240px, 320px"
+                            className="object-cover object-[50%_18%] select-none transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-[1.06]"
+                          />
+                        </motion.div>
+                      </AnimatePresence>
 
                       {/* Lớp phủ tối mỏng tinh tế ở cạnh dưới để nổi bật tên Album khi hover */}
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#14110E]/88 via-[#14110E]/20 to-transparent opacity-45 group-hover/card:opacity-100 group-focus-visible/card:opacity-100 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" />
+                      <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#14110E]/88 via-[#14110E]/20 to-transparent opacity-45 group-hover/card:opacity-100 group-focus-visible/card:opacity-100 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" />
 
                       {/* Nhãn tên Album & mũi tên nhỏ → ở cạnh dưới khi di chuột */}
-                      <div className="absolute inset-x-0 bottom-0 px-2.5 py-2.5 sm:px-3 sm:py-3 flex items-center justify-between gap-1.5 translate-y-2 opacity-0 group-hover/card:translate-y-0 group-hover/card:opacity-100 group-focus-visible/card:translate-y-0 group-focus-visible/card:opacity-100 transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]">
+                      <div className="absolute inset-x-0 bottom-0 z-20 px-2.5 py-2.5 sm:px-3 sm:py-3 flex items-center justify-between gap-1.5 translate-y-2 opacity-0 group-hover/card:translate-y-0 group-hover/card:opacity-100 group-focus-visible/card:translate-y-0 group-focus-visible/card:opacity-100 transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]">
                         <span className="font-serif text-[12px] xl:text-[13px] font-normal text-[#FAF7F2] leading-tight truncate drop-shadow-sm">
                           {displayLabel}
                         </span>
@@ -590,30 +676,30 @@ export function CinematicHeroBanner({
 
         {/* =========================================================================
             6. MOBILE ARTFUL ALBUM SHOWCASE (BLOCK MD:HIDDEN)
+            - Hiển thị 8 khe gọn gàng và đồng bộ luân phiên khi Admin chọn > 8 Album
             - Mỗi thẻ ảnh là Link trực tiếp tới trang chi tiết Album /bo-suu-tap/[slug]
-            - Hiển thị nhãn tên Album + mũi tên mảnh ở cạnh dưới, không đè chữ, vùng chạm rộng rãi
         ========================================================================= */}
-        {resolvedFloatingAlbums.length > 0 && (
+        {visibleSlotAlbums.length > 0 && (
           <div className="pointer-events-auto block md:hidden w-full max-w-sm sm:max-w-md mx-auto mt-6 mb-2 z-20">
             <div className="flex items-center justify-center gap-2 mb-3">
               <div className="h-px w-6 bg-[#C5A059]/40" />
               <span className="text-[10px] font-sans uppercase tracking-[0.2em] text-[#E5C585] font-semibold">
-                Chạm Ảnh Để Xem Trọn Bộ ({resolvedFloatingAlbums.length})
+                Chạm Ảnh Để Xem Trọn Bộ ({resolvedFloatingAlbums.length} Album)
               </span>
               <div className="h-px w-6 bg-[#C5A059]/40" />
             </div>
 
-            <div className={`grid gap-2.5 mx-auto ${getMobileGridCols(resolvedFloatingAlbums.length)}`}>
-              {resolvedFloatingAlbums.map((album, idx) => {
-                const entranceDelay = `${(0.1 + idx * 0.08).toFixed(2)}s`;
-                const swayDuration = `${(5.0 + (idx % 4) * 0.4).toFixed(1)}s`;
-                const swayDelay = `${((idx % 5) * 0.25).toFixed(2)}s`;
+            <div className={`grid gap-2.5 mx-auto ${getMobileGridCols(visibleSlotAlbums.length)}`}>
+              {visibleSlotAlbums.map((album, slotIdx) => {
+                const entranceDelay = `${(0.1 + slotIdx * 0.08).toFixed(2)}s`;
+                const swayDuration = `${(5.0 + (slotIdx % 4) * 0.4).toFixed(1)}s`;
+                const swayDelay = `${((slotIdx % 5) * 0.25).toFixed(2)}s`;
                 const albumHref = album.slug ? `/bo-suu-tap/${album.slug}` : '/bo-suu-tap';
                 const displayLabel = album.coupleNames || album.title;
 
                 return (
                   <Link
-                    key={`mobile-album-${album.id}-${idx}`}
+                    key={`mobile-slot-${slotIdx}`}
                     href={albumHref}
                     aria-label={`Xem trọn bộ sưu tập ${album.title}`}
                     className="hero-float-card group/mcard block relative aspect-[3/4] min-h-[44px] rounded-xl p-1 bg-white/10 backdrop-blur-sm border border-[#C5A059]/35 active:border-[#E5C585] shadow-lg overflow-hidden cursor-pointer touch-manipulation"
@@ -625,20 +711,31 @@ export function CinematicHeroBanner({
                     <div
                       className="hero-float-sway w-full h-full relative rounded-lg overflow-hidden bg-stone-900"
                       style={{
-                        animation: `heroGentleSway${idx % 10} ${swayDuration} ease-in-out ${swayDelay} infinite`,
+                        animation: `heroGentleSway${slotIdx % 10} ${swayDuration} ease-in-out ${swayDelay} infinite`,
                         transformOrigin: 'center center',
                       }}
                     >
-                      <Image
-                        src={album.coverImage}
-                        alt={`Bộ sưu tập cưới ${album.title}`}
-                        fill
-                        unoptimized
-                        sizes="150px"
-                        className="object-cover object-[50%_18%] select-none transition-transform duration-500 group-active/mcard:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#14110E]/85 via-[#14110E]/15 to-transparent" />
-                      <div className="absolute inset-x-0 bottom-0 px-1.5 py-1.5 flex items-center justify-between gap-1">
+                      <AnimatePresence mode="sync" initial={false}>
+                        <motion.div
+                          key={album.id}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.8, ease: LUXURY_EASE }}
+                          className="absolute inset-0"
+                        >
+                          <Image
+                            src={album.coverImage}
+                            alt={`Bộ sưu tập cưới ${album.title}`}
+                            fill
+                            unoptimized
+                            sizes="150px"
+                            className="object-cover object-[50%_18%] select-none transition-transform duration-500 group-active/mcard:scale-105"
+                          />
+                        </motion.div>
+                      </AnimatePresence>
+                      <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#14110E]/85 via-[#14110E]/15 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 z-20 px-1.5 py-1.5 flex items-center justify-between gap-1">
                         <span className="font-serif text-[9.5px] text-[#FAF7F2] leading-tight truncate drop-shadow-sm">
                           {displayLabel}
                         </span>

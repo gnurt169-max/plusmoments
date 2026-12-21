@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { requirePermission } from '@/lib/auth';
+import {
+  extractAlbumCover,
+  parseHeroAlbumIds,
+  serializeHeroAlbumIds,
+} from '@/lib/hero-albums';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,9 +15,37 @@ export async function GET() {
     const auth = await requirePermission('HOMEPAGE');
     if (!auth.authorized) return auth.response;
 
-    let config = await prisma.homePageConfig.findUnique({
-      where: { id: 'default' },
-    });
+    let [config, publishedAlbumsRaw] = await Promise.all([
+      prisma.homePageConfig.findUnique({
+        where: { id: 'default' },
+      }),
+      prisma.album.findMany({
+        where: { published: true },
+        orderBy: [
+          { featured: 'desc' },
+          { orderIndex: 'asc' },
+          { createdAt: 'desc' },
+        ],
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          coupleNames: true,
+          concept: true,
+          location: true,
+          coverImage: true,
+          featured: true,
+          media: {
+            take: 1,
+            orderBy: { orderIndex: 'asc' },
+            select: { url: true },
+          },
+          _count: {
+            select: { media: true },
+          },
+        },
+      }),
+    ]);
 
     if (!config) {
       config = await prisma.homePageConfig.create({
@@ -20,7 +53,39 @@ export async function GET() {
       });
     }
 
-    return NextResponse.json({ success: true, config });
+    const albums = publishedAlbumsRaw
+      .map((album) => {
+        const coverImage = extractAlbumCover(album);
+        if (!album.slug || !coverImage) return null;
+        return {
+          id: album.id,
+          slug: album.slug,
+          title: album.title,
+          coupleNames: album.coupleNames || null,
+          concept: album.concept || '',
+          location: album.location || '',
+          coverImage,
+          featured: album.featured,
+          mediaCount: album._count?.media || 0,
+        };
+      })
+      .filter(Boolean);
+
+    const validAlbumIdSet = new Set(albums.map((a) => a!.id));
+    const parsed = parseHeroAlbumIds(config.heroFloatingImages);
+    const cleanedHeroAlbumIds = parsed.albumIds.filter((id) =>
+      validAlbumIdSet.has(id)
+    );
+
+    return NextResponse.json({
+      success: true,
+      config: {
+        ...config,
+        heroAlbumIds: cleanedHeroAlbumIds,
+        heroAlbumConfigured: parsed.configured,
+      },
+      albums,
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message },
@@ -42,7 +107,6 @@ export async function PUT(request: Request) {
       'heroTitle',
       'heroSubtitle',
       'heroBannerImage',
-      'heroFloatingImages',
       'statsJson',
       'philosophyTitle',
       'philosophyText',
@@ -57,6 +121,16 @@ export async function PUT(request: Request) {
       }
     }
 
+    // Unlimited ordered heroAlbumIds (stored cleanly in HomePageConfig.heroFloatingImages JSON)
+    let savedHeroAlbumIds: string[] | undefined;
+    if (Array.isArray(body.heroAlbumIds)) {
+      const payload = serializeHeroAlbumIds(body.heroAlbumIds);
+      updateData.heroFloatingImages = payload;
+      savedHeroAlbumIds = payload.heroAlbumIds;
+    } else if (body.heroFloatingImages !== undefined) {
+      updateData.heroFloatingImages = body.heroFloatingImages;
+    }
+
     const updated = await prisma.homePageConfig.upsert({
       where: { id: 'default' },
       update: updateData,
@@ -66,13 +140,21 @@ export async function PUT(request: Request) {
       },
     });
 
+    const resolvedIds =
+      savedHeroAlbumIds ?? parseHeroAlbumIds(updated.heroFloatingImages).albumIds;
+
     revalidateTag('settings');
+    revalidateTag('albums');
     revalidatePath('/', 'layout');
 
     return NextResponse.json({
       success: true,
       message: 'Cập nhật cấu hình trang chủ thành công!',
-      config: updated,
+      config: {
+        ...updated,
+        heroAlbumIds: resolvedIds,
+        heroAlbumConfigured: true,
+      },
     });
   } catch (error: any) {
     console.error('Error updating home page config:', error);
@@ -82,4 +164,3 @@ export async function PUT(request: Request) {
     );
   }
 }
-

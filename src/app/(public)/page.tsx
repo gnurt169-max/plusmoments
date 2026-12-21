@@ -13,6 +13,7 @@ import {
   CinematicHeroBanner,
   type HeroFloatingAlbum,
 } from '@/components/home/CinematicHeroBanner';
+import { resolveOrderedHeroAlbums } from '@/lib/hero-albums';
 import { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import {
   PricingPackagesJsonLd,
@@ -143,24 +144,12 @@ export default async function HomePage() {
     createdAt: post.createdAt,
   }));
 
-  // Kết nối trực tiếp các Album nổi bật/đã xuất bản từ PostgreSQL cho ảnh lơ lửng trên Hero
-  // Mỗi ảnh lơ lửng dẫn thẳng tới /bo-suu-tap/[slug]
-  const floatingAlbums: HeroFloatingAlbum[] = [];
-  for (const album of allAlbumsRaw || []) {
-    if (floatingAlbums.length >= 8) break;
-    const cover =
-      (typeof album.coverImage === 'string' && album.coverImage.trim()) ||
-      (typeof album.media?.[0]?.url === 'string' && album.media[0].url.trim()) ||
-      '';
-    if (!album.slug || !cover) continue;
-    floatingAlbums.push({
-      id: album.id,
-      slug: album.slug,
-      title: album.title,
-      coupleNames: album.coupleNames || null,
-      coverImage: cover,
-    });
-  }
+  // Kết nối danh sách Album đúng theo thứ tự heroAlbumIds Admin đã kéo thả (không giới hạn số lượng)
+  // Tự động bỏ qua Album đã xóa/ẩn; nếu Admin chưa cấu hình sẽ fallback lấy toàn bộ Album đang công khai
+  const floatingAlbums: HeroFloatingAlbum[] = resolveOrderedHeroAlbums(
+    allAlbumsRaw || [],
+    (homeConfig as any)?.heroFloatingImages
+  );
 
   // 2. Packages list
   const packages = allPackagesRaw;
