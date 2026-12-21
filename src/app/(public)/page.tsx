@@ -1,6 +1,5 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
   getCachedSystemSettings,
@@ -10,9 +9,10 @@ import {
   getCachedTestimonials,
   getCachedBlogs,
 } from '@/lib/cached-queries';
-import { SafeImage } from '@/components/common/SafeImage';
-import { CinematicHeroBanner } from '@/components/home/CinematicHeroBanner';
-import { FeaturedAlbumsSection } from '@/components/home/FeaturedAlbumsSection';
+import {
+  CinematicHeroBanner,
+  type HeroFloatingAlbum,
+} from '@/components/home/CinematicHeroBanner';
 import { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import {
   PricingPackagesJsonLd,
@@ -24,14 +24,8 @@ import {
   extractPackageInclusions,
 } from '@/lib/package-features';
 import { toAbsoluteUrl } from '@/lib/utils';
-import { serializeAlbumForClient } from '@/lib/album-utils';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
-import { BrandPhilosophySection, ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
-import { ScrollCue } from '@/components/ui/ScrollCue';
-import {
-  Aperture,
-  ArrowRight,
-} from 'lucide-react';
+import { BrandPhilosophySection } from '@/components/motion/LuxuryPrimitives';
 import { prisma } from '@/lib/prisma';
 import { SeasonalEventBanner } from '@/components/home/SeasonalEventBanner';
 
@@ -134,8 +128,6 @@ export default async function HomePage() {
       .catch(() => null),
   ]);
 
-  const featuredAlbumsRaw = (allAlbumsRaw || []).slice(0, 8);
-  const totalAlbumsCount = (allAlbumsRaw || []).length;
   const totalPackagesCount = (allPackagesRaw || []).length;
   const featuredPostsRaw = (allBlogsRaw || []).slice(0, 3);
 
@@ -151,8 +143,24 @@ export default async function HomePage() {
     createdAt: post.createdAt,
   }));
 
-  // 1. Featured Albums (Top 6) - Strictly serialized for Client Component
-  const albums = featuredAlbumsRaw.map((a) => serializeAlbumForClient(a)).filter(Boolean);
+  // Kết nối trực tiếp các Album nổi bật/đã xuất bản từ PostgreSQL cho ảnh lơ lửng trên Hero
+  // Mỗi ảnh lơ lửng dẫn thẳng tới /bo-suu-tap/[slug]
+  const floatingAlbums: HeroFloatingAlbum[] = [];
+  for (const album of allAlbumsRaw || []) {
+    if (floatingAlbums.length >= 8) break;
+    const cover =
+      (typeof album.coverImage === 'string' && album.coverImage.trim()) ||
+      (typeof album.media?.[0]?.url === 'string' && album.media[0].url.trim()) ||
+      '';
+    if (!album.slug || !cover) continue;
+    floatingAlbums.push({
+      id: album.id,
+      slug: album.slug,
+      title: album.title,
+      coupleNames: album.coupleNames || null,
+      coverImage: cover,
+    });
+  }
 
   // 2. Packages list
   const packages = allPackagesRaw;
@@ -196,27 +204,6 @@ export default async function HomePage() {
 
   // Chỉ tạo slides từ heroBanner chính xác
   const heroSlides = heroBannerClean ? [heroBannerClean] : [firstAlbumImage];
-
-  // Trích xuất danh sách ảnh bồng bềnh rung rinh (Hero Floating Showcase) do Admin quản lý
-  // SINGLE SOURCE OF TRUTH: Chỉ lấy đúng mảng heroFloatingImages được Admin lưu từ /admin/home
-  let floatingImages: string[] = [];
-  const rawFloating = (homeConfig as any)?.heroFloatingImages;
-  if (Array.isArray(rawFloating)) {
-    floatingImages = rawFloating
-      .map((item) => (typeof item === 'string' ? item.trim() : (item as any)?.url || ''))
-      .filter((u): u is string => Boolean(u && u.trim()));
-  } else if (typeof rawFloating === 'string') {
-    try {
-      const parsed = JSON.parse(rawFloating);
-      if (Array.isArray(parsed)) {
-        floatingImages = parsed
-          .map((item) => (typeof item === 'string' ? item.trim() : (item as any)?.url || ''))
-          .filter((u): u is string => Boolean(u && u.trim()));
-      }
-    } catch {}
-  }
-  // Lọc trùng tuyệt đối (mỗi ảnh xuất hiện đúng 1 lần duy nhất, KHÔNG lặp, KHÔNG nối thêm album/fallback)
-  floatingImages = Array.from(new Set(floatingImages));
 
   const formattedPackages: PricingPackageData[] = packages.map((pkg) => {
     const coreHighlights = extractPackageHighlights(pkg);
@@ -293,7 +280,7 @@ export default async function HomePage() {
       />
 
       {/* =========================================================================
-          CINEMATIC MULTI-SLIDE IMMERSIVE HERO BANNER WITH KEN BURNS MOTION
+          CINEMATIC MULTI-SLIDE IMMERSIVE HERO BANNER WITH INTERACTIVE ALBUM LINKS
       ========================================================================= */}
       <CinematicHeroBanner
         heroBanner={heroBannerClean}
@@ -302,11 +289,11 @@ export default async function HomePage() {
         heroSubtitle={heroSubtitle}
         slides={heroSlides}
         stats={statsList}
-        heroFloatingImages={floatingImages}
+        floatingAlbums={floatingAlbums}
       />
 
       {/* =========================================================================
-          MAIN PAGE CONTENT SECTIONS (PORTFOLIO, PRICING, BLOG, TESTIMONIALS, CONSULTATION)
+          MAIN PAGE CONTENT SECTIONS (MANIFESTO, PRICING, BLOG, TESTIMONIALS, CONSULTATION)
       ========================================================================= */}
       <div id="explore-content" className="overflow-hidden">
         {/* =========================================================================
@@ -314,35 +301,10 @@ export default async function HomePage() {
         ========================================================================= */}
         <BrandPhilosophySection stats={statsList} brandBio={settings.brandBio} />
 
-        {/* =========================================================================
-            2. CURATED EXHIBITION GALLERY (WARM SILK #FAF7F2, PY-24 MD:PY-32)
-        ========================================================================= */}
-        <EditorialReveal as="section" className="py-24 md:py-32 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto space-y-3.5 mb-14 sm:mb-20 px-4">
-            <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
-              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>Portfolio Tuyệt Tác</span>
-              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-            </div>
-            <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-normal leading-[1.12] text-[#1C1917]">
-              Bộ Sưu Tập Cưới <em className="italic text-[#A68256]">Nổi Bật</em>
-            </h2>
-            <ChampagneDivider className="w-24 mx-auto" />
-            <p className="text-xs sm:text-sm text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
-              Mỗi bộ ảnh là một cuốn nhật ký tình yêu mang hơi thở riêng biệt, được thực hiện bởi sự tỉ mỉ từ trang phục, ánh sáng đến từng khoảnh khắc chân thật.
-            </p>
-          </div>
-
-          <FeaturedAlbumsSection
-            albums={albums as any}
-            totalAlbumsCount={totalAlbumsCount}
-          />
-        </EditorialReveal>
-
       {/* =========================================================================
-          3. SEASONAL EVENT SHOWCASE & BESPOKE PACKAGES (SOFT CHAMPAGNE #EFE7DB)
+          2. SEASONAL EVENT SHOWCASE & BESPOKE PACKAGES (SOFT CHAMPAGNE #EFE7DB)
       ========================================================================= */}
-      <EditorialReveal as="section" className="bg-[#EFE7DB]/70 text-[#1C1917] py-24 md:py-32 px-4 sm:px-6 lg:px-8 relative overflow-hidden border-y border-[#A68256]/22">
+      <EditorialReveal as="section" className="bg-[#EFE7DB]/70 text-[#1C1917] py-24 md:py-32 px-4 sm:px-6 lg:px-8 relative overflow-hidden border-b border-[#A68256]/22">
         {activeVoucher && (
           <SeasonalEventBanner
             voucher={{

@@ -14,6 +14,14 @@ export interface HeroStatItem {
   value: string;
 }
 
+export interface HeroFloatingAlbum {
+  id: string;
+  slug: string;
+  title: string;
+  coupleNames?: string | null;
+  coverImage: string;
+}
+
 export interface CinematicHeroBannerProps {
   heroBanner?: string;
   heroBadge?: string;
@@ -21,6 +29,7 @@ export interface CinematicHeroBannerProps {
   heroSubtitle?: string;
   slides?: string[];
   stats?: HeroStatItem[];
+  floatingAlbums?: HeroFloatingAlbum[];
   heroFloatingImages?: string[];
 }
 
@@ -47,7 +56,7 @@ const SLOTS_4: FloatingSlotConfig[] = [
     swayDuration: '5.2s',
     swayDelay: '0s',
     aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 1. Cánh trái: Góc dưới trái (Khung chính lớn)
   {
@@ -56,7 +65,7 @@ const SLOTS_4: FloatingSlotConfig[] = [
     swayDuration: '5.8s',
     swayDelay: '0.4s',
     aspectRatio: 'aspect-[4/3]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 2. Cánh phải: Góc trên phải (Khung chính lớn)
   {
@@ -65,7 +74,7 @@ const SLOTS_4: FloatingSlotConfig[] = [
     swayDuration: '5.5s',
     swayDelay: '0.2s',
     aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 3. Cánh phải: Góc dưới phải (Khung chính lớn)
   {
@@ -74,7 +83,7 @@ const SLOTS_4: FloatingSlotConfig[] = [
     swayDuration: '6.1s',
     swayDelay: '0.8s',
     aspectRatio: 'aspect-[4/3]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
 ];
 
@@ -87,7 +96,7 @@ const SLOTS_6: FloatingSlotConfig[] = [
     swayDuration: '5.2s',
     swayDelay: '0s',
     aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 1. Cánh trái: Giữa trong (so le lấp khoảng trống)
   {
@@ -96,7 +105,7 @@ const SLOTS_6: FloatingSlotConfig[] = [
     swayDuration: '5.7s',
     swayDelay: '0.4s',
     aspectRatio: 'aspect-[4/5]',
-    zIndex: 'z-11',
+    zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
   // 2. Cánh trái: Góc dưới ngoài
@@ -106,7 +115,7 @@ const SLOTS_6: FloatingSlotConfig[] = [
     swayDuration: '6.1s',
     swayDelay: '0.8s',
     aspectRatio: 'aspect-[4/3]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 3. Cánh phải: Góc trên ngoài
   {
@@ -115,7 +124,7 @@ const SLOTS_6: FloatingSlotConfig[] = [
     swayDuration: '5.6s',
     swayDelay: '0.3s',
     aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 4. Cánh phải: Giữa trong (so le lấp khoảng trống)
   {
@@ -124,7 +133,7 @@ const SLOTS_6: FloatingSlotConfig[] = [
     swayDuration: '6.3s',
     swayDelay: '0.7s',
     aspectRatio: 'aspect-[4/5]',
-    zIndex: 'z-11',
+    zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
   // 5. Cánh phải: Góc dưới ngoài
@@ -134,7 +143,7 @@ const SLOTS_6: FloatingSlotConfig[] = [
     swayDuration: '5.8s',
     swayDelay: '1.1s',
     aspectRatio: 'aspect-[4/3]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
 ];
 
@@ -147,7 +156,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDuration: '5.2s',
     swayDelay: '0s',
     aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 1. Cánh trái: Trên trong (so le)
   {
@@ -156,7 +165,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDuration: '5.7s',
     swayDelay: '0.4s',
     aspectRatio: 'aspect-[4/5]',
-    zIndex: 'z-11',
+    zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
   // 2. Cánh trái: Dưới trong (so le)
@@ -166,7 +175,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDuration: '6.1s',
     swayDelay: '0.8s',
     aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-11',
+    zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
   // 3. Cánh trái: Góc dưới ngoài
@@ -176,7 +185,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDuration: '5.4s',
     swayDelay: '1.2s',
     aspectRatio: 'aspect-[4/3]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 4. Cánh phải: Góc trên ngoài
   {
@@ -185,7 +194,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDuration: '5.9s',
     swayDelay: '0.3s',
     aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 5. Cánh phải: Trên trong (so le)
   {
@@ -194,7 +203,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDuration: '6.3s',
     swayDelay: '0.7s',
     aspectRatio: 'aspect-[4/5]',
-    zIndex: 'z-11',
+    zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
   // 6. Cánh phải: Dưới trong (so le)
@@ -204,7 +213,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDuration: '5.1s',
     swayDelay: '1.0s',
     aspectRatio: 'aspect-[3/4]',
-    zIndex: 'z-11',
+    zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
   // 7. Cánh phải: Góc dưới ngoài
@@ -214,7 +223,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDuration: '5.6s',
     swayDelay: '0.2s',
     aspectRatio: 'aspect-[4/3]',
-    zIndex: 'z-12',
+    zIndex: 'z-[12]',
   },
   // 8. Điểm nhấn trên lệch trái (nếu có 9-10 ảnh)
   {
@@ -271,17 +280,50 @@ export function CinematicHeroBanner({
   heroSubtitle = 'PlusMoments không đơn thuần chụp lại những tư thế, chúng tôi lưu giữ ánh nhìn say đắm, những cái ôm siết chặt và rung cảm thuần khiết nhất của hai bạn trong từng khung hình điện ảnh.',
   slides = [],
   stats,
+  floatingAlbums = [],
   heroFloatingImages = [],
 }: CinematicHeroBannerProps) {
-  // 1. SINGLE SOURCE OF TRUTH: Chỉ lấy đúng mảng heroFloatingImages được Admin lưu từ /admin/home
-  // Lọc trùng tuyệt đối, loại bỏ chuỗi rỗng - KHÔNG tự ý nối thêm ảnh từ albums hay fallback nào khác
-  const uniqueFloatingImages = Array.from(
-    new Set(
-      (heroFloatingImages || [])
-        .map((u) => (typeof u === 'string' ? u.trim() : ''))
-        .filter(Boolean)
-    )
-  );
+  // 1. Kết nối trực tiếp danh sách Album thật từ PostgreSQL (ưu tiên floatingAlbums, fallback tương thích heroFloatingImages)
+  const resolvedFloatingAlbums: HeroFloatingAlbum[] = React.useMemo(() => {
+    const seenKeys = new Set<string>();
+    const fromAlbums: HeroFloatingAlbum[] = [];
+
+    for (const album of floatingAlbums || []) {
+      const slug = album?.slug?.trim();
+      const cover = album?.coverImage?.trim();
+      if (!slug || !cover) continue;
+      const dedupeKey = album.id || slug;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+      fromAlbums.push({
+        id: album.id || slug,
+        slug,
+        title: album.title?.trim() || 'Bộ Sưu Tập Cưới',
+        coupleNames: album.coupleNames?.trim() || null,
+        coverImage: cover,
+      });
+    }
+
+    if (fromAlbums.length > 0) {
+      return fromAlbums.slice(0, 10);
+    }
+
+    // Fallback tương thích nếu component được gọi không truyền floatingAlbums
+    const uniqueFallbackUrls = Array.from(
+      new Set(
+        (heroFloatingImages || [])
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter(Boolean)
+      )
+    );
+    return uniqueFallbackUrls.slice(0, 10).map((url, idx) => ({
+      id: `fallback-${idx}`,
+      slug: '',
+      title: `Bộ Sưu Tập Cưới #${idx + 1}`,
+      coupleNames: null,
+      coverImage: url,
+    }));
+  }, [floatingAlbums, heroFloatingImages]);
 
   // 2. ẢNH NỀN HERO BANNER SẮC NÉT (Z-0)
   // Ưu tiên heroBanner do Admin cấu hình hoặc slide đầu tiên
@@ -385,70 +427,83 @@ export function CinematicHeroBanner({
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(212,185,150,0.12)_0%,_transparent_65%)] z-10 pointer-events-none" />
 
       {/* =========================================================================
-          3A. DESKTOP FLOATING & SWAYING COLLAGE (HIDDEN ON MOBILE, MD+ ONLY)
-          - Phân tầng đối xứng hai bên cánh trái & cánh phải bao quanh cụm chữ trung tâm
-          - Hiển thị đúng N ảnh Admin đã chọn, mỗi ảnh xuất hiện đúng 1 lần
+          3A. DESKTOP FLOATING & SWAYING ALBUM CARDS (HIDDEN ON MOBILE, MD+ ONLY)
+          - Mỗi thẻ ảnh lơ lửng là một Link trực tiếp tới /bo-suu-tap/[slug]
+          - Nằm ở z-[18] trên lớp nền mờ (z-10/z-[15]), dưới tiêu đề & CTA trung tâm (z-[25])
+          - Hover: tạm dừng trôi, nâng nhẹ scale-105, sáng viền Champagne & hiện tên Album + mũi tên →
       ========================================================================= */}
-      {uniqueFloatingImages.length > 0 && (
-        <div className="hidden md:block absolute inset-0 z-10 pointer-events-none overflow-hidden">
-          {uniqueFloatingImages.map((photoUrl, idx) => {
-            const slot = getFloatingSlot(idx, uniqueFloatingImages.length);
-            const entranceDelay = `${(0.1 + idx * 0.12).toFixed(2)}s`;
+      {resolvedFloatingAlbums.length > 0 && (
+        <div className="hidden md:block absolute inset-0 z-[18] pointer-events-none overflow-hidden">
+          {resolvedFloatingAlbums.map((album, idx) => {
+            const slot = getFloatingSlot(idx, resolvedFloatingAlbums.length);
+            const entranceDelay = `${(0.1 + idx * 0.1).toFixed(2)}s`;
+            const albumHref = album.slug ? `/bo-suu-tap/${album.slug}` : '/bo-suu-tap';
+            const displayLabel = album.coupleNames || album.title;
 
             return (
-              <div
-                key={`float-photo-desk-${idx}-${photoUrl}`}
-                className={`absolute pointer-events-auto ${slot.desktop} ${slot.aspectRatio} ${slot.zIndex} ${slot.opacityClass || ''}`}
+              <Link
+                key={`float-album-desk-${album.id}-${idx}`}
+                href={albumHref}
+                aria-label={`Xem trọn bộ sưu tập ${album.title}`}
+                title={`Xem bộ sưu tập: ${album.title}`}
+                className={`hero-float-card group/card block absolute pointer-events-auto cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C585] focus-visible:ring-offset-2 focus-visible:ring-offset-[#14110F] rounded-2xl hover:z-[30] focus-visible:z-[30] ${slot.desktop} ${slot.aspectRatio} ${slot.zIndex} ${slot.opacityClass || ''}`}
                 style={{
                   animation: `heroEntrance 0.85s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
                   opacity: 0,
                 }}
               >
-                {/* Inner Swaying Container with Organic Oscillation */}
+                {/* Middle Swaying Wrapper: tạm dừng chuyển động trôi khi hover/focus */}
                 <div
-                  className="w-full h-full group transition-transform duration-500 hover:scale-108 hover:z-30 cursor-pointer"
+                  className="hero-float-sway w-full h-full"
                   style={{
                     animation: `heroGentleSway${idx % 10} ${slot.swayDuration} ease-in-out ${slot.swayDelay} infinite`,
                     transformOrigin: 'center center',
                   }}
                 >
                   {/* Luxury Glassmorphic Champagne Bordered Photo Card */}
-                  <div className="relative w-full h-full rounded-2xl p-1 sm:p-1.5 bg-white/10 backdrop-blur-md border border-[#C5A059]/40 hover:border-[#E5C585] shadow-2xl hover:shadow-[0_15px_35px_rgba(197,160,89,0.45)] transition-all duration-500 overflow-hidden">
+                  <div className="relative w-full h-full rounded-2xl p-1 sm:p-1.5 bg-white/10 backdrop-blur-md border border-[#C5A059]/40 group-hover/card:border-[#E5C585] group-focus-visible/card:border-[#E5C585] shadow-2xl group-hover/card:shadow-[0_18px_40px_rgba(197,160,89,0.42)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-105 group-focus-visible/card:scale-105 group-hover/card:brightness-[1.06] overflow-hidden">
                     <div className="relative w-full h-full rounded-xl overflow-hidden bg-stone-900">
                       <Image
-                        src={photoUrl}
-                        alt={`Khoảnh khắc cưới PlusMoments #${idx + 1}`}
+                        src={album.coverImage}
+                        alt={`Bộ sưu tập cưới ${album.title} — PlusMoments`}
                         fill
                         unoptimized
                         sizes="(max-width: 1280px) 240px, 320px"
-                        className="object-cover object-[50%_18%] select-none transition-transform duration-700 group-hover:scale-108"
+                        className="object-cover object-[50%_18%] select-none transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-[1.06]"
                       />
 
-                      {/* Subtle warm shimmer gradient overlay */}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/10 opacity-60 group-hover:opacity-20 transition-opacity" />
+                      {/* Lớp phủ tối mỏng tinh tế ở cạnh dưới để nổi bật tên Album khi hover */}
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#14110E]/88 via-[#14110E]/20 to-transparent opacity-45 group-hover/card:opacity-100 group-focus-visible/card:opacity-100 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" />
 
-                      {/* Deluxe corner indicator tag showing sequence order #1 -> #N */}
-                      <div className="absolute bottom-1 right-1.5 px-1.5 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[#E5C585] text-[8px] font-mono font-semibold tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
-                        #{idx + 1}
+                      {/* Nhãn tên Album & mũi tên nhỏ → ở cạnh dưới khi di chuột */}
+                      <div className="absolute inset-x-0 bottom-0 px-2.5 py-2.5 sm:px-3 sm:py-3 flex items-center justify-between gap-1.5 translate-y-2 opacity-0 group-hover/card:translate-y-0 group-hover/card:opacity-100 group-focus-visible/card:translate-y-0 group-focus-visible/card:opacity-100 transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]">
+                        <span className="font-serif text-[12px] xl:text-[13px] font-normal text-[#FAF7F2] leading-tight truncate drop-shadow-sm">
+                          {displayLabel}
+                        </span>
+                        <ArrowRight
+                          className="w-3.5 h-3.5 text-[#E5C585] shrink-0 group-hover/card:translate-x-0.5 transition-transform duration-300"
+                          aria-hidden="true"
+                        />
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>
       )}
 
       {/* =========================================================================
-          4. CENTER SOFT RADIAL BACKDROP (Z-15) - BẢO VỆ ĐỘ TƯƠNG PHẢN CỦA CHỮ TRÊN DESKTOP
+          4. CENTER SOFT RADIAL BACKDROP (Z-[15]) - BẢO VỆ ĐỘ TƯƠNG PHẢN CỦA CHỮ TRÊN DESKTOP
       ========================================================================= */}
-      <div className="hidden md:block absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(18,16,14,0.78)_0%,rgba(18,16,14,0.35)_55%,transparent_100%)] z-15 pointer-events-none" />
+      <div className="hidden md:block absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(18,16,14,0.78)_0%,rgba(18,16,14,0.35)_55%,transparent_100%)] z-[15] pointer-events-none" />
 
       {/* =========================================================================
-          5. CENTER CONTENT AREA: BADGE, GRAND TITLE, DESCRIPTIONS, CTAS & MOBILE SHOWCASE (Z-20)
+          5. CENTER CONTENT AREA: BADGE, GRAND TITLE, DESCRIPTIONS, CTAS & MOBILE SHOWCASE (Z-[25])
+          pointer-events-none trên khung ngoài để không chắn click vào các ảnh lơ lửng hai bên cánh
       ========================================================================= */}
-      <div className="relative z-20 max-w-4xl mx-auto px-4 sm:px-5 text-center flex flex-col items-center my-auto w-full">
+      <div className="relative z-[25] pointer-events-none max-w-4xl mx-auto px-4 sm:px-5 text-center flex flex-col items-center my-auto w-full">
         {/* 1. Tagline Badge */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#C5A059]/40 bg-black/60 backdrop-blur-md mb-4 sm:mb-6 shadow-md">
           
@@ -479,7 +534,7 @@ export function CinematicHeroBanner({
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.85, delay: 0.44, ease: LUXURY_EASE }}
-          className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 mb-7 sm:mb-10 w-full sm:w-auto"
+          className="pointer-events-auto flex flex-col sm:flex-row items-center gap-3 sm:gap-4 mb-7 sm:mb-10 w-full sm:w-auto"
         >
           {/* Primary CTA with Magnetic Pull (±4px) & Metallic Champagne Shimmer */}
           <MagneticWrap maxOffset={4} className="w-full sm:w-auto">
@@ -504,7 +559,7 @@ export function CinematicHeroBanner({
         </motion.div>
 
         {/* 5. Balanced 3-Column Glassmorphic Social Proof Bar */}
-        <div className="w-full max-w-xl mx-auto bg-black/50 backdrop-blur-md border border-white/15 rounded-2xl py-3 sm:py-3.5 px-2 shadow-2xl">
+        <div className="pointer-events-auto w-full max-w-xl mx-auto bg-black/50 backdrop-blur-md border border-white/15 rounded-2xl py-3 sm:py-3.5 px-2 shadow-2xl">
           <div className="grid grid-cols-3 divide-x divide-white/15 text-center">
             <div className="px-2">
               <div className="font-serif text-lg sm:text-2xl text-white font-light tracking-wide">
@@ -534,56 +589,66 @@ export function CinematicHeroBanner({
         </div>
 
         {/* =========================================================================
-            6. MOBILE ARTFUL PHOTO SHOWCASE (BLOCK MD:HIDDEN)
-            - Render đầy đủ 100% ảnh Admin đã chọn dưới dạng lưới nghệ thuật so le
-            - Khung viền kính mảnh, bo góc mềm, độ cao gọn gàng, rung rinh bồng bềnh 60fps
+            6. MOBILE ARTFUL ALBUM SHOWCASE (BLOCK MD:HIDDEN)
+            - Mỗi thẻ ảnh là Link trực tiếp tới trang chi tiết Album /bo-suu-tap/[slug]
+            - Hiển thị nhãn tên Album + mũi tên mảnh ở cạnh dưới, không đè chữ, vùng chạm rộng rãi
         ========================================================================= */}
-        {uniqueFloatingImages.length > 0 && (
-          <div className="block md:hidden w-full max-w-sm sm:max-w-md mx-auto mt-6 mb-2 z-20">
+        {resolvedFloatingAlbums.length > 0 && (
+          <div className="pointer-events-auto block md:hidden w-full max-w-sm sm:max-w-md mx-auto mt-6 mb-2 z-20">
             <div className="flex items-center justify-center gap-2 mb-3">
               <div className="h-px w-6 bg-[#C5A059]/40" />
               <span className="text-[10px] font-sans uppercase tracking-[0.2em] text-[#E5C585] font-semibold">
-                Khoảnh Khắc Cưới Độc Bản ({uniqueFloatingImages.length})
+                Chạm Ảnh Để Xem Trọn Bộ ({resolvedFloatingAlbums.length})
               </span>
               <div className="h-px w-6 bg-[#C5A059]/40" />
             </div>
 
-            <div className={`grid gap-2 sm:gap-2.5 mx-auto ${getMobileGridCols(uniqueFloatingImages.length)}`}>
-              {uniqueFloatingImages.map((photoUrl, idx) => {
+            <div className={`grid gap-2.5 mx-auto ${getMobileGridCols(resolvedFloatingAlbums.length)}`}>
+              {resolvedFloatingAlbums.map((album, idx) => {
                 const entranceDelay = `${(0.1 + idx * 0.08).toFixed(2)}s`;
                 const swayDuration = `${(5.0 + (idx % 4) * 0.4).toFixed(1)}s`;
                 const swayDelay = `${((idx % 5) * 0.25).toFixed(2)}s`;
+                const albumHref = album.slug ? `/bo-suu-tap/${album.slug}` : '/bo-suu-tap';
+                const displayLabel = album.coupleNames || album.title;
 
                 return (
-                  <div
-                    key={`mobile-photo-${idx}-${photoUrl}`}
-                    className="relative aspect-[3/4] rounded-xl p-1 bg-white/10 backdrop-blur-sm border border-[#C5A059]/35 shadow-lg overflow-hidden"
+                  <Link
+                    key={`mobile-album-${album.id}-${idx}`}
+                    href={albumHref}
+                    aria-label={`Xem trọn bộ sưu tập ${album.title}`}
+                    className="hero-float-card group/mcard block relative aspect-[3/4] min-h-[44px] rounded-xl p-1 bg-white/10 backdrop-blur-sm border border-[#C5A059]/35 active:border-[#E5C585] shadow-lg overflow-hidden cursor-pointer touch-manipulation"
                     style={{
                       animation: `heroEntrance 0.7s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
                       opacity: 0,
                     }}
                   >
                     <div
-                      className="w-full h-full relative rounded-lg overflow-hidden bg-stone-900"
+                      className="hero-float-sway w-full h-full relative rounded-lg overflow-hidden bg-stone-900"
                       style={{
                         animation: `heroGentleSway${idx % 10} ${swayDuration} ease-in-out ${swayDelay} infinite`,
                         transformOrigin: 'center center',
                       }}
                     >
                       <Image
-                        src={photoUrl}
-                        alt={`Khoảnh khắc cưới #${idx + 1}`}
+                        src={album.coverImage}
+                        alt={`Bộ sưu tập cưới ${album.title}`}
                         fill
                         unoptimized
-                        sizes="140px"
-                        className="object-cover object-[50%_18%] select-none"
+                        sizes="150px"
+                        className="object-cover object-[50%_18%] select-none transition-transform duration-500 group-active/mcard:scale-105"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-white/10 opacity-50" />
-                      <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[#E5C585] text-[7.5px] font-mono font-semibold">
-                        #{idx + 1}
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#14110E]/85 via-[#14110E]/15 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 px-1.5 py-1.5 flex items-center justify-between gap-1">
+                        <span className="font-serif text-[9.5px] text-[#FAF7F2] leading-tight truncate drop-shadow-sm">
+                          {displayLabel}
+                        </span>
+                        <ArrowRight
+                          className="w-2.5 h-2.5 text-[#E5C585] shrink-0"
+                          aria-hidden="true"
+                        />
                       </div>
                     </div>
-                  </div>
+                  </Link>
                 );
               })}
             </div>
@@ -624,8 +689,21 @@ export function CinematicHeroBanner({
         <ScrollCue label="Scroll to explore" variant="dark" targetId="explore-content" />
       </div>
 
-      {/* Global Embedded Keyframes for Ken Burns, Staggered Reveal and 10 Gentle Floating Sway Motions */}
+      {/* Global Embedded Keyframes for Ken Burns, Staggered Reveal, Hover Pause and 10 Gentle Floating Sway Motions */}
       <style jsx global>{`
+        .hero-float-card:hover .hero-float-sway,
+        .hero-float-card:focus-visible .hero-float-sway {
+          animation-play-state: paused !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .hero-float-card {
+            animation: none !important;
+            opacity: 1 !important;
+          }
+          .hero-float-sway {
+            animation: none !important;
+          }
+        }
         @keyframes kenBurnsSlow {
           0% {
             transform: scale(1);
