@@ -19,8 +19,22 @@ import {
   AlertCircle,
   RotateCcw,
   Aperture,
+  Copy,
+  Images,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import MobileGalleryDownloadModal from '@/components/proofing/MobileGalleryDownloadModal';
+import {
+  BatchPhotoDescriptor,
+  buildCleanPhotoFilename,
+  buildProofingSingleJpgUrl,
+  copyCurrentPageUrl,
+  detectMobileSaveEnv,
+  MobileSaveEnv,
+  saveSinglePhotoToGallery,
+  shareFilesViaWebShare,
+  triggerDirectJpgDownload,
+} from '@/lib/mobile-gallery-save';
 
 interface GalleryMeta {
   id: string;
@@ -96,6 +110,36 @@ export default function ClientProofingPage({
 
   // Toast
   const [toast, setToast] = useState<{ type: 'info' | 'warn'; text: string } | null>(null);
+
+  // Mobile Direct-to-Gallery Download State
+  const [mobileEnv, setMobileEnv] = useState<MobileSaveEnv>({
+    isIOS: false,
+    isAndroid: false,
+    isMobile: false,
+    isInAppBrowser: false,
+    inAppName: null,
+    canShareFiles: false,
+  });
+  const [urlPin, setUrlPin] = useState('');
+  const [inAppBannerDismissed, setInAppBannerDismissed] = useState(false);
+  const [copiedInAppLink, setCopiedInAppLink] = useState(false);
+  const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
+  const [savingPhotoState, setSavingPhotoState] = useState<{
+    fileName: string;
+    percent: number;
+  } | null>(null);
+  const [pendingShareGesture, setPendingShareGesture] = useState<{
+    files: File[];
+    title: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setMobileEnv(detectMobileSaveEnv());
+    if (typeof window !== 'undefined') {
+      const pinParam = new URLSearchParams(window.location.search).get('pin')?.trim() || '';
+      setUrlPin(pinParam);
+    }
+  }, []);
 
   // Luxury Fullscreen Lightbox State
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -270,6 +314,132 @@ export default function ClientProofingPage({
     photos.forEach((p, i) => map.set(p.fileName, i + 1));
     return map;
   }, [photos]);
+
+  const toPhotoDescriptor = useCallback(
+    (p: PhotoItem): BatchPhotoDescriptor => {
+      const idx = photoIndexMap.get(p.fileName) || 1;
+      return {
+        fileName: p.fileName,
+        editorialIndex: idx,
+        downloadUrl: buildProofingSingleJpgUrl(code, p.fileName, idx, urlPin || undefined),
+        outputFileName: buildCleanPhotoFilename(gallery?.coupleName || 'PlusMoments', idx),
+        previewUrl: p.smallUrl || p.thumbUrl || p.url,
+      };
+    },
+    [code, gallery?.coupleName, photoIndexMap, urlPin]
+  );
+
+  const allPhotoDescriptors = useMemo(
+    () => photos.map(toPhotoDescriptor),
+    [photos, toPhotoDescriptor]
+  );
+
+  const favPhotoDescriptors = useMemo(
+    () =>
+      photos
+        .filter((p) => isRetouchSelected(selections[p.fileName]))
+        .map(toPhotoDescriptor),
+    [photos, selections, toPhotoDescriptor]
+  );
+
+  const photobookPhotoDescriptors = useMemo(
+    () =>
+      photos
+        .filter((p) => Boolean(selections[p.fileName]?.photobook))
+        .map(toPhotoDescriptor),
+    [photos, selections, toPhotoDescriptor]
+  );
+
+  const selectedPhotoDescriptors = useMemo(
+    () =>
+      photos
+        .filter((p) => {
+          const s = selections[p.fileName];
+          return Boolean(isRetouchSelected(s) || s?.photobook || s?.note?.trim());
+        })
+        .map(toPhotoDescriptor),
+    [photos, selections, toPhotoDescriptor]
+  );
+
+  const handleSaveSinglePhoto = useCallback(
+    async (photo: PhotoItem, editorialIndex: number) => {
+      if (savingPhotoState) return;
+
+      const downloadUrl = buildProofingSingleJpgUrl(
+        code,
+        photo.fileName,
+        editorialIndex,
+        urlPin || undefined
+      );
+      const outputFileName = buildCleanPhotoFilename(
+        gallery?.coupleName || 'PlusMoments',
+        editorialIndex
+      );
+
+      setSavingPhotoState({ fileName: photo.fileName, percent: 0 });
+      try {
+        const result = await saveSinglePhotoToGallery({
+          url: downloadUrl,
+          filename: outputFileName,
+          env: mobileEnv,
+          onProgress: (percent) => {
+            setSavingPhotoState((curr) =>
+              curr && curr.fileName === photo.fileName ? { ...curr, percent } : curr
+            );
+          },
+        });
+
+        if (result.status === 'shared') {
+          showToast('Đã lưu ảnh chất lượng cao vào Thư viện Ảnh.');
+        } else if (result.status === 'downloaded') {
+          showToast(
+            mobileEnv.isAndroid
+              ? 'Đã lưu ảnh .JPG vào Bộ sưu tập điện thoại.'
+              : 'Đã tải ảnh .JPG chất lượng cao về máy.'
+          );
+        } else if (result.status === 'needs_gesture') {
+          setPendingShareGesture({
+            files: result.files,
+            title: `Ảnh #${String(editorialIndex).padStart(2, '0')} đã tải xong`,
+          });
+        }
+        // 'cancelled': user closed share sheet — stay silent
+      } catch (err: any) {
+        showToast(err?.message || 'Không thể tải ảnh lúc này. Vui lòng thử lại.', 'warn');
+      } finally {
+        setSavingPhotoState(null);
+      }
+    },
+    [code, gallery?.coupleName, mobileEnv, savingPhotoState, showToast, urlPin]
+  );
+
+  const handleConfirmPendingShareGesture = async () => {
+    if (!pendingShareGesture || pendingShareGesture.files.length === 0) return;
+    const files = pendingShareGesture.files;
+    // Call navigator.share synchronously inside user tap gesture
+    const res = await shareFilesViaWebShare(files);
+    if (res.status === 'shared') {
+      setPendingShareGesture(null);
+      showToast('Đã lưu ảnh vào Thư viện Ảnh.');
+      return;
+    }
+    if (res.status === 'cancelled') {
+      return;
+    }
+    // Fallback direct download if share is unavailable
+    files.forEach((file) => triggerDirectJpgDownload(file));
+    setPendingShareGesture(null);
+    showToast('Đã tải ảnh .JPG về thiết bị.');
+  };
+
+  const handleCopyInAppUrl = async () => {
+    const ok = await copyCurrentPageUrl();
+    if (ok) {
+      setCopiedInAppLink(true);
+      showToast('Đã sao chép đường dẫn! Dán vào Safari hoặc Chrome để lưu ảnh gốc trực tiếp.');
+      window.setTimeout(() => setCopiedInAppLink(false), 2500);
+    }
+  };
 
   const displayedPhotos = useMemo(() => {
     return photos.filter((p) => {
@@ -651,14 +821,16 @@ export default function ClientProofingPage({
             </div>
 
             {gallery?.allowDownload && (
-              <a
-                href={`/api/proofing/${code}/download?type=selected`}
-                title="Tải ảnh đã chọn dạng .JPG (.ZIP)"
-                className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-[#FAF7F2] text-xs inline-flex items-center gap-1.5 transition-colors"
+              <button
+                type="button"
+                onClick={() => setIsDownloadModalOpen(true)}
+                title="Lưu ảnh vào Thư viện Ảnh hoặc tải file nén .ZIP"
+                className="min-h-[38px] px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-[#FAF7F2] text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
-                <span className="hidden md:inline">Tải Ảnh (.ZIP)</span>
-              </a>
+                <span className="md:hidden">Lưu Ảnh</span>
+                <span className="hidden md:inline">Tải / Lưu Ảnh</span>
+              </button>
             )}
 
             {!isLocked && (
@@ -674,6 +846,43 @@ export default function ClientProofingPage({
           </div>
         </div>
       </header>
+
+      {/* ZALO / FACEBOOK / INSTAGRAM IN-APP BROWSER HINT BANNER */}
+      {mobileEnv.isInAppBrowser && !inAppBannerDismissed && gallery?.allowDownload && (
+        <div className="bg-[#F4ECE0] border-b border-[#DFD2BE] text-[#2C241E]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+              <AlertCircle className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5 sm:mt-0" strokeWidth={1.7} />
+              <p className="leading-snug text-[#3B3229]">
+                Mẹo: Mở bằng <strong>Safari</strong> hoặc <strong>Chrome</strong> (bấm dấu{' '}
+                <strong>⋯</strong> góc trên) để lưu ảnh gốc trực tiếp vào Thư viện Ảnh
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleCopyInAppUrl}
+                className="min-h-[34px] px-3 py-1.5 rounded-full bg-[#141210] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {copiedInAppLink ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedInAppLink ? 'Đã sao chép' : 'Sao chép đường dẫn'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInAppBannerDismissed(true)}
+                aria-label="Ẩn thông báo"
+                className="w-8 h-8 rounded-full hover:bg-[#E7DAC6] text-[#6E6256] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MAIN LOOKBOOK AREA */}
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 space-y-8 flex-1">
@@ -778,11 +987,11 @@ export default function ClientProofingPage({
                   const isFav = isRetouchSelected(sel);
                   const isPrint = Boolean(sel?.photobook);
                   const hasNote = Boolean(sel?.note?.trim());
-                  const editorialNum = String(
-                    photoIndexMap.get(photo.fileName) || displayIdx + 1
-                  ).padStart(2, '0');
+                  const editorialIndexNum = photoIndexMap.get(photo.fileName) || displayIdx + 1;
+                  const editorialNum = String(editorialIndexNum).padStart(2, '0');
                   const isEager = displayIdx < 12;
                   const isLoaded = Boolean(loadedMap[photo.fileName]);
+                  const isSavingThisCard = savingPhotoState?.fileName === photo.fileName;
 
                   return (
                     <figure
@@ -817,6 +1026,31 @@ export default function ClientProofingPage({
                       <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#141210]/45 backdrop-blur-sm text-[#FAF7F2]/90 font-serif text-[11px] tracking-wider opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
                         {editorialNum}
                       </span>
+
+                      {/* Subtle Quick-Save .JPG Icon Top-Right (Mobile Always Visible, Desktop on Hover) */}
+                      {gallery?.allowDownload && (
+                        <button
+                          type="button"
+                          disabled={Boolean(savingPhotoState)}
+                          title="Lưu ảnh .JPG vào Thư viện Ảnh"
+                          aria-label={`Lưu ảnh #${editorialNum} vào Thư viện Ảnh`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSaveSinglePhoto(photo, editorialIndexNum);
+                          }}
+                          className={`absolute top-2.5 right-2.5 z-20 w-9 h-9 rounded-full bg-[#161412]/[0.58] hover:bg-[#A68256] backdrop-blur-md border border-white/20 text-[#FAF7F2] flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-60 ${
+                            isSavingThisCard
+                              ? 'opacity-100 bg-[#A68256]'
+                              : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'
+                          }`}
+                        >
+                          {isSavingThisCard ? (
+                            <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.7} />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" strokeWidth={1.7} />
+                          )}
+                        </button>
+                      )}
 
                       {/* Subtle Bottom Gradient (25% height) for White Wedding Dress Contrast */}
                       <div
@@ -933,18 +1167,37 @@ export default function ClientProofingPage({
             </div>
 
             <div className="flex items-center gap-2 text-xs">
-              {gallery?.allowDownload && (
-                <a
-                  href={`/api/proofing/${code}/download?file=${encodeURIComponent(
-                    activeLightboxPhoto.fileName
-                  )}&idx=${photoIndexMap.get(activeLightboxPhoto.fileName) || lightboxIndex + 1}`}
-                  title="Tải ảnh chất lượng cao (.JPG)"
-                  className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-[#A68256] border border-white/15 inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
-                  <span className="hidden sm:inline">Tải ảnh</span>
-                </a>
-              )}
+              {gallery?.allowDownload && (() => {
+                const lbEditorialIdx =
+                  photoIndexMap.get(activeLightboxPhoto.fileName) || lightboxIndex + 1;
+                const isSavingLb = savingPhotoState?.fileName === activeLightboxPhoto.fileName;
+                return (
+                  <button
+                    type="button"
+                    disabled={Boolean(savingPhotoState)}
+                    onClick={() => handleSaveSinglePhoto(activeLightboxPhoto, lbEditorialIdx)}
+                    title="Lưu ảnh .JPG chất lượng cao vào Thư viện Ảnh"
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#A68256]/90 hover:bg-[#A68256] text-[#FAF7F2] border border-[#D4B996]/40 inline-flex items-center gap-1.5 font-medium transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {isSavingLb ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.7} />
+                        <span>
+                          {savingPhotoState && savingPhotoState.percent > 0
+                            ? `${savingPhotoState.percent}%`
+                            : 'Đang tải...'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-3.5 h-3.5" strokeWidth={1.7} />
+                        <span className="sm:hidden">Lưu vào Ảnh</span>
+                        <span className="hidden sm:inline">Tải ảnh (.JPG)</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })()}
 
               <button
                 type="button"
@@ -1265,6 +1518,78 @@ export default function ClientProofingPage({
             </div>
           </form>
         </div>
+      )}
+
+      {/* SAFARI USER-GESTURE RECOVERY SHEET (WHEN FETCH EXCEEDS ACTIVATION WINDOW) */}
+      {pendingShareGesture && (
+        <div
+          className="fixed inset-0 z-[75] bg-[#141210]/75 backdrop-blur-md flex items-end sm:items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPendingShareGesture(null);
+          }}
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-[#FBF9F5] border border-[#A68256]/40 p-6 space-y-4 shadow-2xl text-center">
+            <div className="w-12 h-12 mx-auto rounded-full bg-[#141210] text-[#E5C99B] flex items-center justify-center">
+              <Images className="w-5 h-5" strokeWidth={1.6} />
+            </div>
+            <div className="space-y-1">
+              <h3 className="font-serif text-xl text-[#1C1917]">
+                {pendingShareGesture.title}
+              </h3>
+              <p className="text-xs text-[#57534E] leading-relaxed font-light">
+                Chạm nút bên dưới rồi chọn <strong>&ldquo;Lưu hình ảnh&rdquo;</strong> để lưu thẳng ảnh
+                .JPG sắc nét vào Thư viện Ảnh trên điện thoại.
+              </p>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={handleConfirmPendingShareGesture}
+                className="w-full min-h-[48px] px-5 py-3 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
+              >
+                <Images className="w-4 h-4" strokeWidth={1.7} />
+                <span>Chạm để Lưu vào Thư viện Ảnh</span>
+              </button>
+              <div className="flex items-center justify-center gap-4 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    pendingShareGesture.files.forEach((f) => triggerDirectJpgDownload(f));
+                    setPendingShareGesture(null);
+                    showToast('Đã tải tệp .JPG về thiết bị.');
+                  }}
+                  className="text-xs text-[#78716C] hover:text-[#1C1917] underline underline-offset-4 cursor-pointer"
+                >
+                  Tải tệp .JPG trực tiếp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingShareGesture(null)}
+                  className="text-xs text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MULTI-PHOTO DOWNLOAD & MOBILE 10-PHOTO BATCH SAVE MODAL */}
+      {gallery?.allowDownload && (
+        <MobileGalleryDownloadModal
+          isOpen={isDownloadModalOpen}
+          onClose={() => setIsDownloadModalOpen(false)}
+          code={code}
+          coupleName={gallery.coupleName}
+          urlPin={urlPin}
+          mobileEnv={mobileEnv}
+          allPhotos={allPhotoDescriptors}
+          selectedPhotos={selectedPhotoDescriptors}
+          favPhotos={favPhotoDescriptors}
+          photobookPhotos={photobookPhotoDescriptors}
+          onNotify={showToast}
+        />
       )}
     </div>
   );

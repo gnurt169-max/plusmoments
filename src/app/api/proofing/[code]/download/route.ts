@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import sharp from 'sharp';
 import { prisma } from '@/lib/prisma';
-import { getProofingCookieName, verifyProofingToken } from '@/lib/proofing-auth';
 import { resolveFolderPhysicalDir, scanProofingFolderImages } from '@/lib/proofing-fs';
+import {
+  buildCleanJpgName,
+  DrivePhotoRecord,
+  ensureHighQualityJpeg,
+  fetchDriveOriginalImage,
+  formatCoupleSlug,
+  verifyProofingAccess,
+} from '@/lib/proofing-image-export';
 import * as archiverModule from 'archiver';
 import path from 'path';
 import fs from 'fs';
@@ -19,79 +24,8 @@ function createZipArchive(options?: any) {
   throw new Error('Không thể khởi tạo Zip Archive');
 }
 
-function formatCoupleSlug(coupleName: string): string {
-  const cleaned = (coupleName || 'Couple')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .replace(/[^a-zA-Z0-9]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 40);
-  return cleaned || 'Wedding';
-}
-
-function buildCleanJpgName(coupleSlug: string, index1Based: number): string {
-  const num = String(Math.max(1, index1Based)).padStart(3, '0');
-  return `PlusMoments-${coupleSlug}-${num}.jpg`;
-}
-
-async function ensureHighQualityJpeg(buffer: Buffer, sourceExt?: string): Promise<Buffer> {
-  const ext = (sourceExt || '').toLowerCase();
-  // Check JPEG magic bytes (FF D8 FF)
-  const isAlreadyJpeg =
-    (ext === '.jpg' || ext === '.jpeg') &&
-    buffer.length > 3 &&
-    buffer[0] === 0xff &&
-    buffer[1] === 0xd8 &&
-    buffer[2] === 0xff;
-
-  if (isAlreadyJpeg) {
-    return buffer;
-  }
-
-  return sharp(buffer).jpeg({ quality: 95, mozjpeg: true }).toBuffer();
-}
-
-async function fetchDriveOriginalImage(fileId: string): Promise<Buffer | null> {
-  const candidates = [
-    `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`,
-    `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w2048`,
-    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w2048`,
-  ];
-
-  for (const url of candidates) {
-    try {
-      const res = await fetch(url, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        },
-        redirect: 'follow',
-        signal: AbortSignal.timeout(20_000),
-      });
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (res.ok && (ct.startsWith('image/') || ct.includes('octet-stream'))) {
-        const arr = await res.arrayBuffer();
-        const buf = Buffer.from(arr);
-        if (buf.length > 1000) {
-          return buf;
-        }
-      }
-    } catch {
-      // try next candidate
-    }
-  }
-  return null;
-}
-
 interface Props {
   params: { code: string };
-}
-
-interface DrivePhotoRecord {
-  id: string;
-  fileName: string;
 }
 
 export async function GET(request: Request, { params }: Props) {
@@ -108,11 +42,8 @@ export async function GET(request: Request, { params }: Props) {
       );
     }
 
-    const cookieStore = cookies();
-    const cookieName = getProofingCookieName(gallery.code);
-    const clientToken = cookieStore.get(cookieName)?.value;
-
-    if (!verifyProofingToken(gallery.code, gallery.pinCode, clientToken)) {
+    const auth = verifyProofingAccess(request, gallery);
+    if (!auth.authorized) {
       return NextResponse.json(
         { success: false, error: 'Phiên đăng nhập hết hạn hoặc chưa nhập mã PIN.' },
         { status: 401 }
@@ -180,7 +111,7 @@ export async function GET(request: Request, { params }: Props) {
           );
         }
 
-        const jpgBuf = await ensureHighQualityJpeg(rawBuf, path.extname(target.fileName));
+        const jpgBuf = await ensureHighQualityJpeg(rawBuf, path.extname(target.fileName), 92);
         const downloadName = buildCleanJpgName(
           coupleSlug,
           explicitIndex > 0 ? explicitIndex : foundIdx + 1
@@ -192,6 +123,7 @@ export async function GET(request: Request, { params }: Props) {
             'Content-Disposition': `attachment; filename="${downloadName}"`,
             'Content-Length': jpgBuf.length.toString(),
             'Cache-Control': 'private, max-age=3600',
+            Vary: 'Cookie',
           },
         });
       }
@@ -206,7 +138,7 @@ export async function GET(request: Request, { params }: Props) {
       }
 
       const rawBuf = await fs.promises.readFile(filePath);
-      const jpgBuf = await ensureHighQualityJpeg(rawBuf, path.extname(safeName));
+      const jpgBuf = await ensureHighQualityJpeg(rawBuf, path.extname(safeName), 92);
       const foundIdx = localPhotos.findIndex((p) => p.fileName === safeName);
       const downloadName = buildCleanJpgName(
         coupleSlug,
@@ -219,6 +151,7 @@ export async function GET(request: Request, { params }: Props) {
           'Content-Disposition': `attachment; filename="${downloadName}"`,
           'Content-Length': jpgBuf.length.toString(),
           'Cache-Control': 'private, max-age=3600',
+          Vary: 'Cookie',
         },
       });
     }
@@ -271,14 +204,14 @@ export async function GET(request: Request, { params }: Props) {
           if (isDrive) {
             const rawBuf = await fetchDriveOriginalImage(item.id);
             if (rawBuf) {
-              const jpgBuf = await ensureHighQualityJpeg(rawBuf, path.extname(item.fileName));
+              const jpgBuf = await ensureHighQualityJpeg(rawBuf, path.extname(item.fileName), 95);
               archive.append(jpgBuf, { name: `${zipFolderName}/${cleanJpgName}` });
             }
           } else {
             const filePath = path.join(localResolved!.dir, item.fileName);
             if (fs.existsSync(filePath)) {
               const rawBuf = await fs.promises.readFile(filePath);
-              const jpgBuf = await ensureHighQualityJpeg(rawBuf, path.extname(item.fileName));
+              const jpgBuf = await ensureHighQualityJpeg(rawBuf, path.extname(item.fileName), 95);
               archive.append(jpgBuf, { name: `${zipFolderName}/${cleanJpgName}` });
             }
           }
