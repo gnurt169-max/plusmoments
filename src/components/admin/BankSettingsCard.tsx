@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  CreditCard,
   QrCode,
   Save,
   CheckCircle2,
@@ -13,6 +12,10 @@ import {
   Building2,
   Copy,
   Check,
+  Download,
+  Banknote,
+  MessageSquareText,
+  X,
 } from 'lucide-react';
 
 interface BankItem {
@@ -24,22 +27,56 @@ interface BankItem {
   logo: string;
 }
 
+function formatThousandVnd(digitsOnly: string): string {
+  const clean = digitsOnly.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+  if (!clean) return '';
+  return clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function parseAmountDigits(formatted: string): number {
+  const clean = formatted.replace(/[^\d]/g, '');
+  if (!clean) return 0;
+  const num = Number(clean);
+  return Number.isFinite(num) && num > 0 ? Math.min(999_999_999_999, Math.floor(num)) : 0;
+}
+
+function sanitizeVietQrMessage(raw: string): string {
+  return raw
+    .replace(/[\r\n\t<>#%{}|\\^~\[\]`]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100);
+}
+
 export function BankSettingsCard() {
   const [banks, setBanks] = useState<BankItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [downloadingQr, setDownloadingQr] = useState(false);
+  const [qrImageLoading, setQrImageLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [bankSearch, setBankSearch] = useState('');
   const [isBankDropdownOpen, setIsBankDropdownOpen] = useState(false);
   const [copiedWebhookUrl, setCopiedWebhookUrl] = useState(false);
 
-  // Form State
+  // Persisted Bank Configuration State (Saved to SystemSetting)
   const [bankBin, setBankBin] = useState('');
   const [bankShortName, setBankShortName] = useState('');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
-  const [bankAccountName, setBankAccountName] = useState('');
   const [paymentWebhookKey, setPaymentWebhookKey] = useState('');
+
+  // Quick VietQR Preview & Download Inputs (Local preview tool ONLY — never overrides public checkout)
+  const [quickAmountInput, setQuickAmountInput] = useState('');
+  const [quickMessageInput, setQuickMessageInput] = useState('');
+
+  // Debounced values (300ms) for smooth real-time VietQR image updates
+  const [debouncedQrParams, setDebouncedQrParams] = useState({
+    bankBin: '',
+    accountNo: '',
+    amount: 0,
+    addInfo: '',
+  });
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -67,13 +104,20 @@ export function BankSettingsCard() {
       const data = await res.json();
       if (data.success && data.settings) {
         const s = data.settings;
-        setBankBin(s.bankBin || '970422');
+        const loadedBin = s.bankBin || '970422';
+        const loadedAcc = s.bankAccountNumber || '';
+        setBankBin(loadedBin);
         setBankShortName(s.bankShortName || 'MBBank');
-        setBankAccountNumber(s.bankAccountNumber || '');
-        setBankAccountName(s.bankAccountName || '');
+        setBankAccountNumber(loadedAcc);
         setPaymentWebhookKey(s.paymentWebhookKey || '');
+        setDebouncedQrParams({
+          bankBin: loadedBin,
+          accountNo: loadedAcc,
+          amount: 0,
+          addInfo: '',
+        });
       }
-    } catch (e: any) {
+    } catch {
       setErrorMessage('Không thể tải cấu hình tài khoản ngân hàng.');
     } finally {
       setLoading(false);
@@ -84,6 +128,34 @@ export function BankSettingsCard() {
     fetchBanks();
     fetchSettings();
   }, []);
+
+  // Debounce 300ms for real-time QR preview updates
+  useEffect(() => {
+    const cleanAcc = bankAccountNumber.replace(/\s+/g, '').trim();
+    const parsedAmt = parseAmountDigits(quickAmountInput);
+    const cleanMsg = sanitizeVietQrMessage(quickMessageInput);
+
+    const timer = window.setTimeout(() => {
+      setDebouncedQrParams((prev) => {
+        if (
+          prev.bankBin === bankBin.trim() &&
+          prev.accountNo === cleanAcc &&
+          prev.amount === parsedAmt &&
+          prev.addInfo === cleanMsg
+        ) {
+          return prev;
+        }
+        return {
+          bankBin: bankBin.trim(),
+          accountNo: cleanAcc,
+          amount: parsedAmt,
+          addInfo: cleanMsg,
+        };
+      });
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [bankBin, bankAccountNumber, quickAmountInput, quickMessageInput]);
 
   // Selected Bank Object
   const selectedBank = banks.find((b) => b.bin === bankBin) || {
@@ -106,7 +178,7 @@ export function BankSettingsCard() {
     );
   });
 
-  // Handle Save
+  // Handle Save Bank Settings (never saves quickAmount/quickMessage into public checkout config)
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setSaving(true);
@@ -116,8 +188,7 @@ export function BankSettingsCard() {
       const payload = {
         bankBin: bankBin.trim(),
         bankShortName: bankShortName.trim(),
-        bankAccountNumber: bankAccountNumber.trim(),
-        bankAccountName: bankAccountName.trim().toUpperCase(),
+        bankAccountNumber: bankAccountNumber.replace(/\s+/g, '').trim(),
         paymentWebhookKey: paymentWebhookKey.trim(),
         snapshotSeed: true,
       };
@@ -133,7 +204,10 @@ export function BankSettingsCard() {
         throw new Error(data.error || 'Lưu cấu hình ngân hàng thất bại.');
       }
 
-      showToast(data.message || 'Đã lưu cài đặt ngân hàng và đồng bộ thành công vào dữ liệu gốc (Seed Mockup)!');
+      showToast(
+        data.message ||
+          'Đã lưu cài đặt ngân hàng và đồng bộ thành công vào dữ liệu gốc!'
+      );
     } catch (err: any) {
       setErrorMessage(err.message || 'Lỗi khi lưu cấu hình.');
     } finally {
@@ -141,15 +215,80 @@ export function BankSettingsCard() {
     }
   };
 
-  // VietQR QuickLink for Live Preview (compact2 format)
-  const previewQrUrl =
-    bankBin && bankAccountNumber
-      ? `https://img.vietqr.io/image/${bankBin}-${bankAccountNumber}-compact2.png${
-          bankAccountName && bankAccountName.trim()
-            ? `?accountName=${encodeURIComponent(bankAccountName.trim())}`
-            : ''
-        }`
-      : null;
+  // Live VietQR Preview URL (compact2 format, NO accountName parameter)
+  const previewQrUrl = useMemo(() => {
+    const { bankBin: b, accountNo: a, amount, addInfo } = debouncedQrParams;
+    if (!b || !a) return null;
+    const params = new URLSearchParams();
+    if (amount > 0) params.set('amount', String(amount));
+    if (addInfo) params.set('addInfo', addInfo);
+    const qs = params.toString();
+    return `https://img.vietqr.io/image/${b}-${a}-compact2.png${qs ? `?${qs}` : ''}`;
+  }, [debouncedQrParams]);
+
+  useEffect(() => {
+    if (previewQrUrl) {
+      setQrImageLoading(true);
+    }
+  }, [previewQrUrl]);
+
+  // 1-Click PNG Download through SSRF-safe internal Admin proxy (/api/admin/vietqr/download)
+  const handleDownloadQr = async () => {
+    const cleanBin = bankBin.trim();
+    const cleanAcc = bankAccountNumber.replace(/\s+/g, '').trim();
+    if (!cleanBin || !cleanAcc) {
+      setErrorMessage('Vui lòng chọn ngân hàng và nhập số tài khoản trước khi tải mã QR.');
+      return;
+    }
+
+    const amountNum = parseAmountDigits(quickAmountInput);
+    const cleanMsg = sanitizeVietQrMessage(quickMessageInput);
+
+    try {
+      setDownloadingQr(true);
+      setErrorMessage('');
+
+      const query = new URLSearchParams({
+        bankBin: cleanBin,
+        accountNo: cleanAcc,
+        template: 'compact2',
+      });
+      if (amountNum > 0) query.set('amount', String(amountNum));
+      if (cleanMsg) query.set('addInfo', cleanMsg);
+
+      const res = await fetch(`/api/admin/vietqr/download?${query.toString()}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Không thể tải ảnh mã QR về máy.');
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get('content-disposition') || '';
+      const nameMatch = disposition.match(/filename="([^"]+)"/i);
+      const filename =
+        nameMatch?.[1] ||
+        `VietQR-PlusMoments-${amountNum > 0 ? amountNum : 'custom'}.png`;
+
+      const objectUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 2000);
+
+      showToast(`Đã tải xuống ảnh ${filename} thành công!`);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Lỗi khi tải ảnh mã QR.');
+    } finally {
+      setDownloadingQr(false);
+    }
+  };
 
   const webhookPublicUrl =
     typeof window !== 'undefined'
@@ -162,11 +301,14 @@ export function BankSettingsCard() {
     setTimeout(() => setCopiedWebhookUrl(false), 2500);
   };
 
+  const liveAmountNumber = parseAmountDigits(quickAmountInput);
+  const liveCleanMessage = sanitizeVietQrMessage(quickMessageInput);
+
   if (loading) {
     return (
       <div className="py-16 flex flex-col items-center justify-center gap-3 text-stone-400 bg-white rounded-3xl border border-stone-200">
         <Loader2 className="w-6 h-6 animate-spin text-luxury-600" />
-        <p className="text-xs">Đang tải cấu hình ngân hàng & VietQR...</p>
+        <p className="text-xs">Đang tải cấu hình ngân hàng &amp; VietQR...</p>
       </div>
     );
   }
@@ -188,7 +330,7 @@ export function BankSettingsCard() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* LEFT COLUMN: BANK FORM (7 COLS) */}
+        {/* LEFT COLUMN: BANK FORM + LIVE VIETQR QUICK GENERATOR (7 COLS) */}
         <div className="lg:col-span-7 bg-white rounded-3xl border border-stone-200 shadow-xs p-6 sm:p-8 space-y-6">
           <div className="flex items-center justify-between pb-4 border-b border-stone-100">
             <h2 className="font-serif text-base font-semibold text-stone-900 flex items-center gap-2">
@@ -298,27 +440,96 @@ export function BankSettingsCard() {
                 className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl font-mono text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-luxury-600"
               />
               <p className="text-[11px] text-stone-400">
-                Số tài khoản chính xác nhận tiền chuyển khoản của Studio.
+                Số tài khoản nhận tiền chuyển khoản của Studio (App ngân hàng tự động tra cứu tên chủ tài khoản khi quét VietQR).
               </p>
             </div>
 
-            {/* ACCOUNT HOLDER NAME */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="block font-semibold text-stone-700">
-                  Tên chủ tài khoản (Tùy chọn)
-                </label>
-                <span className="text-[10px] text-stone-400">Không bắt buộc</span>
+            {/* LIVE VIETQR QUICK AMOUNT & TRANSFER MESSAGE (PREVIEW & DOWNLOAD ONLY) */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF7F2] border border-[#A68256]/30 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[#1C1917] text-xs inline-flex items-center gap-1.5">
+                  <QrCode className="w-3.5 h-3.5 text-[#A68256]" />
+                  <span>Tạo Nhanh Mã QR Thu Tiền (Cập Nhật Trực Tiếp)</span>
+                </span>
+                <span className="text-[10px] font-mono text-[#8C6D46] bg-white px-2 py-0.5 rounded-full border border-[#A68256]/25">
+                  Chỉ dùng để tạo &amp; tải QR
+                </span>
               </div>
-              <input
-                type="text"
-                aria-label="Tên chủ tài khoản"
-                value={bankAccountName}
-                onChange={(e) => setBankAccountName(e.target.value.toUpperCase())}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl uppercase font-medium text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-luxury-600"
-              />
-              <p className="text-[11px] text-stone-400">
-                Không bắt buộc. App ngân hàng tự tra cứu tên chủ tài khoản thụ hưởng khi quét mã VietQR.
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* 1. Amount (VND) */}
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-stone-700 inline-flex items-center gap-1.5">
+                    <Banknote className="w-3.5 h-3.5 text-[#A68256]" />
+                    <span>Số tiền (VNĐ)</span>
+                    <span className="font-normal text-stone-400">(Tùy chọn)</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label="Số tiền VietQR (VNĐ)"
+                      placeholder="VD: 2.000.000"
+                      value={quickAmountInput}
+                      onChange={(e) => setQuickAmountInput(formatThousandVnd(e.target.value))}
+                      className="w-full pl-3.5 pr-12 py-2.5 bg-white border border-[#D4B996]/70 rounded-xl font-mono text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                    />
+                    {quickAmountInput ? (
+                      <button
+                        type="button"
+                        onClick={() => setQuickAmountInput('')}
+                        aria-label="Xóa số tiền"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-stone-400 pointer-events-none">
+                        VNĐ
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10.5px] text-stone-500">
+                    Để trống hoặc 0 để khách tự nhập số tiền khi quét.
+                  </p>
+                </div>
+
+                {/* 2. Transfer Message */}
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-stone-700 inline-flex items-center gap-1.5">
+                    <MessageSquareText className="w-3.5 h-3.5 text-[#A68256]" />
+                    <span>Tin nhắn / Nội dung CK</span>
+                    <span className="font-normal text-stone-400">(Tùy chọn)</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      maxLength={100}
+                      aria-label="Tin nhắn hoặc nội dung chuyển khoản"
+                      placeholder="VD: Coc chup anh cuoi Minh & Lan"
+                      value={quickMessageInput}
+                      onChange={(e) => setQuickMessageInput(e.target.value)}
+                      className="w-full pl-3.5 pr-8 py-2.5 bg-white border border-[#D4B996]/70 rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                    />
+                    {quickMessageInput && (
+                      <button
+                        type="button"
+                        onClick={() => setQuickMessageInput('')}
+                        aria-label="Xóa nội dung chuyển khoản"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10.5px] text-stone-500">
+                    Tự động gắn vào mã QR xem trước &amp; file tải về.
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-[#57534E] leading-relaxed">
+                Lưu ý: 2 ô <strong>Số tiền</strong> &amp; <strong>Tin nhắn</strong> chỉ phục vụ tạo nhanh và tải ảnh mã QR gửi khách qua Zalo — hoàn toàn không ghi đè số tiền hay mã đơn tự động khi khách đặt lịch ngoài website.
               </p>
             </div>
 
@@ -394,15 +605,86 @@ export function BankSettingsCard() {
           </form>
         </div>
 
-        {/* RIGHT COLUMN: LIVE PREVIEW QR (5 COLS) */}
-        <div className="lg:col-span-5 flex flex-col items-center justify-center p-2 sm:p-4 w-full">
+        {/* RIGHT COLUMN: LIVE VIETQR PREVIEW + SUMMARY + 1-CLICK DOWNLOAD (5 COLS) */}
+        <div className="lg:col-span-5 flex flex-col items-center justify-start w-full">
           {previewQrUrl ? (
-            <div className="bg-white p-3 rounded-2xl shadow-xl border border-stone-200 flex flex-col items-center justify-center max-w-full">
-              <img
-                src={previewQrUrl}
-                alt="VietQR Live Preview"
-                className="w-full max-w-[260px] sm:max-w-xs h-auto object-contain rounded-xl block"
-              />
+            <div className="w-full max-w-sm bg-[#FDFBF7] p-5 rounded-3xl shadow-md border border-[#A68256]/30 flex flex-col items-center space-y-4">
+              {/* QR Image Box */}
+              <div className="relative w-full bg-white p-3 rounded-2xl border border-stone-200/80 shadow-xs flex items-center justify-center min-h-[280px]">
+                {qrImageLoading && (
+                  <div className="absolute inset-0 z-10 bg-white/75 backdrop-blur-[2px] rounded-2xl flex flex-col items-center justify-center gap-2 text-stone-500">
+                    <Loader2 className="w-5 h-5 animate-spin text-[#A68256]" />
+                    <span className="text-[11px] font-medium">Đang cập nhật mã QR...</span>
+                  </div>
+                )}
+                <img
+                  key={previewQrUrl}
+                  ref={(el) => {
+                    if (el && el.complete && el.naturalWidth > 0) {
+                      setQrImageLoading(false);
+                    }
+                  }}
+                  src={previewQrUrl}
+                  alt="VietQR Live Preview"
+                  onLoad={() => setQrImageLoading(false)}
+                  onError={() => setQrImageLoading(false)}
+                  className="w-full max-w-[270px] sm:max-w-[290px] h-auto object-contain rounded-xl block"
+                />
+              </div>
+
+              {/* Crisp Summary Below QR */}
+              <div className="w-full p-3.5 rounded-2xl bg-white border border-[#A68256]/20 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-stone-500 shrink-0">Ngân hàng / STK:</span>
+                  <span className="font-mono font-semibold text-[#1C1917] text-right truncate">
+                    {selectedBank.shortName} • {bankAccountNumber}
+                  </span>
+                </div>
+
+                {liveAmountNumber > 0 && (
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-100">
+                    <span className="text-stone-500 shrink-0">Số tiền:</span>
+                    <span className="font-mono font-bold text-[#8C6D46] text-right">
+                      {new Intl.NumberFormat('vi-VN').format(liveAmountNumber)}đ
+                    </span>
+                  </div>
+                )}
+
+                {liveCleanMessage && (
+                  <div className="flex items-start justify-between gap-2 pt-1.5 border-t border-stone-100">
+                    <span className="text-stone-500 shrink-0">Nội dung CK:</span>
+                    <span className="font-medium text-[#1C1917] text-right break-words max-w-[200px]">
+                      {liveCleanMessage}
+                    </span>
+                  </div>
+                )}
+
+                {liveAmountNumber === 0 && !liveCleanMessage && (
+                  <p className="text-[11px] text-stone-400 pt-1 border-t border-stone-100 text-center">
+                    Mã QR mở — khách tự nhập số tiền &amp; lời nhắn khi quét.
+                  </p>
+                )}
+              </div>
+
+              {/* 1-Click Download PNG Button */}
+              <button
+                type="button"
+                onClick={handleDownloadQr}
+                disabled={downloadingQr}
+                className="w-full py-3 px-5 rounded-xl bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] font-semibold text-xs uppercase tracking-[0.14em] shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {downloadingQr ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Đang Tải Mã QR...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    <span>Tải Mã QR Về (.PNG)</span>
+                  </>
+                )}
+              </button>
             </div>
           ) : (
             <div className="w-64 sm:w-72 h-64 sm:h-72 rounded-2xl border-2 border-dashed border-stone-300 flex flex-col items-center justify-center text-stone-400 gap-2 p-6 text-center">
@@ -415,4 +697,3 @@ export function BankSettingsCard() {
     </div>
   );
 }
-
