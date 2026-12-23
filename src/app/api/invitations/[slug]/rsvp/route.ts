@@ -27,7 +27,7 @@ export async function POST(
 
     const invitation = await prisma.weddingInvitation.findUnique({
       where: { slug },
-      select: { id: true, isPublished: true },
+      select: { id: true, isPublished: true, isShowcase: true },
     });
 
     if (!invitation) {
@@ -35,6 +35,25 @@ export async function POST(
         { success: false, error: 'Không tìm thấy thiệp cưới' },
         { status: 404 }
       );
+    }
+
+    // Showcase mode protection: simulate RSVP cleanly without saving junk rows to PostgreSQL
+    if (invitation.isShowcase || slug.startsWith('mau-thiep-')) {
+      return NextResponse.json({
+        success: true,
+        simulated: true,
+        rsvp: {
+          id: `demo-rsvp-${Date.now()}`,
+          invitationId: invitation.id,
+          guestName: guestName.trim().slice(0, 100),
+          attendance: attendance === 'DECLINED' ? 'DECLINED' : 'ATTENDING',
+          guestCount: Math.max(1, Math.min(10, Number(guestCount) || 1)),
+          side: ['GROOM', 'BRIDE', 'BOTH'].includes(side) ? side : 'BOTH',
+          wishMessage: wishMessage?.trim() ? wishMessage.trim().slice(0, 500) : null,
+          createdAt: new Date().toISOString(),
+        },
+        message: 'Đã mô phỏng gửi xác nhận tham dự thành công (Chế độ xem mẫu)!',
+      });
     }
 
     const rsvp = await prisma.invitationRsvp.create({

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
@@ -64,6 +65,12 @@ export async function PATCH(
 
     if (typeof body.isPublished === 'boolean') {
       updateData.isPublished = body.isPublished;
+    }
+    if (typeof body.isShowcase === 'boolean') {
+      updateData.isShowcase = body.isShowcase;
+    }
+    if (typeof body.allowIndex === 'boolean') {
+      updateData.allowIndex = body.allowIndex;
     }
     if (typeof body.groomName === 'string') {
       updateData.groomName = body.groomName.trim();
@@ -220,6 +227,11 @@ export async function PATCH(
       where: { id: params.id },
       data: updateData,
     });
+
+    revalidatePath(`/thiep-cuoi/${updated.slug}`);
+    revalidatePath('/thiep-cuoi');
+    revalidatePath('/thiep-cuoi-online');
+    revalidatePath('/sitemap.xml');
 
     return NextResponse.json({
       success: true,

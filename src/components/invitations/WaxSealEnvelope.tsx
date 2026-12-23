@@ -68,7 +68,7 @@ export function WaxSealEnvelope({
       transition={{ duration: 0.65, ease: LUXURY_EASE }}
       className={`${
         isPreview ? 'absolute inset-0 z-50 overflow-hidden' : 'fixed inset-0 z-50'
-      } flex items-center justify-center p-4 sm:p-6 bg-[#12100E]/88 backdrop-blur-2xl`}
+      } flex items-center justify-center p-4 sm:p-6 bg-[#12100E]/[0.88] backdrop-blur-2xl`}
       style={{ perspective: '1400px' }}
     >
       {/* Subtle Ambient Background Cover Glow */}

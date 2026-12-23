@@ -37,6 +37,7 @@ import {
   MUSIC_PRESETS,
   VIETQR_BANKS,
   buildVietQrUrl,
+  resolveInvitationThemeId,
   InvitationGalleryImage,
 } from '@/lib/invitations/templates';
 import { WeddingInvitationView } from '@/components/invitations/WeddingInvitationView';
@@ -130,7 +131,7 @@ export default function EditWeddingInvitationPage() {
       const data = await res.json();
       if (data.success && data.valid && data.invitation) {
         const inv = data.invitation;
-        setTemplateId(inv.templateId || 'silk-champagne');
+        setTemplateId(resolveInvitationThemeId(inv.templateId));
         setThemeColor(inv.themeColor || '#A68256');
         setFontFamily(inv.fontFamily || 'cormorant');
         setMusicPreset(inv.musicPreset || 'romantic-piano');

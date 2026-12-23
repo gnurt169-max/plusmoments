@@ -63,8 +63,8 @@ export function InvitationAtelierHero({
   const previewVenue = activeSample?.venueName || 'Grand Ballroom • TP. Hồ Chí Minh';
   const previewImage = activeSample?.coverImage || fallbackCoverImage;
   const fullPreviewHref = activeSample?.slug
-    ? `/thiep-cuoi/${activeSample.slug}?to=Qu%C3%BD+Kh%C3%A1ch+Danh+D%E1%BB%B1`
-    : `/thiep-cuoi/tao-moi?template=${activeTheme}`;
+    ? `/thiep-cuoi/${activeSample.slug}`
+    : `/thiep-cuoi/tao-moi?theme=${activeTheme}&template=${activeTheme}`;
 
   const handleSelectTheme = (themeId: FineArtThemeId) => {
     setActiveTheme(themeId);
@@ -142,7 +142,7 @@ export function InvitationAtelierHero({
 
               {/* Quiet Luxury Trust Micro-Bar */}
               <div className="pt-4 border-t border-[#A68256]/20 flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] uppercase tracking-[0.16em] text-[#8C8275]">
-                <span>4 Chất Liệu Giấy Mỹ Thuật</span>
+                <span>10 Mẫu Thiệp Bespoke Độc Bản</span>
                 <span>Cá Nhân Hóa Tên Khách (?to=)</span>
                 <span>Miễn Phí Khởi Tạo</span>
               </div>
@@ -433,12 +433,12 @@ export function InvitationAtelierHero({
                 </div>
               </div>
 
-              {/* 4 Fine-Art Paper Material Swatches Right Under Phone */}
-              <div className="mt-6 w-full max-w-[360px]">
-                <p className="text-center text-[10px] uppercase tracking-[0.22em] text-[#8C8275] mb-3">
-                  Chọn thử 4 chất liệu giấy mỹ thuật
+              {/* 10 Bespoke Template Swatches Right Under Phone */}
+              <div className="mt-5 w-full max-w-[380px]">
+                <p className="text-center text-[10px] uppercase tracking-[0.22em] text-[#8C8275] mb-2.5">
+                  Chọn thử 10 phong cách thiệp cưới
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
                   {themeList.map((tpl) => {
                     const isSelected = activeTheme === tpl.id;
                     return (
@@ -447,21 +447,22 @@ export function InvitationAtelierHero({
                         type="button"
                         onClick={() => handleSelectTheme(tpl.id)}
                         aria-pressed={isSelected}
-                        className={`flex items-center gap-2.5 px-3 py-2 rounded-full text-left transition-all duration-300 cursor-pointer border ${
+                        title={`${tpl.name} — ${tpl.vietnameseName}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-left transition-all duration-300 cursor-pointer border ${
                           isSelected
-                            ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917] shadow-sm'
+                            ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917] shadow-xs'
                             : 'bg-[#FDFBF7] text-[#57534E] border-[#A68256]/25 hover:border-[#A68256]/60 hover:text-[#1C1917]'
                         }`}
                       >
                         <span
-                          className="w-4 h-4 rounded-full shrink-0 border border-black/15 shadow-inner"
+                          className="w-3 h-3 rounded-full shrink-0 border border-black/15"
                           style={{
                             background: `linear-gradient(135deg, ${tpl.palette.canvas} 52%, ${tpl.palette.accent} 52%)`,
                           }}
                           aria-hidden="true"
                         />
-                        <span className="text-[11px] font-medium truncate">
-                          {tpl.name}
+                        <span className="text-[10px] font-medium whitespace-nowrap">
+                          {tpl.name.split('&')[0].trim()}
                         </span>
                       </button>
                     );

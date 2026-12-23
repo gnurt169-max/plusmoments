@@ -10,6 +10,8 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     '/bo-suu-tap/',
     '/bang-gia/',
     '/blog/',
+    '/thiep-cuoi/',
+    '/thiep-cuoi-online',
     '/uu-dai/',
     '/lien-he/',
     '/_next/static/',

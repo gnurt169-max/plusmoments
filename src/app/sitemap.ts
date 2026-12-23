@@ -13,6 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [
       albums,
       blogPosts,
+      indexableInvitations,
       latestAlbum,
       latestBlog,
       latestPackage,
@@ -34,6 +35,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           lastIndexedAt: true,
         },
         orderBy: { publishedAt: 'desc' },
+      }),
+      prisma.weddingInvitation.findMany({
+        where: {
+          isPublished: true,
+          OR: [{ isShowcase: true }, { allowIndex: true }],
+        },
+        select: {
+          slug: true,
+          updatedAt: true,
+        },
+        orderBy: { updatedAt: 'desc' },
       }),
       prisma.album.findFirst({
         where: { published: true },
@@ -165,7 +177,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       };
     });
 
-    return [...staticRoutes, ...albumRoutes, ...blogRoutes];
+    // 5. Public SEO-Indexable Showcase Wedding Invitations (clean URLs without ?to=/?guest=)
+    const invitationRoutes: MetadataRoute.Sitemap = indexableInvitations.map((inv) => ({
+      url: `${baseUrl}/thiep-cuoi/${inv.slug}`,
+      lastModified: inv.updatedAt,
+      changeFrequency: 'weekly',
+      priority: 0.85,
+    }));
+
+    return [...staticRoutes, ...albumRoutes, ...blogRoutes, ...invitationRoutes];
   } catch (err) {
     console.error('Failed to generate dynamic sitemap:', err);
     return [

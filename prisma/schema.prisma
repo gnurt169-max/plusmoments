@@ -870,8 +870,8 @@ model ClientGallery {
 // -----------------------------------------------------------------------------
 model WeddingInvitation {
   id               String           @id @default(cuid())
-  slug             String           @unique // Ví dụ "minh-trung-thanh-thao"
-  templateId       String           @default("silk-champagne") // silk-champagne | imperial-crimson | noir-velvet | botanical-sage (legacy supported)
+  slug             String           @unique // Ví dụ "minh-trung-thanh-thao" hoặc "mau-thiep-vogue-editorial"
+  templateId       String           @default("silk-champagne") // 10 Bespoke Templates: noir-photobooth | silk-champagne | imperial-crimson | noir-velvet | botanical-garden | vogue-editorial | indochine-heritage | coastal-pearl | vintage-film | blush-silk
   themeColor       String           @default("#A68256")
   groomName        String
   brideName        String
@@ -906,6 +906,8 @@ model WeddingInvitation {
   giftMessage      String?          // Lời chúc chuyển khoản mặc định
   editPasscode     String           // Mã PIN 6 số để cặp đôi quay lại chỉnh sửa thiệp
   isPublished      Boolean          @default(true)
+  isShowcase       Boolean          @default(false) // true cho 10 thiệp mẫu công khai (mau-thiep-*)
+  allowIndex       Boolean          @default(false) // Bảo vệ riêng tư thiệp khách (noindex mặc định); true cho thiệp mẫu / admin bật SEO Index
   viewCount        Int              @default(0)
   rsvps            InvitationRsvp[]
   createdAt        DateTime         @default(now())
@@ -914,6 +916,8 @@ model WeddingInvitation {
   @@index([slug])
   @@index([templateId])
   @@index([isPublished])
+  @@index([isShowcase])
+  @@index([allowIndex])
 }
 
 model InvitationRsvp {

@@ -39,6 +39,7 @@ import {
   UserPlus,
   Music,
   FolderOpen,
+  Globe,
 } from 'lucide-react';
 import {
   INVITATION_TEMPLATES,
@@ -108,6 +109,8 @@ interface AdminInvitationItem {
   bankInfoText?: string | null;
   editPasscode: string;
   isPublished: boolean;
+  isShowcase?: boolean;
+  allowIndex?: boolean;
   viewCount: number;
   createdAt: string;
   updatedAt: string;
@@ -224,6 +227,7 @@ export default function AdminInvitationsPage() {
     customSlug: '',
     editPasscode: '',
     isPublished: true,
+    allowIndex: false,
   });
 
   // Edit Form State
@@ -271,6 +275,7 @@ export default function AdminInvitationsPage() {
     useCustomQr: boolean;
     editPasscode: string;
     isPublished: boolean;
+    allowIndex: boolean;
   }>({
     groomName: '',
     brideName: '',
@@ -308,6 +313,7 @@ export default function AdminInvitationsPage() {
     useCustomQr: false,
     editPasscode: '',
     isPublished: true,
+    allowIndex: false,
   });
 
   const showToast = (msg: string) => {
@@ -409,6 +415,35 @@ export default function AdminInvitationsPage() {
     }
   };
 
+  // Quick toggle allowIndex (Google SEO Index permission)
+  const handleToggleAllowIndex = async (inv: AdminInvitationItem) => {
+    try {
+      const nextIndex = !inv.allowIndex;
+      const res = await fetch(`/api/admin/invitations/${inv.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowIndex: nextIndex }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setInvitations((prev) =>
+          prev.map((item) =>
+            item.id === inv.id ? { ...item, allowIndex: nextIndex } : item
+          )
+        );
+        showToast(
+          nextIndex
+            ? 'Đã bật cho phép Google Index & đồng bộ vào sitemap.xml!'
+            : 'Đã chuyển về chế độ riêng tư (noindex) — ẩn khỏi Google Search.'
+        );
+      } else {
+        showToast(data.error || 'Có lỗi xảy ra khi cập nhật quyền Google Index');
+      }
+    } catch (err: any) {
+      showToast('Lỗi: ' + err.message);
+    }
+  };
+
   // Open Edit Modal
   const openEditModal = (inv: AdminInvitationItem) => {
     setSelectedForEdit(inv);
@@ -450,6 +485,7 @@ export default function AdminInvitationsPage() {
       useCustomQr: !!(inv.bankQrImage && !inv.bankAccount),
       editPasscode: inv.editPasscode || '',
       isPublished: inv.isPublished,
+      allowIndex: Boolean(inv.allowIndex),
     });
   };
 
@@ -980,6 +1016,7 @@ export default function AdminInvitationsPage() {
       customSlug: randomSlug,
       editPasscode: randomPin,
       isPublished: true,
+      allowIndex: false,
     });
     setSlugStatus({ checking: false, available: true });
     setIsCreateModalOpen(true);
@@ -1533,7 +1570,7 @@ export default function AdminInvitationsPage() {
             disabled={isSeedingSamples}
             onClick={handleSeedFourSamples}
             className="h-10 px-3.5 rounded-xl bg-stone-900 hover:bg-[#8C6D46] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
-            title="Tự động rút ảnh thật từ 4 Album tiêu biểu trong database để tạo/cập nhật 4 mẫu thiệp Haute Couture"
+            title="Tự động rút ảnh thật từ các Album tiêu biểu trong database để tạo/cập nhật trọn bộ 10 mẫu thiệp Bespoke"
           >
             {isSeedingSamples ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />
@@ -1541,7 +1578,7 @@ export default function AdminInvitationsPage() {
               <Aperture className="w-3.5 h-3.5 text-amber-300" />
             )}
             <span>
-              {isSeedingSamples ? 'Đang Đồng Bộ...' : 'Tạo 4 Thiệp Mẫu Từ Ảnh Album'}
+              {isSeedingSamples ? 'Đang Đồng Bộ...' : 'Đồng Bộ 10 Thiệp Mẫu Từ Album'}
             </span>
           </button>
 
@@ -1623,7 +1660,7 @@ export default function AdminInvitationsPage() {
             <span>Hoạt Động Ổn Định</span>
           </div>
           <div className="text-[11px] text-stone-400 mt-1">
-            Hỗ trợ 4 phong cách giao diện
+            Hỗ trợ 10 phong cách giao diện
           </div>
         </div>
       </div>
@@ -1694,7 +1731,7 @@ export default function AdminInvitationsPage() {
                   <th className="py-3.5 px-4 font-semibold">Ngày Cưới & Địa Điểm</th>
                   <th className="py-3.5 px-4 font-semibold">Mã PIN Sửa</th>
                   <th className="py-3.5 px-4 font-semibold text-center">Tương Tác</th>
-                  <th className="py-3.5 px-4 font-semibold text-center">Hiển Thị</th>
+                  <th className="py-3.5 px-4 font-semibold text-center">Hiển Thị &amp; SEO</th>
                   <th className="py-3.5 px-4 font-semibold text-right">Thao Tác</th>
                 </tr>
               </thead>
@@ -1737,9 +1774,9 @@ export default function AdminInvitationsPage() {
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-stone-100 text-stone-600 border border-stone-200">
                             <span>{tpl.name}</span>
                           </span>
-                          {inv.slug.startsWith('mau-thiep-') && (
+                          {(inv.isShowcase || inv.slug.startsWith('mau-thiep-')) && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#8C6D46]/12 text-[#8C6D46] border border-[#8C6D46]/30">
-                              Thiệp Mẫu
+                              Thiệp Mẫu Showcase
                             </span>
                           )}
                         </div>
@@ -1828,23 +1865,53 @@ export default function AdminInvitationsPage() {
                         </div>
                       </td>
 
-                      {/* Published Toggle */}
+                      {/* Published & Google SEO Index Toggles */}
                       <td className="py-3.5 px-4 align-top text-center whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleTogglePublish(inv)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${inv.isPublished
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-stone-100 text-stone-500 border border-stone-200 hover:bg-stone-200'
-                            }`}
-                          title={inv.isPublished ? 'Bấm để ẩn thiệp' : 'Bấm để xuất bản thiệp'}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${inv.isPublished ? 'bg-emerald-600' : 'bg-stone-400'
+                        <div className="flex flex-col items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePublish(inv)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${inv.isPublished
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-stone-100 text-stone-500 border border-stone-200 hover:bg-stone-200'
                               }`}
-                          />
-                          <span>{inv.isPublished ? 'Hiển thị' : 'Đang ẩn'}</span>
-                        </button>
+                            title={inv.isPublished ? 'Bấm để ẩn thiệp' : 'Bấm để xuất bản thiệp'}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${inv.isPublished ? 'bg-emerald-600' : 'bg-stone-400'
+                                }`}
+                            />
+                            <span>{inv.isPublished ? 'Hiển thị' : 'Đang ẩn'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAllowIndex(inv)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors cursor-pointer ${inv.allowIndex || inv.isShowcase
+                              ? 'bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100'
+                              : 'bg-stone-50 text-stone-500 border border-stone-200 hover:bg-stone-100'
+                              }`}
+                            title={
+                              inv.isShowcase
+                                ? 'Thiệp Mẫu Showcase luôn được ưu tiên Google Index (bấm để chỉnh allowIndex)'
+                                : inv.allowIndex
+                                  ? 'Đang cho phép Google Index — bấm để tắt (noindex)'
+                                  : 'Đang bảo vệ riêng tư (noindex) — bấm để cho phép Google Index'
+                            }
+                          >
+                            {inv.allowIndex || inv.isShowcase ? (
+                              <>
+                                <Globe className="w-3 h-3 text-sky-600" />
+                                <span>Google Index</span>
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="w-3 h-3 text-stone-400" />
+                                <span>Riêng tư</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </td>
 
                       {/* Action buttons */}
@@ -2770,7 +2837,7 @@ export default function AdminInvitationsPage() {
                     <Type className="w-3.5 h-3.5 text-[#8C6D46]" />
                     <span>Font Chữ Chủ Đạo</span>
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     {INVITATION_FONTS.map((font) => (
                       <button
                         key={font.id}
@@ -2911,18 +2978,33 @@ export default function AdminInvitationsPage() {
                   />
                 </div>
 
-                {/* Status Switch */}
-                <div className="flex items-center gap-3 pt-2">
-                  <input
-                    type="checkbox"
-                    id="modalIsPublished"
-                    checked={editForm.isPublished}
-                    onChange={(e) => setEditForm({ ...editForm, isPublished: e.target.checked })}
-                    className="w-4 h-4 text-[#8C6D46] rounded focus:ring-[#8C6D46]"
-                  />
-                  <label htmlFor="modalIsPublished" className="font-medium text-stone-800 cursor-pointer">
-                    Xuất bản công khai thiệp cưới (Cho phép khách truy cập)
-                  </label>
+                {/* Status & SEO Switches */}
+                <div className="space-y-2.5 pt-2">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      id="modalIsPublished"
+                      checked={editForm.isPublished}
+                      onChange={(e) => setEditForm({ ...editForm, isPublished: e.target.checked })}
+                      className="w-4 h-4 text-[#8C6D46] rounded focus:ring-[#8C6D46]"
+                    />
+                    <label htmlFor="modalIsPublished" className="font-medium text-stone-800 cursor-pointer">
+                      Xuất bản công khai thiệp cưới (Cho phép khách truy cập)
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      id="modalAllowIndex"
+                      checked={editForm.allowIndex}
+                      onChange={(e) => setEditForm({ ...editForm, allowIndex: e.target.checked })}
+                      className="w-4 h-4 text-sky-600 rounded focus:ring-sky-600"
+                    />
+                    <label htmlFor="modalAllowIndex" className="font-medium text-stone-700 cursor-pointer">
+                      Cho phép Google Index (Đưa thiệp vào sitemap.xml — mặc định tắt để bảo vệ riêng tư cặp đôi)
+                    </label>
+                  </div>
                 </div>
 
                 <div className="pt-4 border-t border-stone-200 flex justify-end gap-2.5">
@@ -3082,7 +3164,7 @@ export default function AdminInvitationsPage() {
                     Phong Cách & Màu Sắc Điểm Nhấn
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     {Object.values(INVITATION_TEMPLATES).map((tpl) => (
                       <button
                         key={tpl.id}
@@ -3145,7 +3227,7 @@ export default function AdminInvitationsPage() {
                       <Type className="w-3.5 h-3.5 text-[#8C6D46]" />
                       <span>Font Chữ Chủ Đạo</span>
                     </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                       {INVITATION_FONTS.map((font) => (
                         <button
                           key={font.id}
@@ -3947,18 +4029,33 @@ export default function AdminInvitationsPage() {
                   </div>
                 </div>
 
-                {/* Status Switch */}
-                <div className="flex items-center gap-3 pt-2">
-                  <input
-                    type="checkbox"
-                    id="createModalIsPublished"
-                    checked={createForm.isPublished}
-                    onChange={(e) => setCreateForm({ ...createForm, isPublished: e.target.checked })}
-                    className="w-4 h-4 text-[#8C6D46] rounded focus:ring-[#8C6D46]"
-                  />
-                  <label htmlFor="createModalIsPublished" className="font-medium text-stone-800 cursor-pointer">
-                    Xuất bản công khai thiệp cưới ngay sau khi tạo
-                  </label>
+                {/* Status & SEO Switches */}
+                <div className="space-y-2.5 pt-2">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      id="createModalIsPublished"
+                      checked={createForm.isPublished}
+                      onChange={(e) => setCreateForm({ ...createForm, isPublished: e.target.checked })}
+                      className="w-4 h-4 text-[#8C6D46] rounded focus:ring-[#8C6D46]"
+                    />
+                    <label htmlFor="createModalIsPublished" className="font-medium text-stone-800 cursor-pointer">
+                      Xuất bản công khai thiệp cưới ngay sau khi tạo
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      id="createModalAllowIndex"
+                      checked={createForm.allowIndex}
+                      onChange={(e) => setCreateForm({ ...createForm, allowIndex: e.target.checked })}
+                      className="w-4 h-4 text-sky-600 rounded focus:ring-sky-600"
+                    />
+                    <label htmlFor="createModalAllowIndex" className="font-medium text-stone-700 cursor-pointer">
+                      Cho phép Google Index (Mặc định tắt để giữ riêng tư cho thiệp khách hàng)
+                    </label>
+                  </div>
                 </div>
 
                 <div className="pt-4 border-t border-stone-200 flex justify-end gap-2.5">

@@ -5,9 +5,9 @@ import { WeddingInvitationShowcasePage } from '@/components/invitations/WeddingI
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: 'Thiệp Cưới Online Cao Cấp Chuẩn Haute Couture | PlusMoments',
+  title: '10 Mẫu Thiệp Cưới Online Cao Cấp Chuẩn Haute Couture | PlusMoments',
   description:
-    'Trải nghiệm Thiệp Cưới Điện Tử Bespoke từ PlusMoments: Mở phong bì niêm phong sáp 3D, cá nhân hóa tên khách mời (?to=), 4 chất liệu giấy mỹ thuật sang trọng, chỉ đường Google Maps, lưu lịch .ics và quản lý RSVP.',
+    'Khám phá & mở xem thử 10 mẫu Thiệp Cưới Online Bespoke từ PlusMoments: Noir Photobooth, Silk & Champagne, Imperial Crimson, Vogue Editorial, Indochine Heritage, Coastal Pearl, Vintage Film... Cá nhân hóa tên khách mời, RSVP & bản đồ 1 chạm.',
   alternates: {
     canonical: 'https://plusmoments.vn/thiep-cuoi-online',
   },

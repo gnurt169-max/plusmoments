@@ -60,6 +60,7 @@ export async function POST(request: Request) {
     revalidatePath('/thiep-cuoi-online');
     revalidatePath('/thiep-cuoi');
     revalidatePath('/thiep-cuoi/[slug]', 'page');
+    revalidatePath('/sitemap.xml');
     for (const s of result.samples) {
       revalidatePath(`/thiep-cuoi/${s.slug}`);
     }

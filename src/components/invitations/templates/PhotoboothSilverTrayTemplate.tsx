@@ -259,7 +259,11 @@ export function PhotoboothSilverTrayTemplate({
     setSubmittingRsvp(true);
     setRsvpError('');
 
-    if (isPreview || !data.slug) {
+    const isShowcaseDemo = Boolean(
+      data.isShowcase || data.slug?.startsWith('mau-thiep-')
+    );
+
+    if (isPreview || isShowcaseDemo || !data.slug) {
       setTimeout(() => {
         setRsvpList((prev) => [
           {
@@ -274,8 +278,9 @@ export function PhotoboothSilverTrayTemplate({
           ...prev,
         ]);
         setRsvpSuccess(true);
+        setWishMessage('');
         setSubmittingRsvp(false);
-      }, 350);
+      }, 300);
       return;
     }
 

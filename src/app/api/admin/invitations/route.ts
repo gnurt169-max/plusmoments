@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
@@ -102,6 +103,8 @@ export async function POST(request: Request) {
       customSlug,
       editPasscode: requestedPasscode,
       isPublished = true,
+      isShowcase = false,
+      allowIndex = false,
       draftSlug,
     } = body;
 
@@ -288,8 +291,14 @@ export async function POST(request: Request) {
         giftMessage: giftMessage?.trim() || null,
         editPasscode,
         isPublished: Boolean(isPublished),
+        isShowcase: Boolean(isShowcase),
+        allowIndex: Boolean(allowIndex),
       },
     });
+
+    if (invitation.allowIndex || invitation.isShowcase) {
+      revalidatePath('/sitemap.xml');
+    }
 
     return NextResponse.json({
       success: true,

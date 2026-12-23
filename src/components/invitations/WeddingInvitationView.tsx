@@ -31,6 +31,12 @@ import {
   InvitationGalleryImage,
 } from '@/lib/invitations/templates';
 import { PhotoboothSilverTrayTemplate } from './templates/PhotoboothSilverTrayTemplate';
+import {
+  BespokeCoverHero,
+  BespokeSpecialSection,
+  BespokeGallerySection,
+} from './templates/BespokeTemplateChapters';
+import { ShowcaseModeFloatingBar } from './ShowcaseModeFloatingBar';
 import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import { AmbientParticles } from './AmbientParticles';
 import { InvitationSectionReveal } from './InvitationSectionReveal';
@@ -103,6 +109,8 @@ export interface InvitationViewData {
   brideBankQrImage?: string | null;
   giftAmount?: number | string | null;
   giftMessage?: string | null;
+  isShowcase?: boolean;
+  allowIndex?: boolean;
   rsvps?: Array<{
     id: string;
     guestName: string;
@@ -192,13 +200,27 @@ function buildEditorialGalleryRows(images: InvitationGalleryImage[]): GalleryRow
 
 export function WeddingInvitationView(props: WeddingInvitationViewProps) {
   const resolvedThemeId = resolveInvitationThemeId(props.data.templateId);
+  const templateCfg = resolveInvitationTemplate(props.data.templateId);
+  const showShowcaseBar = Boolean(
+    !props.isPreview &&
+      (props.data.isShowcase || props.data.slug?.startsWith('mau-thiep-'))
+  );
+
   if (resolvedThemeId === 'noir-photobooth') {
     return (
-      <PhotoboothSilverTrayTemplate
-        data={props.data}
-        recipientName={props.recipientName}
-        isPreview={props.isPreview}
-      />
+      <>
+        <PhotoboothSilverTrayTemplate
+          data={props.data}
+          recipientName={props.recipientName}
+          isPreview={props.isPreview}
+        />
+        {showShowcaseBar && (
+          <ShowcaseModeFloatingBar
+            templateId={templateCfg.id}
+            templateName={templateCfg.name}
+          />
+        )}
+      </>
     );
   }
   return <ClassicFineArtInvitationView {...props} />;
@@ -557,11 +579,15 @@ function ClassicFineArtInvitationView({
     }, 1150);
   };
 
+  const isShowcaseDemo = Boolean(
+    data.isShowcase || data.slug?.startsWith('mau-thiep-')
+  );
+
   const handleRsvpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guestName.trim()) return;
 
-    if (isPreview) {
+    if (isPreview || isShowcaseDemo) {
       const mockId = `preview-${Date.now()}`;
       setRsvpsList((prev) => [
         {
@@ -576,7 +602,11 @@ function ClassicFineArtInvitationView({
         ...prev,
       ]);
       setNewlyAddedRsvpId(mockId);
-      setRsvpSuccessMsg('Cảm ơn bạn đã gửi xác nhận tham dự & lời chúc trân quý!');
+      setRsvpSuccessMsg(
+        isShowcaseDemo
+          ? 'Cảm ơn bạn đã trải nghiệm gửi RSVP & lời chúc trên thiệp mẫu! (Chế độ xem mẫu — dữ liệu không lưu vào sổ khách thật)'
+          : 'Cảm ơn bạn đã gửi xác nhận tham dự & lời chúc trân quý!'
+      );
       setShowConfetti(true);
       setWishMessage('');
       return;
@@ -614,11 +644,12 @@ function ClassicFineArtInvitationView({
   };
 
   const activeGiftSide = giftTab === 'bride' && hasBrideGift ? 'bride' : 'groom';
+  const isCustomVariant = templateConfig.layoutVariant !== 'classic';
 
   return (
     <div
       className={`relative invitation-root ${isPreview && !isOpenEnvelope ? 'h-full overflow-hidden' : 'min-h-screen'
-        } font-sans pb-16`}
+        } font-sans ${isShowcaseDemo && !isPreview ? 'pb-28' : 'pb-16'}`}
       style={
         {
           '--inv-accent': accentColor,
@@ -678,6 +709,22 @@ function ClassicFineArtInvitationView({
       {/* ================================================================= */}
       {/* CHƯƠNG 1: BÌA THIỆP & CHỮ LỒNG MONOGRAM                           */}
       {/* ================================================================= */}
+      {isCustomVariant ? (
+        <BespokeCoverHero
+          template={templateConfig}
+          palette={palette}
+          accentColor={accentColor}
+          monogram={monogram}
+          groomName={data.groomName}
+          brideName={data.brideName}
+          editorialDateLine={editorialDateLine || formatDisplayDateVN(data.ceremonyDate)}
+          ceremonyTimeText={data.ceremonyTimeText}
+          venueName={data.venueName}
+          coverImage={data.coverImage}
+          recipientName={resolvedGuestName}
+          onOpenLightbox={openLightboxAtUrl}
+        />
+      ) : (
       <section className="relative pt-14 sm:pt-20 pb-16 px-5 sm:px-8 max-w-3xl mx-auto text-center">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -701,7 +748,8 @@ function ClassicFineArtInvitationView({
               className="text-[10px] sm:text-[11px] uppercase tracking-[0.28em] font-medium"
               style={{ color: accentColor }}
             >
-              The Wedding Invitation             </span>
+              The Wedding Invitation
+            </span>
           </div>
 
           {/* Display Serif Couple Names */}
@@ -782,6 +830,18 @@ function ClassicFineArtInvitationView({
           </div>
         </motion.div>
       </section>
+      )}
+
+      {/* Template-Specific Editorial / Itinerary / Dresscode Chapter */}
+      {isCustomVariant && (
+        <BespokeSpecialSection
+          template={templateConfig}
+          palette={palette}
+          accentColor={accentColor}
+          ceremonyTimeText={data.ceremonyTimeText}
+          venueName={data.venueName}
+        />
+      )}
 
       {/* ================================================================= */}
       {/* CHƯƠNG 2: LỜI NGỎ & GIA ĐÌNH HAI HỌ                               */}
@@ -1061,7 +1121,18 @@ function ClassicFineArtInvitationView({
       {/* ================================================================= */}
       {/* CHƯƠNG 4: BỘ ẢNH KỶ NIỆM (EDITORIAL LOOKBOOK MINI-GALLERY)        */}
       {/* ================================================================= */}
-      {galleryItems.length > 0 && (
+      {galleryItems.length > 0 && isCustomVariant ? (
+        <BespokeGallerySection
+          template={templateConfig}
+          palette={palette}
+          accentColor={accentColor}
+          groomName={data.groomName}
+          brideName={data.brideName}
+          editorialDateLine={editorialDateLine || formatDisplayDateVN(data.ceremonyDate)}
+          galleryItems={galleryItems}
+          onOpenLightbox={openLightboxAtUrl}
+        />
+      ) : galleryItems.length > 0 && (
         <section className="max-w-3xl mx-auto px-5 sm:px-8 py-14 sm:py-20">
           <InvitationSectionReveal showGoldDivider>
             <div className="text-center mb-10 space-y-2">
@@ -1658,7 +1729,7 @@ function ClassicFineArtInvitationView({
             transition={{ duration: 0.28, ease: LUXURY_EASE }}
             onClick={() => setShowGiftModal(false)}
             className={`${isPreview ? 'absolute inset-0 z-50' : 'fixed inset-0 z-50'
-              } flex items-center justify-center p-4 bg-[#12100E]/82 backdrop-blur-md`}
+              } flex items-center justify-center p-4 bg-[#12100E]/85 backdrop-blur-md`}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -1997,6 +2068,14 @@ function ClassicFineArtInvitationView({
           isOpen={isPinModalOpen}
           onClose={() => setIsPinModalOpen(false)}
           defaultSlug={data.slug}
+        />
+      )}
+
+      {/* Showcase Mode Floating Bar (Only on Demo Showcase Invitations) */}
+      {isShowcaseDemo && !isPreview && (
+        <ShowcaseModeFloatingBar
+          templateId={templateConfig.id}
+          templateName={templateConfig.name}
         />
       )}
 

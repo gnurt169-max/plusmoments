@@ -100,7 +100,7 @@ export function InvitationThemeShowcase({
               <span>Live Interactive Theme Preview</span>
             </span>
             <h2 className="font-serif font-normal text-3xl sm:text-4xl lg:text-5xl text-[#1C1917] leading-[1.15]">
-              Trải Nghiệm 4 Chất Liệu Giấy Mỹ Thuật Haute Couture
+              Trải Nghiệm 10 Phong Cách Thiệp Cưới Bespoke
             </h2>
             <p className="text-sm sm:text-[15px] text-[#57534E] font-light leading-relaxed max-w-xl">
               Chạm chọn từng bảng màu giấy mỹ thuật bên dưới, nhập thử tên khách mời và chạm vào con dấu sáp trên màn hình điện thoại để trực tiếp cảm nhận chuyển động mở phong bì 3D.
