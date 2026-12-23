@@ -48,21 +48,20 @@ interface FloatingSlotConfig {
   opacityClass?: string;
 }
 
+// Hằng số rỗng cố định tham chiếu — tuyệt đối không tạo [] mới mỗi lần render
+const EMPTY_ALBUMS: HeroFloatingAlbum[] = [];
+const EMPTY_STRINGS: string[] = [];
+
 // =============================================================================
 // KÍCH THƯỚC KHUNG THÍCH ỨNG THEO HƯỚNG ẢNH (PORTRAIT / LANDSCAPE / SQUARE)
-// Không khóa cứng aspect-ratio — thẻ tự co giãn mượt (transition-[width,height])
 // =============================================================================
 const OUTER_FRAME_SIZES: Record<AlbumOrientation, string> = {
-  // Ảnh dọc (~3:4): giữ trọn khuôn mặt & dáng váy cô dâu chú rể
   portrait: 'w-[136px] h-[182px] lg:w-[148px] lg:h-[198px] xl:w-[168px] xl:h-[224px]',
-  // Ảnh ngang (~4:3 – 3:2): giữ trọn toàn cảnh rộng mà vẫn nằm gọn vùng rìa
   landscape: 'w-[186px] h-[128px] lg:w-[205px] lg:h-[142px] xl:w-[235px] xl:h-[162px]',
-  // Ảnh vuông (1:1)
   square: 'w-[152px] h-[152px] lg:w-[168px] lg:h-[168px] xl:w-[188px] xl:h-[188px]',
 };
 
 const INNER_FRAME_SIZES: Record<AlbumOrientation, string> = {
-  // Nhỏ hơn ~16% so với khung ngoài để tạo chiều sâu & tuyệt đối không chạm chữ trung tâm
   portrait: 'w-[110px] h-[146px] lg:w-[122px] lg:h-[162px] xl:w-[138px] xl:h-[184px]',
   landscape: 'w-[146px] h-[102px] lg:w-[162px] lg:h-[112px] xl:w-[184px] xl:h-[128px]',
   square: 'w-[120px] h-[120px] lg:w-[134px] lg:h-[134px] xl:w-[152px] xl:h-[152px]',
@@ -171,10 +170,8 @@ const SLOTS_6: FloatingSlotConfig[] = [
   },
 ];
 
-// 8 vị trí lơ lửng cân xứng 4 trái (neo left) + 4 phải (neo right)
-// Kể cả khi khung ngoài mở ngang 235px (xl) vẫn cách xa khối chữ trung tâm và các nút nổi góc dưới
 const SLOTS_8_PLUS: FloatingSlotConfig[] = [
-  // 0. Cánh trái: Góc trên ngoài (outer — thoáng ngang)
+  // 0. Cánh trái: Góc trên ngoài (outer)
   {
     positionClass: 'top-[104px] lg:top-[108px] left-[1.4%] xl:left-[2%]',
     tier: 'outer',
@@ -183,7 +180,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDelay: '0s',
     zIndex: 'z-[12]',
   },
-  // 1. Cánh trái: Trên trong (inner — so le sâu dưới Header)
+  // 1. Cánh trái: Trên trong (inner)
   {
     positionClass: 'top-[28%] lg:top-[29%] left-[8.5%] xl:left-[10%] 2xl:left-[12.5%]',
     tier: 'inner',
@@ -193,7 +190,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
-  // 2. Cánh trái: Dưới trong (inner — so le)
+  // 2. Cánh trái: Dưới trong (inner)
   {
     positionClass: 'bottom-[21%] lg:bottom-[22%] left-[8%] xl:left-[9.5%] 2xl:left-[12%]',
     tier: 'inner',
@@ -203,7 +200,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
-  // 3. Cánh trái: Góc dưới ngoài (outer — thoáng ngang, giữ khoảng trống phía dưới)
+  // 3. Cánh trái: Góc dưới ngoài (outer)
   {
     positionClass: 'bottom-[60px] lg:bottom-[68px] left-[1.4%] xl:left-[2%]',
     tier: 'outer',
@@ -212,7 +209,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDelay: '1.1s',
     zIndex: 'z-[12]',
   },
-  // 4. Cánh phải: Góc trên ngoài (outer — thoáng ngang)
+  // 4. Cánh phải: Góc trên ngoài (outer)
   {
     positionClass: 'top-[104px] lg:top-[108px] right-[1.4%] xl:right-[2%]',
     tier: 'outer',
@@ -221,7 +218,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     swayDelay: '0.3s',
     zIndex: 'z-[12]',
   },
-  // 5. Cánh phải: Trên trong (inner — so le sâu dưới Header)
+  // 5. Cánh phải: Trên trong (inner)
   {
     positionClass: 'top-[28%] lg:top-[29%] right-[8.5%] xl:right-[10%] 2xl:right-[12.5%]',
     tier: 'inner',
@@ -231,7 +228,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
-  // 6. Cánh phải: Dưới trong (inner — so le)
+  // 6. Cánh phải: Dưới trong (inner)
   {
     positionClass: 'bottom-[21%] lg:bottom-[22%] right-[8%] xl:right-[9.5%] 2xl:right-[12%]',
     tier: 'inner',
@@ -241,7 +238,7 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
     zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
-  // 7. Cánh phải: Góc dưới ngoài (outer — cao hơn nút AI Concierge & Contact nổi góc phải dưới)
+  // 7. Cánh phải: Góc dưới ngoài (outer)
   {
     positionClass: 'bottom-[68px] lg:bottom-[76px] right-[1.4%] xl:right-[2%]',
     tier: 'outer',
@@ -254,17 +251,40 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
 
 const OUTER_SLOT_SET = new Set<number>([0, 3, 4, 7]);
 const MAX_VISIBLE_HERO_SLOTS = 8;
-const WAVE_INTERVAL_MS = 3000; // Chu kỳ nhanh 3 giây / nhịp
-const WAVE_STAGGER_SEC = 0.09; // Độ trễ nối tiếp 90ms (0ms, 90ms, 180ms, 270ms)
-const PRELOAD_TIMEOUT_MS = 2200;
+const INITIAL_WAVE_DELAY_MS = 2500; // Chạy nhịp đầu tiên sau 2.5s để người dùng thấy chuyển động ngay
+const WAVE_INTERVAL_MS = 3000;      // Lặp lại đều đặn mỗi 3.0s
+const WAVE_STAGGER_SEC = 0.09;      // Độ trễ 90ms giữa từng thẻ (0ms, 90ms, 180ms, 270ms)
 
-// 2 nhóm đan xen trái–phải cân đối bao phủ trọn 8 vị trí:
-// - Nhịp chẵn (Nhóm A): [0, 2, 5, 7]
-// - Nhịp lẻ  (Nhóm B): [1, 3, 4, 6]
-const WAVE_SLOT_GROUPS: readonly (readonly number[])[] = [
-  [0, 2, 5, 7],
-  [1, 3, 4, 6],
-];
+// Các nhóm vị trí luân phiên đối xứng trái–phải theo số lượng khe hiển thị
+function getWaveGroupsForSlotCount(visibleCount: number): readonly (readonly number[])[] {
+  if (visibleCount >= 8) {
+    // Nhịp chẵn: [0, 2, 5, 7], Nhịp lẻ: [1, 3, 4, 6]
+    return [
+      [0, 2, 5, 7],
+      [1, 3, 4, 6],
+    ];
+  }
+  if (visibleCount === 7) {
+    return [
+      [0, 2, 5, 6],
+      [1, 3, 4, 6],
+    ];
+  }
+  if (visibleCount === 6) {
+    return [
+      [0, 2, 4],
+      [1, 3, 5],
+    ];
+  }
+  if (visibleCount === 5) {
+    return [
+      [0, 2, 4],
+      [1, 3, 0],
+    ];
+  }
+  // 4 khe: đảo đều cả 4 vị trí
+  return [[0, 1, 2, 3]];
+}
 
 // Variants chuyển cảnh 2 lớp chồng nhau (Exit 450ms / Enter 550ms, hỗ trợ custom stagger delay)
 const cardSwapVariants: Variants = {
@@ -309,72 +329,53 @@ function classifyAspectRatio(width: number, height: number): AlbumOrientation {
   return 'square';
 }
 
-interface PreloadImageResult {
-  loaded: boolean;
-  orientation: AlbumOrientation | null;
-}
-
-// Cache preload + đo kích thước thật (naturalWidth / naturalHeight) cấp module
-const preloadedUrlCache = new Map<string, Promise<PreloadImageResult>>();
-
-function preloadHeroImage(url: string): Promise<PreloadImageResult> {
+/**
+ * Preload + đo kích thước thật (naturalWidth / naturalHeight) không bao giờ bị treo Promise.
+ * Độc lập hoàn toàn với vòng lặp timer xoay vòng.
+ */
+function preloadAndMeasureImage(url: string): Promise<AlbumOrientation | null> {
   if (typeof window === 'undefined' || !url) {
-    return Promise.resolve({ loaded: false, orientation: null });
+    return Promise.resolve(null);
   }
 
-  const existing = preloadedUrlCache.get(url);
-  if (existing) return existing;
-
-  const task = new Promise<PreloadImageResult>((resolve) => {
+  return new Promise<AlbumOrientation | null>((resolve) => {
     let settled = false;
-    const finish = (result: PreloadImageResult) => {
+    const done = (ori: AlbumOrientation | null) => {
       if (settled) return;
       settled = true;
-      window.clearTimeout(timeoutId);
-      resolve(result);
+      resolve(ori);
     };
-
-    const timeoutId = window.setTimeout(
-      () => finish({ loaded: true, orientation: null }),
-      PRELOAD_TIMEOUT_MS
-    );
 
     const img = new window.Image();
     img.decoding = 'async';
 
-    const measureAndFinish = () => {
-      const orientation =
+    const handleLoaded = () => {
+      const ori =
         img.naturalWidth > 0 && img.naturalHeight > 0
           ? classifyAspectRatio(img.naturalWidth, img.naturalHeight)
           : null;
-
       if (typeof img.decode === 'function') {
-        img
-          .decode()
-          .then(() => finish({ loaded: true, orientation }))
-          .catch(() => finish({ loaded: true, orientation }));
+        img.decode().catch(() => {}).finally(() => done(ori));
       } else {
-        finish({ loaded: true, orientation });
+        done(ori);
       }
     };
 
-    img.onload = measureAndFinish;
-    img.onerror = () => finish({ loaded: false, orientation: null });
+    img.onload = handleLoaded;
+    img.onerror = () => done(null);
     img.src = url;
 
+    // Xử lý tức thì khi ảnh đã nằm sẵn trong browser cache
     if (img.complete && img.naturalWidth > 0) {
-      measureAndFinish();
+      handleLoaded();
     }
   });
-
-  preloadedUrlCache.set(url, task);
-  return task;
 }
 
 /**
- * Tìm phép gán derangement tối ưu (không ô nào nhận lại đúng album nó vừa hiển thị ở nhịp trước)
- * đồng thời ưu tiên nhẹ xếp ảnh ngang (landscape) vào 4 ô ngoài rìa thoáng nhất [0, 3, 4, 7]
- * và ảnh dọc (portrait) vào 4 ô trong [1, 2, 5, 6]. Độ phức tạp <= 4! = 24 bước (< 0.01ms).
+ * Tìm phép gán derangement (không ô nào nhận lại đúng album nó vừa hiển thị ở nhịp trước)
+ * đồng thời ưu tiên nhẹ ảnh ngang (landscape) vào các ô ngoài rìa [0, 3, 4, 7]
+ * và ảnh dọc (portrait) vào các ô trong [1, 2, 5, 6].
  */
 function findBestDerangement(
   pool: number[],
@@ -423,8 +424,7 @@ function findBestDerangement(
 }
 
 /**
- * Sắp xếp ban đầu cho 8 vị trí đầu tiên: nếu có cả ảnh ngang và ảnh dọc trong 8 album đầu,
- * ưu tiên nhẹ đặt ảnh ngang ra các ô ngoài rìa [0, 3, 4, 7] mà vẫn giữ trọn đủ 8 album đó.
+ * Sắp xếp ban đầu cho tối đa 8 vị trí đầu tiên: ưu tiên nhẹ ảnh ngang ra 4 ô ngoài rìa [0, 3, 4, 7].
  */
 function arrangeInitialSlots(
   count: number,
@@ -440,7 +440,7 @@ function arrangeInitialSlots(
     return indices;
   }
 
-  const slotOrder = [0, 3, 4, 7, 1, 2, 5, 6]; // 4 ô ngoài rìa trước, 4 ô trong sau
+  const slotOrder = [0, 3, 4, 7, 1, 2, 5, 6];
   const orderedAlbums = [...landscapes, ...portraitsOrSquares];
   const result = new Array<number>(count);
   slotOrder.forEach((slotIdx, i) => {
@@ -450,44 +450,46 @@ function arrangeInitialSlots(
 }
 
 /**
- * Tính toán bộ gán mới cho 4 vị trí mục tiêu (hoặc ít hơn nếu đang hover 1 vị trí):
- * - Giữ nguyên tuyệt đối 4 vị trí fixedSlots + bất kỳ vị trí nào khách đang hover.
- * - Ưu tiên tối đa các Album off-screen xoay vòng đều theo cursor.
- * - Nếu off-screen < số vị trí cần đổi (VD hệ thống có 8–11 Album), bổ sung từ tập Album vừa rời
- *   targetSlots + áp dụng derangement ưu tiên hướng khung ảnh phù hợp.
- * - Tuyệt đối không bao giờ có 2 vị trí trùng Album trên cùng 8 ô.
+ * Tính toán bộ gán mới đồng bộ (synchronous, 0ms, không bị block bởi preload):
+ * - Hoạt động với MỌI số lượng Album >= 4 (cả > 8 lẫn 4..8).
+ * - Khi > 8 Album: ưu tiên lấy Album off-screen xoay vòng công bằng; nếu off-screen < số ô cần đổi thì
+ *   bổ sung bằng derangement từ các Album vừa rời targetSlots.
+ * - Khi 4..8 Album: thực hiện derangement ngay trong nhóm ô mục tiêu để mọi ô đều đổi sang Album khác.
+ * - Tuyệt đối 0% trùng lặp trên toàn bộ các ô đang hiển thị và bảo vệ ô đang hover.
  */
 function computeNextWaveAssignments(
   currentSlots: number[],
   targetSlots: readonly number[],
-  hoveredSlots: Set<number>,
+  hoveredSlot: number | null,
   totalAlbums: number,
   cursorStart: number,
   getOrientation: (albumIdx: number) => AlbumOrientation
 ): {
   nextIndices: number[];
   slotDelays: number[];
-  changedAlbumIndices: number[];
   nextCursor: number;
 } | null {
-  if (currentSlots.length < MAX_VISIBLE_HERO_SLOTS || totalAlbums < MAX_VISIBLE_HERO_SLOTS) {
+  const visibleCount = currentSlots.length;
+  if (visibleCount < 4 || totalAlbums < 4) {
     return null;
   }
 
-  const mutableSlots = targetSlots.filter((slotIdx) => !hoveredSlots.has(slotIdx));
+  const mutableSlots = targetSlots.filter(
+    (slotIdx) => slotIdx >= 0 && slotIdx < visibleCount && slotIdx !== hoveredSlot
+  );
   if (mutableSlots.length === 0) return null;
 
   const mutableSet = new Set<number>(mutableSlots);
   const fixedAlbumSet = new Set<number>();
   const currentOnScreenSet = new Set<number>(currentSlots);
 
-  for (let s = 0; s < currentSlots.length; s++) {
+  for (let s = 0; s < visibleCount; s++) {
     if (!mutableSet.has(s)) {
       fixedAlbumSet.add(currentSlots[s]);
     }
   }
 
-  // Bước 1: Ưu tiên tuyệt đối Album off-screen
+  // 1. Ưu tiên tuyệt đối các Album off-screen (đang không hiển thị trên màn hình)
   const offscreenCandidates: number[] = [];
   for (let step = 0; step < totalAlbums; step++) {
     const idx = (cursorStart + step) % totalAlbums;
@@ -496,7 +498,7 @@ function computeNextWaveAssignments(
     }
   }
 
-  // Bước 2: Tập Album vừa rời khỏi mutableSlots (dùng bổ sung nếu off-screen < mutableSlots.length)
+  // 2. Tập Album rời khỏi mutableSlots (dùng khi số off-screen < mutableSlots.length, kể cả khi total <= 8)
   const leavingCandidates = mutableSlots
     .map((slotIdx) => currentSlots[slotIdx])
     .filter((albumIdx) => !fixedAlbumSet.has(albumIdx));
@@ -536,7 +538,7 @@ function computeNextWaveAssignments(
     return null;
   }
 
-  // Bước 3: Derangement ưu tiên nhẹ ảnh ngang ra khung ngoài rìa, không ô nào lặp lại chính ảnh cũ
+  // 3. Áp dụng derangement đảm bảo không ô nào giữ nguyên Album cũ của chính nó
   const oldAlbumsPerSlot = mutableSlots.map((slotIdx) => currentSlots[slotIdx]);
   const assigned = findBestDerangement(
     chosenPool,
@@ -547,15 +549,14 @@ function computeNextWaveAssignments(
   if (!assigned) return null;
 
   const nextIndices = [...currentSlots];
-  const slotDelays = new Array<number>(currentSlots.length).fill(0);
-  const changedAlbumIndices: number[] = [];
+  const slotDelays = new Array<number>(visibleCount).fill(0);
 
   mutableSlots.forEach((slotIdx, orderIdx) => {
     nextIndices[slotIdx] = assigned[orderIdx];
     slotDelays[slotIdx] = Number((orderIdx * WAVE_STAGGER_SEC).toFixed(2));
-    changedAlbumIndices.push(assigned[orderIdx]);
   });
 
+  // Bảo vệ chống trùng tuyệt đối trên toàn bộ màn hình
   if (new Set(nextIndices).size !== nextIndices.length) {
     return null;
   }
@@ -568,7 +569,6 @@ function computeNextWaveAssignments(
   return {
     nextIndices,
     slotDelays,
-    changedAlbumIndices,
     nextCursor,
   };
 }
@@ -608,19 +608,19 @@ export function CinematicHeroBanner({
   heroBadge = 'BESPOKE WEDDING PHOTOGRAPHY & CINEMA',
   heroTitle = 'Nơi Tình Yêu Trở Thành Tác Phẩm Nghệ Thuật',
   heroSubtitle = 'PlusMoments không đơn thuần chụp lại những tư thế, chúng tôi lưu giữ ánh nhìn say đắm, những cái ôm siết chặt và rung cảm thuần khiết nhất của hai bạn trong từng khung hình điện ảnh.',
-  slides = [],
+  slides = EMPTY_STRINGS,
   stats,
-  floatingAlbums = [],
-  heroFloatingImages = [],
+  floatingAlbums = EMPTY_ALBUMS,
+  heroFloatingImages = EMPTY_STRINGS,
 }: CinematicHeroBannerProps) {
   const prefersReducedMotion = useReducedMotion();
 
-  // 1. Danh sách Album thật từ PostgreSQL (ưu tiên floatingAlbums, fallback tương thích heroFloatingImages)
+  // 1. Danh sách đầy đủ toàn bộ Album thật từ PostgreSQL (KHÔNG cắt giới hạn 8)
   const resolvedFloatingAlbums: HeroFloatingAlbum[] = React.useMemo(() => {
     const seenKeys = new Set<string>();
     const fromAlbums: HeroFloatingAlbum[] = [];
 
-    for (const album of floatingAlbums || []) {
+    for (const album of floatingAlbums || EMPTY_ALBUMS) {
       const slug = album?.slug?.trim();
       const cover = album?.coverImage?.trim();
       if (!slug || !cover) continue;
@@ -643,7 +643,7 @@ export function CinematicHeroBanner({
 
     const uniqueFallbackUrls = Array.from(
       new Set(
-        (heroFloatingImages || [])
+        (heroFloatingImages || EMPTY_STRINGS)
           .map((u) => (typeof u === 'string' ? u.trim() : ''))
           .filter(Boolean)
       )
@@ -657,7 +657,14 @@ export function CinematicHeroBanner({
     }));
   }, [floatingAlbums, heroFloatingImages]);
 
-  // 1A. Bản đồ hướng ảnh tự động (portrait / landscape / square) theo naturalWidth / naturalHeight
+  // Chuỗi chữ ký nguyên thủy (primitive string) chỉ thay đổi khi danh sách ID album thực sự đổi
+  const albumListSignature = React.useMemo(
+    () => resolvedFloatingAlbums.map((a) => a.id).join('|'),
+    [resolvedFloatingAlbums]
+  );
+  const albumCount = resolvedFloatingAlbums.length;
+
+  // 2. Bản đồ hướng ảnh tự động (portrait / landscape / square) — hoàn toàn độc lập với timer xoay vòng
   const [orientationMap, setOrientationMap] = useState<Record<string, AlbumOrientation>>(() => {
     const initial: Record<string, AlbumOrientation> = {};
     for (const album of resolvedFloatingAlbums) {
@@ -668,187 +675,149 @@ export function CinematicHeroBanner({
     return initial;
   });
 
-  const orientationMapRef = useRef<Record<string, AlbumOrientation>>(orientationMap);
-  orientationMapRef.current = orientationMap;
-
-  const getOrientationForAlbum = React.useCallback(
-    (album: HeroFloatingAlbum | undefined): AlbumOrientation => {
-      if (!album) return 'portrait';
-      return orientationMapRef.current[album.id] || album.initialOrientation || 'portrait';
-    },
-    []
-  );
-
-  // 1B. Quản lý đồng bộ 8 vị trí + stagger delay theo từng sóng (Atomic State -> 0% trùng ảnh)
-  const visibleSlotCount = Math.min(resolvedFloatingAlbums.length, MAX_VISIBLE_HERO_SLOTS);
+  // 3. Trạng thái 8 vị trí hiển thị + delay stagger (cập nhật nguyên tử theo từng nhịp 4 thẻ)
+  const visibleSlotCount = Math.min(albumCount, MAX_VISIBLE_HERO_SLOTS);
   const [waveState, setWaveState] = useState<{ indices: number[]; delays: number[] }>(() => {
-    const arranged = arrangeInitialSlots(visibleSlotCount, (idx) =>
-      getOrientationForAlbum(resolvedFloatingAlbums[idx])
-    );
+    const arranged = arrangeInitialSlots(visibleSlotCount, (idx) => {
+      const a = resolvedFloatingAlbums[idx];
+      return (a && (orientationMap[a.id] || a.initialOrientation)) || 'portrait';
+    });
     return {
       indices: arranged,
       delays: new Array<number>(visibleSlotCount).fill(0),
     };
   });
 
-  const waveIndicesRef = useRef<number[]>(waveState.indices);
-  waveIndicesRef.current = waveState.indices;
+  // 4. Toàn bộ Refs dùng bên trong Timer — tách biệt 100% khỏi state để không bao giờ reset/treo interval
+  const albumsRef = useRef<HeroFloatingAlbum[]>(resolvedFloatingAlbums);
+  albumsRef.current = resolvedFloatingAlbums;
 
-  const hoveredSlotsRef = useRef<Set<number>>(new Set());
-  const waveTurnRef = useRef(0);
-  const nextAlbumCursorRef = useRef(MAX_VISIBLE_HERO_SLOTS);
+  const orientationMapRef = useRef<Record<string, AlbumOrientation>>(orientationMap);
+  orientationMapRef.current = orientationMap;
 
-  const albumListSignature = resolvedFloatingAlbums.map((a) => a.id).join('|');
+  const currentSlotsRef = useRef<number[]>(waveState.indices);
+  currentSlotsRef.current = waveState.indices;
+
+  const hoveredSlotRef = useRef<number | null>(null);
+  const waveStepRef = useRef<number>(0);
+  const nextAlbumCursorRef = useRef<number>(
+    visibleSlotCount % Math.max(1, albumCount)
+  );
+  const staggerTimersRef = useRef<number[]>([]);
+  const prefersReducedRef = useRef<boolean>(Boolean(prefersReducedMotion));
+  prefersReducedRef.current = Boolean(prefersReducedMotion);
+
+  // Chỉ reset slot ban đầu khi chuỗi ID album thực sự đổi (KHÔNG phụ thuộc tham chiếu mảng hay orientationMap)
+  const prevSignatureRef = useRef<string>(albumListSignature);
   useEffect(() => {
-    const count = Math.min(resolvedFloatingAlbums.length, MAX_VISIBLE_HERO_SLOTS);
-    const initialIndices = arrangeInitialSlots(count, (idx) =>
-      getOrientationForAlbum(resolvedFloatingAlbums[idx])
-    );
+    if (prevSignatureRef.current === albumListSignature) return;
+    prevSignatureRef.current = albumListSignature;
+
+    const latestAlbums = albumsRef.current;
+    const count = Math.min(latestAlbums.length, MAX_VISIBLE_HERO_SLOTS);
+    const initialIndices = arrangeInitialSlots(count, (idx) => {
+      const a = latestAlbums[idx];
+      return (a && (orientationMapRef.current[a.id] || a.initialOrientation)) || 'portrait';
+    });
+
+    currentSlotsRef.current = initialIndices;
+    waveStepRef.current = 0;
+    nextAlbumCursorRef.current = count % Math.max(1, latestAlbums.length);
     setWaveState({
       indices: initialIndices,
       delays: new Array<number>(count).fill(0),
     });
-    waveIndicesRef.current = initialIndices;
-    waveTurnRef.current = 0;
-    nextAlbumCursorRef.current = count % Math.max(1, resolvedFloatingAlbums.length);
-  }, [albumListSignature, resolvedFloatingAlbums, getOrientationForAlbum]);
+  }, [albumListSignature]);
 
-  // Preload toàn bộ ảnh bìa Album ngay khi mount + đo chính xác naturalWidth/naturalHeight vào orientationMap
+  // 5. Effect ĐỘC LẬP: Preload toàn bộ ảnh & đo naturalWidth / naturalHeight cập nhật orientationMap
   useEffect(() => {
-    if (resolvedFloatingAlbums.length === 0) return;
-    let cancelled = false;
+    const list = albumsRef.current;
+    if (list.length === 0) return;
 
-    Promise.all(
-      resolvedFloatingAlbums.map(async (album) => {
-        const res = await preloadHeroImage(album.coverImage);
-        return { id: album.id, orientation: res.orientation };
-      })
-    ).then((results) => {
-      if (cancelled) return;
-      setOrientationMap((prev) => {
-        let changed = false;
-        const next = { ...prev };
-        for (const item of results) {
-          if (item.orientation && next[item.id] !== item.orientation) {
-            next[item.id] = item.orientation;
-            changed = true;
-          }
-        }
-        return changed ? next : prev;
+    let unmounted = false;
+    list.forEach((album) => {
+      void preloadAndMeasureImage(album.coverImage).then((measured) => {
+        if (unmounted || !measured) return;
+        setOrientationMap((prev) =>
+          prev[album.id] === measured ? prev : { ...prev, [album.id]: measured }
+        );
       });
     });
 
     return () => {
-      cancelled = true;
+      unmounted = true;
     };
-  }, [albumListSignature, resolvedFloatingAlbums]);
+  }, [albumListSignature]);
 
-  // Chu kỳ Alternating 4-Card Wave nhanh 3000ms: [0, 2, 5, 7] <-> [1, 3, 4, 6], stagger 90ms
+  // 6. Effect ĐỘC LẬP: Timer xoay vòng 4 thẻ mỗi 3000ms (nhịp đầu tiên sau 2500ms)
+  // Dependency array CHỈ phụ thuộc vào `albumCount` — tuyệt đối KHÔNG chứa orientationMap, waveState hay hoveredSlot!
   useEffect(() => {
-    const total = resolvedFloatingAlbums.length;
-    if (total < MAX_VISIBLE_HERO_SLOTS) return;
-    if (prefersReducedMotion) return;
+    if (albumCount < 4) return;
 
-    const mediaReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (mediaReduced) return;
-
-    let cancelled = false;
-    let inFlight = false;
-
-    const resolveOrientationByIndex = (albumIdx: number): AlbumOrientation =>
-      getOrientationForAlbum(resolvedFloatingAlbums[albumIdx]);
-
-    const triggerWave = async () => {
-      if (cancelled || inFlight) return;
-      inFlight = true;
-
-      try {
-        const targetSlots = WAVE_SLOT_GROUPS[waveTurnRef.current % WAVE_SLOT_GROUPS.length];
-        waveTurnRef.current += 1;
-
-        const plan = computeNextWaveAssignments(
-          waveIndicesRef.current,
-          targetSlots,
-          hoveredSlotsRef.current,
-          total,
-          nextAlbumCursorRef.current,
-          resolveOrientationByIndex
-        );
-
-        if (!plan) return;
-
-        // Preload / decode & đo kích thước đảm bảo 4 ảnh sắp vào đã sẵn sàng trong GPU cache
-        const preloadResults = await Promise.all(
-          plan.changedAlbumIndices.map(async (albumIdx) => {
-            const album = resolvedFloatingAlbums[albumIdx];
-            const res = await preloadHeroImage(album?.coverImage || '');
-            return { id: album?.id, orientation: res.orientation };
-          })
-        );
-
-        if (cancelled) return;
-
-        // Cập nhật orientationMap nếu phát hiện hướng ảnh mới trước khi commit state
-        setOrientationMap((prev) => {
-          let changed = false;
-          const next = { ...prev };
-          for (const item of preloadResults) {
-            if (item.id && item.orientation && next[item.id] !== item.orientation) {
-              next[item.id] = item.orientation;
-              changed = true;
-            }
-          }
-          return changed ? next : prev;
-        });
-
-        // Kiểm tra lại hover ngay trước khi commit
-        const anyNewlyHovered = targetSlots.some(
-          (slotIdx) =>
-            hoveredSlotsRef.current.has(slotIdx) &&
-            plan.nextIndices[slotIdx] !== waveIndicesRef.current[slotIdx]
-        );
-
-        const finalPlan = anyNewlyHovered
-          ? computeNextWaveAssignments(
-              waveIndicesRef.current,
-              targetSlots,
-              hoveredSlotsRef.current,
-              total,
-              nextAlbumCursorRef.current,
-              resolveOrientationByIndex
-            )
-          : plan;
-
-        if (!finalPlan || cancelled) return;
-
-        nextAlbumCursorRef.current = finalPlan.nextCursor;
-        waveIndicesRef.current = finalPlan.nextIndices;
-        setWaveState({
-          indices: finalPlan.nextIndices,
-          delays: finalPlan.slotDelays,
-        });
-      } finally {
-        inFlight = false;
+    const runWaveTick = () => {
+      if (prefersReducedRef.current) return;
+      if (
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ) {
+        return;
       }
+
+      const latestAlbums = albumsRef.current;
+      const latestSlots = currentSlotsRef.current;
+      const visibleCount = latestSlots.length;
+      if (visibleCount < 4 || latestAlbums.length < 4) return;
+
+      const groups = getWaveGroupsForSlotCount(visibleCount);
+      const targetSlots = groups[waveStepRef.current % groups.length];
+      waveStepRef.current += 1;
+
+      const getOriByIdx = (albumIdx: number): AlbumOrientation => {
+        const a = latestAlbums[albumIdx];
+        if (!a) return 'portrait';
+        return orientationMapRef.current[a.id] || a.initialOrientation || 'portrait';
+      };
+
+      const plan = computeNextWaveAssignments(
+        latestSlots,
+        targetSlots,
+        hoveredSlotRef.current,
+        latestAlbums.length,
+        nextAlbumCursorRef.current,
+        getOriByIdx
+      );
+
+      if (!plan) return;
+
+      nextAlbumCursorRef.current = plan.nextCursor;
+      currentSlotsRef.current = plan.nextIndices;
+      setWaveState({
+        indices: plan.nextIndices,
+        delays: plan.slotDelays,
+      });
     };
 
-    const intervalId = window.setInterval(() => {
-      void triggerWave();
-    }, WAVE_INTERVAL_MS);
+    let intervalId: number | null = null;
+    const firstWaveTimer = window.setTimeout(() => {
+      runWaveTick();
+      intervalId = window.setInterval(runWaveTick, WAVE_INTERVAL_MS);
+    }, INITIAL_WAVE_DELAY_MS);
 
     return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
+      window.clearTimeout(firstWaveTimer);
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+      }
+      staggerTimersRef.current.forEach((id) => window.clearTimeout(id));
+      staggerTimersRef.current = [];
     };
-  }, [resolvedFloatingAlbums, albumListSignature, prefersReducedMotion, getOrientationForAlbum]);
+  }, [albumCount]);
 
   const visibleSlotAlbums = waveState.indices
     .map((albumIdx) => resolvedFloatingAlbums[albumIdx])
     .filter((a): a is HeroFloatingAlbum => Boolean(a));
 
-  // 2. ẢNH NỀN HERO BANNER SẮC NÉT (Z-0)
+  // 7. ẢNH NỀN HERO BANNER SẮC NÉT (Z-0)
   const backgroundBanner =
     heroBanner?.trim() || (slides && slides.length > 0 ? slides[0]?.trim() : '');
 
@@ -938,9 +907,8 @@ export function CinematicHeroBanner({
 
       {/* =========================================================================
           3A. DESKTOP FLOATING & SWAYING ALBUM CARDS (HIDDEN ON MOBILE, MD+ ONLY)
-          - Tự động co giãn khung dọc / ngang / vuông theo đúng tỷ lệ thật của từng Album
-          - Safe Bounds: neo mép trái/phải, top >= 104px, tuyệt đối không chạm chữ giữa Hero
-          - Fast 4-Card Alternating Wave (3000ms, [0,2,5,7] <-> [1,3,4,6], stagger 90ms)
+          - Nhịp đầu sau 2.5s, xoay vòng liên tục mỗi 3.0s đồng loạt 4 thẻ ([0,2,5,7] <-> [1,3,4,6])
+          - Tự thích ứng khung dọc / ngang / vuông mượt theo tỷ lệ thật của từng Album
       ========================================================================= */}
       {visibleSlotAlbums.length > 0 && (
         <div className="hidden md:block absolute inset-0 z-[18] pointer-events-none overflow-hidden">
@@ -961,16 +929,16 @@ export function CinematicHeroBanner({
                 aria-label={`Xem trọn bộ sưu tập ${album.title}`}
                 title={`Xem bộ sưu tập: ${album.title}`}
                 onMouseEnter={() => {
-                  hoveredSlotsRef.current.add(slotIdx);
+                  hoveredSlotRef.current = slotIdx;
                 }}
                 onMouseLeave={() => {
-                  hoveredSlotsRef.current.delete(slotIdx);
+                  hoveredSlotRef.current = null;
                 }}
                 onFocus={() => {
-                  hoveredSlotsRef.current.add(slotIdx);
+                  hoveredSlotRef.current = slotIdx;
                 }}
                 onBlur={() => {
-                  hoveredSlotsRef.current.delete(slotIdx);
+                  hoveredSlotRef.current = null;
                 }}
                 className={`hero-float-card group/card block absolute pointer-events-auto cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C585] focus-visible:ring-offset-2 focus-visible:ring-offset-[#14110F] rounded-2xl hover:z-[30] focus-visible:z-[30] transition-[width,height] duration-500 ease-out ${slot.positionClass} ${adaptiveSizeClass} ${slot.zIndex} ${slot.opacityClass || ''}`}
                 style={{
@@ -987,10 +955,10 @@ export function CinematicHeroBanner({
                 >
                   <div className="relative w-full h-full rounded-2xl p-1 sm:p-1.5 bg-white/10 backdrop-blur-md border border-[#C5A059]/40 group-hover/card:border-[#E5C585] group-focus-visible/card:border-[#E5C585] shadow-2xl group-hover/card:shadow-[0_18px_40px_rgba(197,160,89,0.42)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-105 group-focus-visible/card:scale-105 group-hover/card:brightness-[1.06] overflow-hidden">
                     <div className="relative w-full h-full rounded-xl overflow-hidden bg-[#1A1614]">
-                      {/* Preloaded Dual-Layer Crossfade (Exit 450ms / Enter 550ms + 90ms stagger) */}
+                      {/* Dual-Layer Crossfade (Exit 450ms / Enter 550ms + 90ms stagger) */}
                       <AnimatePresence mode="sync" initial={false} custom={slotStaggerDelay}>
                         <motion.div
-                          key={album.id}
+                          key={`${slotIdx}-${album.id}`}
                           custom={slotStaggerDelay}
                           variants={prefersReducedMotion ? cardReducedVariants : cardSwapVariants}
                           initial="initial"
@@ -1052,7 +1020,7 @@ export function CinematicHeroBanner({
       <div className="hidden md:block absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(18,16,14,0.78)_0%,rgba(18,16,14,0.35)_55%,transparent_100%)] z-[15] pointer-events-none" />
 
       {/* =========================================================================
-          5. CENTER CONTENT AREA (Z-[25]) — GIỮ KHOẢNG THỞ AN TOÀN VỚI 2 CÁNH ẢNH
+          5. CENTER CONTENT AREA (Z-[25])
       ========================================================================= */}
       <div className="relative z-[25] pointer-events-none max-w-2xl xl:max-w-[660px] mx-auto px-4 sm:px-5 text-center flex flex-col items-center my-auto w-full">
         {/* 1. Tagline Badge */}
@@ -1166,8 +1134,15 @@ export function CinematicHeroBanner({
                     key={`mobile-slot-${slotIdx}`}
                     href={albumHref}
                     aria-label={`Xem trọn bộ sưu tập ${album.title}`}
-                    onTouchStart={() => hoveredSlotsRef.current.add(slotIdx)}
-                    onTouchEnd={() => hoveredSlotsRef.current.delete(slotIdx)}
+                    onTouchStart={() => {
+                      hoveredSlotRef.current = slotIdx;
+                    }}
+                    onTouchEnd={() => {
+                      hoveredSlotRef.current = null;
+                    }}
+                    onTouchCancel={() => {
+                      hoveredSlotRef.current = null;
+                    }}
                     className={`hero-float-card group/mcard block relative ${mobileAspect} min-h-[44px] rounded-xl p-1 bg-white/10 backdrop-blur-sm border border-[#C5A059]/35 active:border-[#E5C585] shadow-lg overflow-hidden cursor-pointer touch-manipulation transition-all duration-500 ease-out`}
                     style={{
                       animation: `heroEntrance 0.7s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
@@ -1183,7 +1158,7 @@ export function CinematicHeroBanner({
                     >
                       <AnimatePresence mode="sync" initial={false} custom={slotStaggerDelay}>
                         <motion.div
-                          key={album.id}
+                          key={`${slotIdx}-${album.id}`}
                           custom={slotStaggerDelay}
                           variants={prefersReducedMotion ? cardReducedVariants : cardSwapVariants}
                           initial="initial"
