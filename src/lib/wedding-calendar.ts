@@ -5,6 +5,27 @@
 
 export type DemandLevel = 'HIGH' | 'MEDIUM' | 'LOW' | 'FULL';
 
+export const CONFIRMED_ORDER_STATUSES = new Set<string>([
+  'PAID',
+  'IN_PROGRESS',
+  'COMPLETED',
+]);
+
+export const BOOKED_LEAD_STATUSES = new Set<string>(['BOOKED']);
+
+export function isConfirmedBookingRef(
+  ref: Pick<CalendarBookingRef, 'type' | 'status'>
+): boolean {
+  const normalizedStatus = ref.status?.trim().toUpperCase() || '';
+  if (ref.type === 'ORDER') {
+    return CONFIRMED_ORDER_STATUSES.has(normalizedStatus);
+  }
+  if (ref.type === 'LEAD') {
+    return BOOKED_LEAD_STATUSES.has(normalizedStatus);
+  }
+  return false;
+}
+
 export interface LunarDateInfo {
   lunarDay: number;
   lunarMonth: number;
@@ -60,6 +81,7 @@ export interface WeddingCalendarDay {
   customLabel: string | null;
   maxSlots: number;
   bookedCount: number;
+  pendingCount?: number;
   leadCount: number;
   remainingSlots: number;
   advice: string;
@@ -701,7 +723,10 @@ export function buildWeddingCalendarMonth(params: {
         : lunarEvent;
 
     const dayRefs = bookingsByDate[dateKey] || [];
-    const bookedCount = dayRefs.filter((r) => r.type === 'ORDER' || r.status === 'BOOKED').length;
+    const bookedCount = dayRefs.filter((r) => isConfirmedBookingRef(r)).length;
+    const pendingCount = dayRefs.filter(
+      (r) => r.type === 'ORDER' && r.status?.trim().toUpperCase() === 'PENDING'
+    ).length;
     const leadCount = dayRefs.filter((r) => r.type === 'LEAD').length;
 
     const override = overrideMap.get(dateKey);
@@ -801,6 +826,7 @@ export function buildWeddingCalendarMonth(params: {
       customLabel,
       maxSlots,
       bookedCount,
+      pendingCount,
       leadCount,
       remainingSlots,
       advice: getDayAdvice(

@@ -1,11 +1,207 @@
 import { prisma } from '@/lib/prisma';
 import {
+  BOOKED_LEAD_STATUSES,
+  CONFIRMED_ORDER_STATUSES,
   buildWeddingCalendarMonth,
   pad2,
   parseFlexibleDateKey,
   type CalendarBookingRef,
   type WeddingCalendarMonthSummary,
 } from '@/lib/wedding-calendar';
+
+const LEAD_QUERY_TAKE_LIMIT = 600;
+const ORDER_QUERY_TAKE_LIMIT = 400;
+
+export function normalizeContactPhone(raw?: string | null): string | null {
+  if (!raw) return null;
+  let digits = raw.replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('0084') && digits.length >= 12) {
+    digits = digits.slice(4);
+    return digits.startsWith('0') ? digits : `0${digits}`;
+  }
+  if (digits.startsWith('84') && digits.length >= 10) {
+    digits = digits.slice(2);
+    return digits.startsWith('0') ? digits : `0${digits}`;
+  }
+  return digits;
+}
+
+export function normalizeContactEmail(raw?: string | null): string | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  return normalized.includes('@') ? normalized : null;
+}
+
+export interface CalendarLeadRecord {
+  id: string;
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  customerEmail?: string | null;
+  weddingDate: string | null;
+  packageInterested?: string | null;
+  expectedPackage?: string | null;
+  status: string;
+  notes?: string | null;
+}
+
+export interface CalendarOrderRecord {
+  id: string;
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  weddingDate: string | null;
+  packageName: string;
+  amount: number;
+  status: string;
+  notes?: string | null;
+}
+
+/**
+ * Strictly resolve an Order's wedding/shoot dateKey:
+ * 1. Parse `order.weddingDate`
+ * 2. Fallback only to an explicit valid date inside `order.notes`
+ * Never fall back to `paidAt` or `createdAt`.
+ */
+export function resolveOrderWeddingDateKey(
+  order: Pick<CalendarOrderRecord, 'id' | 'orderCode' | 'status' | 'weddingDate' | 'notes'>
+): string | null {
+  const fromWeddingDate = parseFlexibleDateKey(order.weddingDate);
+  if (fromWeddingDate) return fromWeddingDate;
+
+  const fromNotes = parseFlexibleDateKey(order.notes);
+  if (fromNotes) return fromNotes;
+
+  console.warn(
+    `[wedding-calendar] Order ${order.orderCode || order.id} (id=${order.id}, status=${order.status}) has no valid weddingDate or date in notes — skipped from calendar.`
+  );
+  return null;
+}
+
+interface InternalBookingEntry {
+  ref: CalendarBookingRef;
+  normalizedPhone: string | null;
+  normalizedEmails: string[];
+}
+
+/**
+ * Group Leads and Orders by dateKey for a target month and deduplicate
+ * `LeadBooking(BOOKED)` records that match a confirmed `Order` for the same customer on the same date.
+ */
+export function buildBookingsByDateForMonth(params: {
+  year: number;
+  month: number;
+  leads: CalendarLeadRecord[];
+  orders: CalendarOrderRecord[];
+}): Record<string, CalendarBookingRef[]> {
+  const { year, month, leads, orders } = params;
+  const monthPrefix = `${year}-${pad2(month)}-`;
+
+  const entriesByDate: Record<string, InternalBookingEntry[]> = {};
+
+  const pushEntry = (dateKey: string, entry: InternalBookingEntry) => {
+    if (!dateKey.startsWith(monthPrefix)) return;
+    if (!entriesByDate[dateKey]) {
+      entriesByDate[dateKey] = [];
+    }
+    entriesByDate[dateKey].push(entry);
+  };
+
+  for (const order of orders) {
+    const dateKey = resolveOrderWeddingDateKey(order);
+    if (!dateKey) continue;
+
+    const email = normalizeContactEmail(order.customerEmail);
+    pushEntry(dateKey, {
+      ref: {
+        id: order.id,
+        type: 'ORDER',
+        orderCode: order.orderCode,
+        customerName: order.customerName,
+        phone: order.customerPhone,
+        packageName: order.packageName,
+        amount: order.amount,
+        status: order.status,
+        notes: order.notes ?? null,
+      },
+      normalizedPhone: normalizeContactPhone(order.customerPhone),
+      normalizedEmails: email ? [email] : [],
+    });
+  }
+
+  for (const lead of leads) {
+    const dateKey = parseFlexibleDateKey(lead.weddingDate);
+    if (!dateKey) continue;
+
+    const emails = [
+      normalizeContactEmail(lead.email),
+      normalizeContactEmail(lead.customerEmail),
+    ].filter((v): v is string => Boolean(v));
+
+    pushEntry(dateKey, {
+      ref: {
+        id: lead.id,
+        type: 'LEAD',
+        customerName: lead.fullName,
+        phone: lead.phone,
+        packageName: lead.packageInterested || lead.expectedPackage || null,
+        status: lead.status,
+        notes: lead.notes ?? null,
+      },
+      normalizedPhone: normalizeContactPhone(lead.phone),
+      normalizedEmails: emails,
+    });
+  }
+
+  const bookingsByDate: Record<string, CalendarBookingRef[]> = {};
+
+  for (const [dateKey, entries] of Object.entries(entriesByDate)) {
+    const confirmedOrderPhones = new Set<string>();
+    const confirmedOrderEmails = new Set<string>();
+
+    for (const entry of entries) {
+      if (
+        entry.ref.type === 'ORDER' &&
+        CONFIRMED_ORDER_STATUSES.has(entry.ref.status.trim().toUpperCase())
+      ) {
+        if (entry.normalizedPhone) confirmedOrderPhones.add(entry.normalizedPhone);
+        for (const email of entry.normalizedEmails) {
+          confirmedOrderEmails.add(email);
+        }
+      }
+    }
+
+    const dedupedRefs: CalendarBookingRef[] = [];
+    for (const entry of entries) {
+      const isBookedLead =
+        entry.ref.type === 'LEAD' &&
+        BOOKED_LEAD_STATUSES.has(entry.ref.status.trim().toUpperCase());
+
+      if (isBookedLead) {
+        const matchedByPhone = Boolean(
+          entry.normalizedPhone && confirmedOrderPhones.has(entry.normalizedPhone)
+        );
+        const matchedByEmail = entry.normalizedEmails.some((email) =>
+          confirmedOrderEmails.has(email)
+        );
+        if (matchedByPhone || matchedByEmail) {
+          // Confirmed Order is the primary slot record for this customer on this date
+          continue;
+        }
+      }
+
+      dedupedRefs.push(entry.ref);
+    }
+
+    if (dedupedRefs.length > 0) {
+      bookingsByDate[dateKey] = dedupedRefs;
+    }
+  }
+
+  return bookingsByDate;
+}
 
 export interface CalendarConceptPhotos {
   ceremony: string; // HIGH (Lịch Đỏ — Lễ Gia Tiên / Phóng Sự Cưới)
@@ -89,16 +285,18 @@ export async function getWeddingCalendarMonthData(params: {
   const { year, month, includeAdminDetails = false } = params;
   const monthPrefix = `${year}-${pad2(month)}-`;
 
-  const [overrides, leads, orders] = await Promise.all([
-    prisma.calendarDayOverride
-      .findMany({
+  let overrides;
+  let leads;
+  let orders;
+
+  try {
+    [overrides, leads, orders] = await Promise.all([
+      prisma.calendarDayOverride.findMany({
         where: {
           dateKey: { startsWith: monthPrefix },
         },
-      })
-      .catch(() => []),
-    prisma.leadBooking
-      .findMany({
+      }),
+      prisma.leadBooking.findMany({
         where: {
           status: { not: 'CANCELLED' },
           weddingDate: { not: null },
@@ -107,6 +305,8 @@ export async function getWeddingCalendarMonthData(params: {
           id: true,
           fullName: true,
           phone: true,
+          email: true,
+          customerEmail: true,
           weddingDate: true,
           packageInterested: true,
           expectedPackage: true,
@@ -114,76 +314,53 @@ export async function getWeddingCalendarMonthData(params: {
           notes: true,
         },
         orderBy: { createdAt: 'desc' },
-        take: 600,
-      })
-      .catch(() => []),
-    prisma.order
-      .findMany({
+        take: LEAD_QUERY_TAKE_LIMIT,
+      }),
+      prisma.order.findMany({
         where: {
-          status: { in: ['PAID', 'PENDING'] },
+          status: { in: ['PENDING', 'PAID', 'IN_PROGRESS', 'COMPLETED'] },
         },
         select: {
           id: true,
           orderCode: true,
           customerName: true,
           customerPhone: true,
+          customerEmail: true,
+          weddingDate: true,
           packageName: true,
           amount: true,
           status: true,
           notes: true,
-          paidAt: true,
-          createdAt: true,
         },
         orderBy: { createdAt: 'desc' },
-        take: 400,
-      })
-      .catch(() => []),
-  ]);
-
-  const bookingsByDate: Record<string, CalendarBookingRef[]> = {};
-
-  const pushRef = (dateKey: string, ref: CalendarBookingRef) => {
-    if (!dateKey.startsWith(monthPrefix)) return;
-    if (!bookingsByDate[dateKey]) {
-      bookingsByDate[dateKey] = [];
-    }
-    bookingsByDate[dateKey].push(ref);
-  };
-
-  for (const lead of leads) {
-    const dateKey = parseFlexibleDateKey(lead.weddingDate);
-    if (!dateKey) continue;
-    pushRef(dateKey, {
-      id: lead.id,
-      type: 'LEAD',
-      customerName: lead.fullName,
-      phone: lead.phone,
-      packageName: lead.packageInterested || lead.expectedPackage || null,
-      status: lead.status,
-      notes: lead.notes,
-    });
+        take: ORDER_QUERY_TAKE_LIMIT,
+      }),
+    ]);
+  } catch (error) {
+    console.error(
+      `[wedding-calendar] Failed to query calendar data for ${year}-${pad2(month)}:`,
+      error
+    );
+    throw error;
   }
 
-  for (const order of orders) {
-    // Check if order.notes explicitly mentions a wedding/shoot date; otherwise use paidAt/createdAt for PAID orders
-    const explicitDateKey = parseFlexibleDateKey(order.notes);
-    const fallbackDateKey =
-      order.status === 'PAID' ? parseFlexibleDateKey(order.paidAt || order.createdAt) : null;
-    const dateKey = explicitDateKey || fallbackDateKey;
-    if (!dateKey) continue;
-
-    pushRef(dateKey, {
-      id: order.id,
-      type: 'ORDER',
-      orderCode: order.orderCode,
-      customerName: order.customerName,
-      phone: order.customerPhone,
-      packageName: order.packageName,
-      amount: order.amount,
-      status: order.status,
-      notes: order.notes,
-    });
+  if (leads.length >= LEAD_QUERY_TAKE_LIMIT) {
+    console.warn(
+      `[wedding-calendar] LeadBooking query reached take limit (${LEAD_QUERY_TAKE_LIMIT}) for ${year}-${pad2(month)}. Older records may be truncated.`
+    );
   }
+  if (orders.length >= ORDER_QUERY_TAKE_LIMIT) {
+    console.warn(
+      `[wedding-calendar] Order query reached take limit (${ORDER_QUERY_TAKE_LIMIT}) for ${year}-${pad2(month)}. Older records may be truncated.`
+    );
+  }
+
+  const bookingsByDate = buildBookingsByDateForMonth({
+    year,
+    month,
+    leads,
+    orders,
+  });
 
   return buildWeddingCalendarMonth({
     year,
