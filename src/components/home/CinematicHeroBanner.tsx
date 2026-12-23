@@ -9,8 +9,6 @@ import { ScrollCue } from '@/components/ui/ScrollCue';
 import { EditorialLineReveal, MagneticWrap } from '@/components/motion/LuxuryPrimitives';
 import { LUXURY_EASE } from '@/lib/motion-tokens';
 
-export type AlbumOrientation = 'portrait' | 'landscape' | 'square';
-
 export interface HeroStatItem {
   label: string;
   value: string;
@@ -22,7 +20,6 @@ export interface HeroFloatingAlbum {
   title: string;
   coupleNames?: string | null;
   coverImage: string;
-  initialOrientation?: AlbumOrientation;
 }
 
 export interface CinematicHeroBannerProps {
@@ -37,10 +34,10 @@ export interface CinematicHeroBannerProps {
 }
 
 interface FloatingSlotConfig {
-  /** Vị trí neo theo cạnh trái/phải + Safe Zone dưới Header (top >= 104px) */
+  /** Vị trí đối xứng cánh trái/phải + Safe Zone dưới Header (top >= 104px) */
   positionClass: string;
-  /** Cấp kích thước: outer (4 góc ngoài rìa thoáng) hoặc inner (4 ô giữa so le) */
-  tier: 'outer' | 'inner';
+  /** Kích thước đồng nhất tỷ lệ dọc 3:4 (aspect-[3/4]) */
+  sizeClass: string;
   baseRotation: number;
   swayDuration: string;
   swayDelay: string;
@@ -53,63 +50,40 @@ const EMPTY_ALBUMS: HeroFloatingAlbum[] = [];
 const EMPTY_STRINGS: string[] = [];
 
 // =============================================================================
-// KÍCH THƯỚC KHUNG THÍCH ỨNG THEO HƯỚNG ẢNH (PORTRAIT / LANDSCAPE / SQUARE)
+// KHÓA ĐỒNG BỘ 100% KHUNG DỌC TỶ LỆ 3:4 CHO TẤT CẢ VỊ TRÍ ALBUM HERO (DESKTOP)
+// Chênh nhẹ ~10% giữa 4 góc ngoài và 4 ô trong tạo chiều sâu điện ảnh, 100% dáng dọc
 // =============================================================================
-const OUTER_FRAME_SIZES: Record<AlbumOrientation, string> = {
-  portrait: 'w-[136px] h-[182px] lg:w-[148px] lg:h-[198px] xl:w-[168px] xl:h-[224px]',
-  landscape: 'w-[186px] h-[128px] lg:w-[205px] lg:h-[142px] xl:w-[235px] xl:h-[162px]',
-  square: 'w-[152px] h-[152px] lg:w-[168px] lg:h-[168px] xl:w-[188px] xl:h-[188px]',
-};
+const OUTER_PORTRAIT_SIZE = 'aspect-[3/4] w-[140px] lg:w-[152px] xl:w-[168px]';
+const INNER_PORTRAIT_SIZE = 'aspect-[3/4] w-[124px] lg:w-[136px] xl:w-[150px]';
 
-const INNER_FRAME_SIZES: Record<AlbumOrientation, string> = {
-  portrait: 'w-[110px] h-[146px] lg:w-[122px] lg:h-[162px] xl:w-[138px] xl:h-[184px]',
-  landscape: 'w-[146px] h-[102px] lg:w-[162px] lg:h-[112px] xl:w-[184px] xl:h-[128px]',
-  square: 'w-[120px] h-[120px] lg:w-[134px] lg:h-[134px] xl:w-[152px] xl:h-[152px]',
-};
-
-const OBJECT_POSITION_BY_ORIENTATION: Record<AlbumOrientation, string> = {
-  portrait: 'object-[50%_20%]',
-  landscape: 'object-center',
-  square: 'object-[50%_22%]',
-};
-
-const MOBILE_ASPECT_BY_ORIENTATION: Record<AlbumOrientation, string> = {
-  portrait: 'aspect-[3/4]',
-  landscape: 'aspect-[4/3]',
-  square: 'aspect-square',
-};
-
-// =============================================================================
-// BẢNG TỌA ĐỘ NEO CẠNH TRÁI / PHẢI VỚI SAFE BOUNDS (top >= 104px, không chạm chữ giữa)
-// =============================================================================
 const SLOTS_4: FloatingSlotConfig[] = [
   {
-    positionClass: 'top-[112px] lg:top-[118px] left-[2.5%] lg:left-[4%]',
-    tier: 'outer',
+    positionClass: 'top-[110px] lg:top-[116px] left-[3%] lg:left-[4.5%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: -4.5,
     swayDuration: '5.4s',
     swayDelay: '0s',
     zIndex: 'z-[12]',
   },
   {
-    positionClass: 'bottom-[68px] lg:bottom-[76px] left-[3%] lg:left-[5%]',
-    tier: 'outer',
+    positionClass: 'bottom-[68px] lg:bottom-[76px] left-[4%] lg:left-[5.5%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: 4.0,
     swayDuration: '5.9s',
     swayDelay: '0.4s',
     zIndex: 'z-[12]',
   },
   {
-    positionClass: 'top-[112px] lg:top-[118px] right-[2.5%] lg:right-[4%]',
-    tier: 'outer',
+    positionClass: 'top-[110px] lg:top-[116px] right-[3%] lg:right-[4.5%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: 4.5,
     swayDuration: '5.6s',
     swayDelay: '0.2s',
     zIndex: 'z-[12]',
   },
   {
-    positionClass: 'bottom-[68px] lg:bottom-[76px] right-[3%] lg:right-[5%]',
-    tier: 'outer',
+    positionClass: 'bottom-[68px] lg:bottom-[76px] right-[4%] lg:right-[5.5%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: -4.0,
     swayDuration: '6.1s',
     swayDelay: '0.8s',
@@ -119,16 +93,16 @@ const SLOTS_4: FloatingSlotConfig[] = [
 
 const SLOTS_6: FloatingSlotConfig[] = [
   {
-    positionClass: 'top-[104px] lg:top-[108px] left-[1.5%] lg:left-[2.2%]',
-    tier: 'outer',
+    positionClass: 'top-[104px] lg:top-[108px] left-[1.8%] lg:left-[2.5%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: -4.8,
     swayDuration: '5.4s',
     swayDelay: '0s',
     zIndex: 'z-[12]',
   },
   {
-    positionClass: 'top-[49%] -translate-y-1/2 left-[8.5%] xl:left-[10.5%] 2xl:left-[12.5%]',
-    tier: 'inner',
+    positionClass: 'top-[50%] -translate-y-1/2 left-[10%] xl:left-[12%] 2xl:left-[13.5%]',
+    sizeClass: INNER_PORTRAIT_SIZE,
     baseRotation: 3.0,
     swayDuration: '5.8s',
     swayDelay: '0.4s',
@@ -136,24 +110,24 @@ const SLOTS_6: FloatingSlotConfig[] = [
     opacityClass: 'opacity-95',
   },
   {
-    positionClass: 'bottom-[64px] lg:bottom-[72px] left-[1.5%] lg:left-[2.2%]',
-    tier: 'outer',
+    positionClass: 'bottom-[64px] lg:bottom-[72px] left-[1.8%] lg:left-[2.5%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: 4.5,
     swayDuration: '6.1s',
     swayDelay: '0.8s',
     zIndex: 'z-[12]',
   },
   {
-    positionClass: 'top-[104px] lg:top-[108px] right-[1.5%] lg:right-[2.2%]',
-    tier: 'outer',
+    positionClass: 'top-[104px] lg:top-[108px] right-[1.8%] lg:right-[2.5%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: 4.8,
     swayDuration: '5.6s',
     swayDelay: '0.3s',
     zIndex: 'z-[12]',
   },
   {
-    positionClass: 'top-[49%] -translate-y-1/2 right-[8.5%] xl:right-[10.5%] 2xl:right-[12.5%]',
-    tier: 'inner',
+    positionClass: 'top-[50%] -translate-y-1/2 right-[10%] xl:right-[12%] 2xl:right-[13.5%]',
+    sizeClass: INNER_PORTRAIT_SIZE,
     baseRotation: -3.0,
     swayDuration: '6.3s',
     swayDelay: '0.7s',
@@ -161,8 +135,8 @@ const SLOTS_6: FloatingSlotConfig[] = [
     opacityClass: 'opacity-95',
   },
   {
-    positionClass: 'bottom-[64px] lg:bottom-[72px] right-[1.5%] lg:right-[2.2%]',
-    tier: 'outer',
+    positionClass: 'bottom-[64px] lg:bottom-[72px] right-[1.8%] lg:right-[2.5%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: -4.5,
     swayDuration: '5.9s',
     swayDelay: '1.1s',
@@ -170,78 +144,79 @@ const SLOTS_6: FloatingSlotConfig[] = [
   },
 ];
 
+// 8 vị trí dọc 3:4 đối xứng hoàn hảo 4 trái – 4 phải, Safe Zone >= 104px dưới Header
 const SLOTS_8_PLUS: FloatingSlotConfig[] = [
-  // 0. Cánh trái: Góc trên ngoài (outer)
+  // 0. Cánh trái: Góc trên ngoài
   {
-    positionClass: 'top-[104px] lg:top-[108px] left-[1.4%] xl:left-[2%]',
-    tier: 'outer',
+    positionClass: 'top-[104px] lg:top-[108px] left-[1.5%] xl:left-[2.2%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: -4.5,
     swayDuration: '5.4s',
     swayDelay: '0s',
     zIndex: 'z-[12]',
   },
-  // 1. Cánh trái: Trên trong (inner)
+  // 1. Cánh trái: Trên trong (so le)
   {
-    positionClass: 'top-[28%] lg:top-[29%] left-[8.5%] xl:left-[10%] 2xl:left-[12.5%]',
-    tier: 'inner',
+    positionClass: 'top-[26%] lg:top-[27%] left-[10.5%] xl:left-[12%] 2xl:left-[13.5%]',
+    sizeClass: INNER_PORTRAIT_SIZE,
     baseRotation: 3.0,
     swayDuration: '5.8s',
     swayDelay: '0.4s',
     zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
-  // 2. Cánh trái: Dưới trong (inner)
+  // 2. Cánh trái: Dưới trong (so le)
   {
-    positionClass: 'bottom-[21%] lg:bottom-[22%] left-[8%] xl:left-[9.5%] 2xl:left-[12%]',
-    tier: 'inner',
+    positionClass: 'bottom-[20%] lg:bottom-[21%] left-[10%] xl:left-[11.5%] 2xl:left-[13%]',
+    sizeClass: INNER_PORTRAIT_SIZE,
     baseRotation: -2.6,
     swayDuration: '6.2s',
     swayDelay: '0.8s',
     zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
-  // 3. Cánh trái: Góc dưới ngoài (outer)
+  // 3. Cánh trái: Góc dưới ngoài
   {
-    positionClass: 'bottom-[60px] lg:bottom-[68px] left-[1.4%] xl:left-[2%]',
-    tier: 'outer',
+    positionClass: 'bottom-[64px] lg:bottom-[72px] left-[1.5%] xl:left-[2.2%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: 4.5,
     swayDuration: '5.6s',
     swayDelay: '1.1s',
     zIndex: 'z-[12]',
   },
-  // 4. Cánh phải: Góc trên ngoài (outer)
+  // 4. Cánh phải: Góc trên ngoài
   {
-    positionClass: 'top-[104px] lg:top-[108px] right-[1.4%] xl:right-[2%]',
-    tier: 'outer',
+    positionClass: 'top-[104px] lg:top-[108px] right-[1.5%] xl:right-[2.2%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: 4.5,
     swayDuration: '5.9s',
     swayDelay: '0.3s',
     zIndex: 'z-[12]',
   },
-  // 5. Cánh phải: Trên trong (inner)
+  // 5. Cánh phải: Trên trong (so le)
   {
-    positionClass: 'top-[28%] lg:top-[29%] right-[8.5%] xl:right-[10%] 2xl:right-[12.5%]',
-    tier: 'inner',
+    positionClass: 'top-[26%] lg:top-[27%] right-[10.5%] xl:right-[12%] 2xl:right-[13.5%]',
+    sizeClass: INNER_PORTRAIT_SIZE,
     baseRotation: -3.0,
     swayDuration: '6.3s',
     swayDelay: '0.7s',
     zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
-  // 6. Cánh phải: Dưới trong (inner)
+  // 6. Cánh phải: Dưới trong (so le)
   {
-    positionClass: 'bottom-[21%] lg:bottom-[22%] right-[8%] xl:right-[9.5%] 2xl:right-[12%]',
-    tier: 'inner',
+    positionClass: 'bottom-[20%] lg:bottom-[21%] right-[10%] xl:right-[11.5%] 2xl:right-[13%]',
+    sizeClass: INNER_PORTRAIT_SIZE,
     baseRotation: 2.6,
     swayDuration: '5.3s',
     swayDelay: '1.0s',
     zIndex: 'z-[11]',
     opacityClass: 'opacity-95',
   },
-  // 7. Cánh phải: Góc dưới ngoài (outer)
+  // 7. Cánh phải: Góc dưới ngoài (chừa thoáng trên các nút nổi góc dưới)
   {
-    positionClass: 'bottom-[68px] lg:bottom-[76px] right-[1.4%] xl:right-[2%]',
-    tier: 'outer',
+    positionClass: 'bottom-[68px] lg:bottom-[76px] right-[1.5%] xl:right-[2.2%]',
+    sizeClass: OUTER_PORTRAIT_SIZE,
     baseRotation: -4.5,
     swayDuration: '5.7s',
     swayDelay: '0.2s',
@@ -249,13 +224,11 @@ const SLOTS_8_PLUS: FloatingSlotConfig[] = [
   },
 ];
 
-const OUTER_SLOT_SET = new Set<number>([0, 3, 4, 7]);
 const MAX_VISIBLE_HERO_SLOTS = 8;
-const INITIAL_WAVE_DELAY_MS = 2500; // Chạy nhịp đầu tiên sau 2.5s để người dùng thấy chuyển động ngay
+const INITIAL_WAVE_DELAY_MS = 2500; // Chạy nhịp đầu tiên sau 2.5s
 const WAVE_INTERVAL_MS = 3000;      // Lặp lại đều đặn mỗi 3.0s
 const WAVE_STAGGER_SEC = 0.09;      // Độ trễ 90ms giữa từng thẻ (0ms, 90ms, 180ms, 270ms)
 
-// Các nhóm vị trí luân phiên đối xứng trái–phải theo số lượng khe hiển thị
 function getWaveGroupsForSlotCount(visibleCount: number): readonly (readonly number[])[] {
   if (visibleCount >= 8) {
     // Nhịp chẵn: [0, 2, 5, 7], Nhịp lẻ: [1, 3, 4, 6]
@@ -282,11 +255,10 @@ function getWaveGroupsForSlotCount(visibleCount: number): readonly (readonly num
       [1, 3, 0],
     ];
   }
-  // 4 khe: đảo đều cả 4 vị trí
   return [[0, 1, 2, 3]];
 }
 
-// Variants chuyển cảnh 2 lớp chồng nhau (Exit 450ms / Enter 550ms, hỗ trợ custom stagger delay)
+// Variants chuyển cảnh 2 lớp chồng nhau (Exit 450ms / Enter 550ms + 90ms stagger)
 const cardSwapVariants: Variants = {
   initial: () => ({
     opacity: 0,
@@ -321,149 +293,61 @@ const cardReducedVariants: Variants = {
   exit: { opacity: 0, transition: { duration: 0.2 } },
 };
 
-function classifyAspectRatio(width: number, height: number): AlbumOrientation {
-  if (!width || !height) return 'portrait';
-  const ratio = width / height;
-  if (ratio < 0.92) return 'portrait';
-  if (ratio > 1.08) return 'landscape';
-  return 'square';
-}
-
 /**
- * Preload + đo kích thước thật (naturalWidth / naturalHeight) không bao giờ bị treo Promise.
- * Độc lập hoàn toàn với vòng lặp timer xoay vòng.
+ * Preload ảnh bìa vào bộ nhớ trình duyệt để chuyển cảnh 0% nháy đen,
+ * xử lý sạch cả ảnh có sẵn trong cache lẫn lỗi tải (không bao giờ treo Promise).
  */
-function preloadAndMeasureImage(url: string): Promise<AlbumOrientation | null> {
-  if (typeof window === 'undefined' || !url) {
-    return Promise.resolve(null);
-  }
-
-  return new Promise<AlbumOrientation | null>((resolve) => {
-    let settled = false;
-    const done = (ori: AlbumOrientation | null) => {
-      if (settled) return;
-      settled = true;
-      resolve(ori);
-    };
-
-    const img = new window.Image();
-    img.decoding = 'async';
-
-    const handleLoaded = () => {
-      const ori =
-        img.naturalWidth > 0 && img.naturalHeight > 0
-          ? classifyAspectRatio(img.naturalWidth, img.naturalHeight)
-          : null;
-      if (typeof img.decode === 'function') {
-        img.decode().catch(() => {}).finally(() => done(ori));
-      } else {
-        done(ori);
-      }
-    };
-
-    img.onload = handleLoaded;
-    img.onerror = () => done(null);
-    img.src = url;
-
-    // Xử lý tức thì khi ảnh đã nằm sẵn trong browser cache
-    if (img.complete && img.naturalWidth > 0) {
-      handleLoaded();
+function preloadHeroImage(url: string): void {
+  if (typeof window === 'undefined' || !url) return;
+  const img = new window.Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
     }
-  });
+  };
+  img.onerror = () => {};
+  img.src = url;
+  if (img.complete && img.naturalWidth > 0 && typeof img.decode === 'function') {
+    img.decode().catch(() => {});
+  }
 }
 
 /**
- * Tìm phép gán derangement (không ô nào nhận lại đúng album nó vừa hiển thị ở nhịp trước)
- * đồng thời ưu tiên nhẹ ảnh ngang (landscape) vào các ô ngoài rìa [0, 3, 4, 7]
- * và ảnh dọc (portrait) vào các ô trong [1, 2, 5, 6].
+ * Tìm phép gán derangement (không ô nào nhận lại đúng album nó vừa hiển thị ở nhịp trước).
  */
-function findBestDerangement(
-  pool: number[],
-  forbiddenPerIndex: number[],
-  mutableSlots: number[],
-  getOrientation: (albumIdx: number) => AlbumOrientation
-): number[] | null {
+function findDerangement(pool: number[], forbiddenPerIndex: number[]): number[] | null {
   const n = pool.length;
   const used = new Array<boolean>(n).fill(false);
   const current = new Array<number>(n).fill(-1);
 
-  let bestAssignment: number[] | null = null;
-  let bestScore = -Infinity;
-
-  function backtrack(pos: number, scoreSoFar: number): void {
-    if (pos === n) {
-      if (scoreSoFar > bestScore) {
-        bestScore = scoreSoFar;
-        bestAssignment = [...current];
-      }
-      return;
-    }
-
-    const slotIdx = mutableSlots[pos];
-    const isOuterSlot = OUTER_SLOT_SET.has(slotIdx);
-
+  function backtrack(pos: number): boolean {
+    if (pos === n) return true;
     for (let i = 0; i < n; i++) {
       if (used[i]) continue;
-      const candidate = pool[i];
-      if (candidate === forbiddenPerIndex[pos]) continue;
-
-      const ori = getOrientation(candidate);
-      let delta = 0;
-      if (isOuterSlot && ori === 'landscape') delta = 2;
-      else if (!isOuterSlot && ori === 'portrait') delta = 1;
-
+      if (pool[i] === forbiddenPerIndex[pos]) continue;
       used[i] = true;
-      current[pos] = candidate;
-      backtrack(pos + 1, scoreSoFar + delta);
+      current[pos] = pool[i];
+      if (backtrack(pos + 1)) return true;
       used[i] = false;
     }
+    return false;
   }
 
-  backtrack(0, 0);
-  return bestAssignment;
+  return backtrack(0) ? current : null;
 }
 
 /**
- * Sắp xếp ban đầu cho tối đa 8 vị trí đầu tiên: ưu tiên nhẹ ảnh ngang ra 4 ô ngoài rìa [0, 3, 4, 7].
- */
-function arrangeInitialSlots(
-  count: number,
-  getOrientation: (albumIdx: number) => AlbumOrientation
-): number[] {
-  const indices = Array.from({ length: count }, (_, idx) => idx);
-  if (count < MAX_VISIBLE_HERO_SLOTS) return indices;
-
-  const landscapes = indices.filter((i) => getOrientation(i) === 'landscape');
-  const portraitsOrSquares = indices.filter((i) => getOrientation(i) !== 'landscape');
-
-  if (landscapes.length === 0 || portraitsOrSquares.length === 0) {
-    return indices;
-  }
-
-  const slotOrder = [0, 3, 4, 7, 1, 2, 5, 6];
-  const orderedAlbums = [...landscapes, ...portraitsOrSquares];
-  const result = new Array<number>(count);
-  slotOrder.forEach((slotIdx, i) => {
-    result[slotIdx] = orderedAlbums[i];
-  });
-  return result;
-}
-
-/**
- * Tính toán bộ gán mới đồng bộ (synchronous, 0ms, không bị block bởi preload):
- * - Hoạt động với MỌI số lượng Album >= 4 (cả > 8 lẫn 4..8).
- * - Khi > 8 Album: ưu tiên lấy Album off-screen xoay vòng công bằng; nếu off-screen < số ô cần đổi thì
- *   bổ sung bằng derangement từ các Album vừa rời targetSlots.
- * - Khi 4..8 Album: thực hiện derangement ngay trong nhóm ô mục tiêu để mọi ô đều đổi sang Album khác.
- * - Tuyệt đối 0% trùng lặp trên toàn bộ các ô đang hiển thị và bảo vệ ô đang hover.
+ * Tính toán bộ gán mới đồng bộ (synchronous, 0ms) cho 4 vị trí mục tiêu:
+ * - Khi > 8 Album: ưu tiên lấy Album off-screen xoay vòng công bằng; nếu off-screen < 4 thì bổ sung bằng derangement.
+ * - Khi 4..8 Album: thực hiện derangement ngay trong nhóm ô mục tiêu, bảo đảm 0% trùng ảnh trên màn hình.
  */
 function computeNextWaveAssignments(
   currentSlots: number[],
   targetSlots: readonly number[],
   hoveredSlot: number | null,
   totalAlbums: number,
-  cursorStart: number,
-  getOrientation: (albumIdx: number) => AlbumOrientation
+  cursorStart: number
 ): {
   nextIndices: number[];
   slotDelays: number[];
@@ -489,7 +373,7 @@ function computeNextWaveAssignments(
     }
   }
 
-  // 1. Ưu tiên tuyệt đối các Album off-screen (đang không hiển thị trên màn hình)
+  // 1. Ưu tiên tuyệt đối các Album đang nằm ngoài màn hình (off-screen)
   const offscreenCandidates: number[] = [];
   for (let step = 0; step < totalAlbums; step++) {
     const idx = (cursorStart + step) % totalAlbums;
@@ -498,7 +382,7 @@ function computeNextWaveAssignments(
     }
   }
 
-  // 2. Tập Album rời khỏi mutableSlots (dùng khi số off-screen < mutableSlots.length, kể cả khi total <= 8)
+  // 2. Tập Album rời khỏi mutableSlots (dùng bổ sung nếu off-screen < mutableSlots.length)
   const leavingCandidates = mutableSlots
     .map((slotIdx) => currentSlots[slotIdx])
     .filter((albumIdx) => !fixedAlbumSet.has(albumIdx));
@@ -538,14 +422,8 @@ function computeNextWaveAssignments(
     return null;
   }
 
-  // 3. Áp dụng derangement đảm bảo không ô nào giữ nguyên Album cũ của chính nó
   const oldAlbumsPerSlot = mutableSlots.map((slotIdx) => currentSlots[slotIdx]);
-  const assigned = findBestDerangement(
-    chosenPool,
-    oldAlbumsPerSlot,
-    mutableSlots,
-    getOrientation
-  );
+  const assigned = findDerangement(chosenPool, oldAlbumsPerSlot);
   if (!assigned) return null;
 
   const nextIndices = [...currentSlots];
@@ -556,7 +434,6 @@ function computeNextWaveAssignments(
     slotDelays[slotIdx] = Number((orderIdx * WAVE_STAGGER_SEC).toFixed(2));
   });
 
-  // Bảo vệ chống trùng tuyệt đối trên toàn bộ màn hình
   if (new Set(nextIndices).size !== nextIndices.length) {
     return null;
   }
@@ -586,13 +463,6 @@ function getFloatingSlot(index: number, totalVisible: number): FloatingSlotConfi
     return SLOTS_6[index] || SLOTS_6[0];
   }
   return SLOTS_8_PLUS[index % MAX_VISIBLE_HERO_SLOTS];
-}
-
-function getAdaptiveFrameSizeClass(
-  tier: 'outer' | 'inner',
-  orientation: AlbumOrientation
-): string {
-  return tier === 'outer' ? OUTER_FRAME_SIZES[orientation] : INNER_FRAME_SIZES[orientation];
 }
 
 function getMobileGridCols(count: number): string {
@@ -633,7 +503,6 @@ export function CinematicHeroBanner({
         title: album.title?.trim() || 'Bộ Sưu Tập Cưới',
         coupleNames: album.coupleNames?.trim() || null,
         coverImage: cover,
-        initialOrientation: album.initialOrientation,
       });
     }
 
@@ -657,100 +526,57 @@ export function CinematicHeroBanner({
     }));
   }, [floatingAlbums, heroFloatingImages]);
 
-  // Chuỗi chữ ký nguyên thủy (primitive string) chỉ thay đổi khi danh sách ID album thực sự đổi
   const albumListSignature = React.useMemo(
     () => resolvedFloatingAlbums.map((a) => a.id).join('|'),
     [resolvedFloatingAlbums]
   );
   const albumCount = resolvedFloatingAlbums.length;
 
-  // 2. Bản đồ hướng ảnh tự động (portrait / landscape / square) — hoàn toàn độc lập với timer xoay vòng
-  const [orientationMap, setOrientationMap] = useState<Record<string, AlbumOrientation>>(() => {
-    const initial: Record<string, AlbumOrientation> = {};
-    for (const album of resolvedFloatingAlbums) {
-      if (album.initialOrientation) {
-        initial[album.id] = album.initialOrientation;
-      }
-    }
-    return initial;
-  });
-
-  // 3. Trạng thái 8 vị trí hiển thị + delay stagger (cập nhật nguyên tử theo từng nhịp 4 thẻ)
+  // 2. Trạng thái 8 vị trí hiển thị + delay stagger (cập nhật nguyên tử theo từng nhịp 4 thẻ)
   const visibleSlotCount = Math.min(albumCount, MAX_VISIBLE_HERO_SLOTS);
-  const [waveState, setWaveState] = useState<{ indices: number[]; delays: number[] }>(() => {
-    const arranged = arrangeInitialSlots(visibleSlotCount, (idx) => {
-      const a = resolvedFloatingAlbums[idx];
-      return (a && (orientationMap[a.id] || a.initialOrientation)) || 'portrait';
-    });
-    return {
-      indices: arranged,
-      delays: new Array<number>(visibleSlotCount).fill(0),
-    };
-  });
+  const [waveState, setWaveState] = useState<{ indices: number[]; delays: number[] }>(() => ({
+    indices: Array.from({ length: visibleSlotCount }, (_, idx) => idx),
+    delays: new Array<number>(visibleSlotCount).fill(0),
+  }));
 
-  // 4. Toàn bộ Refs dùng bên trong Timer — tách biệt 100% khỏi state để không bao giờ reset/treo interval
+  // 3. Toàn bộ Refs dùng trong Timer — tách biệt hoàn toàn khỏi state để không bao giờ reset/treo interval
   const albumsRef = useRef<HeroFloatingAlbum[]>(resolvedFloatingAlbums);
   albumsRef.current = resolvedFloatingAlbums;
-
-  const orientationMapRef = useRef<Record<string, AlbumOrientation>>(orientationMap);
-  orientationMapRef.current = orientationMap;
 
   const currentSlotsRef = useRef<number[]>(waveState.indices);
   currentSlotsRef.current = waveState.indices;
 
   const hoveredSlotRef = useRef<number | null>(null);
   const waveStepRef = useRef<number>(0);
-  const nextAlbumCursorRef = useRef<number>(
-    visibleSlotCount % Math.max(1, albumCount)
-  );
-  const staggerTimersRef = useRef<number[]>([]);
+  const nextAlbumCursorRef = useRef<number>(visibleSlotCount % Math.max(1, albumCount));
   const prefersReducedRef = useRef<boolean>(Boolean(prefersReducedMotion));
   prefersReducedRef.current = Boolean(prefersReducedMotion);
 
-  // Chỉ reset slot ban đầu khi chuỗi ID album thực sự đổi (KHÔNG phụ thuộc tham chiếu mảng hay orientationMap)
+  // Chỉ reset slot ban đầu khi chuỗi ID album thực sự thay đổi
   const prevSignatureRef = useRef<string>(albumListSignature);
   useEffect(() => {
     if (prevSignatureRef.current === albumListSignature) return;
     prevSignatureRef.current = albumListSignature;
 
-    const latestAlbums = albumsRef.current;
-    const count = Math.min(latestAlbums.length, MAX_VISIBLE_HERO_SLOTS);
-    const initialIndices = arrangeInitialSlots(count, (idx) => {
-      const a = latestAlbums[idx];
-      return (a && (orientationMapRef.current[a.id] || a.initialOrientation)) || 'portrait';
-    });
-
+    const count = Math.min(albumsRef.current.length, MAX_VISIBLE_HERO_SLOTS);
+    const initialIndices = Array.from({ length: count }, (_, idx) => idx);
     currentSlotsRef.current = initialIndices;
     waveStepRef.current = 0;
-    nextAlbumCursorRef.current = count % Math.max(1, latestAlbums.length);
+    nextAlbumCursorRef.current = count % Math.max(1, albumsRef.current.length);
     setWaveState({
       indices: initialIndices,
       delays: new Array<number>(count).fill(0),
     });
   }, [albumListSignature]);
 
-  // 5. Effect ĐỘC LẬP: Preload toàn bộ ảnh & đo naturalWidth / naturalHeight cập nhật orientationMap
+  // 4. Effect ĐỘC LẬP: Preload toàn bộ ảnh bìa vào cache trình duyệt (0% nháy đen)
   useEffect(() => {
-    const list = albumsRef.current;
-    if (list.length === 0) return;
-
-    let unmounted = false;
-    list.forEach((album) => {
-      void preloadAndMeasureImage(album.coverImage).then((measured) => {
-        if (unmounted || !measured) return;
-        setOrientationMap((prev) =>
-          prev[album.id] === measured ? prev : { ...prev, [album.id]: measured }
-        );
-      });
+    albumsRef.current.forEach((album) => {
+      preloadHeroImage(album.coverImage);
     });
-
-    return () => {
-      unmounted = true;
-    };
   }, [albumListSignature]);
 
-  // 6. Effect ĐỘC LẬP: Timer xoay vòng 4 thẻ mỗi 3000ms (nhịp đầu tiên sau 2500ms)
-  // Dependency array CHỈ phụ thuộc vào `albumCount` — tuyệt đối KHÔNG chứa orientationMap, waveState hay hoveredSlot!
+  // 5. Effect ĐỘC LẬP: Timer xoay vòng đồng loạt 4 tấm mỗi 3000ms (nhịp đầu sau 2500ms)
   useEffect(() => {
     if (albumCount < 4) return;
 
@@ -772,19 +598,12 @@ export function CinematicHeroBanner({
       const targetSlots = groups[waveStepRef.current % groups.length];
       waveStepRef.current += 1;
 
-      const getOriByIdx = (albumIdx: number): AlbumOrientation => {
-        const a = latestAlbums[albumIdx];
-        if (!a) return 'portrait';
-        return orientationMapRef.current[a.id] || a.initialOrientation || 'portrait';
-      };
-
       const plan = computeNextWaveAssignments(
         latestSlots,
         targetSlots,
         hoveredSlotRef.current,
         latestAlbums.length,
-        nextAlbumCursorRef.current,
-        getOriByIdx
+        nextAlbumCursorRef.current
       );
 
       if (!plan) return;
@@ -808,8 +627,6 @@ export function CinematicHeroBanner({
       if (intervalId !== null) {
         window.clearInterval(intervalId);
       }
-      staggerTimersRef.current.forEach((id) => window.clearTimeout(id));
-      staggerTimersRef.current = [];
     };
   }, [albumCount]);
 
@@ -817,7 +634,7 @@ export function CinematicHeroBanner({
     .map((albumIdx) => resolvedFloatingAlbums[albumIdx])
     .filter((a): a is HeroFloatingAlbum => Boolean(a));
 
-  // 7. ẢNH NỀN HERO BANNER SẮC NÉT (Z-0)
+  // 6. ẢNH NỀN HERO BANNER SẮC NÉT (Z-0)
   const backgroundBanner =
     heroBanner?.trim() || (slides && slides.length > 0 ? slides[0]?.trim() : '');
 
@@ -833,7 +650,6 @@ export function CinematicHeroBanner({
     return () => clearInterval(timer);
   }, [slides.length]);
 
-  // DB-only stats list (no fabricated fallback numbers)
   const statList: HeroStatItem[] = Array.isArray(stats)
     ? stats.filter((s) => s && (s.value?.trim() || s.label?.trim())).slice(0, 3)
     : [];
@@ -880,7 +696,7 @@ export function CinematicHeroBanner({
   return (
     <section className="relative w-full min-h-screen md:h-screen md:min-h-[760px] md:max-h-[1080px] flex flex-col md:justify-center justify-between items-center overflow-x-hidden md:overflow-hidden bg-[#14110F] pt-24 md:pt-24 pb-8 md:pb-8 select-none">
       {/* =========================================================================
-          1. CRISP CINEMATIC BACKGROUND LAYER (Z-0) - 100% SẮC NÉT, KHÔNG BLUR
+          1. CRISP CINEMATIC BACKGROUND LAYER (Z-0)
       ========================================================================= */}
       <div className="absolute inset-0 z-0 overflow-hidden bg-[#14110F] pointer-events-none">
         {backgroundBanner ? (
@@ -906,17 +722,14 @@ export function CinematicHeroBanner({
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(212,185,150,0.12)_0%,_transparent_65%)] z-10 pointer-events-none" />
 
       {/* =========================================================================
-          3A. DESKTOP FLOATING & SWAYING ALBUM CARDS (HIDDEN ON MOBILE, MD+ ONLY)
-          - Nhịp đầu sau 2.5s, xoay vòng liên tục mỗi 3.0s đồng loạt 4 thẻ ([0,2,5,7] <-> [1,3,4,6])
-          - Tự thích ứng khung dọc / ngang / vuông mượt theo tỷ lệ thật của từng Album
+          3A. DESKTOP FLOATING ALBUM CARDS — ĐỒNG BỘ 100% KHUNG DỌC 3:4
+          - Safe Zone >= 104px dưới Header, đối xứng 4 trái – 4 phải
+          - Xoay vòng đồng loạt 4 tấm mỗi 3 giây ([0,2,5,7] <-> [1,3,4,6], stagger 90ms)
       ========================================================================= */}
       {visibleSlotAlbums.length > 0 && (
         <div className="hidden md:block absolute inset-0 z-[18] pointer-events-none overflow-hidden">
           {visibleSlotAlbums.map((album, slotIdx) => {
             const slot = getFloatingSlot(slotIdx, visibleSlotAlbums.length);
-            const orientation = orientationMap[album.id] || album.initialOrientation || 'portrait';
-            const adaptiveSizeClass = getAdaptiveFrameSizeClass(slot.tier, orientation);
-            const objectPosClass = OBJECT_POSITION_BY_ORIENTATION[orientation];
             const entranceDelay = `${(0.1 + slotIdx * 0.08).toFixed(2)}s`;
             const albumHref = album.slug ? `/bo-suu-tap/${album.slug}` : '/bo-suu-tap';
             const displayLabel = album.coupleNames || album.title;
@@ -940,7 +753,7 @@ export function CinematicHeroBanner({
                 onBlur={() => {
                   hoveredSlotRef.current = null;
                 }}
-                className={`hero-float-card group/card block absolute pointer-events-auto cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C585] focus-visible:ring-offset-2 focus-visible:ring-offset-[#14110F] rounded-2xl hover:z-[30] focus-visible:z-[30] transition-[width,height] duration-500 ease-out ${slot.positionClass} ${adaptiveSizeClass} ${slot.zIndex} ${slot.opacityClass || ''}`}
+                className={`hero-float-card group/card block absolute pointer-events-auto cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C585] focus-visible:ring-offset-2 focus-visible:ring-offset-[#14110F] rounded-2xl hover:z-[30] focus-visible:z-[30] ${slot.positionClass} ${slot.sizeClass} ${slot.zIndex} ${slot.opacityClass || ''}`}
                 style={{
                   animation: `heroEntrance 0.85s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
                   opacity: 0,
@@ -973,21 +786,7 @@ export function CinematicHeroBanner({
                             alt={`Bộ sưu tập cưới ${album.title} — PlusMoments`}
                             decoding="async"
                             draggable={false}
-                            onLoad={(e) => {
-                              const target = e.currentTarget;
-                              if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-                                const measured = classifyAspectRatio(
-                                  target.naturalWidth,
-                                  target.naturalHeight
-                                );
-                                setOrientationMap((prev) =>
-                                  prev[album.id] === measured
-                                    ? prev
-                                    : { ...prev, [album.id]: measured }
-                                );
-                              }
-                            }}
-                            className={`w-full h-full object-cover ${objectPosClass} select-none transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-[1.06]`}
+                            className="w-full h-full object-cover object-[50%_20%] select-none transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/card:scale-[1.06]"
                           />
                         </motion.div>
                       </AnimatePresence>
@@ -1015,7 +814,7 @@ export function CinematicHeroBanner({
       )}
 
       {/* =========================================================================
-          4. CENTER SOFT RADIAL BACKDROP (Z-[15]) - BẢO VỆ ĐỘ TƯƠNG PHẢN CHỮ DESKTOP
+          4. CENTER SOFT RADIAL BACKDROP (Z-[15])
       ========================================================================= */}
       <div className="hidden md:block absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(18,16,14,0.78)_0%,rgba(18,16,14,0.35)_55%,transparent_100%)] z-[15] pointer-events-none" />
 
@@ -1030,7 +829,7 @@ export function CinematicHeroBanner({
           </span>
         </div>
 
-        {/* 2. Grand Editorial Display Serif Title (leading-[1.12]) */}
+        {/* 2. Grand Editorial Display Serif Title */}
         <div className="min-h-[70px] sm:min-h-[140px] flex items-center justify-center mb-4 sm:mb-6">
           <h1 className="font-serif text-3xl sm:text-5xl lg:text-[54px] xl:text-6xl font-normal text-[#FAF7F2] tracking-tight leading-[1.12] drop-shadow-[0_4px_22px_rgba(20,17,14,0.75)]">
             {renderTitle()}
@@ -1074,7 +873,7 @@ export function CinematicHeroBanner({
           </MagneticWrap>
         </motion.div>
 
-        {/* 5. Balanced 3-Column Glassmorphic Social Proof Bar (DB-driven only) */}
+        {/* 5. Balanced Glassmorphic Social Proof Bar (DB-driven only) */}
         {statList.length > 0 && (
           <div className="pointer-events-auto w-full max-w-xl mx-auto bg-black/50 backdrop-blur-md border border-white/15 rounded-2xl py-3 sm:py-3.5 px-2 shadow-2xl">
             <div
@@ -1105,7 +904,8 @@ export function CinematicHeroBanner({
         )}
 
         {/* =========================================================================
-            6. MOBILE ARTFUL ALBUM SHOWCASE (BLOCK MD:HIDDEN)
+            6. MOBILE UNIFORM 3:4 PORTRAIT ALBUM GRID (BLOCK MD:HIDDEN)
+            - 100% thẳng tắp cùng tỷ lệ w-full aspect-[3/4] overflow-hidden
         ========================================================================= */}
         {visibleSlotAlbums.length > 0 && (
           <div className="pointer-events-auto block md:hidden w-full max-w-sm sm:max-w-md mx-auto mt-6 mb-2 z-20">
@@ -1117,11 +917,8 @@ export function CinematicHeroBanner({
               <div className="h-px w-6 bg-[#C5A059]/40" />
             </div>
 
-            <div className={`grid items-center gap-2.5 mx-auto ${getMobileGridCols(visibleSlotAlbums.length)}`}>
+            <div className={`grid items-stretch gap-2.5 mx-auto ${getMobileGridCols(visibleSlotAlbums.length)}`}>
               {visibleSlotAlbums.map((album, slotIdx) => {
-                const orientation = orientationMap[album.id] || album.initialOrientation || 'portrait';
-                const mobileAspect = MOBILE_ASPECT_BY_ORIENTATION[orientation];
-                const objectPosClass = OBJECT_POSITION_BY_ORIENTATION[orientation];
                 const entranceDelay = `${(0.1 + slotIdx * 0.08).toFixed(2)}s`;
                 const swayDuration = `${(5.0 + (slotIdx % 4) * 0.4).toFixed(1)}s`;
                 const swayDelay = `${((slotIdx % 5) * 0.25).toFixed(2)}s`;
@@ -1143,7 +940,7 @@ export function CinematicHeroBanner({
                     onTouchCancel={() => {
                       hoveredSlotRef.current = null;
                     }}
-                    className={`hero-float-card group/mcard block relative ${mobileAspect} min-h-[44px] rounded-xl p-1 bg-white/10 backdrop-blur-sm border border-[#C5A059]/35 active:border-[#E5C585] shadow-lg overflow-hidden cursor-pointer touch-manipulation transition-all duration-500 ease-out`}
+                    className="hero-float-card group/mcard block relative w-full aspect-[3/4] overflow-hidden min-h-[44px] rounded-xl p-1 bg-white/10 backdrop-blur-sm border border-[#C5A059]/35 active:border-[#E5C585] shadow-lg cursor-pointer touch-manipulation"
                     style={{
                       animation: `heroEntrance 0.7s cubic-bezier(0.16, 1, 0.3, 1) ${entranceDelay} forwards`,
                       opacity: 0,
@@ -1173,13 +970,13 @@ export function CinematicHeroBanner({
                             alt={`Bộ sưu tập cưới ${album.title}`}
                             decoding="async"
                             draggable={false}
-                            className={`w-full h-full object-cover ${objectPosClass} select-none transition-transform duration-500 group-active/mcard:scale-105`}
+                            className="w-full h-full object-cover object-[50%_20%] select-none transition-transform duration-500 group-active/mcard:scale-105"
                           />
                         </motion.div>
                       </AnimatePresence>
                       <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#14110E]/85 via-[#14110E]/15 to-transparent pointer-events-none" />
                       <div className="absolute inset-x-0 bottom-0 z-20 px-1.5 py-1.5 flex items-center justify-between gap-1 pointer-events-none">
-                        <span className="font-serif text-[9.5px] text-[#FAF7F2] leading-tight truncate drop-shadow-sm">
+                        <span className="font-serif text-[11px] text-[#FAF7F2] leading-tight truncate drop-shadow-sm">
                           {displayLabel}
                         </span>
                         <ArrowRight
