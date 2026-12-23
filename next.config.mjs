@@ -134,6 +134,26 @@ const nextConfig = {
         permanent: true,
       },
       {
+        source: '/goi-dich-vu',
+        destination: '/bang-gia',
+        permanent: true,
+      },
+      {
+        source: '/goi-dich-vu/:slug*',
+        destination: '/bang-gia/:slug*',
+        permanent: true,
+      },
+      {
+        source: '/dich-vu',
+        destination: '/bang-gia',
+        permanent: true,
+      },
+      {
+        source: '/dich-vu/:slug*',
+        destination: '/bang-gia/:slug*',
+        permanent: true,
+      },
+      {
         source: '/albums',
         destination: '/bo-suu-tap',
         permanent: true,

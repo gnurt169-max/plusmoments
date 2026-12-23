@@ -1,5 +1,4 @@
 import React from 'react';
-import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getCachedAlbums, getCachedSystemSettings } from '@/lib/cached-queries';
 import dynamic from 'next/dynamic';
@@ -8,8 +7,6 @@ import { serializeAlbumForClient } from '@/lib/album-utils';
 import { ImageGalleryJsonLd, BreadcrumbJsonLd } from '@/components/seo/JsonLdSchema';
 import { toAbsoluteUrl } from '@/lib/utils';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
-import { ScrollCue } from '@/components/ui/ScrollCue';
-import { Aperture, ArrowRight } from 'lucide-react';
 
 const ConsultationForm = dynamic(
   () => import('@/components/home/ConsultationForm').then((mod) => mod.ConsultationForm),
@@ -68,12 +65,10 @@ export default async function BoSuuTapPage() {
 
   const baseUrl = settings.canonicalBaseUrl || 'https://plusmoments.vn';
 
-  // Serialize albums into plain objects for Client Component (100% null-safe & primitives only)
   const serializedAlbums = allAlbums
     .map((a) => serializeAlbumForClient(a))
     .filter((a): a is NonNullable<typeof a> => Boolean(a));
 
-  // Prepare images for ImageGallery Schema.org
   const galleryImages = serializedAlbums
     .filter((a) => a.coverImage)
     .map((a) => ({
@@ -84,7 +79,7 @@ export default async function BoSuuTapPage() {
     }));
 
   return (
-    <div className="pt-24 sm:pt-32 pb-16 sm:pb-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-12">
+    <div className="bg-[#FAF7F2] min-h-screen text-[#1C1917] pt-20 sm:pt-24 pb-20">
       {/* Schema.org BreadcrumbList & ImageGallery for Rich Snippets */}
       <BreadcrumbJsonLd
         items={[
@@ -99,56 +94,52 @@ export default async function BoSuuTapPage() {
         images={galleryImages}
       />
 
-      {/* HEADER SECTION */}
-      <EditorialReveal className="text-center max-w-3xl mx-auto space-y-4">
-        <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
-          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-          <span>Portfolio &amp; Lookbook</span>
-          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+      {/* COMPACT EDITORIAL HEADER (~100px–120px) — VISUAL-FIRST */}
+      <header className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+          <div className="space-y-1">
+            <h1 className="font-serif text-3xl sm:text-4xl lg:text-[42px] font-normal text-[#1C1917] leading-[1.12] tracking-tight">
+              Bộ Sưu Tập <em className="italic font-light text-[#A68256]">Ảnh Cưới</em>
+            </h1>
+            <p className="text-xs sm:text-sm text-[#57534E] font-light">
+              Những câu chuyện tình yêu lưu giữ qua ánh sáng điện ảnh tự nhiên.
+            </p>
+          </div>
+
+          <p className="hidden sm:block text-[11px] uppercase tracking-[0.16em] text-[#8C8275] font-medium pb-1 shrink-0">
+            {serializedAlbums.length} bộ sưu tập thực tế
+          </p>
         </div>
+      </header>
 
-        <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl font-normal text-[#1C1917] leading-[1.12] tracking-tight">
-          Bộ Sưu Tập <em className="italic text-[#A68256]">Ảnh Cưới</em>
-        </h1>
-
-        <div className="w-20 h-px bg-gradient-to-r from-transparent via-[#A68256] to-transparent mx-auto" aria-hidden="true" />
-
-        <p className="text-xs sm:text-[15px] text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
-          Nơi lưu giữ những nụ cười rạng rỡ và cảm xúc thuần khiết của hàng trăm cặp đôi qua ngôn ngữ ánh sáng điện ảnh tinh tế.
-        </p>
-
-        <div className="pt-3">
-          <ScrollCue label="Scroll to explore" variant="light" targetId="portfolio-filter-grid" />
-        </div>
-      </EditorialReveal>
-
-      {/* CLEAN EDITORIAL LOOKBOOK GALLERY GRID */}
+      {/* SINGLE-ROW SMART TOOLBAR + PHOTO-FIRST ALBUMS GRID */}
       <div id="portfolio-filter-grid">
         <PortfolioGalleryGrid albums={serializedAlbums} />
       </div>
 
       {/* CONSULTATION CTA SECTION */}
-      <EditorialReveal className="pt-16 border-t border-[#A68256]/22">
-        <div className="bg-[#FDFBF7] border border-[#A68256]/22 rounded-2xl p-8 sm:p-12 max-w-4xl mx-auto">
-          <div className="max-w-2xl mx-auto text-center space-y-3.5 mb-8">
-            <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
-              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-              <span>Đồng Hành Cùng Bạn</span>
-              <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-20">
+        <EditorialReveal className="pt-14 border-t border-[#A68256]/20">
+          <div className="bg-[#FDFBF7] border border-[#A68256]/20 rounded-2xl p-8 sm:p-12 max-w-4xl mx-auto">
+            <div className="max-w-2xl mx-auto text-center space-y-3 mb-8">
+              <div className="inline-flex items-center gap-2.5 text-[11px] font-sans uppercase tracking-[0.22em] text-[#A68256] font-medium">
+                <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+                <span>Đồng Hành Cùng Bạn</span>
+                <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
+              </div>
+              <h2 className="font-serif text-3xl sm:text-4xl font-normal leading-[1.12] text-[#1C1917]">
+                Hiện Thực Hóa Bộ Ảnh <em className="italic text-[#A68256]">Trong Mơ</em>
+              </h2>
+              <p className="text-xs sm:text-sm text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
+                Để lại thông tin để ekip PlusMoments đồng hành lên kịch bản concept độc bản và thiết kế lộ trình chụp ảnh dành riêng cho hai bạn.
+              </p>
             </div>
-            <h2 className="font-serif text-3xl sm:text-4xl font-normal leading-[1.12] text-[#1C1917]">
-              Hiện Thực Hóa Bộ Ảnh <em className="italic text-[#A68256]">Trong Mơ</em>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#57534E] font-light leading-[1.75] max-w-[65ch] mx-auto">
-              Để lại thông tin để ekip PlusMoments đồng hành lên kịch bản concept độc bản và thiết kế lộ trình chụp ảnh dành riêng cho hai bạn.
-            </p>
+            <div className="max-w-xl mx-auto">
+              <ConsultationForm />
+            </div>
           </div>
-          <div className="max-w-xl mx-auto">
-            <ConsultationForm />
-          </div>
-        </div>
-      </EditorialReveal>
+        </EditorialReveal>
+      </div>
     </div>
   );
 }
-

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,6 +23,7 @@ import {
   Star,
   X,
   Heart,
+  RotateCcw,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -81,7 +82,6 @@ function extractPackageGalleryImages(pkg: PricingPackageData): string[] {
     }
   }
 
-  // Ensure coverImage is included if demoImages didn't already contain it
   if (result.length === 0) {
     push(pkg.coverImage);
   } else if (pkg.coverImage && !seen.has(pkg.coverImage.trim())) {
@@ -137,7 +137,7 @@ function getIdealAudienceText(pkg: PricingPackageData, idx: number): string {
     return 'Dành cho cặp đôi mong muốn ghi lại trọn vẹn nghi thức Gia Tiên & Tiệc Cưới với nhịp cảm xúc tự nhiên.';
   }
   if (upper.includes('DELUXE') || idx === 2) {
-    return 'Dành cho lễ cưới quy mô trung bình – lớn cần kết hợp hài hòa giữa ảnh truyền thống và góc nhìn phóng sự nghệ thuật.';
+    return 'Dành cho lễ cưới quy mô trung bình – lớn kết hợp hài hòa giữa ảnh truyền thống và góc nhìn phóng sự nghệ thuật.';
   }
   if (upper.includes('LUXURY') || idx === 3) {
     return 'Lựa chọn chủ lực chuẩn điện ảnh cho ngày trọng đại trọn vẹn: đa góc máy phóng sự song song, phim cưới giàu cảm xúc & ấn phẩm cao cấp.';
@@ -185,12 +185,6 @@ function extractAllRealDeliverables(pkg: PricingPackageData): string[] {
   return result;
 }
 
-/**
- * Categorizes real package deliverables cleanly into 3 editorial pillars:
- * 1. Nhân sự Ekip & Thiết bị
- * 2. Sản phẩm bàn giao
- * 3. Đặc quyền hậu kỳ & Trải nghiệm
- */
 function groupDeliverables(items: string[]) {
   const ekip: string[] = [];
   const deliverables: string[] = [];
@@ -221,12 +215,18 @@ function groupDeliverables(items: string[]) {
 export function BespokePricingAtelier({
   packages,
   faqs,
-  zaloUrl,
 }: BespokePricingAtelierProps) {
   const { addItem, hasItem } = useCart();
   const { toggleWishlist, isWishlisted } = useWishlist();
+
   const [consultPackageName, setConsultPackageName] = useState<string | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+
+  // Single-row toolbar + Collapsible filter drawer (Mặc định ĐÓNG để hiện ngay thẻ gói dịch vụ above-the-fold)
+  const [selectedTierId, setSelectedTierId] = useState<string>('ALL');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [budgetFilter, setBudgetFilter] = useState<
@@ -247,27 +247,6 @@ export function BespokePricingAtelier({
   const [sortBy, setSortBy] = useState<'POPULAR' | 'PRICE_ASC' | 'PRICE_DESC'>('POPULAR');
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
 
-  const resetAllFilters = () => {
-    setSearchQuery('');
-    setCategoryFilter('ALL');
-    setBudgetFilter('ALL');
-    setDurationFilter('ALL');
-    setCrewFilter('ALL');
-    setLocationFilter('ALL');
-    setPromoOrRawFilter('ALL');
-    setSortBy('POPULAR');
-  };
-
-  const hasActiveFilters = Boolean(
-    searchQuery ||
-      categoryFilter !== 'ALL' ||
-      budgetFilter !== 'ALL' ||
-      durationFilter !== 'ALL' ||
-      crewFilter !== 'ALL' ||
-      locationFilter !== 'ALL' ||
-      promoOrRawFilter !== 'ALL' ||
-      sortBy !== 'POPULAR'
-  );
   const [lightboxState, setLightboxState] = useState<{
     packageName: string;
     images: string[];
@@ -279,6 +258,21 @@ export function BespokePricingAtelier({
     coverImage?: string;
   } | null>(null);
 
+  // Support deep link hash (/bang-gia#luxury) on initial mount
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hash) return;
+    const slug = window.location.hash.replace('#', '').trim();
+    const matched = packages.find((p) => p.slug === slug);
+    if (matched) {
+      const el = document.getElementById(matched.slug);
+      if (el) {
+        window.setTimeout(() => {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+    }
+  }, [packages]);
+
   const availableCategories = useMemo(() => {
     const set = new Set<string>();
     packages.forEach((p) => {
@@ -286,6 +280,42 @@ export function BespokePricingAtelier({
     });
     return Array.from(set);
   }, [packages]);
+
+  const activeAdvancedFilterCount = useMemo(() => {
+    let count = 0;
+    if (categoryFilter !== 'ALL') count++;
+    if (budgetFilter !== 'ALL') count++;
+    if (durationFilter !== 'ALL') count++;
+    if (crewFilter !== 'ALL') count++;
+    if (locationFilter !== 'ALL') count++;
+    if (promoOrRawFilter !== 'ALL') count++;
+    if (sortBy !== 'POPULAR') count++;
+    return count;
+  }, [
+    categoryFilter,
+    budgetFilter,
+    durationFilter,
+    crewFilter,
+    locationFilter,
+    promoOrRawFilter,
+    sortBy,
+  ]);
+
+  const hasAnyActiveFilter = Boolean(
+    selectedTierId !== 'ALL' || searchQuery.trim() || activeAdvancedFilterCount > 0
+  );
+
+  const resetAllFilters = () => {
+    setSelectedTierId('ALL');
+    setSearchQuery('');
+    setCategoryFilter('ALL');
+    setBudgetFilter('ALL');
+    setDurationFilter('ALL');
+    setCrewFilter('ALL');
+    setLocationFilter('ALL');
+    setPromoOrRawFilter('ALL');
+    setSortBy('POPULAR');
+  };
 
   const formatVnd = (amount: number) =>
     `${new Intl.NumberFormat('vi-VN').format(amount)}đ`;
@@ -323,6 +353,122 @@ export function BespokePricingAtelier({
     return map;
   }, [packages]);
 
+  const packageOriginalIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    packages.forEach((pkg, idx) => map.set(pkg.id, idx));
+    return map;
+  }, [packages]);
+
+  const filteredPackages = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return packages
+      .filter((pkg) => {
+        if (selectedTierId !== 'ALL' && pkg.id !== selectedTierId) {
+          return false;
+        }
+
+        const deliverablesText = (packageDeliverablesMap.get(pkg.id) || [])
+          .join(' ')
+          .toLowerCase();
+        const haystack = `${pkg.name} ${pkg.subtitle || ''} ${pkg.category || ''} ${deliverablesText}`.toLowerCase();
+
+        if (categoryFilter !== 'ALL' && pkg.category !== categoryFilter) {
+          return false;
+        }
+        if (budgetFilter === 'UNDER_10' && pkg.price >= 10000000) return false;
+        if (budgetFilter === '10_TO_20' && (pkg.price < 10000000 || pkg.price > 20000000)) return false;
+        if (budgetFilter === '20_TO_35' && (pkg.price < 20000000 || pkg.price > 35000000)) return false;
+        if (budgetFilter === 'OVER_35' && pkg.price <= 35000000) return false;
+
+        if (
+          durationFilter === 'HALF_DAY' &&
+          !/1 buổi|nửa ngày|4 tiếng|gia tiên|classic|basic/.test(haystack)
+        ) {
+          return false;
+        }
+        if (
+          durationFilter === 'FULL_DAY' &&
+          !/trọn ngày|1 ngày|tiệc|deluxe|luxury|premium/.test(haystack)
+        ) {
+          return false;
+        }
+        if (
+          durationFilter === 'MULTI_DAY' &&
+          !/2 ngày|lễ.*tiệc|destination|luxury|premium/.test(haystack)
+        ) {
+          return false;
+        }
+
+        if (crewFilter === 'SINGLE' && !/1 máy|classic|basic/.test(haystack)) {
+          return false;
+        }
+        if (
+          crewFilter === 'DUO_CINEMA' &&
+          !/2 máy|quay phim|phóng sự|deluxe|luxury/.test(haystack)
+        ) {
+          return false;
+        }
+        if (
+          crewFilter === 'FULL_EKIP' &&
+          !/flycam|cinema|3 máy|full ekip|luxury|premium/.test(haystack)
+        ) {
+          return false;
+        }
+
+        if (locationFilter === 'STUDIO' && !/studio|nội thành|classic|basic/.test(haystack)) {
+          return false;
+        }
+        if (
+          locationFilter === 'OUTDOOR_HCM' &&
+          !/ngoại cảnh|sài gòn|tp\.hcm|deluxe|luxury/.test(haystack)
+        ) {
+          return false;
+        }
+        if (
+          locationFilter === 'FILM_SET' &&
+          !/phim trường|tiệc|sảnh|gia tiên|deluxe|luxury/.test(haystack)
+        ) {
+          return false;
+        }
+        if (
+          locationFilter === 'DESTINATION' &&
+          !/đà lạt|phú quốc|ngoại tỉnh|destination|premium|luxury/.test(haystack)
+        ) {
+          return false;
+        }
+
+        if (
+          promoOrRawFilter === 'PROMO_ONLY' &&
+          !(pkg.originalPrice && pkg.originalPrice > pkg.price)
+        ) {
+          return false;
+        }
+        if (promoOrRawFilter === 'RAW_FILES' && !/file gốc|toàn bộ ảnh|raw/.test(haystack)) {
+          return false;
+        }
+
+        if (q && !haystack.includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'PRICE_ASC') return (a.price || 0) - (b.price || 0);
+        if (sortBy === 'PRICE_DESC') return (b.price || 0) - (a.price || 0);
+        return 0;
+      });
+  }, [
+    packages,
+    selectedTierId,
+    packageDeliverablesMap,
+    categoryFilter,
+    budgetFilter,
+    durationFilter,
+    crewFilter,
+    locationFilter,
+    promoOrRawFilter,
+    searchQuery,
+    sortBy,
+  ]);
+
   const scrollToId = (id: string) => {
     if (typeof document === 'undefined') return;
     const el = document.getElementById(id);
@@ -332,276 +478,390 @@ export function BespokePricingAtelier({
   };
 
   return (
-    <div className="bg-[#FAF7F2] min-h-screen text-[#1C1917] pt-28 md:pt-32 pb-24">
+    <div className="bg-[#FAF7F2] min-h-screen text-[#1C1917] pt-20 sm:pt-24 pb-20">
       {/* ================================================================= */}
-      {/* 1. EDITORIAL HEADER & TRANSPARENCY COMMITMENTS                    */}
+      {/* 1. COMPACT EDITORIAL HEADER (~100px–120px) — VISUAL-FIRST         */}
       {/* ================================================================= */}
-      <header className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6 pb-12 md:pb-16">
-        <span className="inline-flex items-center gap-2.5 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
-          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-          <span>BESPOKE WEDDING PACKAGES &amp; ATELIER</span>
-          <span className="w-6 h-px bg-[#D4B996]" aria-hidden="true" />
-        </span>
+      <header className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-5">
+        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="font-serif font-normal text-3xl sm:text-4xl lg:text-[42px] leading-[1.12] tracking-tight text-[#1C1917]">
+              Gói Dịch Vụ Cưới{' '}
+              <em className="italic font-light text-[#A68256]">Thiết Kế Riêng</em>
+            </h1>
+            <p className="text-xs sm:text-sm text-[#57534E] font-light">
+              Tùy biến linh hoạt cho Lễ Gia Tiên, Tiệc Cưới và Destination Wedding.
+            </p>
+          </div>
 
-        <h1 className="font-serif font-normal text-4xl sm:text-5xl lg:text-6xl leading-[1.12] tracking-tight text-[#1C1917] max-w-4xl mx-auto">
-          Gói Dịch Vụ Cưới{' '}
-          <em className="italic font-light text-[#A68256]">Thiết Kế Riêng</em>
-        </h1>
-
-        <p className="text-sm sm:text-base text-[#57534E] font-light leading-[1.85] max-w-2xl mx-auto">
-          Mỗi ngày trọng đại đều mang một nhịp thở và quy mô khác biệt — từ Lễ Gia Tiên ấm cúng, Tiệc Cưới Nhà Hàng trang trọng đến Destination Wedding nhiều ngày. Khám phá hồ sơ chi tiết từng gói dịch vụ của PlusMoments và tùy biến linh hoạt theo lịch trình riêng của hai bạn.
-        </p>
-
-        {/* 3 Commitments Strip */}
-        <div className="pt-4">
-          <div className="border-y border-[#A68256]/22 py-4 px-2 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-[#57534E]">
-            <div className="flex items-center justify-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#A68256] shrink-0" />
-              <span>Minh bạch ekip &amp; hạng mục bàn giao</span>
-            </div>
-            <div className="flex items-center justify-center gap-2">
-              <Award className="w-4 h-4 text-[#A68256] shrink-0" />
-              <span>Cam kết không phát sinh chi phí ẩn</span>
-            </div>
-            <div className="flex items-center justify-center gap-2">
-              <CalendarClock className="w-4 h-4 text-[#A68256] shrink-0" />
-              <span>Tùy biến linh hoạt Vu Quy • Thành Hôn • Báo Hỷ</span>
-            </div>
+          {/* Subtle section links on right (không chen ngang vào thanh tab lọc) */}
+          <div className="hidden lg:flex items-center gap-5 text-[11px] uppercase tracking-[0.14em] font-medium text-[#78716C] shrink-0 pb-1">
+            {packages.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => scrollToId('bang-so-sanh')}
+                className="hover:text-[#1C1917] transition-colors cursor-pointer"
+              >
+                Bảng so sánh
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => scrollToId('quy-trinh')}
+              className="hover:text-[#1C1917] transition-colors cursor-pointer"
+            >
+              Quy trình
+            </button>
+            {faqs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => scrollToId('faq-cuoi')}
+                className="hover:text-[#1C1917] transition-colors cursor-pointer"
+              >
+                FAQ
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       {/* ================================================================= */}
-      {/* 2. STICKY TIER JUMP BAR (SMOOTH SCROLL NAVIGATION)                */}
+      {/* 2. SINGLE-ROW SMART STICKY TOOLBAR + COLLAPSIBLE FILTER PANEL     */}
+      {/*    (Height ~52px — Mặc định ĐÓNG bộ lọc để lộ ngay thẻ gói đầu!)  */}
       {/* ================================================================= */}
-      <nav
-        aria-label="Điều hướng nhanh trang Gói Dịch Vụ"
-        className="sticky top-16 lg:top-20 z-30 bg-[#FAF7F2]/92 backdrop-blur-md border-y border-[#A68256]/22"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar snap-x px-5 -mx-5 sm:px-6 sm:-mx-6 lg:mx-0 lg:px-0 py-3 text-xs whitespace-nowrap">
-            {/* Section Jumps */}
-            <button
-              type="button"
-              onClick={() => scrollToId('tat-ca-goi')}
-              className="px-3.5 py-1.5 rounded-full bg-[#1C1917] text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-medium cursor-pointer shrink-0"
-            >
-              Tất Cả Gói ({packages.length})
-            </button>
-
-            {/* Quick Tier Pills */}
-            {packages.map((pkg, idx) => {
-              const badge = getDossierBadge(pkg, idx);
-              return (
-                <button
-                  key={pkg.id}
-                  type="button"
-                  onClick={() => scrollToId(pkg.slug)}
-                  className={`px-3.5 py-1.5 rounded-full border text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer shrink-0 ${
-                    badge.type === 'signature'
-                      ? 'bg-[#F7F0E4] border-[#A68256]/60 text-[#8C6D46] hover:bg-[#A68256] hover:text-white'
-                      : 'bg-[#FDFBF7] border-[#A68256]/22 text-[#57534E] hover:border-[#A68256] hover:text-[#1C1917]'
-                  }`}
-                >
-                  {pkg.name}
-                  {badge.type === 'signature' ? '' : ''}
-                </button>
-              );
-            })}
-
-            <span className="h-4 w-px bg-[#A68256]/25 mx-1 shrink-0" aria-hidden="true" />
-
-            <button
-              type="button"
-              onClick={() => scrollToId('bang-so-sanh')}
-              className="px-3.5 py-1.5 rounded-full border border-[#A68256]/30 bg-[#F3EDE4]/80 hover:bg-[#EFE7DB] text-[#1C1917] text-[11px] uppercase tracking-[0.12em] font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <SlidersHorizontal className="w-3 h-3 text-[#A68256]" />
-              <span>Bảng So Sánh Chi Tiết</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => scrollToId('quy-trinh')}
-              className="px-3.5 py-1.5 rounded-full border border-[#A68256]/20 hover:border-[#A68256] text-[#57534E] hover:text-[#1C1917] text-[11px] uppercase tracking-[0.12em] font-medium cursor-pointer shrink-0"
-            >
-              Quy Trình Thực Hiện
-            </button>
-
-            <button
-              type="button"
-              onClick={() => scrollToId('faq-cuoi')}
-              className="px-3.5 py-1.5 rounded-full border border-[#A68256]/20 hover:border-[#A68256] text-[#57534E] hover:text-[#1C1917] text-[11px] uppercase tracking-[0.12em] font-medium cursor-pointer shrink-0"
-            >
-              Câu Hỏi Thường Gặp
-            </button>
-          </div>
-        </div>
-      </nav>
-
-      {/* ================================================================= */}
-      {/* 3. EDITORIAL DOSSIER SHOWCASE (ALTERNATING LARGE CARDS)           */}
-      {/* ================================================================= */}
-      <section
-        id="tat-ca-goi"
-        className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 scroll-mt-36 space-y-10 md:space-y-14"
-      >
-        {/* SEARCH, 6-ATTRIBUTE WEDDING FILTER & SORT TOOLBAR */}
-        {packages.length > 0 && (
-          <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/25 p-4 sm:p-5 shadow-[0_6px_24px_rgba(28,25,23,0.03)] space-y-4">
-            {/* Row 1: Keyword Search + Sort */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-              <div className="md:col-span-8 relative">
-                <Search className="w-4 h-4 text-[#A68256] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm kiếm gói theo tên, quay phim phóng sự, photobook, flycam..."
-                  className="w-full pl-10 pr-9 py-2.5 rounded-full bg-[#FAF7F2] border border-[#A68256]/25 text-sm text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#A68256]"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Xóa từ khóa tìm kiếm"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="md:col-span-4">
-                <select
-                  aria-label="Sắp xếp gói dịch vụ"
-                  value={sortBy}
-                  onChange={(e) =>
-                    setSortBy(
-                      e.target.value as 'POPULAR' | 'PRICE_ASC' | 'PRICE_DESC'
-                    )
-                  }
-                  className="w-full px-4 py-2.5 rounded-full bg-[#FAF7F2] border border-[#A68256]/25 text-xs sm:text-sm text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
-                >
-                  <option value="POPULAR">Sắp xếp: Phổ biến &amp; Đánh giá cao</option>
-                  <option value="PRICE_ASC">Giá: Thấp đến cao</option>
-                  <option value="PRICE_DESC">Giá: Cao đến thấp</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Row 2: 5 Specialized Wedding Filter Dropdowns (Budget, Duration, Crew, Location, Promo/Raw) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-              {/* Attr 2: Budget */}
-              <select
-                aria-label="Lọc theo khoảng ngân sách"
-                value={budgetFilter}
-                onChange={(e) => setBudgetFilter(e.target.value as any)}
-                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+      {packages.length > 0 && (
+        <div className="sticky top-16 z-30 bg-[#FAF7F2]/95 backdrop-blur-xl border-y border-[#A68256]/20">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between gap-3 min-h-[52px] py-2">
+              {/* LEFT: Single-source-of-truth Tier Tabs (KHÔNG trùng lặp Tất cả) */}
+              <nav
+                aria-label="Chọn hạng gói dịch vụ"
+                className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar snap-x min-w-0 py-0.5"
               >
-                <option value="ALL">Ngân sách: Tất cả</option>
-                <option value="UNDER_10">Dưới 10 triệu</option>
-                <option value="10_TO_20">10 – 20 triệu</option>
-                <option value="20_TO_35">20 – 35 triệu</option>
-                <option value="OVER_35">Trên 35 triệu</option>
-              </select>
-
-              {/* Attr 3: Duration */}
-              <select
-                aria-label="Lọc theo thời lượng chụp"
-                value={durationFilter}
-                onChange={(e) => setDurationFilter(e.target.value as any)}
-                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
-              >
-                <option value="ALL">Thời lượng: Tất cả</option>
-                <option value="HALF_DAY">Nửa ngày / 1 buổi</option>
-                <option value="FULL_DAY">1 ngày trọn vẹn</option>
-                <option value="MULTI_DAY">2 ngày (Lễ + Tiệc)</option>
-              </select>
-
-              {/* Attr 4: Crew Size */}
-              <select
-                aria-label="Lọc theo quy mô Ekip"
-                value={crewFilter}
-                onChange={(e) => setCrewFilter(e.target.value as any)}
-                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
-              >
-                <option value="ALL">Quy mô Ekip: Tất cả</option>
-                <option value="SINGLE">1 Máy chụp chính</option>
-                <option value="DUO_CINEMA">2 Máy ảnh + Quay phim</option>
-                <option value="FULL_EKIP">Full Ekip Cinema / Flycam</option>
-              </select>
-
-              {/* Attr 5: Location / Setting */}
-              <select
-                aria-label="Lọc theo địa điểm bối cảnh"
-                value={locationFilter}
-                onChange={(e) => setLocationFilter(e.target.value as any)}
-                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
-              >
-                <option value="ALL">Bối cảnh: Tất cả</option>
-                <option value="STUDIO">Studio nội thành</option>
-                <option value="OUTDOOR_HCM">Ngoại cảnh TP.HCM</option>
-                <option value="FILM_SET">Phim trường / Tiệc cưới</option>
-                <option value="DESTINATION">Ngoại tỉnh / Destination</option>
-              </select>
-
-              {/* Attr 6: Promo / Raw Files */}
-              <select
-                aria-label="Lọc theo ưu đãi và file gốc"
-                value={promoOrRawFilter}
-                onChange={(e) => setPromoOrRawFilter(e.target.value as any)}
-                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF7F2] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
-              >
-                <option value="ALL">Đặc quyền: Tất cả</option>
-                <option value="PROMO_ONLY">Đang có giá ưu đãi</option>
-                <option value="RAW_FILES">Kèm bàn giao file gốc</option>
-              </select>
-            </div>
-
-            {/* Row 3 (Attr 1): Category filter pills + Reset */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#A68256]/15">
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
                 <button
                   type="button"
-                  onClick={() => setCategoryFilter('ALL')}
-                  className={`px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer shrink-0 ${
-                    categoryFilter === 'ALL'
+                  onClick={() => setSelectedTierId('ALL')}
+                  className={`shrink-0 snap-start px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    selectedTierId === 'ALL'
                       ? 'bg-[#1C1917] text-[#FAF7F2]'
-                      : 'bg-[#FAF7F2] border border-[#A68256]/25 text-[#57534E] hover:border-[#A68256]'
+                      : 'bg-[#FDFBF7] border border-[#A68256]/25 text-[#57534E] hover:border-[#A68256] hover:text-[#1C1917]'
                   }`}
                 >
                   Tất Cả ({packages.length})
                 </button>
-                {availableCategories.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`px-3.5 py-1.5 rounded-full text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer shrink-0 ${
-                      categoryFilter === cat
-                        ? 'bg-[#1C1917] text-[#FAF7F2]'
-                        : 'bg-[#FAF7F2] border border-[#A68256]/25 text-[#57534E] hover:border-[#A68256]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
 
-              {hasActiveFilters && (
+                {packages.map((pkg, idx) => {
+                  const badge = getDossierBadge(pkg, idx);
+                  const isSelected = selectedTierId === pkg.id;
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => setSelectedTierId(isSelected ? 'ALL' : pkg.id)}
+                      className={`shrink-0 snap-start px-3.5 py-1.5 rounded-full border text-[11px] uppercase tracking-[0.12em] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                        isSelected
+                          ? 'bg-[#1C1917] border-[#1C1917] text-[#FAF7F2]'
+                          : badge.type === 'signature'
+                            ? 'bg-[#F7F0E4] border-[#A68256]/55 text-[#8C6D46] hover:border-[#A68256] hover:text-[#1C1917]'
+                            : 'bg-[#FDFBF7] border-[#A68256]/25 text-[#57534E] hover:border-[#A68256] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      {pkg.name}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              {/* RIGHT: Compact Search + Collapsible "Bộ lọc" Toggle */}
+              <div className="shrink-0 flex items-center gap-2">
+                {/* Desktop compact search input */}
+                <div className="hidden md:block relative w-44 xl:w-56">
+                  <Search className="w-3.5 h-3.5 text-[#8C8275] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Tìm gói, quay phim..."
+                    aria-label="Tìm kiếm gói dịch vụ"
+                    className="w-full h-9 pl-8 pr-7 rounded-full bg-[#FDFBF7] border border-[#A68256]/25 text-xs text-[#1C1917] placeholder:text-[#8C8275] focus:outline-none focus:border-[#A68256] transition-colors"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Xóa từ khóa tìm kiếm"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Mobile search icon button */}
                 <button
                   type="button"
-                  onClick={resetAllFilters}
-                  className="text-xs text-[#8C6D46] hover:text-[#1C1917] underline underline-offset-4 cursor-pointer shrink-0"
+                  onClick={() => setIsMobileSearchOpen((v) => !v)}
+                  aria-label="Mở ô tìm kiếm"
+                  aria-expanded={isMobileSearchOpen}
+                  className={`md:hidden w-9 h-9 rounded-full border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                    isMobileSearchOpen || searchQuery
+                      ? 'bg-[#1C1917] border-[#1C1917] text-[#FAF7F2]'
+                      : 'bg-[#FDFBF7] border-[#A68256]/30 text-[#1C1917]'
+                  }`}
                 >
-                  Đặt lại bộ lọc
+                  <Search className="w-3.5 h-3.5" />
                 </button>
-              )}
-            </div>
-          </div>
-        )}
 
+                {/* Collapsible Filter Button with active count badge */}
+                <button
+                  type="button"
+                  onClick={() => setIsFilterOpen((v) => !v)}
+                  aria-expanded={isFilterOpen}
+                  aria-controls="packages-advanced-filter-panel"
+                  className={`h-9 px-3.5 rounded-full border text-[11px] uppercase tracking-[0.12em] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    isFilterOpen || activeAdvancedFilterCount > 0
+                      ? 'bg-[#1C1917] border-[#1C1917] text-[#FAF7F2]'
+                      : 'bg-[#FDFBF7] border-[#A68256]/30 text-[#1C1917] hover:border-[#A68256]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Bộ lọc{activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ''}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Mobile expandable search row */}
+            <AnimatePresence initial={false}>
+              {isMobileSearchOpen && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.24, ease: LUXURY_EASE }}
+                  className="md:hidden overflow-hidden"
+                >
+                  <div className="pb-2.5">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#8C8275] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Tìm theo tên gói, phóng sự, photobook, flycam..."
+                        className="w-full h-9 pl-9 pr-8 rounded-full bg-[#FDFBF7] border border-[#A68256]/30 text-xs text-[#1C1917] placeholder:text-[#8C8275] focus:outline-none focus:border-[#A68256]"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="Xóa từ khóa"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* COLLAPSIBLE ADVANCED FILTER DRAWER (Default CLOSED) */}
+            <AnimatePresence initial={false}>
+              {isFilterOpen && (
+                <motion.div
+                  id="packages-advanced-filter-panel"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.28, ease: LUXURY_EASE }}
+                  className="overflow-hidden border-t border-[#A68256]/15"
+                >
+                  <div className="py-4 space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                      <select
+                        aria-label="Lọc theo khoảng ngân sách"
+                        value={budgetFilter}
+                        onChange={(e) => setBudgetFilter(e.target.value as any)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#FDFBF7] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+                      >
+                        <option value="ALL">Ngân sách: Tất cả</option>
+                        <option value="UNDER_10">Dưới 10 triệu</option>
+                        <option value="10_TO_20">10 – 20 triệu</option>
+                        <option value="20_TO_35">20 – 35 triệu</option>
+                        <option value="OVER_35">Trên 35 triệu</option>
+                      </select>
+
+                      <select
+                        aria-label="Lọc theo thời lượng chụp"
+                        value={durationFilter}
+                        onChange={(e) => setDurationFilter(e.target.value as any)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#FDFBF7] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+                      >
+                        <option value="ALL">Thời lượng: Tất cả</option>
+                        <option value="HALF_DAY">Nửa ngày / 1 buổi</option>
+                        <option value="FULL_DAY">1 ngày trọn vẹn</option>
+                        <option value="MULTI_DAY">2 ngày (Lễ + Tiệc)</option>
+                      </select>
+
+                      <select
+                        aria-label="Lọc theo quy mô Ekip"
+                        value={crewFilter}
+                        onChange={(e) => setCrewFilter(e.target.value as any)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#FDFBF7] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+                      >
+                        <option value="ALL">Quy mô Ekip: Tất cả</option>
+                        <option value="SINGLE">1 Máy chụp chính</option>
+                        <option value="DUO_CINEMA">2 Máy ảnh + Quay phim</option>
+                        <option value="FULL_EKIP">Full Ekip Cinema / Flycam</option>
+                      </select>
+
+                      <select
+                        aria-label="Lọc theo bối cảnh"
+                        value={locationFilter}
+                        onChange={(e) => setLocationFilter(e.target.value as any)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#FDFBF7] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+                      >
+                        <option value="ALL">Bối cảnh: Tất cả</option>
+                        <option value="STUDIO">Studio nội thành</option>
+                        <option value="OUTDOOR_HCM">Ngoại cảnh TP.HCM</option>
+                        <option value="FILM_SET">Phim trường / Tiệc cưới</option>
+                        <option value="DESTINATION">Ngoại tỉnh / Destination</option>
+                      </select>
+
+                      <select
+                        aria-label="Lọc theo đặc quyền"
+                        value={promoOrRawFilter}
+                        onChange={(e) => setPromoOrRawFilter(e.target.value as any)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#FDFBF7] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+                      >
+                        <option value="ALL">Đặc quyền: Tất cả</option>
+                        <option value="PROMO_ONLY">Đang có giá ưu đãi</option>
+                        <option value="RAW_FILES">Kèm bàn giao file gốc</option>
+                      </select>
+
+                      <select
+                        aria-label="Sắp xếp gói dịch vụ"
+                        value={sortBy}
+                        onChange={(e) =>
+                          setSortBy(e.target.value as 'POPULAR' | 'PRICE_ASC' | 'PRICE_DESC')
+                        }
+                        className="w-full px-3 py-2 rounded-xl bg-[#FDFBF7] border border-[#A68256]/25 text-xs text-[#1C1917] focus:outline-none focus:border-[#A68256] cursor-pointer"
+                      >
+                        <option value="POPULAR">Sắp xếp: Phổ biến</option>
+                        <option value="PRICE_ASC">Giá: Thấp → Cao</option>
+                        <option value="PRICE_DESC">Giá: Cao → Thấp</option>
+                      </select>
+                    </div>
+
+                    {/* Optional category filter (only if > 1 categories exist) + Quick summary & reset */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {availableCategories.length > 1 && (
+                          <>
+                            <span className="text-[11px] uppercase tracking-[0.14em] text-[#8C8275] font-medium">
+                              Danh mục:
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setCategoryFilter('ALL')}
+                              className={`px-2.5 py-1 rounded-full text-[11px] transition-colors cursor-pointer ${
+                                categoryFilter === 'ALL'
+                                  ? 'bg-[#1C1917] text-[#FAF7F2]'
+                                  : 'bg-[#FDFBF7] border border-[#A68256]/25 text-[#57534E]'
+                              }`}
+                            >
+                              Mọi danh mục
+                            </button>
+                            {availableCategories.map((cat) => (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => setCategoryFilter(cat)}
+                                className={`px-2.5 py-1 rounded-full text-[11px] transition-colors cursor-pointer ${
+                                  categoryFilter === cat
+                                    ? 'bg-[#1C1917] text-[#FAF7F2]'
+                                    : 'bg-[#FDFBF7] border border-[#A68256]/25 text-[#57534E]'
+                                }`}
+                              >
+                                {cat}
+                              </button>
+                            ))}
+                          </>
+                        )}
+                        <span className="text-[#57534E]">
+                          Hiển thị <strong className="text-[#1C1917]">{filteredPackages.length}</strong> / {packages.length} gói
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        {/* Mobile section shortcuts inside panel */}
+                        <div className="flex lg:hidden items-center gap-3 text-[11px] text-[#8C6D46]">
+                          {packages.length >= 2 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsFilterOpen(false);
+                                scrollToId('bang-so-sanh');
+                              }}
+                              className="underline underline-offset-2 cursor-pointer"
+                            >
+                              So sánh
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsFilterOpen(false);
+                              scrollToId('quy-trinh');
+                            }}
+                            className="underline underline-offset-2 cursor-pointer"
+                          >
+                            Quy trình
+                          </button>
+                          {faqs.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsFilterOpen(false);
+                                scrollToId('faq-cuoi');
+                              }}
+                              className="underline underline-offset-2 cursor-pointer"
+                            >
+                              FAQ
+                            </button>
+                          )}
+                        </div>
+
+                        {hasAnyActiveFilter && (
+                          <button
+                            type="button"
+                            onClick={resetAllFilters}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[#8C6D46] hover:text-[#1C1917] underline underline-offset-4 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Xóa bộ lọc</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* 3. EDITORIAL DOSSIER SHOWCASE — APPEARS IMMEDIATELY ABOVE THE FOLD */}
+      {/* ================================================================= */}
+      <section
+        id="tat-ca-goi"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 pb-16 md:pb-20 scroll-mt-32 space-y-8 md:space-y-12"
+      >
         {packages.length === 0 ? (
           <div className="p-16 rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/30 text-center space-y-3">
             <Award className="w-7 h-7 text-[#A68256]/60 mx-auto" />
@@ -609,104 +869,25 @@ export function BespokePricingAtelier({
               Các gói dịch vụ đang được cập nhật.
             </p>
           </div>
+        ) : filteredPackages.length === 0 ? (
+          <div className="p-12 rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/35 text-center space-y-3">
+            <Search className="w-6 h-6 text-[#A68256] mx-auto" />
+            <p className="font-serif text-xl text-[#1C1917]">
+              Không tìm thấy gói dịch vụ phù hợp với tiêu chí lọc.
+            </p>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="px-5 py-2 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs uppercase tracking-[0.14em] cursor-pointer"
+            >
+              Hiển Thị Tất Cả Gói
+            </button>
+          </div>
         ) : (
-          (() => {
-            const q = searchQuery.trim().toLowerCase();
-            const filtered = packages
-              .filter((pkg) => {
-                const deliverablesText = (packageDeliverablesMap.get(pkg.id) || [])
-                  .join(' ')
-                  .toLowerCase();
-                const haystack = `${pkg.name} ${pkg.subtitle || ''} ${pkg.category || ''} ${deliverablesText}`.toLowerCase();
-
-                // 1. Category
-                if (categoryFilter !== 'ALL' && pkg.category !== categoryFilter) {
-                  return false;
-                }
-                // 2. Budget
-                if (budgetFilter === 'UNDER_10' && pkg.price >= 10000000) return false;
-                if (budgetFilter === '10_TO_20' && (pkg.price < 10000000 || pkg.price > 20000000)) return false;
-                if (budgetFilter === '20_TO_35' && (pkg.price < 20000000 || pkg.price > 35000000)) return false;
-                if (budgetFilter === 'OVER_35' && pkg.price <= 35000000) return false;
-
-                // 3. Duration
-                if (durationFilter === 'HALF_DAY' && !/1 buổi|nửa ngày|4 tiếng|gia tiên|classic|basic/.test(haystack)) {
-                  return false;
-                }
-                if (durationFilter === 'FULL_DAY' && !/trọn ngày|1 ngày|tiệc|deluxe|luxury|premium/.test(haystack)) {
-                  return false;
-                }
-                if (durationFilter === 'MULTI_DAY' && !/2 ngày|lễ.*tiệc|destination|luxury|premium/.test(haystack)) {
-                  return false;
-                }
-
-                // 4. Crew Size
-                if (crewFilter === 'SINGLE' && !/1 máy|classic|basic/.test(haystack)) {
-                  return false;
-                }
-                if (crewFilter === 'DUO_CINEMA' && !/2 máy|quay phim|phóng sự|deluxe|luxury/.test(haystack)) {
-                  return false;
-                }
-                if (crewFilter === 'FULL_EKIP' && !/flycam|cinema|3 máy|full ekip|luxury|premium/.test(haystack)) {
-                  return false;
-                }
-
-                // 5. Location
-                if (locationFilter === 'STUDIO' && !/studio|nội thành|classic|basic/.test(haystack)) {
-                  return false;
-                }
-                if (locationFilter === 'OUTDOOR_HCM' && !/ngoại cảnh|sài gòn|tp\.hcm|deluxe|luxury/.test(haystack)) {
-                  return false;
-                }
-                if (locationFilter === 'FILM_SET' && !/phim trường|tiệc|sảnh|gia tiên|deluxe|luxury/.test(haystack)) {
-                  return false;
-                }
-                if (locationFilter === 'DESTINATION' && !/đà lạt|phú quốc|ngoại tỉnh|destination|premium|luxury/.test(haystack)) {
-                  return false;
-                }
-
-                // 6. Promo / Raw Files
-                if (
-                  promoOrRawFilter === 'PROMO_ONLY' &&
-                  !(pkg.originalPrice && pkg.originalPrice > pkg.price)
-                ) {
-                  return false;
-                }
-                if (promoOrRawFilter === 'RAW_FILES' && !/file gốc|toàn bộ ảnh|raw/.test(haystack)) {
-                  return false;
-                }
-
-                // Keyword Search
-                if (q && !haystack.includes(q)) return false;
-                return true;
-              })
-              .sort((a, b) => {
-                if (sortBy === 'PRICE_ASC') return (a.price || 0) - (b.price || 0);
-                if (sortBy === 'PRICE_DESC') return (b.price || 0) - (a.price || 0);
-                return 0;
-              });
-
-            if (filtered.length === 0) {
-              return (
-                <div className="p-12 rounded-2xl bg-[#FDFBF7] border border-dashed border-[#A68256]/35 text-center space-y-3">
-                  <Search className="w-6 h-6 text-[#A68256] mx-auto" />
-                  <p className="font-serif text-xl text-[#1C1917]">
-                    Không tìm thấy gói dịch vụ phù hợp với tiêu chí lọc.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={resetAllFilters}
-                    className="px-5 py-2 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs uppercase tracking-[0.14em] cursor-pointer"
-                  >
-                    Hiển Thị Tất Cả Gói
-                  </button>
-                </div>
-              );
-            }
-
-            return filtered.map((pkg, idx) => {
-            const isReversed = idx % 2 === 1;
-            const prevPkg = idx > 0 ? packages[idx - 1] : null;
+          filteredPackages.map((pkg, visibleIdx) => {
+            const origIdx = packageOriginalIndexMap.get(pkg.id) ?? visibleIdx;
+            const isReversed = visibleIdx % 2 === 1;
+            const prevPkg = origIdx > 0 ? packages[origIdx - 1] : null;
             const prevNormSet = new Set(
               (prevPkg ? packageDeliverablesMap.get(prevPkg.id) || [] : []).map(normalizeText)
             );
@@ -718,10 +899,10 @@ export function BespokePricingAtelier({
               (grouped.perks.length > 0 ? 1 : 0);
             const useGroupedLayout = nonEmptyGroupCount >= 2 && allItems.length >= 4;
 
-            const badge = getDossierBadge(pkg, idx);
+            const badge = getDossierBadge(pkg, origIdx);
             const isSignature = badge.type === 'signature';
-            const tierCode = `TIER 0${idx + 1}`;
-            const idealAudience = getIdealAudienceText(pkg, idx);
+            const tierCode = `TIER 0${origIdx + 1}`;
+            const idealAudience = getIdealAudienceText(pkg, origIdx);
 
             const renderBulletItem = (item: string, key: string) => {
               const isNew = Boolean(prevPkg) && !prevNormSet.has(normalizeText(item));
@@ -729,10 +910,8 @@ export function BespokePricingAtelier({
                 <li key={key} className="flex items-start gap-2.5 text-[13px] sm:text-sm leading-relaxed">
                   <span
                     aria-hidden="true"
-                    className="text-[#A68256] text-[10px] mt-1.5 shrink-0 select-none"
-                  >
-                    PM
-                  </span>
+                    className="w-1.5 h-1.5 rounded-full bg-[#A68256] mt-2 shrink-0"
+                  />
                   <span
                     className={
                       isNew
@@ -742,7 +921,7 @@ export function BespokePricingAtelier({
                   >
                     {item}
                     {isNew && (
-                      <span className="ml-2 inline-flex items-center px-1.5 py-0.2 rounded-full bg-[#EFE7DB] border border-[#A68256]/40 text-[9px] uppercase tracking-wider font-semibold text-[#8C6D46] align-middle">
+                      <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#EFE7DB] border border-[#A68256]/40 text-[9px] uppercase tracking-wider font-semibold text-[#8C6D46] align-middle">
                         Nâng cấp
                       </span>
                     )}
@@ -755,18 +934,18 @@ export function BespokePricingAtelier({
               <motion.article
                 key={pkg.id}
                 id={pkg.slug}
-                initial={{ opacity: 0, y: 28 }}
+                initial={visibleIdx === 0 ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={LUXURY_VIEWPORT}
-                transition={{ duration: 0.75, ease: LUXURY_EASE }}
-                className={`scroll-mt-36 rounded-2xl overflow-hidden border transition-colors ${
+                transition={{ duration: 0.65, ease: LUXURY_EASE }}
+                className={`scroll-mt-32 rounded-2xl overflow-hidden border transition-colors ${
                   isSignature
                     ? 'bg-[#F7F0E4] border-[#A68256] ring-1 ring-[#A68256]/30 shadow-[0_16px_44px_rgba(166,130,86,0.12)]'
                     : 'bg-[#FDFBF7] border-[#A68256]/25 shadow-[0_10px_32px_rgba(28,25,23,0.03)]'
                 }`}
               >
                 <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                  {/* ARTISTIC PORTRAIT COLUMN (aspect-[4/5], object-[50%_18%]) */}
+                  {/* ARTISTIC PORTRAIT COLUMN */}
                   {(() => {
                     const galleryImages = packageGalleryMap.get(pkg.id) || [];
                     const canOpenLightbox = galleryImages.length > 0;
@@ -781,7 +960,7 @@ export function BespokePricingAtelier({
 
                     return (
                       <div
-                        className={`lg:col-span-5 relative aspect-[4/5] lg:aspect-auto lg:min-h-[480px] overflow-hidden bg-[#1E1C1A] group ${
+                        className={`lg:col-span-5 relative aspect-[4/5] lg:aspect-auto lg:min-h-[420px] overflow-hidden bg-[#1E1C1A] group ${
                           isReversed ? 'lg:order-2' : 'lg:order-1'
                         }`}
                       >
@@ -789,10 +968,10 @@ export function BespokePricingAtelier({
                           <ProgressiveImage
                             src={pkg.coverImage}
                             alt={`Gói dịch vụ cưới ${pkg.name} — PlusMoments`}
-                            priority={idx === 0}
+                            priority={visibleIdx === 0}
                             aspectRatio="4/5"
                             objectPosition="object-[50%_18%]"
-                            sizes="(max-width: 1024px) 96vw, 480px"
+                            sizes="(max-width: 1024px) 96vw, 520px"
                             onClick={canOpenLightbox ? openPkgLightbox : undefined}
                             className={`w-full h-full ${canOpenLightbox ? 'cursor-zoom-in' : ''}`}
                             imageClassName="w-full h-full object-cover object-[50%_18%] group-hover:scale-[1.03] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -827,7 +1006,9 @@ export function BespokePricingAtelier({
                         )}
 
                         {/* Fullscreen Gallery & Cinema Film Trigger Pills Bottom-Right */}
-                        {(canOpenLightbox || (Array.isArray(pkg.videoLinks) && pkg.videoLinks.some((v) => v?.driveUrl?.trim()))) && (
+                        {(canOpenLightbox ||
+                          (Array.isArray(pkg.videoLinks) &&
+                            pkg.videoLinks.some((v) => v?.driveUrl?.trim()))) && (
                           <div className="absolute bottom-4 right-4 left-4 z-20 flex flex-wrap items-center justify-end gap-2 pointer-events-none">
                             {Array.isArray(pkg.videoLinks) &&
                               pkg.videoLinks.find((v) => v?.driveUrl?.trim()) && (
@@ -876,15 +1057,15 @@ export function BespokePricingAtelier({
 
                   {/* EDITORIAL DOSSIER CONTENT COLUMN */}
                   <div
-                    className={`lg:col-span-7 p-7 sm:p-10 lg:p-12 flex flex-col justify-between space-y-6 ${
+                    className={`lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between space-y-5 ${
                       isReversed ? 'lg:order-1' : 'lg:order-2'
                     }`}
                   >
-                    <div className="space-y-5">
+                    <div className="space-y-4">
                       {/* Tier Label & Display Title */}
-                      <div className="space-y-2 pb-5 border-b border-[#A68256]/22">
+                      <div className="space-y-2 pb-4 border-b border-[#A68256]/20">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
+                          <span className="text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
                             {tierCode} • BESPOKE COLLECTION
                           </span>
                           {isSignature && (
@@ -930,7 +1111,7 @@ export function BespokePricingAtelier({
 
                       {/* Progressive Value Inheritance Lead-In (Tier 02+) */}
                       {prevPkg && (
-                        <div className="px-4 py-2.5 rounded-xl bg-[#EFE7DB]/85 border border-[#A68256]/28 text-xs sm:text-[13px] text-[#8C6D46] font-medium">
+                        <div className="px-4 py-2 rounded-xl bg-[#EFE7DB]/85 border border-[#A68256]/25 text-xs sm:text-[13px] text-[#8C6D46] font-medium">
                           Kế thừa trọn vẹn gói{' '}
                           <strong className="font-semibold text-[#1C1917]">
                             {prevPkg.name}
@@ -940,11 +1121,11 @@ export function BespokePricingAtelier({
                       )}
 
                       {/* Grouped or Structured Real Deliverables */}
-                      {allItems.length > 0 && (
-                        useGroupedLayout ? (
-                          <div className="space-y-5">
+                      {allItems.length > 0 &&
+                        (useGroupedLayout ? (
+                          <div className="space-y-4">
                             {grouped.ekip.length > 0 && (
-                              <div className="space-y-2">
+                              <div className="space-y-1.5">
                                 <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] font-semibold text-[#1C1917]">
                                   <Camera className="w-3.5 h-3.5 text-[#A68256]" />
                                   <span>Nhân Sự &amp; Thiết Bị Ekip</span>
@@ -958,7 +1139,7 @@ export function BespokePricingAtelier({
                             )}
 
                             {grouped.deliverables.length > 0 && (
-                              <div className="space-y-2">
+                              <div className="space-y-1.5">
                                 <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] font-semibold text-[#1C1917]">
                                   <BookOpen className="w-3.5 h-3.5 text-[#A68256]" />
                                   <span>Sản Phẩm Bàn Giao</span>
@@ -972,7 +1153,7 @@ export function BespokePricingAtelier({
                             )}
 
                             {grouped.perks.length > 0 && (
-                              <div className="space-y-2">
+                              <div className="space-y-1.5">
                                 <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] font-semibold text-[#1C1917]">
                                   <Aperture className="w-3.5 h-3.5 text-[#A68256]" />
                                   <span>Đặc Quyền Hậu Kỳ &amp; Trải Nghiệm</span>
@@ -986,22 +1167,21 @@ export function BespokePricingAtelier({
                             )}
                           </div>
                         ) : (
-                          <ul className="space-y-2.5">
+                          <ul className="space-y-2">
                             {allItems.map((item, i) =>
                               renderBulletItem(item, `item-${i}`)
                             )}
                           </ul>
-                        )
-                      )}
+                        ))}
                     </div>
 
                     {/* Bespoke CTAs + Cart Booking Bag + Detail & Reviews Link */}
-                    <div className="pt-6 border-t border-[#A68256]/20 space-y-3">
+                    <div className="pt-5 border-t border-[#A68256]/20 space-y-3">
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                         <button
                           type="button"
                           onClick={() => handleAddToCart(pkg)}
-                          className={`luxury-cta-shimmer flex-1 py-3.5 px-6 rounded-full text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                          className={`luxury-cta-shimmer flex-1 py-3 px-6 rounded-full text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                             isSignature
                               ? 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2]'
                               : 'bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2]'
@@ -1028,68 +1208,67 @@ export function BespokePricingAtelier({
                         <button
                           type="button"
                           onClick={() => setConsultPackageName(pkg.name)}
-                          className="py-3.5 px-6 rounded-full bg-[#FAF7F2] hover:bg-[#EFE7DB] border border-[#A68256]/45 text-[#1C1917] text-xs uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
+                          className="py-3 px-6 rounded-full bg-[#FAF7F2] hover:bg-[#EFE7DB] border border-[#A68256]/45 text-[#1C1917] text-xs uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
                         >
                           <MessageCircle className="w-3.5 h-3.5 text-[#A68256]" />
                           <span>Tư Vấn Concept</span>
                         </button>
                       </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                          <Link
-                            href={`/bang-gia/${pkg.slug}`}
-                            className="inline-flex items-center gap-1.5 text-[#8C6D46] hover:text-[#1C1917] font-medium transition-colors"
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                        <Link
+                          href={`/bang-gia/${pkg.slug}`}
+                          className="inline-flex items-center gap-1.5 text-[#8C6D46] hover:text-[#1C1917] font-medium transition-colors"
+                        >
+                          <Star className="w-3.5 h-3.5 text-[#A68256]" />
+                          <span>Xem Chi Tiết Gói &amp; Đánh Giá Khách Hàng</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </Link>
+
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleWishlist({
+                                id: pkg.id,
+                                type: 'PACKAGE',
+                                slug: pkg.slug,
+                                name: pkg.name,
+                                category: pkg.category,
+                                price: pkg.price,
+                                originalPrice: pkg.originalPrice,
+                                coverImage: pkg.coverImage,
+                                href: `/bang-gia/${pkg.slug}`,
+                              })
+                            }
+                            className={`inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                              isWishlisted(pkg.id)
+                                ? 'text-rose-600 font-medium'
+                                : 'text-[#57534E] hover:text-rose-600'
+                            }`}
                           >
-                            <Star className="w-3.5 h-3.5 text-[#A68256]" />
-                            <span>Xem Chi Tiết Gói &amp; Đánh Giá Khách Hàng</span>
-                            <ArrowRight className="w-3 h-3" />
-                          </Link>
-
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                toggleWishlist({
-                                  id: pkg.id,
-                                  type: 'PACKAGE',
-                                  slug: pkg.slug,
-                                  name: pkg.name,
-                                  category: pkg.category,
-                                  price: pkg.price,
-                                  originalPrice: pkg.originalPrice,
-                                  coverImage: pkg.coverImage,
-                                  href: `/bang-gia/${pkg.slug}`,
-                                })
-                              }
-                              className={`inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                                isWishlisted(pkg.id)
-                                  ? 'text-rose-600 font-medium'
-                                  : 'text-[#57534E] hover:text-rose-600'
+                            <Heart
+                              className={`w-3.5 h-3.5 ${
+                                isWishlisted(pkg.id) ? 'fill-current' : ''
                               }`}
-                            >
-                              <Heart
-                                className={`w-3.5 h-3.5 ${
-                                  isWishlisted(pkg.id) ? 'fill-current' : ''
-                                }`}
-                              />
-                              <span>{isWishlisted(pkg.id) ? 'Đã Lưu' : 'Lưu Yêu Thích'}</span>
-                            </button>
+                            />
+                            <span>{isWishlisted(pkg.id) ? 'Đã Lưu' : 'Lưu Yêu Thích'}</span>
+                          </button>
 
-                            <Link
-                              href="/checkout"
-                              className="text-[#57534E] hover:text-[#1C1917] underline underline-offset-4 transition-colors"
-                            >
-                              Đi tới Giỏ Dịch Vụ →
-                            </Link>
-                          </div>
+                          <Link
+                            href="/checkout"
+                            className="text-[#57534E] hover:text-[#1C1917] underline underline-offset-4 transition-colors"
+                          >
+                            Đi tới Giỏ Dịch Vụ →
+                          </Link>
                         </div>
+                      </div>
                     </div>
                   </div>
                 </div>
               </motion.article>
             );
-          });
-          })()
+          })
         )}
       </section>
 
@@ -1099,7 +1278,7 @@ export function BespokePricingAtelier({
       {packages.length >= 2 && (
         <section
           id="bang-so-sanh"
-          className="bg-[#EFE7DB]/65 border-y border-[#A68256]/22 py-16 md:py-24 scroll-mt-36"
+          className="bg-[#EFE7DB]/65 border-y border-[#A68256]/20 py-16 md:py-24 scroll-mt-32"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-3">
@@ -1125,11 +1304,11 @@ export function BespokePricingAtelier({
       )}
 
       {/* ================================================================= */}
-      {/* 5. 4-STEP BESPOKE WORKFLOW (WARM SAND #F3EDE4)                    */}
+      {/* 5. 4-STEP BESPOKE WORKFLOW + TRANSPARENCY COMMITMENTS             */}
       {/* ================================================================= */}
       <section
         id="quy-trinh"
-        className="bg-[#F3EDE4]/80 border-b border-[#A68256]/20 py-16 md:py-24 scroll-mt-36"
+        className="bg-[#F3EDE4]/80 border-b border-[#A68256]/20 py-16 md:py-24 scroll-mt-32"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="text-center max-w-2xl mx-auto space-y-3">
@@ -1155,7 +1334,7 @@ export function BespokePricingAtelier({
                   delay: idx * 0.08,
                   ease: LUXURY_EASE,
                 }}
-                className="p-7 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/22 flex flex-col justify-between space-y-4"
+                className="p-7 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/20 flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-3">
                   <span className="font-serif text-3xl text-[#A68256]/80 font-light block">
@@ -1172,6 +1351,22 @@ export function BespokePricingAtelier({
               </motion.div>
             ))}
           </div>
+
+          {/* 3 Transparency Commitments relocated cleanly below cards / beside workflow */}
+          <div className="border-y border-[#A68256]/20 py-5 px-2 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs sm:text-[13px] text-[#57534E]">
+            <div className="flex items-center justify-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#A68256] shrink-0" />
+              <span>Minh bạch ekip &amp; hạng mục bàn giao</span>
+            </div>
+            <div className="flex items-center justify-center gap-2">
+              <Award className="w-4 h-4 text-[#A68256] shrink-0" />
+              <span>Cam kết không phát sinh chi phí ẩn</span>
+            </div>
+            <div className="flex items-center justify-center gap-2">
+              <CalendarClock className="w-4 h-4 text-[#A68256] shrink-0" />
+              <span>Tùy biến linh hoạt Vu Quy • Thành Hôn • Báo Hỷ</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1181,7 +1376,7 @@ export function BespokePricingAtelier({
       {faqs.length > 0 && (
         <section
           id="faq-cuoi"
-          className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 scroll-mt-36 space-y-10"
+          className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 scroll-mt-32 space-y-10"
         >
           <div className="text-center space-y-3">
             <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] font-medium text-[#A68256]">
@@ -1200,7 +1395,7 @@ export function BespokePricingAtelier({
               return (
                 <div
                   key={idx}
-                  className="rounded-xl bg-[#FDFBF7] border border-[#A68256]/22 overflow-hidden"
+                  className="rounded-xl bg-[#FDFBF7] border border-[#A68256]/20 overflow-hidden"
                 >
                   <button
                     type="button"
@@ -1229,7 +1424,7 @@ export function BespokePricingAtelier({
                         transition={{ duration: 0.35, ease: LUXURY_EASE }}
                         className="overflow-hidden"
                       >
-                        <div className="px-6 pb-5 pt-1 text-xs sm:text-sm text-[#57534E] font-light leading-[1.85] border-t border-[#A68256]/12">
+                        <div className="px-6 pb-5 pt-1 text-xs sm:text-sm text-[#57534E] font-light leading-[1.85] border-t border-[#A68256]/15">
                           {faq.answer}
                         </div>
                       </motion.div>
@@ -1247,7 +1442,7 @@ export function BespokePricingAtelier({
       {/* ================================================================= */}
       <section
         id="tu-van-goi"
-        className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 scroll-mt-36"
+        className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 scroll-mt-32"
       >
         <div className="rounded-2xl bg-[#FDFBF7] border border-[#A68256]/30 p-8 sm:p-12 shadow-[0_14px_45px_rgba(28,25,23,0.04)] space-y-6">
           <div className="text-center space-y-3">
