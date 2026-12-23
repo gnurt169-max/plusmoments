@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Copy,
   CreditCard,
   ExternalLink,
@@ -65,6 +66,17 @@ function formatShortDdMm(dateKey: string): string {
   const parts = dateKey.split('-');
   if (parts.length !== 3) return dateKey;
   return `${parts[2]}/${parts[1]}`;
+}
+
+function formatVietnamTimeHhMm(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(parsed);
 }
 
 function countInclusiveDays(startDate: string, endDate: string): number | null {
@@ -1139,6 +1151,23 @@ export default function AdminWeddingCalendarPage() {
                       {' · '}Leads: {selectedDay.leadCount}
                     </span>
                   </div>
+
+                  {/* ACTIVE 15-MIN VIETQR SOFT-HOLD STATUS */}
+                  {(selectedDay.activeHoldCount ?? 0) > 0 && (
+                    <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
+                      <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+                      <span>
+                        Đang giữ chỗ VietQR (15 phút):{' '}
+                        <strong>{selectedDay.activeHoldCount} suất</strong>
+                        {selectedDay.holdExpiresAt
+                          ? ` — hết hạn lúc ${formatVietnamTimeHhMm(selectedDay.holdExpiresAt)}`
+                          : ''}
+                        {(selectedDay.pendingCount ?? 0) > (selectedDay.activeHoldCount ?? 0)
+                          ? ` • ${(selectedDay.pendingCount ?? 0) - (selectedDay.activeHoldCount ?? 0)} đơn PENDING đã quá hạn giữ chỗ`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
 
                   {/* DEMAND SCORE BREAKDOWN */}
                   {typeof selectedDay.demandScore === 'number' && (

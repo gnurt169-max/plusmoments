@@ -172,6 +172,8 @@ export async function GET(request: NextRequest) {
       includeAdminDetails: false,
     });
 
+    const hasActiveHolds = data.days.some((d) => (d.activeHoldCount ?? 0) > 0);
+
     return NextResponse.json(
       {
         success: true,
@@ -179,7 +181,7 @@ export async function GET(request: NextRequest) {
       },
       {
         headers: {
-          'Cache-Control': PUBLIC_MONTH_CACHE_HEADER,
+          'Cache-Control': hasActiveHolds ? 'no-store' : PUBLIC_MONTH_CACHE_HEADER,
         },
       }
     );

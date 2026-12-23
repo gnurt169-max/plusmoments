@@ -5,6 +5,9 @@
 
 export type DemandLevel = 'HIGH' | 'MEDIUM' | 'LOW' | 'FULL';
 
+export const PENDING_HOLD_TTL_MINUTES = 15;
+export const PENDING_HOLD_TTL_MS = PENDING_HOLD_TTL_MINUTES * 60 * 1000;
+
 export const CONFIRMED_ORDER_STATUSES = new Set<string>([
   'PAID',
   'IN_PROGRESS',
@@ -58,7 +61,10 @@ export interface CalendarBookingRef {
   orderCode?: string | null;
   amount?: number | null;
   notes?: string | null;
+  createdAt?: string | null;
 }
+
+export type WeddingCalendarBookingRef = CalendarBookingRef;
 
 export interface DemandScoreReason {
   label: string;
@@ -92,8 +98,11 @@ export interface WeddingCalendarDay {
   maxSlots: number;
   bookedCount: number;
   pendingCount?: number;
+  activeHoldCount?: number;
   leadCount: number;
   remainingSlots: number;
+  availableSlots?: number;
+  holdExpiresAt?: string | null;
   advice: string;
   conceptSuggestion: string;
   adminNote?: string | null;
@@ -730,6 +739,8 @@ function getDayAdvice(params: {
   bookedCount: number;
   maxSlots: number;
   remainingSlots: number;
+  availableSlots: number;
+  activeHoldCount: number;
   holidayLabel: string | null;
   isHoangDao: boolean;
   isWeekend: boolean;
@@ -745,6 +756,8 @@ function getDayAdvice(params: {
     bookedCount,
     maxSlots,
     remainingSlots,
+    availableSlots,
+    activeHoldCount,
     holidayLabel,
     isHoangDao,
     isWeekend,
@@ -770,6 +783,9 @@ function getDayAdvice(params: {
   }
   if (isTetBreak) {
     return 'Dịp nghỉ Tết Nguyên Đán (Mùng 1–3) — Studio tạm nghỉ lễ đầu năm, vui lòng chọn ngày từ Mùng 4 trở đi hoặc liên hệ Concierge để đặt lịch chụp Du xuân / Pre-wedding.';
+  }
+  if (maxSlots > 0 && remainingSlots > 0 && availableSlots === 0 && activeHoldCount > 0) {
+    return `Suất ekip cuối của ngày này đang được tạm giữ ${PENDING_HOLD_TTL_MINUTES} phút chờ thanh toán VietQR và sẽ tự động mở lại nếu giao dịch không hoàn tất. Hai bạn có thể chờ hết giờ giữ chỗ hoặc chọn ngày gợi ý liền kề.`;
   }
   if (level === 'HIGH') {
     if (remainingSlots <= 0) {
@@ -836,14 +852,26 @@ export function normalizeDemandLevel(raw?: string | null): DemandLevel | null {
   return null;
 }
 
-export function buildWeddingCalendarMonth(params: {
-  year: number;
-  month: number; // 1-12
-  overrides?: CalendarDayOverrideInput[];
-  bookingsByDate?: Record<string, CalendarBookingRef[]>;
-  includeAdminDetails?: boolean;
-}): WeddingCalendarMonthSummary {
-  const { year, month, overrides = [], bookingsByDate = {}, includeAdminDetails = false } = params;
+export function buildWeddingCalendarMonth(
+  params: {
+    year: number;
+    month: number; // 1-12
+    overrides?: CalendarDayOverrideInput[];
+    bookingsByDate?: Record<string, CalendarBookingRef[]>;
+    includeAdminDetails?: boolean;
+    now?: Date;
+  },
+  options?: { now?: Date }
+): WeddingCalendarMonthSummary {
+  const {
+    year,
+    month,
+    overrides = [],
+    bookingsByDate = {},
+    includeAdminDetails = false,
+  } = params;
+  const nowDate = options?.now ?? params.now ?? new Date();
+  const nowMs = nowDate.getTime();
   const today = getTodayVietnamParts();
   const daysInMonth = new Date(year, month, 0).getDate();
 
@@ -956,6 +984,36 @@ export function buildWeddingCalendarMonth(params: {
 
     const isPast = dateKey < today.dateKey;
     const remainingSlots = Math.max(0, maxSlots - bookedCount);
+
+    // 15-minute Soft-Hold calculation for active PENDING VietQR orders (deduped by ref.id)
+    const seenActiveHoldIds = new Set<string>();
+    let earliestHoldExpiryMs: number | null = null;
+    for (const ref of dayRefs) {
+      if (
+        ref.type !== 'ORDER' ||
+        ref.status?.trim().toUpperCase() !== 'PENDING' ||
+        !ref.createdAt
+      ) {
+        continue;
+      }
+      if (seenActiveHoldIds.has(ref.id)) continue;
+      const createdMs = Date.parse(ref.createdAt);
+      if (!Number.isFinite(createdMs)) continue;
+      const expiresMs = createdMs + PENDING_HOLD_TTL_MS;
+      if (expiresMs > nowMs) {
+        seenActiveHoldIds.add(ref.id);
+        if (earliestHoldExpiryMs === null || expiresMs < earliestHoldExpiryMs) {
+          earliestHoldExpiryMs = expiresMs;
+        }
+      }
+    }
+    const activeHoldCount = seenActiveHoldIds.size;
+    const holdExpiresAt =
+      earliestHoldExpiryMs !== null
+        ? new Date(earliestHoldExpiryMs).toISOString()
+        : null;
+    const availableSlots = Math.max(0, maxSlots - bookedCount - activeHoldCount);
+
     const isManuallyOverridden = Boolean(override);
 
     const customLabel = sanitizeLabelText(override?.customLabel);
@@ -1035,13 +1093,18 @@ export function buildWeddingCalendarMonth(params: {
       maxSlots,
       bookedCount,
       pendingCount,
+      activeHoldCount,
       leadCount,
       remainingSlots,
+      availableSlots,
+      holdExpiresAt,
       advice: getDayAdvice({
         level: demandLevel,
         bookedCount,
         maxSlots,
         remainingSlots,
+        availableSlots,
+        activeHoldCount,
         holidayLabel: customLabel || luckyDouble || holidayLabel,
         isHoangDao: lunar.isHoangDao,
         isWeekend,

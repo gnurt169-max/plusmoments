@@ -14,6 +14,10 @@ import {
   generateUniquePaymentCode,
   getPaymentGatewayConfig,
 } from '@/lib/payments/config';
+import {
+  WeddingSlotConflictError,
+  assertWeddingDateSlotAvailable,
+} from '@/lib/wedding-calendar-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -242,6 +246,10 @@ export async function POST(request: Request) {
           : paymentMethod;
 
     const order = await prisma.$transaction(async (tx) => {
+      if (weddingDate) {
+        await assertWeddingDateSlotAvailable(tx, weddingDate);
+      }
+
       if (appliedVoucherId) {
         await tx.voucher.update({
           where: { id: appliedVoucherId },
@@ -335,6 +343,17 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (error: any) {
+    if (error instanceof WeddingSlotConflictError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: error.message,
+          code: error.code,
+          holdExpiresAt: error.holdExpiresAt,
+        },
+        { status: 409 }
+      );
+    }
     console.error('[POST /api/checkout ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Không thể khởi tạo đơn đặt dịch vụ lúc này.' },

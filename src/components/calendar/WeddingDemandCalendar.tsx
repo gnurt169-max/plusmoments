@@ -4,15 +4,19 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  AlertCircle,
+  ArrowRight,
   CalendarDays,
+  Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Compass,
   Loader2,
   MessageCircle,
-  Compass,
-  Check,
-  Clock,
+  RefreshCw,
 } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
 import { trackZaloClick } from '@/lib/tracking';
@@ -25,6 +29,10 @@ import {
   type WeddingCalendarDay,
   type WeddingCalendarMonthSummary,
 } from '@/lib/wedding-calendar';
+import type {
+  AlternativeWeddingDateSuggestion,
+  WeddingDateAvailabilityResult,
+} from '@/lib/wedding-calendar-server';
 
 const ConsultationModal = dynamic(
   () => import('@/components/common/ConsultationModal'),
@@ -34,6 +42,8 @@ const ConsultationModal = dynamic(
 const LUXURY_EASE = [0.22, 1, 0.36, 1] as const;
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const PEAK_SOLAR_MONTHS = new Set([1, 2, 3, 10, 11, 12]);
+const MIN_YEAR = 2024;
+const MAX_YEAR = 2035;
 
 type SpotlightFilter = 'ALL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'AVAILABLE';
 
@@ -61,44 +71,116 @@ function getAuspiciousHours(day: WeddingCalendarDay): string {
   return '08:00 – 11:00 • 16:00 – 19:00';
 }
 
-function getCapacityStatus(day: WeddingCalendarDay): {
+function formatCountdownMmSs(remainingSeconds: number): string {
+  const safe = Math.max(0, Math.floor(remainingSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${pad2(mins)}:${pad2(secs)}`;
+}
+
+function formatDisplayFromKey(dateKey: string): string {
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function isDayHeld(day: WeddingCalendarDay): boolean {
+  const activeHolds = day.activeHoldCount ?? 0;
+  const available = day.availableSlots ?? Math.max(0, day.remainingSlots - activeHolds);
+  return (
+    !day.isPast &&
+    day.maxSlots > 0 &&
+    day.demandLevel !== 'FULL' &&
+    day.remainingSlots > 0 &&
+    available === 0 &&
+    activeHolds > 0
+  );
+}
+
+function getCapacityStatus(
+  day: WeddingCalendarDay,
+  liveAvailability?: WeddingDateAvailabilityResult | null
+): {
   label: string;
   ratioPercent: number;
   barColor: string;
   textColor: string;
 } {
-  const maxSlots = Math.max(1, day.maxSlots || 3);
-  if (day.demandLevel === 'FULL' || day.remainingSlots <= 0) {
+  const maxSlots = Math.max(0, day.maxSlots ?? 3);
+  const activeHoldCount =
+    liveAvailability?.dateKey === day.dateKey
+      ? liveAvailability.activeHoldCount
+      : day.activeHoldCount ?? 0;
+  const availableSlots =
+    liveAvailability?.dateKey === day.dateKey
+      ? liveAvailability.availableSlots
+      : day.availableSlots ?? Math.max(0, day.remainingSlots - activeHoldCount);
+
+  if (day.isPast) {
     return {
-      label: `Đã kín lịch — Đủ ${maxSlots}/${maxSlots} ekip`,
+      label: 'Ngày đã qua',
+      ratioPercent: 100,
+      barColor: 'bg-stone-300',
+      textColor: 'text-stone-500',
+    };
+  }
+  if (maxSlots === 0) {
+    return {
+      label: 'Studio tạm đóng nhận lịch',
       ratioPercent: 100,
       barColor: 'bg-[#44403C]',
       textColor: 'text-[#57534E]',
     };
   }
-  if (day.demandLevel === 'HIGH') {
-    const remaining = Math.min(day.remainingSlots, Math.max(1, maxSlots - Math.max(day.bookedCount, maxSlots - 1)));
-    const used = Math.max(day.bookedCount, maxSlots - remaining);
+  if (day.isTetBreak) {
     return {
-      label: `Cao điểm — Chỉ còn ${remaining} suất ekip cuối`,
-      ratioPercent: Math.min(92, Math.round((used / maxSlots) * 100)),
+      label: 'Nghỉ Tết Nguyên Đán (Mùng 1–3)',
+      ratioPercent: 100,
+      barColor: 'bg-rose-400',
+      textColor: 'text-[#8B1E1E]',
+    };
+  }
+  if (day.demandLevel === 'FULL' || day.remainingSlots <= 0) {
+    return {
+      label: `Đã kín lịch — Đủ ${day.bookedCount}/${maxSlots} ekip`,
+      ratioPercent: 100,
+      barColor: 'bg-[#44403C]',
+      textColor: 'text-[#57534E]',
+    };
+  }
+  if (availableSlots <= 0 && activeHoldCount > 0) {
+    return {
+      label: 'Suất cuối đang được tạm giữ 15 phút chờ VietQR',
+      ratioPercent: 100,
+      barColor: 'bg-amber-600',
+      textColor: 'text-amber-800',
+    };
+  }
+  if (day.demandLevel === 'HIGH' || availableSlots === 1) {
+    const used = Math.max(0, maxSlots - availableSlots);
+    return {
+      label:
+        availableSlots === 1
+          ? `Cao điểm — Chỉ còn 1/${maxSlots} suất ekip cuối`
+          : `Cao điểm — Còn ${availableSlots}/${maxSlots} suất ekip`,
+      ratioPercent: Math.min(92, Math.max(45, Math.round((used / maxSlots) * 100))),
       barColor: 'bg-[#9B2C2C]',
       textColor: 'text-[#8B1E1E]',
     };
   }
   if (day.demandLevel === 'MEDIUM') {
-    const used = Math.max(day.bookedCount, 1);
-    const remaining = Math.max(1, maxSlots - used);
+    const used = Math.max(0, maxSlots - availableSlots);
     return {
-      label: `Nhu cầu khá — Còn ${remaining}/${maxSlots} ekip chủ lực`,
-      ratioPercent: Math.round((used / maxSlots) * 100),
+      label: `Nhu cầu khá — Còn ${availableSlots}/${maxSlots} ekip chủ lực`,
+      ratioPercent: Math.max(25, Math.round((used / maxSlots) * 100)),
       barColor: 'bg-[#A68256]',
       textColor: 'text-[#7C4D12]',
     };
   }
+  const used = Math.max(0, maxSlots - availableSlots);
   return {
-    label: `Thoáng lịch — Sẵn sàng ${day.remainingSlots}/${maxSlots} ekip chủ lực`,
-    ratioPercent: Math.max(16, Math.round((day.bookedCount / maxSlots) * 100)),
+    label: `Thoáng lịch — Sẵn sàng ${availableSlots}/${maxSlots} ekip chủ lực`,
+    ratioPercent: Math.max(12, Math.round((used / maxSlots) * 100)),
     barColor: 'bg-[#2F6F5E]',
     textColor: 'text-[#1E4D40]',
   };
@@ -122,10 +204,12 @@ export function WeddingDemandCalendar({
 
   const [summary, setSummary] = useState<WeddingCalendarMonthSummary | null>(initialData ?? null);
   const [loading, setLoading] = useState<boolean>(!initialData);
+  const [monthError, setMonthError] = useState<string | null>(null);
   const requestSeqRef = useRef<number>(0);
   const loadedKeyRef = useRef<string | null>(
     initialData ? `${initialData.year}-${initialData.month}` : null
   );
+  const pendingSelectDateRef = useRef<string | null>(null);
   const dossierRef = useRef<HTMLDivElement | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
 
@@ -143,10 +227,27 @@ export function WeddingDemandCalendar({
   const [holdToast, setHoldToast] = useState<string | null>(null);
   const [copiedZaloNote, setCopiedZaloNote] = useState<boolean>(false);
 
+  // Live single-date availability + real alternative suggestions state
+  const [liveAvailability, setLiveAvailability] =
+    useState<WeddingDateAvailabilityResult | null>(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState<boolean>(false);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
+  const [availabilityNonce, setAvailabilityNonce] = useState<number>(0);
+
+  // Real-time countdown state for 15-minute soft holds
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const expiredRefreshHandledRef = useRef<string | null>(null);
+
   const cleanPhone = (contact.zaloPhone || contact.hotline || '0901577993').replace(/[^0-9]/g, '');
   const hotlineDisplay = contact.hotlineDisplay || '0901 577 993';
   const zaloBaseUrl = contact.zaloUrl || `https://zalo.me/${cleanPhone}`;
-  const selectableYears = useMemo(() => [today.year, today.year + 1], [today.year]);
+  const selectableYears = useMemo(() => {
+    const start = Math.max(MIN_YEAR, today.year);
+    const end = Math.min(MAX_YEAR, today.year + 2);
+    const arr: number[] = [];
+    for (let y = start; y <= end; y++) arr.push(y);
+    return arr;
+  }, [today.year]);
 
   useEffect(() => {
     if (isMonthPickerOpen) {
@@ -175,25 +276,37 @@ export function WeddingDemandCalendar({
   const fetchMonth = useCallback(async (targetYear: number, targetMonth: number) => {
     const seq = ++requestSeqRef.current;
     setLoading(true);
+    setMonthError(null);
     try {
       const res = await fetch(`/api/calendar?year=${targetYear}&month=${targetMonth}`, {
         cache: 'no-store',
       });
       const json = await res.json();
       if (seq !== requestSeqRef.current) return;
-      if (json.success && json.data) {
-        loadedKeyRef.current = `${json.data.year}-${json.data.month}`;
-        setSummary(json.data);
-        setSelectedDateKey((prev) => {
-          const exists = json.data.days.some((d: WeddingCalendarDay) => d.dateKey === prev);
-          if (exists) return prev;
-          const todayInMonth = json.data.days.find((d: WeddingCalendarDay) => d.isToday);
-          return todayInMonth ? todayInMonth.dateKey : json.data.days[0]?.dateKey || prev;
-        });
+      if (!res.ok || !json.success || !json.data) {
+        setMonthError(json.error || 'Không thể tải dữ liệu lịch cưới từ máy chủ.');
+        return;
       }
+      loadedKeyRef.current = `${json.data.year}-${json.data.month}`;
+      setSummary(json.data);
+      const queuedKey = pendingSelectDateRef.current;
+      setSelectedDateKey((prev) => {
+        if (
+          queuedKey &&
+          json.data.days.some((d: WeddingCalendarDay) => d.dateKey === queuedKey)
+        ) {
+          pendingSelectDateRef.current = null;
+          return queuedKey;
+        }
+        const exists = json.data.days.some((d: WeddingCalendarDay) => d.dateKey === prev);
+        if (exists) return prev;
+        const todayInMonth = json.data.days.find((d: WeddingCalendarDay) => d.isToday);
+        return todayInMonth ? todayInMonth.dateKey : json.data.days[0]?.dateKey || prev;
+      });
     } catch (err) {
       if (seq === requestSeqRef.current) {
         console.error('[WeddingDemandCalendar] Fetch error:', err);
+        setMonthError('Lỗi kết nối máy chủ khi tải lịch cưới. Vui lòng thử lại.');
       }
     } finally {
       if (seq === requestSeqRef.current) {
@@ -215,13 +328,132 @@ export function WeddingDemandCalendar({
     return summary.days.find((d) => d.dateKey === selectedDateKey) || summary.days[0] || null;
   }, [summary, selectedDateKey]);
 
+  const shouldFetchAvailability = useMemo(() => {
+    if (!selectedDay) return false;
+    return (
+      selectedDay.demandLevel === 'FULL' ||
+      selectedDay.demandLevel === 'HIGH' ||
+      isDayHeld(selectedDay) ||
+      Boolean(selectedDay.isTetBreak) ||
+      selectedDay.maxSlots === 0 ||
+      (selectedDay.activeHoldCount ?? 0) > 0
+    );
+  }, [selectedDay]);
+
+  // Fetch live single-date availability + real alternative suggestions with AbortController
+  useEffect(() => {
+    if (!selectedDay || !shouldFetchAvailability) {
+      setLiveAvailability(null);
+      setAvailabilityError(null);
+      setAvailabilityLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setAvailabilityLoading(true);
+    setAvailabilityError(null);
+
+    fetch(
+      `/api/calendar?date=${encodeURIComponent(selectedDay.dateKey)}&suggestLimit=3&windowDays=14`,
+      {
+        cache: 'no-store',
+        signal: controller.signal,
+      }
+    )
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok || !json.success || !json.data) {
+          throw new Error(json.error || 'Không thể kiểm tra suất trống và gợi ý ngày thay thế.');
+        }
+        return json.data as WeddingDateAvailabilityResult;
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setLiveAvailability(data);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Không thể tải gợi ý ngày thay thế lúc này.';
+        setLiveAvailability(null);
+        setAvailabilityError(message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setAvailabilityLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [selectedDay?.dateKey, shouldFetchAvailability, availabilityNonce]);
+
+  const effectiveActiveHoldCount = useMemo(() => {
+    if (!selectedDay) return 0;
+    if (liveAvailability && liveAvailability.dateKey === selectedDay.dateKey) {
+      return liveAvailability.activeHoldCount;
+    }
+    return selectedDay.activeHoldCount ?? 0;
+  }, [selectedDay, liveAvailability]);
+
+  const effectiveAvailableSlots = useMemo(() => {
+    if (!selectedDay) return 0;
+    if (liveAvailability && liveAvailability.dateKey === selectedDay.dateKey) {
+      return liveAvailability.availableSlots;
+    }
+    return (
+      selectedDay.availableSlots ??
+      Math.max(0, selectedDay.remainingSlots - (selectedDay.activeHoldCount ?? 0))
+    );
+  }, [selectedDay, liveAvailability]);
+
+  const effectiveHoldExpiresAt = useMemo(() => {
+    if (!selectedDay) return null;
+    if (liveAvailability && liveAvailability.dateKey === selectedDay.dateKey) {
+      return liveAvailability.holdExpiresAt;
+    }
+    return selectedDay.holdExpiresAt ?? null;
+  }, [selectedDay, liveAvailability]);
+
+  const holdRemainingSeconds = useMemo(() => {
+    if (effectiveActiveHoldCount <= 0 || !effectiveHoldExpiresAt) return null;
+    const expMs = Date.parse(effectiveHoldExpiresAt);
+    if (!Number.isFinite(expMs)) return null;
+    return Math.max(0, Math.ceil((expMs - nowTick) / 1000));
+  }, [effectiveActiveHoldCount, effectiveHoldExpiresAt, nowTick]);
+
+  // 1-second live countdown ticker while an active hold exists on the selected day
+  useEffect(() => {
+    if (effectiveActiveHoldCount <= 0 || !effectiveHoldExpiresAt) return;
+    setNowTick(Date.now());
+    const timer = setInterval(() => {
+      setNowTick(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [effectiveActiveHoldCount, effectiveHoldExpiresAt]);
+
+  // Auto-refresh calendar & availability when countdown hits 00:00 so released slots appear without F5
+  useEffect(() => {
+    if (
+      holdRemainingSeconds === 0 &&
+      effectiveHoldExpiresAt &&
+      expiredRefreshHandledRef.current !== effectiveHoldExpiresAt
+    ) {
+      expiredRefreshHandledRef.current = effectiveHoldExpiresAt;
+      loadedKeyRef.current = null;
+      fetchMonth(year, month);
+      setAvailabilityNonce((n) => n + 1);
+    }
+  }, [holdRemainingSeconds, effectiveHoldExpiresAt, fetchMonth, year, month]);
+
   const leadingEmptyCount = useMemo(() => {
     if (!summary || summary.days.length === 0) return 0;
     const firstDow = summary.days[0].dayOfWeek;
     return firstDow === 0 ? 6 : firstDow - 1;
   }, [summary]);
 
-  // Pad trailing cells so the seamless hairline grid ends on a clean full week row
   const trailingEmptyCount = useMemo(() => {
     if (!summary) return 0;
     const total = leadingEmptyCount + summary.days.length;
@@ -232,35 +464,43 @@ export function WeddingDemandCalendar({
   const quickPickAuspiciousDays = useMemo(() => {
     if (!summary) return [];
     const candidates = summary.days.filter(
-      (d) => d.demandLevel === 'HIGH' || (d.demandLevel === 'MEDIUM' && d.lunar.isHoangDao)
+      (d) =>
+        !d.isPast &&
+        !d.isTetBreak &&
+        d.maxSlots > 0 &&
+        (d.demandLevel === 'HIGH' || (d.demandLevel === 'MEDIUM' && d.lunar.isHoangDao))
     );
     const scored = [...candidates].sort((a, b) => {
       const score = (d: WeddingCalendarDay) =>
+        (d.demandScore ?? 0) +
         (d.demandLevel === 'HIGH' ? 20 : 0) +
         (d.shortCellTag === 'Đại Cát' ? 12 : 0) +
-        (d.isWeekend ? 8 : 0) +
-        (d.lunar.isHoangDao ? 6 : 0) +
-        (!d.isPast ? 4 : 0);
+        (d.isWeekend ? 8 : 0);
       const diff = score(b) - score(a);
       return diff !== 0 ? diff : a.day - b.day;
     });
     return scored.slice(0, 5).sort((a, b) => a.day - b.day);
   }, [summary]);
 
+  const canGoPrev = year > MIN_YEAR || month > 1;
+  const canGoNext = year < MAX_YEAR || month < 12;
+
   const handlePrevMonth = () => {
+    if (!canGoPrev) return;
     setIsMonthPickerOpen(false);
     setViewMonth((prev) =>
       prev.month === 1
-        ? { year: prev.year - 1, month: 12 }
+        ? { year: Math.max(MIN_YEAR, prev.year - 1), month: 12 }
         : { year: prev.year, month: prev.month - 1 }
     );
   };
 
   const handleNextMonth = () => {
+    if (!canGoNext) return;
     setIsMonthPickerOpen(false);
     setViewMonth((prev) =>
       prev.month === 12
-        ? { year: prev.year + 1, month: 1 }
+        ? { year: Math.min(MAX_YEAR, prev.year + 1), month: 1 }
         : { year: prev.year, month: prev.month + 1 }
     );
   };
@@ -279,10 +519,22 @@ export function WeddingDemandCalendar({
     }
   };
 
+  const handleJumpToAlternativeDate = (alt: AlternativeWeddingDateSuggestion) => {
+    const [altY, altM] = alt.dateKey.split('-').map(Number);
+    if (altY === year && altM === month) {
+      setSelectedDateKey(alt.dateKey);
+      return;
+    }
+    pendingSelectDateRef.current = alt.dateKey;
+    setViewMonth({ year: altY, month: altM });
+  };
+
   const handleHoldClick = (day: WeddingCalendarDay) => {
     if (onSelectHoldDate) {
       onSelectHoldDate(day);
-      setHoldToast(`Đã chọn ngày ${day.displayDate} (${day.lunar.shortLabel} ÂL) vào biểu mẫu giữ lịch.`);
+      setHoldToast(
+        `Đã chọn ngày ${day.displayDate} (${day.lunar.shortLabel} ÂL) vào biểu mẫu giữ lịch.`
+      );
       setTimeout(() => setHoldToast(null), 3600);
     } else {
       setModalDay(day);
@@ -299,7 +551,6 @@ export function WeddingDemandCalendar({
     trackZaloClick(cleanPhone, 'wedding_demand_calendar', contact.googleAdsZaloConversionLabel);
   };
 
-  // Resolve real concept banner image & caption for the selected day (DB-only, zero broken fallback paths)
   const conceptBanner = useMemo(() => {
     const level: DemandLevel = selectedDay?.demandLevel || 'HIGH';
     if (level === 'HIGH') {
@@ -320,9 +571,9 @@ export function WeddingDemandCalendar({
     };
   }, [selectedDay?.demandLevel, conceptPhotos]);
 
-  const spotlightOptions: { id: SpotlightFilter; label: string; dot?: string; star?: boolean }[] = [
+  const spotlightOptions: { id: SpotlightFilter; label: string; dot?: string }[] = [
     { id: 'ALL', label: 'Tất Cả' },
-    { id: 'HIGH', label: 'Lịch Đỏ — Đại Cát', star: true },
+    { id: 'HIGH', label: 'Lịch Đỏ — Cao Điểm', dot: 'bg-[#9B2C2C]' },
     { id: 'MEDIUM', label: 'Lịch Cam — Ngày Tốt', dot: 'bg-[#A68256]' },
     { id: 'LOW', label: 'Lịch Xanh — Thoáng Ekip', dot: 'bg-[#2F6F5E]' },
     { id: 'AVAILABLE', label: 'Chỉ Ngày Còn Trống' },
@@ -330,11 +581,55 @@ export function WeddingDemandCalendar({
 
   const isDayHighlighted = (day: WeddingCalendarDay): boolean => {
     if (spotlightFilter === 'ALL') return true;
-    if (spotlightFilter === 'AVAILABLE') return day.demandLevel !== 'FULL';
+    if (spotlightFilter === 'AVAILABLE') {
+      const avail = day.availableSlots ?? day.remainingSlots;
+      return !day.isPast && day.maxSlots > 0 && day.demandLevel !== 'FULL' && !day.isTetBreak && avail > 0;
+    }
     return day.demandLevel === spotlightFilter;
   };
 
-  const capacity = selectedDay ? getCapacityStatus(selectedDay) : null;
+  const capacity = selectedDay ? getCapacityStatus(selectedDay, liveAvailability) : null;
+
+  const isSelectedHeld = Boolean(
+    selectedDay &&
+      !selectedDay.isPast &&
+      selectedDay.maxSlots > 0 &&
+      selectedDay.demandLevel !== 'FULL' &&
+      selectedDay.remainingSlots > 0 &&
+      effectiveAvailableSlots === 0 &&
+      effectiveActiveHoldCount > 0
+  );
+
+  const isSelectedBookable = Boolean(
+    selectedDay &&
+      !selectedDay.isPast &&
+      selectedDay.maxSlots > 0 &&
+      !selectedDay.isTetBreak &&
+      selectedDay.demandLevel !== 'FULL' &&
+      selectedDay.remainingSlots > 0 &&
+      effectiveAvailableSlots > 0
+  );
+
+  const disabledCtaLabel = useMemo(() => {
+    if (!selectedDay) return '';
+    if (selectedDay.isPast) return 'Ngày Đã Qua — Chọn Ngày Sắp Tới';
+    if (selectedDay.maxSlots === 0) return 'Studio Tạm Đóng Nhận Lịch';
+    if (selectedDay.isTetBreak) return 'Dịp Nghỉ Tết Nguyên Đán';
+    if (isSelectedHeld) {
+      return holdRemainingSeconds !== null
+        ? `Suất Cuối Đang Giữ Chỗ (${formatCountdownMmSs(holdRemainingSeconds)})`
+        : 'Suất Cuối Đang Được Giữ Chỗ';
+    }
+    if (selectedDay.demandLevel === 'FULL' || selectedDay.remainingSlots <= 0) {
+      return `Ngày ${selectedDay.displayDate} Đã Kín Lịch`;
+    }
+    return `Giữ Lịch Ngày ${selectedDay.displayDate}`;
+  }, [selectedDay, isSelectedHeld, holdRemainingSeconds]);
+
+  const realAlternatives =
+    liveAvailability && liveAvailability.dateKey === selectedDay?.dateKey
+      ? liveAvailability.alternatives
+      : [];
 
   return (
     <section className="w-full space-y-6">
@@ -352,7 +647,7 @@ export function WeddingDemandCalendar({
         </p>
       </div>
 
-      {/* Interactive Spotlight Filter Bar (Replaces Static Legend — Swipeable on Mobile) */}
+      {/* Interactive Spotlight Filter Bar */}
       <div
         role="group"
         aria-label="Lọc nổi bật theo nhóm ngày"
@@ -372,14 +667,6 @@ export function WeddingDemandCalendar({
                   : 'bg-[#FDFBF7] text-[#57534E] border-[#A68256]/25 hover:border-[#A68256]/65 hover:text-[#1C1917]'
               }`}
             >
-              {opt.star && (
-                <span
-                  aria-hidden="true"
-                  className={isActive ? 'text-[#E6C896]' : 'text-[#8B1E1E]'}
-                >
-                  PM
-                </span>
-              )}
               {opt.dot && (
                 <span
                   aria-hidden="true"
@@ -392,13 +679,28 @@ export function WeddingDemandCalendar({
         })}
       </div>
 
+      {monthError && (
+        <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-red-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{monthError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchMonth(year, month)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-red-700 text-white font-medium hover:bg-red-800 transition-colors shrink-0 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      )}
+
       {/* Main Split: 7-Col Seamless Hairline Almanac Grid + 5-Col Visual Concept Dossier */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-        {/* =================================================================
-            LEFT COLUMN (7/12): SEAMLESS FINE-ART HAIRLINE PAPER GRID
-        ================================================================= */}
+        {/* LEFT COLUMN (7/12): SEAMLESS FINE-ART HAIRLINE PAPER GRID */}
         <div className="lg:col-span-7 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/28 overflow-visible shadow-[0_14px_40px_rgba(28,25,23,0.04)]">
-          {/* Spacious Month Header with Popover Picker (Clear Breathing Room Above Hairline) */}
+          {/* Month Header with Popover Picker */}
           <div
             ref={pickerRef}
             className="relative px-4 sm:px-6 py-5 border-b border-[#A68256]/20 bg-[#FAF7F2] rounded-t-2xl flex items-center justify-between gap-3"
@@ -406,8 +708,9 @@ export function WeddingDemandCalendar({
             <button
               type="button"
               onClick={handlePrevMonth}
+              disabled={!canGoPrev}
               aria-label="Xem tháng trước"
-              className="w-10 h-10 rounded-full border border-[#A68256]/35 bg-[#FDFBF7] hover:bg-[#1C1917] hover:text-[#FAF7F2] text-[#1C1917] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-10 h-10 rounded-full border border-[#A68256]/35 bg-[#FDFBF7] hover:bg-[#1C1917] hover:text-[#FAF7F2] disabled:opacity-40 text-[#1C1917] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -443,13 +746,13 @@ export function WeddingDemandCalendar({
             <button
               type="button"
               onClick={handleNextMonth}
+              disabled={!canGoNext}
               aria-label="Xem tháng sau"
-              className="w-10 h-10 rounded-full border border-[#A68256]/35 bg-[#FDFBF7] hover:bg-[#1C1917] hover:text-[#FAF7F2] text-[#1C1917] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-10 h-10 rounded-full border border-[#A68256]/35 bg-[#FDFBF7] hover:bg-[#1C1917] hover:text-[#FAF7F2] disabled:opacity-40 text-[#1C1917] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
 
-            {/* Interactive Quick Month & Year Popover */}
             {isMonthPickerOpen && (
               <div className="absolute left-1/2 -translate-x-1/2 top-[calc(100%+8px)] z-30 w-[min(92vw,360px)] rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 shadow-[0_24px_60px_rgba(28,25,23,0.16)] p-4 space-y-4">
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#A68256]/18">
@@ -560,25 +863,30 @@ export function WeddingDemandCalendar({
                 const isSpotlightMatch = isDayHighlighted(day);
                 const cellIndexInGrid = leadingEmptyCount + index;
                 const isLastCol = cellIndexInGrid % 7 === 6;
+                const held = isDayHeld(day);
+                const cellTag = held ? 'Giữ chỗ' : day.isToday ? 'Hôm nay' : day.shortCellTag;
 
                 return (
                   <button
                     key={day.dateKey}
                     type="button"
                     onClick={() => handleSelectDay(day, true)}
-                    aria-label={`Ngày ${day.displayDate}, ${day.lunar.fullLabel}, ${DEMAND_META[day.demandLevel].shortLabel}`}
+                    aria-label={`Ngày ${day.displayDate}, ${day.lunar.fullLabel}, ${
+                      held ? 'Đang giữ chỗ' : DEMAND_META[day.demandLevel].shortLabel
+                    }`}
                     aria-pressed={isSelected}
                     className={`group relative min-h-[58px] sm:min-h-[78px] px-1 py-2 sm:p-2.5 border-b border-[#A68256]/15 ${
                       isLastCol ? '' : 'border-r border-[#A68256]/15'
                     } transition-all duration-300 flex flex-col items-center justify-between cursor-pointer focus-visible:outline-none ${
-                      !isSelected && day.demandLevel === 'HIGH'
-                        ? 'bg-[#8B1E1E]/[0.04] hover:bg-[#8B1E1E]/[0.08]'
-                        : !isSelected
-                          ? 'bg-transparent hover:bg-[#F3EDE4]/55'
-                          : ''
+                      !isSelected && held
+                        ? 'bg-amber-50/70 hover:bg-amber-100/60'
+                        : !isSelected && day.demandLevel === 'HIGH'
+                          ? 'bg-[#8B1E1E]/[0.04] hover:bg-[#8B1E1E]/[0.08]'
+                          : !isSelected
+                            ? 'bg-transparent hover:bg-[#F3EDE4]/55'
+                            : ''
                     } ${!isSpotlightMatch && !isSelected ? 'opacity-30' : 'opacity-100'}`}
                   >
-                    {/* Animated Sliding Velvet Highlight */}
                     {isSelected && (
                       <motion.span
                         layoutId="selectedCalendarDay"
@@ -587,31 +895,38 @@ export function WeddingDemandCalendar({
                       />
                     )}
 
-                    {/* Top Row: Solar Day (Serif) + Refined Indicator */}
+                    {/* Top Row: Solar Day (Serif) + Indicator Dot */}
                     <div className="relative z-10 w-full flex items-start justify-between px-0.5">
                       <span
                         className={`font-serif text-[16px] sm:text-xl leading-none transition-colors ${
                           isSelected
                             ? 'text-[#FAF7F2] font-normal'
-                            : day.demandLevel === 'HIGH'
-                              ? 'text-[#8B1E1E] font-medium'
-                              : day.demandLevel === 'FULL'
-                                ? 'text-[#8C8275]/60 line-through font-normal'
-                                : 'text-[#1C1917] font-normal'
+                            : held
+                              ? 'text-amber-800 font-medium'
+                              : day.demandLevel === 'HIGH'
+                                ? 'text-[#8B1E1E] font-medium'
+                                : day.demandLevel === 'FULL'
+                                  ? 'text-[#8C8275]/60 line-through font-normal'
+                                  : 'text-[#1C1917] font-normal'
                         }`}
                       >
                         {day.day}
                       </span>
 
-                      {day.demandLevel === 'HIGH' ? (
+                      {held ? (
                         <span
                           aria-hidden="true"
-                          className={`text-[10px] leading-none transition-colors ${
-                            isSelected ? 'text-[#D4B996]' : 'text-[#9B2C2C]'
+                          className={`w-2 h-2 rounded-full mt-1 ${
+                            isSelected ? 'bg-amber-300' : 'bg-amber-600'
                           }`}
-                        >
-                          PM
-                        </span>
+                        />
+                      ) : day.demandLevel === 'HIGH' ? (
+                        <span
+                          aria-hidden="true"
+                          className={`w-2 h-2 rounded-full mt-1 ${
+                            isSelected ? 'bg-[#D4B996]' : 'bg-[#9B2C2C]'
+                          }`}
+                        />
                       ) : day.demandLevel === 'MEDIUM' ? (
                         <span
                           aria-hidden="true"
@@ -629,7 +944,7 @@ export function WeddingDemandCalendar({
                       ) : null}
                     </div>
 
-                    {/* Lunar Date (Concise, Zero Truncation) */}
+                    {/* Lunar Date */}
                     <span
                       className={`relative z-10 text-[9px] sm:text-[10px] leading-none tracking-tight transition-colors ${
                         isSelected ? 'text-[#D4B996]' : 'text-[#8C8275]'
@@ -638,26 +953,26 @@ export function WeddingDemandCalendar({
                       {day.lunar.shortLabel}
                     </span>
 
-                    {/* Micro-Tag (Today or 1–2 word auspicious tag) */}
-                    {day.isToday ? (
+                    {/* Micro-Tag ("Giữ chỗ", "Hôm nay", or auspicious tag) */}
+                    {cellTag ? (
                       <span
-                        className={`relative z-10 text-[8px] sm:text-[9px] uppercase tracking-[0.1em] leading-none font-medium ${
-                          isSelected ? 'text-[#E6C896]' : 'text-[#A68256]'
-                        }`}
-                      >
-                        Hôm nay
-                      </span>
-                    ) : day.shortCellTag ? (
-                      <span
-                        className={`relative z-10 hidden sm:inline-block text-[9px] leading-none font-medium ${
+                        className={`relative z-10 ${
+                          held || day.isToday ? 'inline-block' : 'hidden sm:inline-block'
+                        } text-[8px] sm:text-[9px] leading-none font-medium ${
                           isSelected
-                            ? 'text-[#E6C896]'
-                            : day.demandLevel === 'HIGH'
-                              ? 'text-[#8B1E1E]/90'
-                              : 'text-[#8C8275]'
+                            ? held
+                              ? 'text-amber-300'
+                              : 'text-[#E6C896]'
+                            : held
+                              ? 'text-amber-800 font-semibold'
+                              : day.isToday
+                                ? 'text-[#A68256] uppercase tracking-[0.1em]'
+                                : day.demandLevel === 'HIGH'
+                                  ? 'text-[#8B1E1E]/90'
+                                  : 'text-[#8C8275]'
                         }`}
                       >
-                        {day.shortCellTag}
+                        {cellTag}
                       </span>
                     ) : (
                       <span className="relative z-10 hidden sm:block h-[9px]" aria-hidden="true" />
@@ -680,11 +995,11 @@ export function WeddingDemandCalendar({
             </div>
           )}
 
-          {/* Quick-Pick Auspicious Pills ("Ngày Đại Cát Nổi Bật Trong Tháng") */}
+          {/* Quick-Pick Auspicious Pills */}
           {quickPickAuspiciousDays.length > 0 && (
             <div className="px-4 sm:px-5 py-4 bg-[#FAF7F2]/85 rounded-b-2xl space-y-2.5">
               <p className="text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
-                Ngày Đại Cát Nổi Bật Trong Tháng
+                Ngày Đẹp Nổi Bật Trong Tháng
               </p>
               <div className="flex flex-nowrap overflow-x-auto no-scrollbar snap-x gap-2 pb-0.5 sm:flex-wrap">
                 {quickPickAuspiciousDays.map((day) => {
@@ -700,11 +1015,14 @@ export function WeddingDemandCalendar({
                           : 'bg-[#FDFBF7] text-[#8B1E1E] border-[#9B2C2C]/25 hover:border-[#9B2C2C]/60 hover:bg-[#FDF4F4]'
                       }`}
                     >
-                      
                       <span className="font-medium">
                         {pad2(day.day)}/{pad2(day.month)}
                       </span>
-                      <span className={`ml-1 text-[10px] ${active ? 'text-[#D4B996]' : 'text-[#78716C]'}`}>
+                      <span
+                        className={`ml-1 text-[10px] ${
+                          active ? 'text-[#D4B996]' : 'text-[#78716C]'
+                        }`}
+                      >
                         ({day.lunar.shortLabel} ÂL)
                       </span>
                     </button>
@@ -715,14 +1033,12 @@ export function WeddingDemandCalendar({
           )}
         </div>
 
-        {/* =================================================================
-            RIGHT COLUMN (5/12): BESPOKE ALMANAC CARD WITH REAL-PHOTO BANNER
-        ================================================================= */}
+        {/* RIGHT COLUMN (5/12): BESPOKE ALMANAC CARD WITH LIVE HOLD & SUGGESTIONS */}
         <div
           ref={dossierRef}
           className="lg:col-span-5 scroll-mt-24 rounded-2xl overflow-hidden bg-[#FDFBF7] border border-[#A68256]/30 shadow-[0_18px_48px_rgba(28,25,23,0.06)]"
         >
-          {/* Real-Photo Concept Banner (aspect-[21/9], Portrait-Safe object-[50%_18%]) */}
+          {/* Real-Photo Concept Banner */}
           <div className="relative aspect-[21/9] w-full overflow-hidden bg-gradient-to-br from-[#2A2522] via-[#1C1917] to-[#2F2822]">
             {conceptBanner.src ? (
               <AnimatePresence mode="wait">
@@ -750,7 +1066,6 @@ export function WeddingDemandCalendar({
             />
             <div className="absolute bottom-3 left-5 right-5 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C1917]/75 backdrop-blur-md border border-[#D4B996]/35 text-[10px] uppercase tracking-[0.18em] text-[#FAF7F2]">
-                
                 <span>{conceptBanner.tag}</span>
               </span>
             </div>
@@ -768,25 +1083,37 @@ export function WeddingDemandCalendar({
                   transition={{ duration: 0.28, ease: LUXURY_EASE }}
                   className="space-y-6"
                 >
-                  {/* Top Almanac Masthead: Weekday + Status Pill */}
+                  {/* Top Almanac Masthead */}
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[11px] uppercase tracking-[0.24em] text-[#A68256] font-semibold">
                       {WEEKDAY_FULL_VI[selectedDay.dayOfWeek]}
                     </span>
                     <span
                       className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium ${
-                        DEMAND_META[selectedDay.demandLevel].badgeBg
-                      } ${DEMAND_META[selectedDay.demandLevel].badgeText}`}
+                        isSelectedHeld
+                          ? 'bg-amber-50 border border-amber-300 text-amber-900'
+                          : `${DEMAND_META[selectedDay.demandLevel].badgeBg} ${
+                              DEMAND_META[selectedDay.demandLevel].badgeText
+                            }`
+                      }`}
                     >
                       <span
-                        className={`w-2 h-2 rounded-full ${DEMAND_META[selectedDay.demandLevel].dotBg}`}
+                        className={`w-2 h-2 rounded-full ${
+                          isSelectedHeld
+                            ? 'bg-amber-600'
+                            : DEMAND_META[selectedDay.demandLevel].dotBg
+                        }`}
                         aria-hidden="true"
                       />
-                      <span>{DEMAND_META[selectedDay.demandLevel].label}</span>
+                      <span>
+                        {isSelectedHeld
+                          ? 'Đang Giữ Chỗ (15 Phút)'
+                          : DEMAND_META[selectedDay.demandLevel].label}
+                      </span>
                     </span>
                   </div>
 
-                  {/* Hero Solar Date + Full Lunar & Can Chi + Giờ Hoàng Đạo */}
+                  {/* Hero Solar Date + Full Lunar & Can Chi */}
                   <div className="flex items-start gap-5 pb-6 border-b border-[#A68256]/20">
                     <div className="shrink-0 text-center pr-5 border-r border-[#A68256]/20">
                       <span className="block font-serif text-5xl font-normal leading-none text-[#1C1917]">
@@ -812,13 +1139,39 @@ export function WeddingDemandCalendar({
                     </div>
                   </div>
 
+                  {/* LIVE 15-MINUTE SOFT-HOLD BANNER & COUNTDOWN */}
+                  {effectiveActiveHoldCount > 0 && effectiveHoldExpiresAt && !selectedDay.isPast && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-300/80 p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+                          <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+                          <span>
+                            {effectiveAvailableSlots === 0
+                              ? 'Suất cuối đang có người giữ chỗ'
+                              : `Đang có ${effectiveActiveHoldCount} suất được giữ tạm chờ thanh toán VietQR`}
+                          </span>
+                        </span>
+                        {holdRemainingSeconds !== null && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-900 text-amber-50 font-mono text-xs font-bold shrink-0">
+                            {formatCountdownMmSs(holdRemainingSeconds)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-amber-900/85 leading-relaxed">
+                        {effectiveAvailableSlots === 0
+                          ? 'Suất ekip cuối cùng đang chờ hoàn tất chuyển khoản VietQR trong 15 phút. Hệ thống sẽ tự động cập nhật khi hết giờ giữ chỗ hoặc bạn có thể chọn ngày gợi ý bên dưới.'
+                          : 'Một phần suất ekip đang được giữ tạm trong 15 phút cho giao dịch VietQR đang mở.'}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Studio Capacity Indicator Bar */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
                         Tình Trạng Lịch Ekip
                       </span>
-                      <span className={`font-medium ${capacity.textColor}`}>
+                      <span className={`font-medium text-right ${capacity.textColor}`}>
                         {capacity.label}
                       </span>
                     </div>
@@ -833,7 +1186,85 @@ export function WeddingDemandCalendar({
                     </p>
                   </div>
 
-                  {/* Concept Suggestion (Hairline Separated) */}
+                  {/* REAL ALTERNATIVE DATE SUGGESTIONS (FROM GET /api/calendar?date=...) */}
+                  {shouldFetchAvailability && (
+                    <div className="pt-5 border-t border-[#A68256]/18 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#2F6F5E] font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Gợi Ý Ngày Thoáng Lịch Gần Nhất</span>
+                        </p>
+                        {availabilityLoading && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A68256]" />
+                        )}
+                      </div>
+
+                      {availabilityError ? (
+                        <div className="rounded-xl bg-red-50 border border-red-200 p-3 flex items-center justify-between gap-2 text-xs text-red-800">
+                          <span className="flex items-center gap-1.5">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{availabilityError}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setAvailabilityNonce((n) => n + 1)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-700 text-white text-[11px] font-medium hover:bg-red-800 shrink-0 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Thử lại</span>
+                          </button>
+                        </div>
+                      ) : availabilityLoading && realAlternatives.length === 0 ? (
+                        <p className="text-xs text-[#78716C] italic">
+                          Đang tìm các ngày còn trống ekip gần nhất...
+                        </p>
+                      ) : realAlternatives.length > 0 ? (
+                        <div className="space-y-2">
+                          {realAlternatives.map((alt) => (
+                            <button
+                              key={alt.dateKey}
+                              type="button"
+                              onClick={() => handleJumpToAlternativeDate(alt)}
+                              className="w-full text-left p-3 rounded-xl bg-white border border-[#2F6F5E]/25 hover:border-[#A68256] hover:bg-[#FAF7F2] transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-serif text-sm font-medium text-[#1C1917]">
+                                    {formatDisplayFromKey(alt.dateKey)}
+                                  </span>
+                                  <span className="text-[10px] text-[#78716C]">
+                                    ({alt.lunarLabel})
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[9px] font-semibold ${
+                                      alt.demandLevel === 'LOW'
+                                        ? 'bg-[#F2F7F5] text-[#1E4D40] border border-[#2F6F5E]/30'
+                                        : 'bg-[#FAF3E8] text-[#7C4D12] border border-[#B7791F]/35'
+                                    }`}
+                                  >
+                                    {alt.demandLevel === 'LOW' ? 'Lịch Xanh' : 'Lịch Cam'}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-[#57534E] truncate">
+                                  {alt.reason}
+                                </p>
+                              </div>
+                              <ArrowRight
+                                className="w-4 h-4 text-[#A68256] shrink-0"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      ) : !availabilityLoading ? (
+                        <p className="text-xs text-[#78716C] font-light">
+                          Chưa có ngày thoáng lịch trong vòng 14 ngày gần nhất — vui lòng liên hệ Zalo để kiểm tra lịch dự phòng.
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {/* Concept Suggestion */}
                   <div className="pt-5 border-t border-[#A68256]/18 space-y-1.5">
                     <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
                       <Compass className="w-3.5 h-3.5" aria-hidden="true" />
@@ -852,14 +1283,19 @@ export function WeddingDemandCalendar({
                     </div>
                   )}
 
-                  {/* Clean Action Cluster (Zero Duplicate Icons) */}
+                  {/* Action Cluster */}
                   <div className="pt-1 space-y-3">
                     <button
                       type="button"
+                      disabled={!isSelectedBookable}
                       onClick={() => handleHoldClick(selectedDay)}
-                      className="w-full min-h-[48px] px-6 py-3.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] text-xs uppercase tracking-[0.2em] font-medium inline-flex items-center justify-center transition-all duration-300 shadow-[0_10px_28px_rgba(166,130,86,0.28)] cursor-pointer"
+                      className="w-full min-h-[48px] px-6 py-3.5 rounded-full bg-[#A68256] hover:bg-[#8E6D45] disabled:bg-stone-300 disabled:text-stone-600 disabled:shadow-none disabled:cursor-not-allowed text-[#FAF7F2] text-xs uppercase tracking-[0.18em] font-medium inline-flex items-center justify-center transition-all duration-300 shadow-[0_10px_28px_rgba(166,130,86,0.28)] cursor-pointer"
                     >
-                      <span>Giữ Lịch Ngày {selectedDay.displayDate}</span>
+                      <span>
+                        {isSelectedBookable
+                          ? `Giữ Lịch Ngày ${selectedDay.displayDate}`
+                          : disabledCtaLabel}
+                      </span>
                     </button>
 
                     <a

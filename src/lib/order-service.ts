@@ -4,6 +4,11 @@ import { sendAdminBookingNotificationEmail } from '@/lib/mail';
 import { formatVND } from '@/lib/utils';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { generateUniquePaymentCode, getPaymentGatewayConfig } from '@/lib/payments/config';
+import { parseFlexibleDateKey } from '@/lib/wedding-calendar';
+import {
+  WeddingSlotConflictError,
+  assertWeddingDateSlotAvailable,
+} from '@/lib/wedding-calendar-server';
 
 export function generateOrderCode(): string {
   // Generates PM + 6 random digits, e.g. PM839201
@@ -175,25 +180,36 @@ export async function processCreateOrder(request: Request) {
           ? 'VIETQR_CASSO'
           : 'VIETQR_SEPAY';
 
-    const order = await prisma.order.create({
-      data: {
-        orderCode,
-        paymentCode: orderCode,
-        customerName: name,
-        customerEmail: email,
-        customerPhone: phone,
-        packageId: packageId && String(packageId).trim() ? String(packageId).trim() : null,
-        packageName: finalPackageName,
-        amount: parsedAmount,
-        paidAmount: 0,
-        basePrice,
-        totalEstimatedPrice,
-        selectedAddons: selectedAddonsJson,
-        status: 'PENDING',
-        paymentStatus: 'UNPAID',
-        paymentMethod: defaultPaymentMethod,
-        notes: finalNotes || null,
-      },
+    const normalizedWeddingDateKey = parseFlexibleDateKey(targetDate);
+    const storedWeddingDate =
+      normalizedWeddingDateKey || (targetDate ? String(targetDate).trim() : null);
+
+    const order = await prisma.$transaction(async (tx) => {
+      if (targetDate) {
+        await assertWeddingDateSlotAvailable(tx, String(targetDate));
+      }
+
+      return tx.order.create({
+        data: {
+          orderCode,
+          paymentCode: orderCode,
+          customerName: name,
+          customerEmail: email,
+          customerPhone: phone,
+          weddingDate: storedWeddingDate,
+          packageId: packageId && String(packageId).trim() ? String(packageId).trim() : null,
+          packageName: finalPackageName,
+          amount: parsedAmount,
+          paidAmount: 0,
+          basePrice,
+          totalEstimatedPrice,
+          selectedAddons: selectedAddonsJson,
+          status: 'PENDING',
+          paymentStatus: 'UNPAID',
+          paymentMethod: defaultPaymentMethod,
+          notes: finalNotes || null,
+        },
+      });
     });
 
     console.log(`[ORDER CREATED] #${order.orderCode} - ${name} (${phone}) - Amount: ${parsedAmount}đ [PENDING PAYMENT]`);
@@ -221,6 +237,17 @@ export async function processCreateOrder(request: Request) {
       redirectUrl: `/thanh-toan/${order.orderCode}`,
     });
   } catch (error: any) {
+    if (error instanceof WeddingSlotConflictError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: error.message,
+          code: error.code,
+          holdExpiresAt: error.holdExpiresAt,
+        },
+        { status: 409 }
+      );
+    }
     console.error('[CREATE_ORDER_ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Lỗi tạo đơn hàng: ' + (error.message || error) },

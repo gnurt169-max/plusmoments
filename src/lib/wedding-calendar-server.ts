@@ -1,9 +1,13 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import {
   BOOKED_LEAD_STATUSES,
   CONFIRMED_ORDER_STATUSES,
+  PENDING_HOLD_TTL_MINUTES,
   buildWeddingCalendarMonth,
   formatDateKey,
+  formatDisplayDate,
+  getTodayVietnamParts,
   pad2,
   parseFlexibleDateKey,
   type CalendarBookingRef,
@@ -65,6 +69,7 @@ export interface CalendarOrderRecord {
   amount: number;
   status: string;
   notes?: string | null;
+  createdAt?: Date | string | null;
 }
 
 /**
@@ -122,6 +127,13 @@ export function buildBookingsByDateForMonth(params: {
     if (!dateKey) continue;
 
     const email = normalizeContactEmail(order.customerEmail);
+    const createdAtIso =
+      order.createdAt instanceof Date
+        ? order.createdAt.toISOString()
+        : typeof order.createdAt === 'string' && order.createdAt.trim()
+          ? order.createdAt
+          : null;
+
     pushEntry(dateKey, {
       ref: {
         id: order.id,
@@ -133,6 +145,7 @@ export function buildBookingsByDateForMonth(params: {
         amount: order.amount,
         status: order.status,
         notes: order.notes ?? null,
+        createdAt: createdAtIso,
       },
       normalizedPhone: normalizeContactPhone(order.customerPhone),
       normalizedEmails: email ? [email] : [],
@@ -289,8 +302,9 @@ export async function getWeddingCalendarMonthData(params: {
   year: number;
   month: number; // 1-12
   includeAdminDetails?: boolean;
+  now?: Date;
 }): Promise<WeddingCalendarMonthSummary> {
-  const { year, month, includeAdminDetails = false } = params;
+  const { year, month, includeAdminDetails = false, now } = params;
   const monthPrefix = `${year}-${pad2(month)}-`;
 
   let overrides;
@@ -339,6 +353,7 @@ export async function getWeddingCalendarMonthData(params: {
           amount: true,
           status: true,
           notes: true,
+          createdAt: true,
         },
         orderBy: { createdAt: 'desc' },
         take: ORDER_QUERY_TAKE_LIMIT,
@@ -370,13 +385,16 @@ export async function getWeddingCalendarMonthData(params: {
     orders,
   });
 
-  return buildWeddingCalendarMonth({
-    year,
-    month,
-    overrides,
-    bookingsByDate,
-    includeAdminDetails,
-  });
+  return buildWeddingCalendarMonth(
+    {
+      year,
+      month,
+      overrides,
+      bookingsByDate,
+      includeAdminDetails,
+    },
+    { now }
+  );
 }
 
 // ============================================================================
@@ -486,6 +504,7 @@ export interface AlternativeWeddingDateSuggestion {
 }
 
 function buildAlternativeReason(day: WeddingCalendarDay, dayOffset: number): string {
+  const effectiveSlots = day.availableSlots ?? day.remainingSlots;
   const parts: string[] = [
     day.demandLevel === 'LOW' ? 'Lịch Xanh thoáng ekip' : 'Lịch Cam còn suất',
   ];
@@ -498,7 +517,7 @@ function buildAlternativeReason(day: WeddingCalendarDay, dayOffset: number): str
       ? `sau ngày chọn ${absOffset} ngày`
       : `trước ngày chọn ${absOffset} ngày`
   );
-  parts.push(`còn ${day.remainingSlots}/${day.maxSlots} ekip`);
+  parts.push(`còn ${effectiveSlots}/${day.maxSlots} ekip`);
   return parts.join(' • ');
 }
 
@@ -517,7 +536,8 @@ export function rankAlternativeWeddingDays(params: {
       if (day.dateKey === targetDateKey) return false;
       if (day.dateKey < startKey || day.dateKey > endKey) return false;
       if (day.isPast) return false;
-      if (day.maxSlots <= 0 || day.remainingSlots <= 0) return false;
+      const effectiveAvailable = day.availableSlots ?? day.remainingSlots;
+      if (day.maxSlots <= 0 || day.remainingSlots <= 0 || effectiveAvailable <= 0) return false;
       if (day.demandLevel === 'FULL') return false;
       if (day.isTetBreak) return false;
       if (day.demandLevel === 'LOW') return true;
@@ -567,7 +587,7 @@ export function rankAlternativeWeddingDays(params: {
     dayOffset,
     demandLevel: day.demandLevel,
     demandScore: day.demandScore ?? 0,
-    remainingSlots: day.remainingSlots,
+    remainingSlots: day.availableSlots ?? day.remainingSlots,
     maxSlots: day.maxSlots,
     lunarLabel: day.lunar.fullLabel,
     isHoangDao: day.lunar.isHoangDao,
@@ -648,6 +668,7 @@ export type WeddingDateAvailabilityStatus =
   | 'CLOSED'
   | 'TET_BREAK'
   | 'FULL'
+  | 'HELD'
   | 'LIMITED'
   | 'AVAILABLE';
 
@@ -660,8 +681,50 @@ export interface WeddingDateAvailabilityResult {
   dateKey: string;
   isAvailable: boolean;
   status: WeddingDateAvailabilityStatus;
+  activeHoldCount: number;
+  availableSlots: number;
+  holdExpiresAt: string | null;
   day: WeddingCalendarDay;
   alternatives: AlternativeWeddingDateSuggestion[];
+}
+
+export function resolveWeddingDateAvailabilityState(day: WeddingCalendarDay): {
+  status: WeddingDateAvailabilityStatus;
+  isAvailable: boolean;
+  activeHoldCount: number;
+  availableSlots: number;
+  holdExpiresAt: string | null;
+} {
+  const activeHoldCount = day.activeHoldCount ?? 0;
+  const availableSlots =
+    day.availableSlots ?? Math.max(0, day.remainingSlots - activeHoldCount);
+  const holdExpiresAt = day.holdExpiresAt ?? null;
+
+  let status: WeddingDateAvailabilityStatus;
+  if (day.isPast) {
+    status = 'PAST';
+  } else if (day.maxSlots === 0) {
+    status = 'CLOSED';
+  } else if (day.isTetBreak) {
+    status = 'TET_BREAK';
+  } else if (day.demandLevel === 'FULL' || day.remainingSlots <= 0) {
+    status = 'FULL';
+  } else if (availableSlots <= 0) {
+    status = 'HELD';
+  } else if (day.demandLevel === 'HIGH' || availableSlots === 1) {
+    status = 'LIMITED';
+  } else {
+    status = 'AVAILABLE';
+  }
+
+  const isAvailable = status === 'AVAILABLE' || status === 'LIMITED';
+  return {
+    status,
+    isAvailable,
+    activeHoldCount,
+    availableSlots,
+    holdExpiresAt,
+  };
 }
 
 export async function checkWeddingDateAvailability(
@@ -682,30 +745,11 @@ export async function checkWeddingDateAvailability(
     throw new Error(`Không tìm thấy dữ liệu lịch cho ngày ${dateKey}.`);
   }
 
-  const isAvailable =
-    !day.isPast &&
-    day.maxSlots > 0 &&
-    day.remainingSlots > 0 &&
-    day.demandLevel !== 'FULL' &&
-    !day.isTetBreak;
-
-  let status: WeddingDateAvailabilityStatus;
-  if (day.isPast) {
-    status = 'PAST';
-  } else if (day.maxSlots === 0) {
-    status = 'CLOSED';
-  } else if (day.isTetBreak) {
-    status = 'TET_BREAK';
-  } else if (day.demandLevel === 'FULL' || day.remainingSlots <= 0) {
-    status = 'FULL';
-  } else if (day.demandLevel === 'HIGH' || day.remainingSlots === 1) {
-    status = 'LIMITED';
-  } else {
-    status = 'AVAILABLE';
-  }
+  const { status, isAvailable, activeHoldCount, availableSlots, holdExpiresAt } =
+    resolveWeddingDateAvailabilityState(day);
 
   let alternatives: AlternativeWeddingDateSuggestion[] = [];
-  if (!isAvailable || day.demandLevel === 'HIGH') {
+  if (!isAvailable || status === 'LIMITED' || day.demandLevel === 'HIGH') {
     const preloadedMonths = new Map<string, WeddingCalendarMonthSummary>([
       [getMonthMapKey(year, month), monthData],
     ]);
@@ -720,9 +764,178 @@ export async function checkWeddingDateAvailability(
     dateKey,
     isAvailable,
     status,
+    activeHoldCount,
+    availableSlots,
+    holdExpiresAt,
     day,
     alternatives,
   };
+}
+
+// ============================================================================
+// TRANSACTIONAL SLOT GUARD FOR ORDER CREATION (15-MIN SOFT-HOLD + ANTI-OVERBOOK)
+// ============================================================================
+
+export type WeddingSlotConflictCode =
+  | 'SLOT_HELD'
+  | 'SLOT_FULL'
+  | 'DATE_CLOSED'
+  | 'DATE_PAST';
+
+export class WeddingSlotConflictError extends Error {
+  public readonly statusCode = 409;
+  public readonly code: WeddingSlotConflictCode;
+  public readonly dateKey: string;
+  public readonly holdExpiresAt: string | null;
+
+  constructor(params: {
+    code: WeddingSlotConflictCode;
+    message: string;
+    dateKey: string;
+    holdExpiresAt?: string | null;
+  }) {
+    super(params.message);
+    this.name = 'WeddingSlotConflictError';
+    this.code = params.code;
+    this.dateKey = params.dateKey;
+    this.holdExpiresAt = params.holdExpiresAt ?? null;
+  }
+}
+
+/**
+ * Verify inside a Prisma transaction that a wedding date still has an available
+ * slot (accounting for confirmed orders, booked leads, Admin overrides, and
+ * active 15-minute soft-holds from recent PENDING VietQR orders).
+ *
+ * Uses a PostgreSQL transaction-scoped advisory lock per `dateKey` to serialize
+ * concurrent bookings for the same date without schema changes.
+ *
+ * Throws `WeddingSlotConflictError` (HTTP 409) when the date cannot be booked.
+ */
+export async function assertWeddingDateSlotAvailable(
+  tx: Prisma.TransactionClient,
+  rawWeddingDate?: string | null,
+  options?: { now?: Date }
+): Promise<{ checked: boolean; dateKey: string | null; day?: WeddingCalendarDay }> {
+  const dateKey = parseFlexibleDateKey(rawWeddingDate);
+  if (!dateKey) {
+    return { checked: false, dateKey: null };
+  }
+
+  const { year, month, day: dayNum } = parseDateKeyParts(dateKey);
+  const displayDate = formatDisplayDate(year, month, dayNum);
+  const today = getTodayVietnamParts();
+
+  if (dateKey < today.dateKey) {
+    throw new WeddingSlotConflictError({
+      code: 'DATE_PAST',
+      dateKey,
+      message: `Ngày ${displayDate} đã qua. Vui lòng chọn ngày từ hôm nay trở đi để đặt lịch.`,
+    });
+  }
+
+  // Serialize concurrent bookings targeting the exact same dateKey within this transaction
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`wedding_slot:${dateKey}`}))`;
+
+  const [override, leads, orders] = await Promise.all([
+    tx.calendarDayOverride.findUnique({
+      where: { dateKey },
+    }),
+    tx.leadBooking.findMany({
+      where: {
+        status: { not: 'CANCELLED' },
+        weddingDate: { not: null },
+      },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        email: true,
+        customerEmail: true,
+        weddingDate: true,
+        packageInterested: true,
+        expectedPackage: true,
+        status: true,
+        notes: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: LEAD_QUERY_TAKE_LIMIT,
+    }),
+    tx.order.findMany({
+      where: {
+        status: { in: ['PENDING', 'PAID', 'IN_PROGRESS', 'COMPLETED'] },
+      },
+      select: {
+        id: true,
+        orderCode: true,
+        customerName: true,
+        customerPhone: true,
+        customerEmail: true,
+        weddingDate: true,
+        packageName: true,
+        amount: true,
+        status: true,
+        notes: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: ORDER_QUERY_TAKE_LIMIT,
+    }),
+  ]);
+
+  const bookingsByDate = buildBookingsByDateForMonth({
+    year,
+    month,
+    leads,
+    orders,
+  });
+
+  const monthData = buildWeddingCalendarMonth(
+    {
+      year,
+      month,
+      overrides: override ? [override] : [],
+      bookingsByDate,
+      includeAdminDetails: false,
+    },
+    { now: options?.now ?? new Date() }
+  );
+
+  const day = monthData.days.find((d) => d.dateKey === dateKey);
+  if (!day) {
+    throw new Error(`Không tìm thấy dữ liệu lịch cho ngày ${dateKey}.`);
+  }
+
+  if (day.maxSlots === 0) {
+    throw new WeddingSlotConflictError({
+      code: 'DATE_CLOSED',
+      dateKey,
+      message: `Ngày ${displayDate} hiện đang tạm đóng nhận lịch. Vui lòng chọn ngày khác hoặc liên hệ Concierge.`,
+    });
+  }
+
+  if (day.demandLevel === 'FULL' || day.bookedCount >= day.maxSlots) {
+    throw new WeddingSlotConflictError({
+      code: 'SLOT_FULL',
+      dateKey,
+      message: `Ngày ${displayDate} đã kín lịch (${day.bookedCount}/${day.maxSlots} ekip). Vui lòng chọn ngày gợi ý liền kề còn trống.`,
+    });
+  }
+
+  const activeHoldCount = day.activeHoldCount ?? 0;
+  const availableSlots =
+    day.availableSlots ?? Math.max(0, day.maxSlots - day.bookedCount - activeHoldCount);
+
+  if (availableSlots <= 0) {
+    throw new WeddingSlotConflictError({
+      code: 'SLOT_HELD',
+      dateKey,
+      holdExpiresAt: day.holdExpiresAt ?? null,
+      message: `Suất ekip cuối của ngày ${displayDate} đang được khách hàng khác tạm giữ ${PENDING_HOLD_TTL_MINUTES} phút chờ thanh toán VietQR. Vui lòng chờ hết thời gian giữ chỗ hoặc chọn ngày khác.`,
+    });
+  }
+
+  return { checked: true, dateKey, day };
 }
 
 // ============================================================================

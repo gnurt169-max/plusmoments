@@ -77,6 +77,7 @@ export default function CheckoutPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [slotConflictCode, setSlotConflictCode] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<{
     orderCode: string;
     totalEstimatedPrice: number;
@@ -213,6 +214,7 @@ export default function CheckoutPage() {
 
     setSubmitting(true);
     setErrorMsg('');
+    setSlotConflictCode(null);
 
     try {
       const res = await fetch('/api/checkout', {
@@ -234,6 +236,26 @@ export default function CheckoutPage() {
       });
 
       const data = await res.json();
+      if (res.status === 409) {
+        setSlotConflictCode(data.code || 'SLOT_CONFLICT');
+        let conflictMessage =
+          data.error ||
+          'Ngày bạn chọn hiện không còn suất ekip trống. Vui lòng chọn ngày khác.';
+        if (data.code === 'SLOT_HELD' && data.holdExpiresAt) {
+          const parsedExp = new Date(data.holdExpiresAt);
+          if (!Number.isNaN(parsedExp.getTime())) {
+            const hhmm = new Intl.DateTimeFormat('vi-VN', {
+              timeZone: 'Asia/Ho_Chi_Minh',
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }).format(parsedExp);
+            conflictMessage = `${conflictMessage} (Dự kiến mở lại lúc ${hhmm} nếu giao dịch chưa hoàn tất).`;
+          }
+        }
+        setErrorMsg(conflictMessage);
+        return;
+      }
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Không thể tạo đơn đặt dịch vụ.');
       }
@@ -492,8 +514,17 @@ export default function CheckoutPage() {
               </h2>
 
               {errorMsg && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
-                  {errorMsg}
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs space-y-2">
+                  <p>{errorMsg}</p>
+                  {slotConflictCode && (
+                    <Link
+                      href="/lich-cuoi"
+                      className="inline-flex items-center gap-1 font-semibold underline text-red-900 hover:text-[#A68256]"
+                    >
+                      <span>Xem Lịch Đỏ – Lịch Xanh để chọn ngày còn trống</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                  )}
                 </div>
               )}
 
