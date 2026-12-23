@@ -54,7 +54,7 @@ export function Header(props: HeaderProps) {
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   const pathname = usePathname();
-  const isHomePage = pathname === '/';
+  const isHomePage = pathname === '/' || pathname === '';
   const isInvitationGuestPage =
     /^\/thiep-cuoi\/[^\/]+$/.test(pathname || '') && pathname !== '/thiep-cuoi/tao-moi';
 
@@ -111,11 +111,10 @@ export function Header(props: HeaderProps) {
 
   if (isInvitationGuestPage) return null;
 
-  // Transparent-to-Glass state:
-  // - Đầu trang chủ (scrollY <= 24): lớp phủ gradient tối dịu + viền hairline sáng siêu mảnh
-  // - Khi cuộn xuống (scrollY > 24) hoặc các trang con nền sáng: Glassmorphism ấm + chiều cao gọn h-16
-  const isTransparentHero = isHomePage && !isScrolled;
-  const brandAccentColor = isTransparentHero ? '#D6BC93' : '#856740';
+  // Nguồn chân lý duy nhất điều khiển độ tương phản toàn bộ Header:
+  // - isDarkHeader === true : Đầu trang chủ trên nền Hero tối -> chữ trắng sáng & champagne nổi bật
+  // - isDarkHeader === false: Đã cuộn xuống hoặc trang con nền sáng -> nền kính kem sáng & chữ đen than #1C1917
+  const isDarkHeader = isHomePage && !isScrolled;
 
   const baseNavLinks = [
     { name: 'Bộ Sưu Tập', href: '/bo-suu-tap' },
@@ -134,9 +133,9 @@ export function Header(props: HeaderProps) {
     <>
       <header
         className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] flex items-center ${
-          isTransparentHero
-            ? 'h-16 lg:h-20 bg-gradient-to-b from-[#0E0D0B]/90 via-[#0E0D0B]/55 to-transparent border-b border-white/[0.06]'
-            : 'h-16 bg-[#FAF7F2]/88 backdrop-blur-xl border-b border-[#A68256]/20 shadow-[0_8px_32px_rgba(28,25,23,0.07)]'
+          isDarkHeader
+            ? 'h-16 lg:h-20 bg-gradient-to-b from-[#0E0D0B]/[0.92] via-[#0E0D0B]/65 to-transparent border-b border-white/10 text-white'
+            : 'h-16 bg-[#FAF8F4]/95 backdrop-blur-xl border-b border-[#E6DFD3] shadow-sm text-[#1C1917]'
         }`}
       >
         <div className="max-w-[1440px] mx-auto px-5 lg:px-8 w-full">
@@ -153,12 +152,14 @@ export function Header(props: HeaderProps) {
                 }`}
               >
                 <BrandLogo
-                  variant={isTransparentHero ? 'light' : 'dark'}
-                  logoAccentColor={brandAccentColor}
+                  variant={isDarkHeader ? 'light' : 'dark'}
+                  logoColorDark="#FFFFFF"
+                  logoColorLight="#1C1917"
+                  logoAccentColor={isDarkHeader ? '#DFC28C' : '#9A7B4F'}
                   subtitleClassName={
-                    isTransparentHero
-                      ? 'text-[#C8B89A]/85 tracking-[0.22em] drop-shadow-[0_1px_6px_rgba(14,13,11,0.7)]'
-                      : 'text-[#6B6258] tracking-[0.22em]'
+                    isDarkHeader
+                      ? 'text-white/75 tracking-[0.22em] drop-shadow-[0_1px_6px_rgba(14,13,11,0.65)]'
+                      : 'text-[#1C1917]/65 tracking-[0.22em]'
                   }
                 />
               </Link>
@@ -179,19 +180,19 @@ export function Header(props: HeaderProps) {
                     key={link.href}
                     href={link.href}
                     className={`whitespace-nowrap text-[11px] xl:text-[12px] tracking-[0.12em] xl:tracking-[0.15em] uppercase font-medium transition-colors duration-300 relative py-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 rounded-sm ${
-                      isTransparentHero
+                      isDarkHeader
                         ? isActiveRoute
                           ? 'text-[#E5C585]'
-                          : 'text-[#FAF7F2]/92 hover:text-[#E5C585] drop-shadow-[0_1px_6px_rgba(14,13,11,0.55)]'
+                          : 'text-white/90 hover:text-[#E5C585] drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)]'
                         : isActiveRoute
-                          ? 'text-[#856740]'
-                          : 'text-[#1C1917]/82 hover:text-[#A68256]'
+                          ? 'text-[#9A7B4F]'
+                          : 'text-[#1C1917] hover:text-[#9A7B4F]'
                     }`}
                   >
                     {link.name}
                     <span
                       className={`absolute bottom-0.5 left-0 right-0 h-[1.5px] origin-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        isTransparentHero ? 'bg-[#E5C585]' : 'bg-[#A68256]'
+                        isDarkHeader ? 'bg-[#E5C585]' : 'bg-[#9A7B4F]'
                       } ${isActiveRoute ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'}`}
                     />
                   </Link>
@@ -201,21 +202,21 @@ export function Header(props: HeaderProps) {
 
             {/* 3. KHỐI PHẢI — UTILITIES (CART + ACCOUNT) | HOTLINE | CTA */}
             <div className="shrink-0 flex items-center gap-3 xl:gap-4">
-              {/* Cụm tiện ích gọn gàng: Giỏ dịch vụ + Tài khoản / Đăng nhập */}
+              {/* Cụm tiện ích: Giỏ dịch vụ + Đăng nhập / Tài khoản */}
               <div className="flex items-center gap-2">
                 <Link
                   href="/checkout"
                   aria-label={`Giỏ dịch vụ (${cartCount})`}
                   title="Giỏ dịch vụ & Đặt lịch"
                   className={`relative w-9 h-9 rounded-full inline-flex items-center justify-center border transition-all duration-300 ${
-                    isTransparentHero
-                      ? 'border-white/20 bg-white/[0.06] text-[#FAF7F2]/90 hover:border-[#E5C585]/70 hover:text-[#E5C585] hover:bg-white/[0.12]'
-                      : 'border-[#A68256]/25 bg-[#FDFBF7]/80 text-[#1C1917]/85 hover:border-[#A68256] hover:text-[#856740]'
+                    isDarkHeader
+                      ? 'text-white border-white/30 bg-white/10 hover:bg-white/20 hover:border-[#E5C585] hover:text-[#E5C585]'
+                      : 'text-[#1C1917] border-[#1C1917]/20 bg-white/80 hover:border-[#9A7B4F] hover:text-[#9A7B4F]'
                   }`}
                 >
-                  <ShoppingBag className="w-4 h-4 stroke-[1.7]" />
+                  <ShoppingBag className="w-4 h-4 stroke-[1.75]" />
                   {cartCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#A68256] text-[#FAF7F2] text-[10px] font-mono font-semibold flex items-center justify-center shadow-sm">
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#A68256] text-white text-[10px] font-mono font-semibold flex items-center justify-center shadow-sm">
                       {cartCount}
                     </span>
                   )}
@@ -229,9 +230,9 @@ export function Header(props: HeaderProps) {
                       aria-expanded={userMenuOpen}
                       aria-haspopup="menu"
                       className={`h-9 pl-1.5 pr-2.5 rounded-full inline-flex items-center gap-2 border transition-all duration-300 cursor-pointer ${
-                        isTransparentHero
-                          ? 'border-white/25 bg-white/[0.08] text-[#FAF7F2] hover:border-[#E5C585]/75 hover:bg-white/[0.14]'
-                          : 'border-[#A68256]/30 bg-[#FDFBF7]/90 text-[#1C1917] hover:border-[#A68256]'
+                        isDarkHeader
+                          ? 'text-white border-white/30 bg-white/10 hover:bg-white/20 hover:border-[#E5C585]'
+                          : 'text-[#1C1917] border-[#1C1917]/20 bg-white/80 hover:border-[#9A7B4F] hover:text-[#9A7B4F]'
                       }`}
                     >
                       {authSession.user.image ? (
@@ -242,7 +243,7 @@ export function Header(props: HeaderProps) {
                           className="w-6 h-6 rounded-full object-cover shrink-0"
                         />
                       ) : (
-                        <span className="w-6 h-6 rounded-full bg-[#A68256] text-[#FAF7F2] text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
+                        <span className="w-6 h-6 rounded-full bg-[#A68256] text-white text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
                           {(authSession.user.name || authSession.user.email || 'U')
                             .charAt(0)
                             .toUpperCase()}
@@ -253,7 +254,7 @@ export function Header(props: HeaderProps) {
                           authSession.user.email?.split('@')[0] ||
                           'Tài khoản'}
                       </span>
-                      <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" aria-hidden="true" />
+                      <ChevronDown className="w-3.5 h-3.5 opacity-80 shrink-0" aria-hidden="true" />
                     </button>
 
                     {userMenuOpen && (
@@ -295,9 +296,9 @@ export function Header(props: HeaderProps) {
                   <Link
                     href="/login"
                     className={`h-9 px-3.5 rounded-full inline-flex items-center justify-center border text-[11px] uppercase tracking-[0.12em] font-medium whitespace-nowrap transition-all duration-300 ${
-                      isTransparentHero
-                        ? 'border-white/25 bg-white/[0.05] text-[#FAF7F2]/92 hover:border-[#E5C585]/75 hover:text-[#E5C585] hover:bg-white/[0.1]'
-                        : 'border-[#A68256]/30 bg-[#FDFBF7]/80 text-[#1C1917]/85 hover:border-[#A68256] hover:text-[#856740]'
+                      isDarkHeader
+                        ? 'text-white border-white/30 bg-white/10 hover:bg-white/20 hover:border-[#E5C585] hover:text-[#E5C585]'
+                        : 'text-[#1C1917] border-[#1C1917]/20 bg-white/80 hover:border-[#9A7B4F] hover:text-[#9A7B4F]'
                     }`}
                   >
                     Đăng nhập
@@ -309,11 +310,11 @@ export function Header(props: HeaderProps) {
               <span
                 aria-hidden="true"
                 className={`h-4 w-px transition-colors duration-300 ${
-                  isTransparentHero ? 'bg-white/15' : 'bg-[#A68256]/25'
+                  isDarkHeader ? 'bg-white/20' : 'bg-[#1C1917]/15'
                 }`}
               />
 
-              {/* Hotline tinh tế: hiện icon trên laptop nhỏ (lg), hiện đầy đủ 0901 577 993 từ xl+ */}
+              {/* Hotline: hiện icon trên laptop nhỏ (lg), hiện đầy đủ 0901 577 993 từ xl+ */}
               <a
                 href={telHref}
                 title={`Gọi hotline ${hotlineDisplay}`}
@@ -322,14 +323,14 @@ export function Header(props: HeaderProps) {
                   trackHotlineClick(cleanPhone, 'header_desktop', contact.googleAdsPhoneConversionLabel)
                 }
                 className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap h-9 rounded-full transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 px-2 xl:px-2.5 ${
-                  isTransparentHero
-                    ? 'text-[#FAF7F2]/92 hover:text-[#E5C585]'
-                    : 'text-[#1C1917]/85 hover:text-[#856740]'
+                  isDarkHeader
+                    ? 'text-white/95 hover:text-[#E5C585]'
+                    : 'text-[#1C1917] hover:text-[#9A7B4F]'
                 }`}
               >
                 <Phone
                   className={`w-3.5 h-3.5 shrink-0 ${
-                    isTransparentHero ? 'text-[#E5C585]' : 'text-[#A68256]'
+                    isDarkHeader ? 'text-[#E5C585]' : 'text-[#9A7B4F]'
                   }`}
                 />
                 <span className="hidden xl:inline text-[12.5px] font-mono tracking-[0.04em] font-medium">
@@ -343,13 +344,13 @@ export function Header(props: HeaderProps) {
                   type="button"
                   onClick={() => setIsConsultModalOpen(true)}
                   className={`luxury-cta-shimmer whitespace-nowrap h-9 xl:h-10 px-4 xl:px-5 rounded-full inline-flex items-center gap-1.5 text-[10.5px] xl:text-[11px] font-semibold tracking-[0.14em] uppercase transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 ${
-                    isTransparentHero
-                      ? 'bg-[#A68256] hover:bg-[#B89364] text-[#FAF7F2] border border-[#E5C585]/55 shadow-[0_8px_26px_rgba(166,130,86,0.34)] hover:shadow-[0_10px_30px_rgba(212,185,150,0.42)]'
-                      : 'bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] border border-[#A68256]/40 shadow-[0_6px_20px_rgba(28,25,23,0.14)] hover:shadow-[0_8px_24px_rgba(166,130,86,0.28)]'
+                    isDarkHeader
+                      ? 'bg-[#A68256] hover:bg-[#B89364] text-white border border-[#E5C585]/60 shadow-[0_8px_26px_rgba(166,130,86,0.38)] hover:shadow-[0_10px_30px_rgba(212,185,150,0.45)]'
+                      : 'bg-[#1C1917] hover:bg-[#9A7B4F] text-white border border-[#1C1917]/15 shadow-[0_6px_20px_rgba(28,25,23,0.14)] hover:shadow-[0_8px_24px_rgba(154,123,79,0.28)]'
                   }`}
                 >
                   <span>Tư Vấn Concept</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#FAF7F2]/90 shrink-0" aria-hidden="true" />
+                  <ArrowUpRight className="w-3.5 h-3.5 text-white/90 shrink-0" aria-hidden="true" />
                 </button>
               </MagneticWrap>
             </div>
@@ -367,7 +368,7 @@ export function Header(props: HeaderProps) {
               aria-controls="pm-mobile-drawer"
               onClick={() => setMobileMenuOpen(true)}
               className={`relative z-10 w-11 h-11 -ml-2 pl-2 inline-flex flex-col items-start justify-center gap-[7px] rounded-full active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 ${
-                isTransparentHero ? 'text-[#FAF7F2]' : 'text-[#1C1917]'
+                isDarkHeader ? 'text-white' : 'text-[#1C1917]'
               }`}
             >
               <span className="block w-[22px] h-[1.5px] rounded-full bg-current" aria-hidden="true" />
@@ -378,12 +379,14 @@ export function Header(props: HeaderProps) {
             <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center max-w-[60vw]">
               <Link href="/" className="inline-block hover:opacity-85 transition-opacity outline-none border-0 select-none">
                 <BrandLogo
-                  variant={isTransparentHero ? 'light' : 'dark'}
-                  logoAccentColor={brandAccentColor}
+                  variant={isDarkHeader ? 'light' : 'dark'}
+                  logoColorDark="#FFFFFF"
+                  logoColorLight="#1C1917"
+                  logoAccentColor={isDarkHeader ? '#DFC28C' : '#9A7B4F'}
                   subtitleClassName={
-                    isTransparentHero
-                      ? 'text-[#C8B89A]/85 tracking-[0.2em]'
-                      : 'text-[#6B6258] tracking-[0.2em]'
+                    isDarkHeader
+                      ? 'text-white/75 tracking-[0.2em]'
+                      : 'text-[#1C1917]/65 tracking-[0.2em]'
                   }
                 />
               </Link>
@@ -395,7 +398,7 @@ export function Header(props: HeaderProps) {
               onClick={() => setIsConsultModalOpen(true)}
               aria-label="Mở form tư vấn concept cưới"
               className={`relative z-10 -mr-1 min-h-[44px] min-w-[44px] px-2 inline-flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.16em] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] focus-visible:ring-offset-2 rounded-full ${
-                isTransparentHero ? 'text-[#E5C585]' : 'text-[#856740]'
+                isDarkHeader ? 'text-[#E5C585]' : 'text-[#9A7B4F]'
               }`}
             >
               <Phone className="w-3.5 h-3.5 stroke-[1.75]" aria-hidden="true" />
@@ -424,10 +427,10 @@ export function Header(props: HeaderProps) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.4, ease: LUXURY_EASE }}
-            className="lg:hidden fixed inset-0 z-50 h-[100dvh] bg-[#FAF7F2] text-[#1C1917] flex flex-col select-none overflow-y-auto overscroll-contain"
+            className="lg:hidden fixed inset-0 z-50 h-[100dvh] bg-[#FAF8F4] text-[#1C1917] flex flex-col select-none overflow-y-auto overscroll-contain"
           >
             {/* Drawer Top Bar: mirrors 3-point header (Close — Logo — Cart) */}
-            <div className="relative shrink-0 flex items-center justify-between h-16 px-4 border-b border-[#A68256]/20">
+            <div className="relative shrink-0 flex items-center justify-between h-16 px-4 border-b border-[#E6DFD3]">
               <button
                 type="button"
                 aria-label="Đóng menu"
@@ -442,7 +445,12 @@ export function Header(props: HeaderProps) {
                 onClick={() => setMobileMenuOpen(false)}
                 className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 inline-block"
               >
-                <BrandLogo variant="dark" logoAccentColor="#856740" />
+                <BrandLogo
+                  variant="dark"
+                  logoColorLight="#1C1917"
+                  logoAccentColor="#9A7B4F"
+                  subtitleClassName="text-[#1C1917]/65 tracking-[0.2em]"
+                />
               </Link>
 
               <Link
@@ -453,7 +461,7 @@ export function Header(props: HeaderProps) {
               >
                 <ShoppingBag className="w-4 h-4 stroke-[1.7]" />
                 {cartCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#A68256] text-[#FAF7F2] text-[9px] font-mono font-semibold flex items-center justify-center">
+                  <span className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#A68256] text-white text-[9px] font-mono font-semibold flex items-center justify-center">
                     {cartCount}
                   </span>
                 )}
@@ -462,7 +470,7 @@ export function Header(props: HeaderProps) {
 
             {/* Editorial Magazine Table of Contents */}
             <nav className="flex-1 px-5 pt-7 pb-6" aria-label="Menu di động toàn màn hình">
-              <p className="text-[10px] font-sans uppercase tracking-[0.24em] text-[#A68256] font-semibold pb-4">
+              <p className="text-[10px] font-sans uppercase tracking-[0.24em] text-[#9A7B4F] font-semibold pb-4">
                 Mục Lục PlusMoments
               </p>
               <ul>
@@ -480,21 +488,21 @@ export function Header(props: HeaderProps) {
                       <Link
                         href={link.href}
                         onClick={() => setMobileMenuOpen(false)}
-                        className="group flex items-center justify-between min-h-[56px] py-3 border-b border-[#A68256]/18"
+                        className="group flex items-center justify-between min-h-[56px] py-3 border-b border-[#E6DFD3]"
                       >
                         <span className="flex items-baseline gap-4">
-                          <span className="font-serif italic text-sm text-[#A68256] w-6">
+                          <span className="font-serif italic text-sm text-[#9A7B4F] w-6">
                             {link.num}.
                           </span>
                           <span
                             className={`font-serif text-2xl sm:text-3xl font-normal tracking-tight transition-colors ${
-                              isActiveRoute ? 'text-[#A68256]' : 'text-[#1C1917] group-hover:text-[#A68256]'
+                              isActiveRoute ? 'text-[#9A7B4F]' : 'text-[#1C1917] group-hover:text-[#9A7B4F]'
                             }`}
                           >
                             {link.name}
                           </span>
                         </span>
-                        <ArrowRight className="w-4 h-4 text-[#A68256]/60 group-hover:text-[#A68256] group-hover:translate-x-1 transition-all" />
+                        <ArrowRight className="w-4 h-4 text-[#9A7B4F]/65 group-hover:text-[#9A7B4F] group-hover:translate-x-1 transition-all" />
                       </Link>
                     </motion.li>
                   );
@@ -503,9 +511,9 @@ export function Header(props: HeaderProps) {
             </nav>
 
             {/* Studio Concierge Footer */}
-            <div className="shrink-0 px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] border-t border-[#A68256]/20 bg-[#F3EDE4]/65 space-y-4">
+            <div className="shrink-0 px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] border-t border-[#E6DFD3] bg-[#F3EDE4]/70 space-y-4">
               {/* Mobile Auth Account Row */}
-              <div className="pb-3 border-b border-[#A68256]/15">
+              <div className="pb-3 border-b border-[#E6DFD3]">
                 {authSession?.user ? (
                   <div className="flex items-center justify-between gap-3">
                     <Link
@@ -518,10 +526,10 @@ export function Header(props: HeaderProps) {
                           src={authSession.user.image}
                           alt={authSession.user.name || 'Avatar'}
                           referrerPolicy="no-referrer"
-                          className="w-8 h-8 rounded-full object-cover border border-[#A68256]/30 shrink-0"
+                          className="w-8 h-8 rounded-full object-cover border border-[#9A7B4F]/30 shrink-0"
                         />
                       ) : (
-                        <span className="w-8 h-8 rounded-full bg-[#1C1917] text-[#FAF7F2] text-xs font-medium inline-flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-full bg-[#1C1917] text-white text-xs font-medium inline-flex items-center justify-center shrink-0">
                           {(authSession.user.name || authSession.user.email || 'U')
                             .charAt(0)
                             .toUpperCase()}
@@ -551,7 +559,7 @@ export function Header(props: HeaderProps) {
                   <Link
                     href="/login"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="w-full min-h-[44px] py-2.5 px-4 rounded-full border border-[#1C1917]/25 bg-[#FDFBF7] text-[#1C1917] hover:border-[#A68256] text-xs uppercase tracking-[0.14em] font-medium flex items-center justify-center transition-colors"
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-full border border-[#1C1917]/25 bg-white text-[#1C1917] hover:border-[#9A7B4F] text-xs uppercase tracking-[0.14em] font-medium flex items-center justify-center transition-colors"
                   >
                     Đăng nhập tài khoản
                   </Link>
@@ -560,7 +568,7 @@ export function Header(props: HeaderProps) {
 
               <div className="space-y-2.5 text-[13px]">
                 <div className="flex items-start gap-2.5">
-                  <MapPin className="w-4 h-4 text-[#A68256] shrink-0 mt-0.5" aria-hidden="true" />
+                  <MapPin className="w-4 h-4 text-[#9A7B4F] shrink-0 mt-0.5" aria-hidden="true" />
                   <span className="text-[#57534E] font-light leading-relaxed">{studioAddress}</span>
                 </div>
                 <a
@@ -570,7 +578,7 @@ export function Header(props: HeaderProps) {
                   }}
                   className="flex items-center gap-2.5 min-h-[44px] text-[#1C1917]"
                 >
-                  <Phone className="w-4 h-4 text-[#A68256] shrink-0" aria-hidden="true" />
+                  <Phone className="w-4 h-4 text-[#9A7B4F] shrink-0" aria-hidden="true" />
                   <span className="font-serif text-lg tracking-wide">{hotlineDisplay}</span>
                   <span className="text-[10px] uppercase tracking-[0.18em] text-[#8C8275]">Hotline</span>
                 </a>
@@ -581,7 +589,7 @@ export function Header(props: HeaderProps) {
                   onClick={() => {
                     trackZaloClick(cleanPhone, 'mobile_fullscreen_drawer', contact.googleAdsZaloConversionLabel);
                   }}
-                  className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] font-medium text-[#856740] underline underline-offset-4 decoration-[#A68256]/40"
+                  className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] font-medium text-[#9A7B4F] underline underline-offset-4 decoration-[#9A7B4F]/40"
                 >
                   Chat Zalo với Concierge
                 </a>
@@ -593,7 +601,7 @@ export function Header(props: HeaderProps) {
                   setMobileMenuOpen(false);
                   setIsConsultModalOpen(true);
                 }}
-                className="w-full min-h-[48px] rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center gap-2 active:scale-[0.99] transition-colors cursor-pointer"
+                className="w-full min-h-[48px] rounded-full bg-[#1C1917] hover:bg-[#9A7B4F] text-white text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center gap-2 active:scale-[0.99] transition-colors cursor-pointer"
               >
                 <span>Tư Vấn Concept</span>
                 <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
