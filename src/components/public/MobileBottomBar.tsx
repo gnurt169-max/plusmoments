@@ -5,6 +5,13 @@ import dynamic from 'next/dynamic';
 import { Phone, Aperture, X, ChevronUp, Gift } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
 import { trackHotlineClick, trackZaloClick } from '@/lib/tracking';
+import {
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  buildTelHref,
+  buildZaloUrl,
+  normalizePhoneDigits,
+} from '@/lib/constants/contact';
 
 const ConsultationForm = dynamic(
   () => import('@/components/home/ConsultationForm').then((mod) => mod.ConsultationForm),
@@ -27,13 +34,12 @@ export function MobileBottomBar() {
     }
   }, []);
 
-  // Clean phone number for tel: protocol
-  const rawPhone = contact.hotline || '0903768871';
-  const cleanPhone = rawPhone.replace(/[^0-9]/g, '');
-  const displayPhone = contact.hotlineDisplay || '0903.768.871';
+  // Clean phone number for tel: protocol (prioritize DB contact, fallback to DEFAULT_PHONE)
+  const cleanPhone = normalizePhoneDigits(contact.hotline || DEFAULT_PHONE);
+  const displayPhone = contact.hotlineDisplay || DEFAULT_PHONE_DISPLAY;
 
   // Zalo URL
-  const zaloUrl = contact.zaloUrl || `https://zalo.me/${cleanPhone}`;
+  const zaloUrl = buildZaloUrl(contact.zaloUrl, cleanPhone);
 
   // Prevent background scroll only when bottom sheet is opened
   useEffect(() => {
@@ -53,7 +59,7 @@ export function MobileBottomBar() {
       'mobile_sticky_bottom_bar',
       contact.googleAdsPhoneConversionLabel
     );
-    window.location.href = `tel:${cleanPhone}`;
+    window.location.href = buildTelHref(cleanPhone);
   };
 
   const handleZaloClick = (e: React.MouseEvent) => {

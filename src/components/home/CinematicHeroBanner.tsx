@@ -405,15 +405,10 @@ export function CinematicHeroBanner({
     return () => clearInterval(timer);
   }, [slides.length]);
 
-  // Fallback stats list
-  const statList: HeroStatItem[] =
-    stats && stats.length >= 3
-      ? stats
-      : [
-          { value: '500+', label: 'Cặp Đôi Hạnh Phúc' },
-          { value: '100%', label: 'Concept Độc Bản' },
-          { value: '4.9 ★', label: 'Hài Lòng Tuyệt Đối' },
-        ];
+  // DB-only stats list (no fabricated fallback numbers)
+  const statList: HeroStatItem[] = Array.isArray(stats)
+    ? stats.filter((s) => s && (s.value?.trim() || s.label?.trim())).slice(0, 3)
+    : [];
 
   // Helper to split luxury title into editorial reveal lines with italicized champagne gold highlight
   const renderTitle = () => {
@@ -644,35 +639,35 @@ export function CinematicHeroBanner({
           </MagneticWrap>
         </motion.div>
 
-        {/* 5. Balanced 3-Column Glassmorphic Social Proof Bar */}
-        <div className="pointer-events-auto w-full max-w-xl mx-auto bg-black/50 backdrop-blur-md border border-white/15 rounded-2xl py-3 sm:py-3.5 px-2 shadow-2xl">
-          <div className="grid grid-cols-3 divide-x divide-white/15 text-center">
-            <div className="px-2">
-              <div className="font-serif text-lg sm:text-2xl text-white font-light tracking-wide">
-                {statList[0]?.value}
-              </div>
-              <div className="text-[9px] sm:text-[11px] tracking-wider uppercase text-stone-300/90 font-medium mt-0.5 truncate">
-                {statList[0]?.label}
-              </div>
-            </div>
-            <div className="px-2">
-              <div className="font-serif text-lg sm:text-2xl text-white font-light tracking-wide">
-                {statList[1]?.value}
-              </div>
-              <div className="text-[9px] sm:text-[11px] tracking-wider uppercase text-stone-300/90 font-medium mt-0.5 truncate">
-                {statList[1]?.label}
-              </div>
-            </div>
-            <div className="px-2">
-              <div className="font-serif text-lg sm:text-2xl text-[#E5C585] font-light tracking-wide">
-                {statList[2]?.value}
-              </div>
-              <div className="text-[9px] sm:text-[11px] tracking-wider uppercase text-stone-300/90 font-medium mt-0.5 truncate">
-                {statList[2]?.label}
-              </div>
+        {/* 5. Balanced 3-Column Glassmorphic Social Proof Bar (DB-driven only) */}
+        {statList.length > 0 && (
+          <div className="pointer-events-auto w-full max-w-xl mx-auto bg-black/50 backdrop-blur-md border border-white/15 rounded-2xl py-3 sm:py-3.5 px-2 shadow-2xl">
+            <div
+              className={`grid ${
+                statList.length === 1
+                  ? 'grid-cols-1'
+                  : statList.length === 2
+                    ? 'grid-cols-2'
+                    : 'grid-cols-3'
+              } divide-x divide-white/15 text-center`}
+            >
+              {statList.map((stat, idx) => (
+                <div key={`${stat.label}-${idx}`} className="px-2">
+                  <div
+                    className={`font-serif text-lg sm:text-2xl font-light tracking-wide ${
+                      idx === statList.length - 1 ? 'text-[#E5C585]' : 'text-white'
+                    }`}
+                  >
+                    {stat.value}
+                  </div>
+                  <div className="text-[9px] sm:text-[11px] tracking-wider uppercase text-stone-300/90 font-medium mt-0.5 truncate">
+                    {stat.label}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+        )}
 
         {/* =========================================================================
             6. MOBILE ARTFUL ALBUM SHOWCASE (BLOCK MD:HIDDEN)

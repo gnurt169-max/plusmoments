@@ -14,6 +14,13 @@ import {
   Hr,
 } from '@react-email/components';
 
+import {
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  DEFAULT_STUDIO_ADDRESS,
+  DEFAULT_ZALO_URL,
+} from '@/lib/constants/contact';
+
 export interface OrderConfirmationEmailProps {
   customerName: string;
   customerEmail?: string;
@@ -32,16 +39,16 @@ export interface OrderConfirmationEmailProps {
 export default function OrderConfirmationEmail({
   customerName = 'Quý khách',
   customerEmail,
-  phone = '0903768871',
+  phone = '',
   orderId = 'PM-2026-88',
-  packageName = 'Gói Chụp Pre-Wedding Luxury',
+  packageName = 'Gói Chụp Cưới PlusMoments',
   packagePrice,
   bookingDate,
   notes,
-  studioHotline = '0903768871',
-  studioHotlineDisplay = '0903.768.871',
-  studioAddress = '31 Hùng Vương, Phường An Đông',
-  zaloUrl = 'https://zalo.me/0903768871',
+  studioHotline = DEFAULT_PHONE,
+  studioHotlineDisplay = DEFAULT_PHONE_DISPLAY,
+  studioAddress = DEFAULT_STUDIO_ADDRESS,
+  zaloUrl = DEFAULT_ZALO_URL,
 }: OrderConfirmationEmailProps) {
   const formattedOrderId = orderId.startsWith('PM-') ? orderId : `PM-${orderId.slice(-6).toUpperCase()}`;
 

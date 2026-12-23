@@ -1,6 +1,13 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import {
+  DEFAULT_EMAIL,
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  DEFAULT_STUDIO_ADDRESS,
+  DEFAULT_ZALO_URL,
+} from '@/lib/constants/contact';
 
 export interface ContactConfig {
   hotline: string;
@@ -48,14 +55,14 @@ interface ContactContextType {
 }
 
 const defaultContactConfig: ContactConfig = {
-  hotline: '0903768871',
-  hotlineDisplay: '0903.768.871',
-  zaloPhone: '0903768871',
-  zaloUrl: 'https://zalo.me/0903768871',
+  hotline: DEFAULT_PHONE,
+  hotlineDisplay: DEFAULT_PHONE_DISPLAY,
+  zaloPhone: DEFAULT_PHONE,
+  zaloUrl: DEFAULT_ZALO_URL,
   messengerUrl: 'https://m.me/plusmoments.vn',
   promoText: 'Đặt Lịch Tư Vấn Concept Riêng',
-  address: '31 Hùng Vương, Phường An Đông',
-  email: 'contact@plusmoments.vn',
+  address: DEFAULT_STUDIO_ADDRESS,
+  email: DEFAULT_EMAIL,
   googleMapsUrl: 'https://maps.google.com',
   openingHours: '09:00 - 21:00 hàng ngày',
   logoType: 'TEXT',

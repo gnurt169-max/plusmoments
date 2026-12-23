@@ -31,12 +31,12 @@ export interface AdminBookingAlertEmailProps {
 }
 
 export default function AdminBookingAlertEmail({
-  orderId = 'PM-2026-88',
+  orderId = '',
   customerName = 'Khách Hàng',
-  phone = '0903768871',
+  phone = '',
   zalo,
   customerEmail,
-  packageName = 'Gói Chụp Pre-Wedding Luxury',
+  packageName = 'Gói Chụp Cưới PlusMoments',
   weddingDate,
   estimatedBudget,
   notes,

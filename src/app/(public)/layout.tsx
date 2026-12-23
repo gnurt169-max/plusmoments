@@ -20,6 +20,11 @@ import { ContentProtection } from '@/components/security/ContentProtection';
 import { MaintenanceView } from '@/components/common/MaintenanceView';
 import { LuxuryMotionProvider } from '@/components/motion/LuxuryMotionProvider';
 import { AuthSessionProvider } from '@/components/providers/AuthSessionProvider';
+import {
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  buildZaloUrl,
+} from '@/lib/constants/contact';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,9 +70,9 @@ export default async function PublicLayout({
       return (
         <MaintenanceView
           notice={settings.maintenanceNotice}
-          hotline={settings.hotline}
-          hotlineDisplay={settings.hotlineDisplay}
-          zaloUrl={settings.zaloUrl || ''}
+          hotline={settings.hotline || DEFAULT_PHONE}
+          hotlineDisplay={settings.hotlineDisplay || DEFAULT_PHONE_DISPLAY}
+          zaloUrl={buildZaloUrl(settings.zaloUrl, settings.zaloNumber || settings.hotline)}
           brandNamePart1={settings.brandNamePart1}
           brandNamePart2={settings.brandNamePart2}
           brandSubtitle={settings.brandSubtitle}
@@ -76,14 +81,19 @@ export default async function PublicLayout({
     }
   }
 
+  const resolvedHotline = settings.hotline || DEFAULT_PHONE;
+  const resolvedHotlineDisplay = settings.hotlineDisplay || resolvedHotline || DEFAULT_PHONE_DISPLAY;
+  const resolvedZaloPhone = settings.zaloNumber || resolvedHotline || DEFAULT_PHONE;
+  const resolvedZaloUrl = buildZaloUrl(settings.zaloUrl, resolvedZaloPhone);
+
   return (
     <AuthSessionProvider>
     <ContactProvider
       initialContact={{
-        hotline: settings.hotline,
-        hotlineDisplay: settings.hotlineDisplay,
-        zaloPhone: settings.zaloNumber,
-        zaloUrl: settings.zaloUrl || '',
+        hotline: resolvedHotline,
+        hotlineDisplay: resolvedHotlineDisplay,
+        zaloPhone: resolvedZaloPhone,
+        zaloUrl: resolvedZaloUrl,
         messengerUrl: settings.messengerUrl || undefined,
         promoText: settings.promoText || undefined,
         address: settings.address || settings.studioAddress || undefined,

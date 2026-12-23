@@ -5,6 +5,11 @@ import { getSystemSettings } from '@/lib/settings';
 import { serializePackage } from '@/lib/cached-queries';
 import { serializeAlbumForClient } from '@/lib/album-utils';
 import { LandingPageClientView } from './LandingPageClientView';
+import {
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  buildZaloUrl,
+} from '@/lib/constants/contact';
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSystemSettings();
@@ -67,10 +72,10 @@ export default async function GoogleAdsLandingPage() {
   return (
     <LandingPageClientView
       settings={{
-        hotline: settings.hotline,
-        hotlineDisplay: settings.hotlineDisplay,
-        zaloUrl: settings.zaloUrl || '',
-        zaloNumber: settings.zaloNumber,
+        hotline: settings.hotline || DEFAULT_PHONE,
+        hotlineDisplay: settings.hotlineDisplay || settings.hotline || DEFAULT_PHONE_DISPLAY,
+        zaloUrl: buildZaloUrl(settings.zaloUrl, settings.zaloNumber || settings.hotline),
+        zaloNumber: settings.zaloNumber || settings.hotline || DEFAULT_PHONE,
         googleAdsId: settings.googleAdsId,
         googleAdsConversionLabel: settings.googleAdsConversionLabel,
         googleAdsPhoneConversionLabel: settings.googleAdsPhoneConversionLabel,

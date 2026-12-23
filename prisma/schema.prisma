@@ -93,14 +93,14 @@ model SystemSetting {
   landingPageDeadline             String?  @default("Áp dụng cho 10 cặp đôi đầu tiên trong tuần này")
 
   // Studio Contact Information & High-Intent Conversion
-  hotline                 String   @default("0903.768.871")
-  hotlineDisplay          String   @default("0903.768.871")
-  zaloNumber              String   @default("0903768871")
-  zaloUrl                 String?  @default("https://zalo.me/0903768871")
+  hotline                 String   @default("0901577993")
+  hotlineDisplay          String   @default("0901 577 993")
+  zaloNumber              String   @default("0901577993")
+  zaloUrl                 String?  @default("https://zalo.me/0901577993")
   messengerUrl            String?  @default("https://m.me/plusmoments.vn")
   promoText               String   @default("Nhận Báo Giá Ưu Đãi 2Tr")
   email                   String   @default("contact@plusmoments.vn")
-  studioAddress           String   @default("31 Hùng Vương, Phường An Đông")
+  studioAddress           String   @default("32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh")
   googleMapsUrl           String   @default("https://maps.google.com")
   googleMapsEmbedUrl      String?  @db.Text  // Chứa URL src từ thẻ iframe hoặc link embed
   googleMapsShareUrl      String?  @db.Text  // Link chia sẻ Google Maps dẫn đường trực tiếp
@@ -182,7 +182,7 @@ model SystemSetting {
   brandName               String?  @default("PLUS MOMENTS")
   brandSlogan             String?  @default("LUXURY WEDDING STUDIO")
   brandBio                String?  @db.Text @default("Chúng tôi ghi lại những rung cảm tinh khôi và chân thành nhất trong tình yêu của bạn bằng ngôn ngữ ánh sáng điện ảnh.")
-  address                 String?  @default("31 Hùng Vương, Phường An Đông")
+  address                 String?  @default("32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh")
   contactEmail            String?  @default("contact@plusmoments.vn")
   workingHours            String?  @default("09:00 - 21:00 (Thứ 2 - Chủ Nhật)")
   copyrightText           String?  @default("© 2026 PlusMoments Wedding Studio. All rights reserved.")
@@ -220,9 +220,9 @@ model SystemSetting {
   footerNavCol1Links      Json?    // Mảng: [{ label: "Ảnh Cưới Ngoại Cảnh Đà Lạt", url: "/albums?concept=Outdoor+Luxury" }]
   footerNavCol2Title      String   @default("BẢNG GIÁ & DỊCH VỤ")
   footerNavCol2Links      Json?    // Mảng: [{ label: "Gói Chụp Pre-Wedding Trọn Gói", url: "/pricing" }]
-  footerAddress           String?  @default("123 Đường Hoa Lan, Phường 2, Quận Phú Nhuận, TP. Hồ Chí Minh")
-  footerHotline           String?  @default("0908.123.456")
-  footerEmail             String?  @default("hello@plusmoments.vn")
+  footerAddress           String?  @default("32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh")
+  footerHotline           String?  @default("0901577993")
+  footerEmail             String?  @default("contact@plusmoments.vn")
   footerWorkingHours      String?  @default("09:00 - 21:00 hàng ngày")
   footerCopyrightText     String   @default("© 2026 PlusMoments Wedding Studio. All rights reserved.")
   footerPolicyLinks       Json?    // Mảng: [{ label: "Chính Sách Bảo Mật", url: "/contact" }, { label: "Quy Trình & Hợp Đồng", url: "/pricing" }]
@@ -481,7 +481,7 @@ model HomePageConfig {
   heroSubtitle         String   @db.Text @default("PlusMoments không đơn thuần chụp lại những tư thế, chúng tôi lưu giữ ánh nhìn say đắm, những cái ôm siết chặt và rung cảm thuần khiết nhất của hai bạn trong từng khung hình điện ảnh.")
   heroBannerImage      String   @default("")
   heroFloatingImages   Json?    @default("[]")
-  statsJson            String   @db.Text @default("[{\"label\":\"Cặp Đôi Hạnh Phúc\",\"value\":\"500+\"},{\"label\":\"Váy Cưới Cao Cấp\",\"value\":\"100%\"},{\"label\":\"Đánh Giá Tuyệt Đối\",\"value\":\"5.0 ★\"}]")
+  statsJson            String   @db.Text @default("[]")
   philosophyTitle      String   @default("Nghệ Thuật Của Những Rung Cảm")
   philosophyText       String?  @db.Text @default("Chúng tôi không tìm kiếm sự hoàn hảo của những bức tượng sáp. Chúng tôi đi tìm giọt nước mắt hạnh phúc của người cha, ánh mắt rung rinh của chú rể và nụ cười rạng ngời của cô dâu trong khoảnh khắc thiêng liêng nhất cuộc đời.")
   
@@ -500,9 +500,9 @@ model HomePageConfig {
 model StudioLocation {
   id              String   @id @default(cuid())
   name            String   // "Studio Flagship Phú Nhuận"
-  address         String   // "123 Đường Hoa Lan, Phường 2, Quận Phú Nhuận, TP. Hồ Chí Minh"
-  hotline         String   @default("0908123456")
-  hotlineDisplay  String   @default("0908.123.456")
+  address         String   // Địa chỉ chi nhánh Studio
+  hotline         String   @default("0901577993")
+  hotlineDisplay  String   @default("0901 577 993")
   email           String?  @default("contact@plusmoments.vn")
   googleMapsUrl   String?  @default("https://maps.google.com")
   googleMapsEmbed String?  @db.Text

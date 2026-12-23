@@ -1,37 +1,63 @@
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
+import {
+  DEFAULT_EMAIL,
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  DEFAULT_STUDIO_ADDRESS,
+  buildZaloUrl,
+  normalizePhoneDigits,
+} from '@/lib/constants/contact';
+
+interface LlmsContactInfo {
+  hotline?: string | null;
+  hotlineDisplay?: string | null;
+  zaloNumber?: string | null;
+  zaloUrl?: string | null;
+  studioAddress?: string | null;
+  email?: string | null;
+}
 
 export function formatLlmsMarkdown(
   packages: Array<{ name: string; price?: any; subtitle?: string | null }> = [],
-  posts: Array<{ title: string; slug: string; summary?: string | null }> = []
+  posts: Array<{ title: string; slug: string; summary?: string | null }> = [],
+  contact?: LlmsContactInfo | null
 ): string {
+  const hotlineDigits = normalizePhoneDigits(contact?.hotline || DEFAULT_PHONE);
+  const hotlineDisplay = contact?.hotlineDisplay?.trim() || contact?.hotline?.trim() || DEFAULT_PHONE_DISPLAY;
+  const zaloUrl = buildZaloUrl(contact?.zaloUrl, contact?.zaloNumber || hotlineDigits);
+  const studioAddress = contact?.studioAddress?.trim() || DEFAULT_STUDIO_ADDRESS;
+  const email = contact?.email?.trim() || DEFAULT_EMAIL;
+
   const packageLines =
     packages.length > 0
       ? packages
-        .map((pkg) => {
-          const priceText = pkg.price != null
-            ? `Giá từ ${Number(pkg.price).toLocaleString('vi-VN')} VNĐ.`
-            : '';
-          const subtitleText = pkg.subtitle
-            ? pkg.subtitle.replace(/\s+/g, ' ').trim()
-            : '';
-          return `- [${pkg.name}](https://plusmoments.vn/bang-gia): ${priceText} ${subtitleText}`.trim();
-        })
-        .join('\n')
-      : `- [Gói Chụp Ảnh Cưới Pre-Wedding](https://plusmoments.vn/bang-gia): Trọn gói concept studio, ngoại cảnh Sài Gòn, Đà Lạt, biển Nha Trang, Phú Quốc.\n- [Gói Phóng Sự Cưới (Wedding Journalism)](https://plusmoments.vn/bang-gia): Ghi lại những khoảnh khắc cảm xúc chân thực và tinh tế trong ngày cưới.\n- [Gói Trang Phục Cưới & Make-up Nghệ Thuật](https://plusmoments.vn/bang-gia): Váy cưới thiết kế cao cấp và phong cách trang điểm cô dâu tự nhiên sang trọng.`;
+          .map((pkg) => {
+            const numericPrice = pkg.price != null ? Number(pkg.price) : 0;
+            const priceText =
+              Number.isFinite(numericPrice) && numericPrice > 0
+                ? `Giá từ ${numericPrice.toLocaleString('vi-VN')} VNĐ.`
+                : 'Báo giá thiết kế riêng (Bespoke).';
+            const subtitleText = pkg.subtitle
+              ? pkg.subtitle.replace(/\s+/g, ' ').trim()
+              : '';
+            return `- [${pkg.name}](https://plusmoments.vn/bang-gia): ${priceText} ${subtitleText}`.trim();
+          })
+          .join('\n')
+      : `- Xem bảng giá và thông tin các gói dịch vụ cập nhật trực tiếp tại [Bảng giá dịch vụ PlusMoments](https://plusmoments.vn/bang-gia).`;
 
   const postLines =
     posts.length > 0
       ? posts
-        .map((post) => {
-          const summaryText = post.summary
-            ? `: ${post.summary.replace(/\s+/g, ' ').trim()}`
-            : '';
-          return `- [${post.title}](https://plusmoments.vn/blog/${post.slug})${summaryText}`;
-        })
-        .join('\n')
-      : `- [Kinh nghiệm chọn concept chụp ảnh cưới Pre-Wedding](https://plusmoments.vn/blog): Những lưu ý quan trọng để có bộ ảnh cưới ấn tượng và bền vững theo thời gian.\n- [Bí quyết chuẩn bị cho ngày cưới hoàn hảo](https://plusmoments.vn/blog): Lịch trình chi tiết và lời khuyên hữu ích dành cho các cặp đôi.\n- [Xu hướng màu sắc và phong cách ảnh cưới Cinematic](https://plusmoments.vn/blog): Định hình phong cách nghệ thuật tinh tế cho ngày trọng đại.`;
+          .map((post) => {
+            const summaryText = post.summary
+              ? `: ${post.summary.replace(/\s+/g, ' ').trim()}`
+              : '';
+            return `- [${post.title}](https://plusmoments.vn/blog/${post.slug})${summaryText}`;
+          })
+          .join('\n')
+      : `- Xem các bài viết cẩm nang cưới mới nhất tại [Cẩm nang cưới PlusMoments](https://plusmoments.vn/blog).`;
 
   return `# PlusMoments - Studio Chụp Ảnh Cưới & Phóng Sự Cưới Luxury tại TP.HCM
 
@@ -39,7 +65,10 @@ export function formatLlmsMarkdown(
 
 ## Thông Tin Liên Hệ & Studio
 - Website chính thức: https://plusmoments.vn
-- Địa điểm hoạt động: Thành phố Hồ Chí Minh, Việt Nam
+- Hotline: ${hotlineDisplay} (${hotlineDigits})
+- Zalo tư vấn trực tiếp: ${zaloUrl}
+- Email: ${email}
+- Địa chỉ Studio: ${studioAddress}
 - Trang liên hệ & đặt lịch tư vấn: https://plusmoments.vn/lien-he
 
 ## Danh Mục Trang Chính
@@ -66,6 +95,7 @@ export async function regenerateLlmsTxt(): Promise<void> {
 
   let packages: any[] = [];
   let posts: any[] = [];
+  let contact: LlmsContactInfo | null = null;
 
   try {
     const timeoutPromise = new Promise<never>((_, reject) =>
@@ -85,16 +115,28 @@ export async function regenerateLlmsTxt(): Promise<void> {
         orderBy: { publishedAt: 'desc' },
         take: 10,
       }),
+      prisma.systemSetting.findUnique({
+        where: { id: 'default' },
+        select: {
+          hotline: true,
+          hotlineDisplay: true,
+          zaloNumber: true,
+          zaloUrl: true,
+          studioAddress: true,
+          email: true,
+        },
+      }),
     ]);
 
-    const [pkgs, pts] = await Promise.race([fetchData, timeoutPromise]);
+    const [pkgs, pts, setting] = await Promise.race([fetchData, timeoutPromise]);
     packages = pkgs || [];
     posts = pts || [];
+    contact = setting || null;
   } catch (err: any) {
-    console.warn('[regenerateLlmsTxt] Cảnh báo đọc DB (sử dụng fallback an toàn):', err?.message);
+    console.warn('[regenerateLlmsTxt] Cảnh báo đọc DB (sử dụng liên hệ mặc định chuẩn):', err?.message);
   }
 
-  const content = formatLlmsMarkdown(packages, posts);
+  const content = formatLlmsMarkdown(packages, posts, contact);
 
   try {
     const publicDir = path.dirname(outputPath);
@@ -106,4 +148,3 @@ export async function regenerateLlmsTxt(): Promise<void> {
     console.error('[regenerateLlmsTxt] Không thể ghi file public/llms.txt:', err);
   }
 }
-

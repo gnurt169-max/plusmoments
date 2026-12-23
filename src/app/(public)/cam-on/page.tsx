@@ -3,6 +3,11 @@ import type { Metadata } from 'next';
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/settings';
 import { ThankYouClientView } from './ThankYouClientView';
+import {
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  buildZaloUrl,
+} from '@/lib/constants/contact';
 
 export const metadata: Metadata = {
   title: 'Đặt Lịch Thành Công | PlusMoments Wedding Studio',
@@ -42,10 +47,10 @@ export default async function ThankYouPage({
         googleAdsPhoneConversionLabel: settings.googleAdsPhoneConversionLabel,
         googleAdsZaloConversionLabel: settings.googleAdsZaloConversionLabel,
         googleAdsConversionValue: settings.googleAdsConversionValue || 500000,
-        hotline: settings.hotline,
-        hotlineDisplay: settings.hotlineDisplay,
-        zaloUrl: settings.zaloUrl || '',
-        zaloNumber: settings.zaloNumber,
+        hotline: settings.hotline || DEFAULT_PHONE,
+        hotlineDisplay: settings.hotlineDisplay || settings.hotline || DEFAULT_PHONE_DISPLAY,
+        zaloUrl: buildZaloUrl(settings.zaloUrl, settings.zaloNumber || settings.hotline),
+        zaloNumber: settings.zaloNumber || settings.hotline || DEFAULT_PHONE,
         thankYouTitle: settings.thankYouTitle || 'Đặt Lịch Tư Vấn Thành Công!',
         thankYouMessage:
           settings.thankYouMessage ||

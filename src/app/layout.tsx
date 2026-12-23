@@ -7,6 +7,11 @@ import { getCachedTestimonials } from '@/lib/cached-queries';
 import { RootWebsiteJsonLd, computeReviewStats } from '@/components/seo/JsonLdSchema';
 import { SystemStatusGuard } from '@/components/system/SystemStatusGuard';
 import { toAbsoluteUrl } from '@/lib/utils';
+import {
+  DEFAULT_EMAIL,
+  DEFAULT_PHONE_INTL,
+  DEFAULT_STUDIO_ADDRESS,
+} from '@/lib/constants/contact';
 
 const playfair = Playfair_Display({
   subsets: ['vietnamese'],
@@ -157,9 +162,9 @@ export default async function RootLayout({
           url={settings?.canonicalBaseUrl || 'https://plusmoments.vn'}
           logo={`${settings?.canonicalBaseUrl || 'https://plusmoments.vn'}/logo.png`}
           image={settings?.defaultOgImage || `${settings?.canonicalBaseUrl || 'https://plusmoments.vn'}/og-image.jpg`}
-          telephone={settings?.hotline || '0903768871'}
-          email={settings?.contactEmail || settings?.email || 'contact@plusmoments.vn'}
-          address={settings?.address || settings?.studioAddress || '31 Hùng Vương, Phường An Đông'}
+          telephone={settings?.hotline || DEFAULT_PHONE_INTL}
+          email={settings?.contactEmail || settings?.email || DEFAULT_EMAIL}
+          address={settings?.address || settings?.studioAddress || DEFAULT_STUDIO_ADDRESS}
           sameAs={[
             settings?.facebookUrl,
             settings?.instagramUrl,

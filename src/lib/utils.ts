@@ -72,7 +72,7 @@ export function parseVietnamWeddingDate(dateStr: string | null | undefined): Dat
 
 /**
  * Automatically format Vietnamese Phone Number with spaces:
- * e.g. 0903768871 -> 0903 768 871
+ * e.g. 0901577993 -> 0901 577 993
  */
 export function formatVietnamesePhone(val: string): string {
   if (!val) return '';

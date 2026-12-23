@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { MapPin, Navigation, ExternalLink } from 'lucide-react';
+import { DEFAULT_STUDIO_ADDRESS } from '@/lib/constants/contact';
 
 export interface GoogleMapFacadeProps {
   embedUrl: string;
@@ -19,7 +20,7 @@ export interface GoogleMapFacadeProps {
 export function GoogleMapFacade({
   embedUrl,
   shareUrl,
-  address = '31 Hùng Vương, Phường An Đông',
+  address = DEFAULT_STUDIO_ADDRESS,
   studioName = 'PlusMoments Wedding Studio',
   className = '',
 }: GoogleMapFacadeProps) {

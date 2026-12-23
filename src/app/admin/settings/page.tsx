@@ -260,7 +260,7 @@ export default function AdminSettingsPage() {
     brandSlogan: 'LUXURY WEDDING STUDIO',
     brandBio:
       'Chúng tôi ghi lại những rung cảm tinh khôi và chân thành nhất trong tình yêu của bạn bằng ngôn ngữ ánh sáng điện ảnh.',
-    address: '31 Hùng Vương, Phường An Đông',
+    address: '32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh',
     contactEmail: 'contact@plusmoments.vn',
     workingHours: '09:00 - 21:00 (Thứ 2 - Chủ Nhật)',
     copyrightText: '© 2026 PlusMoments Wedding Studio. All rights reserved.',
@@ -272,8 +272,8 @@ export default function AdminSettingsPage() {
     footerNavCol1Links: DEFAULT_COL1_LINKS,
     footerNavCol2Title: 'BẢNG GIÁ & DỊCH VỤ',
     footerNavCol2Links: DEFAULT_COL2_LINKS,
-    footerAddress: '31 Hùng Vương, Phường An Đông',
-    footerHotline: '0903.768.871',
+    footerAddress: '32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh',
+    footerHotline: '0901 577 993',
     footerEmail: 'contact@plusmoments.vn',
     footerWorkingHours: '09:00 - 21:00 (Thứ 2 - Chủ Nhật)',
     footerCopyrightText: '© 2026 PlusMoments Wedding Studio. All rights reserved.',
@@ -2031,7 +2031,7 @@ export default function AdminSettingsPage() {
                       type="url"
                       value={formData.zaloUrl || ''}
                       onChange={(e) => setFormData({ ...formData, zaloUrl: e.target.value })}
-                      placeholder="https://zalo.me/0903768871"
+                      placeholder="https://zalo.me/0901577993"
                       className="w-full px-3.5 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-luxury-400"
                     />
                   </div>
@@ -2226,7 +2226,7 @@ export default function AdminSettingsPage() {
                         studioAddress: e.target.value,
                       })
                     }
-                    placeholder="31 Hùng Vương, Phường An Đông"
+                    placeholder="32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh"
                     className="w-full px-3.5 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:bg-white"
                   />
                 </div>
@@ -2246,7 +2246,7 @@ export default function AdminSettingsPage() {
                         hotlineDisplay: e.target.value,
                       })
                     }
-                    placeholder="0903.768.871"
+                    placeholder="0901 577 993"
                     className="w-full px-3.5 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:bg-white font-mono"
                   />
                 </div>
@@ -2500,11 +2500,11 @@ export default function AdminSettingsPage() {
                       required
                       value={formData.hotline || ''}
                       onChange={(e) => setFormData({ ...formData, hotline: e.target.value })}
-                      placeholder="0903768871"
+                      placeholder="0901577993"
                       className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-stone-900 placeholder:text-stone-400 focus:bg-white focus:border-stone-800 focus:ring-1 focus:ring-stone-800 transition-all outline-none text-sm font-mono"
                     />
                     <p className="text-stone-400 text-xs mt-1.5">
-                      Viết liền không dấu cách (vd: 0903768871).
+                      Viết liền không dấu cách (vd: 0901577993).
                     </p>
                   </div>
 
@@ -2519,11 +2519,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, hotlineDisplay: e.target.value })
                       }
-                      placeholder="0903.768.871"
+                      placeholder="0901 577 993"
                       className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-stone-900 placeholder:text-stone-400 focus:bg-white focus:border-stone-800 focus:ring-1 focus:ring-stone-800 transition-all outline-none text-sm font-mono"
                     />
                     <p className="text-stone-400 text-xs mt-1.5">
-                      Định dạng có dấu chấm đẹp mắt (vd: 0903.768.871).
+                      Định dạng có dấu cách đẹp mắt (vd: 0901 577 993).
                     </p>
                   </div>
                 </div>
@@ -2546,7 +2546,7 @@ export default function AdminSettingsPage() {
                           zaloNumber: val.replace(/[^0-9]/g, '') || formData.zaloNumber,
                         });
                       }}
-                      placeholder="https://zalo.me/0903768871 hoặc 0903768871"
+                      placeholder="https://zalo.me/0901577993 hoặc 0901577993"
                       className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-stone-900 placeholder:text-stone-400 focus:bg-white focus:border-stone-800 focus:ring-1 focus:ring-stone-800 transition-all outline-none text-sm font-mono"
                     />
                     <p className="text-stone-400 text-xs mt-1.5">
@@ -2586,7 +2586,7 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setFormData({ ...formData, studioAddress: e.target.value })
                       }
-                      placeholder="31 Hùng Vương, Phường An Đông"
+                      placeholder="32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh"
                       className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-stone-900 placeholder:text-stone-400 focus:bg-white focus:border-stone-800 focus:ring-1 focus:ring-stone-800 transition-all outline-none text-sm"
                     />
                   </div>
@@ -2719,7 +2719,7 @@ export default function AdminSettingsPage() {
                     {/* Hotline Action Button */}
                     <div className="flex items-center gap-2 px-3.5 py-1.5 bg-emerald-600 text-white rounded-full text-xs font-mono font-medium shadow-md">
                       <PhoneCall className="w-3.5 h-3.5 animate-bounce" />
-                      <span>{formData.hotlineDisplay || formData.hotline || '0903.768.871'}</span>
+                      <span>{formData.hotlineDisplay || formData.hotline || '0901 577 993'}</span>
                     </div>
 
                     {/* Chat Buttons Row */}
@@ -3018,7 +3018,7 @@ export default function AdminSettingsPage() {
 
                 <div className="flex items-center gap-2">
                   <a
-                    href="/cam-on?leadId=test-preview&name=Kh%C3%A1ch+H%C3%A0ng+M%E1%BA%ABu&phone=0903768871&package=G%C3%B3i+Pre-Wedding+Luxury"
+                    href="/cam-on"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-[11px] font-medium text-stone-700 transition-colors"
@@ -3488,7 +3488,7 @@ export default function AdminSettingsPage() {
                 </div>
 
                 <a
-                  href="/cam-on?leadId=demo&name=Thu+Th%E1%BA%A3o&phone=0903768871&package=G%C3%B3i+Pre-Wedding+Studio"
+                  href="/cam-on"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs text-luxury-700 hover:text-luxury-900 font-medium inline-flex items-center gap-1"

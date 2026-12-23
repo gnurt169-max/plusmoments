@@ -14,6 +14,13 @@ import {
   Hr,
 } from '@react-email/components';
 
+import {
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  DEFAULT_STUDIO_ADDRESS,
+  DEFAULT_ZALO_URL,
+} from '@/lib/constants/contact';
+
 export interface LeadCustomerConfirmationEmailProps {
   customerName: string;
   customerEmail?: string;
@@ -38,10 +45,10 @@ export default function LeadCustomerConfirmationEmail({
   eventDate,
   budgetRange,
   notes,
-  studioHotline = '0903768871',
-  studioHotlineDisplay = '0903.768.871',
-  studioAddress = '31 Hùng Vương, Phường An Đông',
-  zaloUrl = 'https://zalo.me/0903768871',
+  studioHotline = DEFAULT_PHONE,
+  studioHotlineDisplay = DEFAULT_PHONE_DISPLAY,
+  studioAddress = DEFAULT_STUDIO_ADDRESS,
+  zaloUrl = DEFAULT_ZALO_URL,
 }: LeadCustomerConfirmationEmailProps) {
   const formattedLeadId = leadId.startsWith('PM-') ? leadId : `PM-${leadId.slice(-6).toUpperCase()}`;
 

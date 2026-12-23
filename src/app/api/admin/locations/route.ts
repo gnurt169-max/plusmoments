@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
+import { DEFAULT_PHONE, DEFAULT_PHONE_DISPLAY } from '@/lib/constants/contact';
 import { prisma } from '@/lib/prisma';
 import { requirePermission } from '@/lib/auth';
 
@@ -51,8 +52,8 @@ export async function POST(request: Request) {
       data: {
         name,
         address,
-        hotline: hotline || '0903768871',
-        hotlineDisplay: hotlineDisplay || hotline || '0903.768.871',
+        hotline: hotline || DEFAULT_PHONE,
+        hotlineDisplay: hotlineDisplay || hotline || DEFAULT_PHONE_DISPLAY,
         email: email || null,
         googleMapsUrl: googleMapsUrl || null,
         googleMapsEmbed: googleMapsEmbed || null,

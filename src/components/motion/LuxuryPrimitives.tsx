@@ -242,13 +242,7 @@ export function BrandPhilosophySection({
   ];
 
   const displayStats =
-    stats && stats.length > 0
-      ? stats.slice(0, 3)
-      : [
-          { value: '500+', label: 'Cặp Đôi Hạnh Phúc' },
-          { value: '100%', label: 'Concept Độc Bản' },
-          { value: '5.0 ★', label: 'Đánh Giá Tuyệt Đối' },
-        ];
+    stats && stats.length > 0 ? stats.slice(0, 3) : [];
 
   return (
     <section className="w-full bg-[#F3EDE4] border-y border-[#A68256]/22 py-24 md:py-32">
@@ -295,26 +289,28 @@ export function BrandPhilosophySection({
 
           {/* RIGHT COLUMN (7 COLS): Vertical Hairline Border + Metrics + 3 Pillars */}
           <div className="lg:col-span-7 lg:pl-12 lg:border-l lg:border-[#A68256]/22 space-y-10">
-            {/* Signature Metrics Row */}
-            <div className="grid grid-cols-3 gap-4 sm:gap-8 pb-8 border-b border-[#A68256]/22">
-              {displayStats.map((stat, idx) => (
-                <motion.div
-                  key={`${stat.label}-${idx}`}
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={LUXURY_VIEWPORT}
-                  transition={{ duration: 0.75, delay: idx * 0.1, ease: LUXURY_EASE }}
-                  className="space-y-1"
-                >
-                  <p className="font-serif text-2xl sm:text-4xl font-normal text-[#1C1917] tracking-tight">
-                    {stat.value}
-                  </p>
-                  <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#8C8275] font-medium">
-                    {stat.label}
-                  </p>
-                </motion.div>
-              ))}
-            </div>
+            {/* Signature Metrics Row (DB-driven only) */}
+            {displayStats.length > 0 && (
+              <div className="grid grid-cols-3 gap-4 sm:gap-8 pb-8 border-b border-[#A68256]/22">
+                {displayStats.map((stat, idx) => (
+                  <motion.div
+                    key={`${stat.label}-${idx}`}
+                    initial={{ opacity: 0, y: 16 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={LUXURY_VIEWPORT}
+                    transition={{ duration: 0.75, delay: idx * 0.1, ease: LUXURY_EASE }}
+                    className="space-y-1"
+                  >
+                    <p className="font-serif text-2xl sm:text-4xl font-normal text-[#1C1917] tracking-tight">
+                      {stat.value}
+                    </p>
+                    <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#8C8275] font-medium">
+                      {stat.label}
+                    </p>
+                  </motion.div>
+                ))}
+              </div>
+            )}
 
             {/* 3 Service Commitment Pillars */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-7">

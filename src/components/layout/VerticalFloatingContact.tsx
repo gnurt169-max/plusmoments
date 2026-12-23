@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Phone, MessageCircle } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
 import { trackHotlineClick, trackZaloClick, trackMessengerClick } from '@/lib/tracking';
+import { buildTelHref, buildZaloUrl, normalizePhoneDigits } from '@/lib/constants/contact';
 
 const ConsultationModal = dynamic(
   () => import('@/components/common/ConsultationModal'),
@@ -74,18 +75,21 @@ export function VerticalFloatingContact() {
 
   if (!mounted || isInvitationGuestPage) return null;
 
+  const resolvedHotline = normalizePhoneDigits(contact.hotline);
+  const resolvedZaloUrl = buildZaloUrl(contact.zaloUrl, contact.zaloPhone || resolvedHotline);
+
   const handleHotlineClick = () => {
     trackHotlineClick(
-      contact.hotline,
+      resolvedHotline,
       'luxury_concierge_dock',
       contact.googleAdsPhoneConversionLabel
     );
-    window.location.href = `tel:${contact.hotline}`;
+    window.location.href = buildTelHref(resolvedHotline);
   };
 
   const handleZaloClick = () => {
     trackZaloClick(
-      contact.zaloPhone,
+      normalizePhoneDigits(contact.zaloPhone || resolvedHotline),
       'luxury_concierge_dock',
       contact.googleAdsZaloConversionLabel
     );
@@ -125,7 +129,7 @@ export function VerticalFloatingContact() {
         <span className="w-px h-5 bg-[#A68256]/30" aria-hidden="true" />
 
         <a
-          href={contact.zaloUrl}
+          href={resolvedZaloUrl}
           target="_blank"
           rel="noopener noreferrer"
           onClick={handleZaloClick}

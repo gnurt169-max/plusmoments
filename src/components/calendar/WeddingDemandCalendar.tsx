@@ -34,7 +34,6 @@ const ConsultationModal = dynamic(
 const LUXURY_EASE = [0.22, 1, 0.36, 1] as const;
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const PEAK_SOLAR_MONTHS = new Set([1, 2, 3, 10, 11, 12]);
-const FALLBACK_CONCEPT_PHOTO = '/uploads/albums/pre-wedding/phim-truong-da-lat-01.webp';
 
 type SpotlightFilter = 'ALL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'AVAILABLE';
 
@@ -300,23 +299,23 @@ export function WeddingDemandCalendar({
     trackZaloClick(cleanPhone, 'wedding_demand_calendar', contact.googleAdsZaloConversionLabel);
   };
 
-  // Resolve real concept banner image & caption for the selected day
+  // Resolve real concept banner image & caption for the selected day (DB-only, zero broken fallback paths)
   const conceptBanner = useMemo(() => {
     const level: DemandLevel = selectedDay?.demandLevel || 'HIGH';
     if (level === 'HIGH') {
       return {
-        src: conceptPhotos?.ceremony || FALLBACK_CONCEPT_PHOTO,
+        src: conceptPhotos?.ceremony || conceptPhotos?.weekend || conceptPhotos?.prewedding || '',
         tag: 'Lễ Gia Tiên & Phóng Sự Cưới',
       };
     }
     if (level === 'LOW') {
       return {
-        src: conceptPhotos?.prewedding || FALLBACK_CONCEPT_PHOTO,
+        src: conceptPhotos?.prewedding || conceptPhotos?.weekend || conceptPhotos?.ceremony || '',
         tag: 'Pre-Wedding Ngoại Cảnh Riêng Tư',
       };
     }
     return {
-      src: conceptPhotos?.weekend || conceptPhotos?.prewedding || FALLBACK_CONCEPT_PHOTO,
+      src: conceptPhotos?.weekend || conceptPhotos?.prewedding || conceptPhotos?.ceremony || '',
       tag: 'Studio Couture & Tiệc Cuối Tuần',
     };
   }, [selectedDay?.demandLevel, conceptPhotos]);
@@ -724,19 +723,27 @@ export function WeddingDemandCalendar({
           className="lg:col-span-5 scroll-mt-24 rounded-2xl overflow-hidden bg-[#FDFBF7] border border-[#A68256]/30 shadow-[0_18px_48px_rgba(28,25,23,0.06)]"
         >
           {/* Real-Photo Concept Banner (aspect-[21/9], Portrait-Safe object-[50%_18%]) */}
-          <div className="relative aspect-[21/9] w-full overflow-hidden bg-[#EAE2D6]">
-            <AnimatePresence mode="wait">
-              <motion.img
-                key={conceptBanner.src}
-                src={conceptBanner.src}
-                alt={conceptBanner.tag}
-                initial={{ opacity: 0.4, scale: 1.04 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0.4 }}
-                transition={{ duration: 0.65, ease: LUXURY_EASE }}
-                className="w-full h-full object-cover object-[50%_18%] select-none pointer-events-none"
-              />
-            </AnimatePresence>
+          <div className="relative aspect-[21/9] w-full overflow-hidden bg-gradient-to-br from-[#2A2522] via-[#1C1917] to-[#2F2822]">
+            {conceptBanner.src ? (
+              <AnimatePresence mode="wait">
+                <motion.img
+                  key={conceptBanner.src}
+                  src={conceptBanner.src}
+                  alt={conceptBanner.tag}
+                  initial={{ opacity: 0.4, scale: 1.04 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0.4 }}
+                  transition={{ duration: 0.65, ease: LUXURY_EASE }}
+                  className="w-full h-full object-cover object-[50%_18%] select-none pointer-events-none"
+                />
+              </AnimatePresence>
+            ) : (
+              <div className="w-full h-full flex items-center justify-center">
+                <span className="font-serif text-sm tracking-[0.28em] uppercase text-[#D4B996]/70">
+                  PlusMoments Atelier
+                </span>
+              </div>
+            )}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1C1917]/65 via-[#1C1917]/15 to-transparent"

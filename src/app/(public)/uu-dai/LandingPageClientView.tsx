@@ -173,7 +173,7 @@ export function LandingPageClientView({
               Uy Tín & Chất Lượng Đỉnh Cao
             </p>
             <h2 className="font-serif text-2xl sm:text-3xl font-light text-white">
-              Tại Sao Hơn 500+ Cặp Đôi Chọn PlusMoments?
+              Tại Sao Các Cặp Đôi Tin Chọn PlusMoments?
             </h2>
           </div>
 
@@ -198,7 +198,7 @@ export function LandingPageClientView({
               <Gift className="w-6 h-6 text-champagne-light" />
               <h3 className="font-serif text-base text-white font-medium">Váy Cưới Thiết Kế</h3>
               <p className="text-xs text-stone-400 font-light leading-relaxed">
-                Hơn 200 mẫu váy cưới luxury mới nhất cho cô dâu thử đồ thoải mái đến khi ưng ý nhất.
+                Bộ sưu tập váy cưới thiết kế đa dạng, tinh tế cho cô dâu thử đồ thoải mái đến khi ưng ý nhất.
               </p>
             </div>
 

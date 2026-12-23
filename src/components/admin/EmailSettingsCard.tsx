@@ -1,5 +1,7 @@
 'use client';
 
+import { DEFAULT_PHONE_DISPLAY, DEFAULT_STUDIO_ADDRESS } from '@/lib/constants/contact';
+
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Mail,
@@ -59,9 +61,9 @@ export function EmailSettingsCard() {
     emailFrom: '"PlusMoments Wedding Studio" <booking@plusmoments.vn>',
     adminNotifyEmail: 'director.wedding@plusmoments.vn',
     consultLeadEmailSubject: '[PlusMoments] Xác nhận yêu cầu tư vấn riêng — {customerName}',
-    consultLeadEmailBody: `Kính gửi {customerName},\n\nCảm ơn hai bạn đã tin tưởng gửi yêu cầu Đặt Lịch Tư Vấn Concept Riêng đến PlusMoments.\n\nTHÔNG TIN ĐĂNG KÝ:\n• Số điện thoại: {customerPhone}\n• Dịch vụ quan tâm: {concept}\n• Ngân sách dự kiến: {budget}\n\nChuyên viên tư vấn của Atelier sẽ chủ động liên hệ qua điện thoại hoặc Zalo trong vòng 30 phút (giờ hành chính) để gửi trọn bộ catalog ảnh mẫu và trao đổi lịch trình chu đáo nhất.\n\nHotline / Zalo: 0901 577 993 | Địa chỉ: 32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP.HCM`,
+    consultLeadEmailBody: `Kính gửi {customerName},\n\nCảm ơn hai bạn đã tin tưởng gửi yêu cầu Đặt Lịch Tư Vấn Concept Riêng đến PlusMoments.\n\nTHÔNG TIN ĐĂNG KÝ:\n• Số điện thoại: {customerPhone}\n• Dịch vụ quan tâm: {concept}\n• Ngân sách dự kiến: {budget}\n\nChuyên viên tư vấn của Atelier sẽ chủ động liên hệ qua điện thoại hoặc Zalo trong vòng 30 phút (giờ hành chính) để gửi trọn bộ catalog ảnh mẫu và trao đổi lịch trình chu đáo nhất.\n\nHotline / Zalo: ${DEFAULT_PHONE_DISPLAY} | Địa chỉ: ${DEFAULT_STUDIO_ADDRESS}`,
     packageOrderEmailSubject: '[PlusMoments] Xác nhận đăng ký gói dịch vụ & Hướng dẫn thanh toán',
-    packageOrderEmailBody: `Kính gửi {customerName},\n\nPlusMoments xin chân thành cảm ơn bạn đã tin tưởng lựa chọn dịch vụ chụp ảnh cưới của chúng tôi. Đơn đặt gói của bạn đã được khởi tạo thành công trên hệ thống.\n\nTHÔNG TIN ĐƠN HÀNG:\n• Mã đơn hàng: #{orderCode}\n• Gói dịch vụ: {packageName}\n• Số tiền thanh toán: {packagePrice}\n• Số điện thoại: {customerPhone}\n\nHƯỚNG DẪN THANH TOÁN VIETQR:\nQuý khách vui lòng hoàn tất thanh toán cọc bằng cách quét mã VietQR tự động trên hệ thống hoặc chuyển khoản chính xác với nội dung chuyển khoản là mã đơn hàng: {orderCode}.\n\nHệ thống sẽ tự động xác nhận ngay khi nhận được thanh toán. Chuyên viên PlusMoments sẽ liên hệ để xếp lịch thử váy cưới và chốt kịch bản chụp.\n\nHotline hỗ trợ 24/7: 0903.768.871`,
+    packageOrderEmailBody: `Kính gửi {customerName},\n\nPlusMoments xin chân thành cảm ơn bạn đã tin tưởng lựa chọn dịch vụ chụp ảnh cưới của chúng tôi. Đơn đặt gói của bạn đã được khởi tạo thành công trên hệ thống.\n\nTHÔNG TIN ĐƠN HÀNG:\n• Mã đơn hàng: #{orderCode}\n• Gói dịch vụ: {packageName}\n• Số tiền thanh toán: {packagePrice}\n• Số điện thoại: {customerPhone}\n\nHƯỚNG DẪN THANH TOÁN VIETQR:\nQuý khách vui lòng hoàn tất thanh toán cọc bằng cách quét mã VietQR tự động trên hệ thống hoặc chuyển khoản chính xác với nội dung chuyển khoản là mã đơn hàng: {orderCode}.\n\nHệ thống sẽ tự động xác nhận ngay khi nhận được thanh toán. Chuyên viên PlusMoments sẽ liên hệ để xếp lịch thử váy cưới và chốt kịch bản chụp.\n\nHotline hỗ trợ 24/7: ${DEFAULT_PHONE_DISPLAY}`,
   });
 
   const [feedback, setFeedback] = useState<{

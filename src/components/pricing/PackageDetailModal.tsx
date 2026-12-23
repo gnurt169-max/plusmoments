@@ -31,6 +31,8 @@ import {
   isMockString,
 } from '@/lib/package-features';
 import type { PricingPackageData } from './LuxuryPricingSection';
+import { useContact } from '@/context/ContactContext';
+import { DEFAULT_PHONE_DISPLAY, buildZaloUrl } from '@/lib/constants/contact';
 
 function getSmallThumbnailUrl(url: string): string {
   if (!url) return '';
@@ -58,6 +60,9 @@ export function PackageDetailModal({
 }: PackageDetailModalProps) {
   const router = useRouter();
   const uniqueId = useId();
+  const { contact } = useContact();
+  const zaloBaseUrl = buildZaloUrl(contact.zaloUrl, contact.zaloPhone || contact.hotline);
+  const displayHotline = contact.hotlineDisplay || DEFAULT_PHONE_DISPLAY;
   const idPrefix = `booking-${uniqueId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   // Portal mount check for SSR safety
@@ -876,12 +881,12 @@ export function PackageDetailModal({
                   </p>
                   <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
                     <a
-                      href={`https://zalo.me/0901577993?text=${encodeURIComponent(`Xin chào Plus Moments, mình vừa gửi yêu cầu tư vấn gói ${packageData.name}`)}`}
+                      href={`${zaloBaseUrl}?text=${encodeURIComponent(`Xin chào Plus Moments, mình vừa gửi yêu cầu tư vấn gói ${packageData.name}`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#0068FF] hover:bg-[#0054cc] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all shadow-sm"
                     >
-                      <span>Nhắn Zalo Ngay (0901 577 993)</span>
+                      <span>Nhắn Zalo Ngay ({displayHotline})</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </a>
                     <button
@@ -1027,13 +1032,13 @@ export function PackageDetailModal({
 
                     <div className="flex items-center justify-center gap-4 pt-1">
                       <a
-                        href="https://zalo.me/0901577993"
+                        href={zaloBaseUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-xs text-stone-700 hover:text-amber-800 font-medium flex items-center gap-1.5 transition-colors"
                       >
                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span>Zalo tư vấn nhanh: <strong>0901 577 993</strong></span>
+                        <span>Zalo tư vấn nhanh: <strong>{displayHotline}</strong></span>
                       </a>
                     </div>
                   </div>

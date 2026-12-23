@@ -66,6 +66,10 @@ export function ThankYouClientView({
   const [creatingOrder, setCreatingOrder] = useState(false);
 
   const handleProceedToPayment = async () => {
+    if (!clientPhone || clientPhone.replace(/\D/g, '').length < 9) {
+      window.location.href = '/bang-gia';
+      return;
+    }
     setCreatingOrder(true);
     try {
       const res = await fetch('/api/orders', {
@@ -73,10 +77,10 @@ export function ThankYouClientView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customerName: clientName || 'Khách Hàng',
-          customerPhone: clientPhone || '0900000000',
-          packageName: packageName || 'Gói Chụp Pre-Wedding Luxury',
-          amount: 2000000, // Cọc 2,000,000đ giữ lịch
-          notes: `Đặt cọc giữ lịch ưu đãi từ trang cảm ơn (Lead ID: ${leadId || 'N/A'})`,
+          customerPhone: clientPhone,
+          packageName: packageName || 'Gói Chụp Cưới PlusMoments',
+          amount: 2000000, // Cọc giữ lịch
+          notes: `Đặt cọc giữ lịch từ trang xác nhận (Lead ID: ${leadId || 'N/A'})`,
         }),
       });
       const data = await res.json();

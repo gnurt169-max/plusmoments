@@ -1,4 +1,5 @@
 import React from 'react';
+import { DEFAULT_PHONE, DEFAULT_STUDIO_ADDRESS } from '@/lib/constants/contact';
 
 // =========================================================================
 // TYPES & COMPUTATION FOR REAL REVIEWS & AGGREGATE RATINGS
@@ -144,7 +145,7 @@ export function RootWebsiteJsonLd({
         priceRange,
         address: {
           '@type': 'PostalAddress',
-          streetAddress: address || '31 Hùng Vương, Phường An Đông',
+          streetAddress: address || DEFAULT_STUDIO_ADDRESS,
           addressLocality: 'Hồ Chí Minh',
           addressRegion: 'TP.HCM',
           addressCountry: 'VN',
@@ -281,8 +282,8 @@ export function ImageGalleryJsonLd({
   const cleanBase = (baseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
   const orgId = `${cleanBase}/#organization`;
   const orgName = organization?.name || 'PlusMoments Studio';
-  const orgAddress = organization?.address || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
-  const orgPhone = organization?.telephone || '0901577993';
+  const orgAddress = organization?.address || DEFAULT_STUDIO_ADDRESS;
+  const orgPhone = organization?.telephone || DEFAULT_PHONE;
 
   const absoluteImages = images.map((img) => ({
     ...img,

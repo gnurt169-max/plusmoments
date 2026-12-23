@@ -1,21 +1,29 @@
 import { NextResponse } from 'next/server';
 import { getSystemSettings } from '@/lib/settings';
+import {
+  DEFAULT_EMAIL,
+  DEFAULT_PHONE,
+  DEFAULT_PHONE_DISPLAY,
+  DEFAULT_STUDIO_ADDRESS,
+  buildZaloUrl,
+} from '@/lib/constants/contact';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
     const settings = await getSystemSettings();
+    const resolvedHotline = settings.hotline || DEFAULT_PHONE;
 
     const contact = {
-      hotline: settings.hotline || '',
-      hotlineDisplay: settings.hotlineDisplay || settings.hotline || '',
-      zaloPhone: settings.zaloNumber || '',
-      zaloUrl: settings.zaloUrl || '',
+      hotline: resolvedHotline,
+      hotlineDisplay: settings.hotlineDisplay || resolvedHotline || DEFAULT_PHONE_DISPLAY,
+      zaloPhone: settings.zaloNumber || resolvedHotline || DEFAULT_PHONE,
+      zaloUrl: buildZaloUrl(settings.zaloUrl, settings.zaloNumber || resolvedHotline),
       messengerUrl: settings.messengerUrl || '',
       promoText: settings.promoText || 'Đặt Lịch Tư Vấn Concept Riêng',
-      address: settings.studioAddress || '',
-      email: settings.email || '',
+      address: settings.studioAddress || DEFAULT_STUDIO_ADDRESS,
+      email: settings.email || DEFAULT_EMAIL,
       googleMapsUrl: settings.googleMapsUrl || '',
       openingHours: settings.openingHours || '',
       logoType: settings.logoType || 'TEXT',

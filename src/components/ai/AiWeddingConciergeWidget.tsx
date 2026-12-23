@@ -21,6 +21,12 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useContact } from '@/context/ContactContext';
+import {
+  DEFAULT_PHONE_DISPLAY,
+  buildZaloUrl,
+  normalizePhoneDigits,
+} from '@/lib/constants/contact';
 
 const ConsultationModal = dynamic(
   () => import('@/components/common/ConsultationModal'),
@@ -122,6 +128,9 @@ function formatVnd(n: number): string {
 export function AiWeddingConciergeWidget() {
   const router = useRouter();
   const { addItem } = useCart();
+  const { contact } = useContact();
+  const zaloHref = buildZaloUrl(contact.zaloUrl, contact.zaloPhone || contact.hotline);
+  const displayHotline = contact.hotlineDisplay || normalizePhoneDigits(contact.hotline) || DEFAULT_PHONE_DISPLAY;
 
   const [isOpen, setIsOpen] = useState(false);
   const [prompt, setPrompt] = useState('');
@@ -524,12 +533,12 @@ export function AiWeddingConciergeWidget() {
                   {/* Direct Zalo & Consultation Concierge Actions */}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <a
-                      href="https://zalo.me/0901577993"
+                      href={zaloHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex-1 min-w-[160px] py-2.5 px-4 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-white text-xs font-semibold text-center transition-colors"
                     >
-                      Nhắn Zalo Tư Vấn Ngay (0901577993)
+                      Nhắn Zalo Tư Vấn Ngay ({displayHotline})
                     </a>
                     <button
                       type="button"

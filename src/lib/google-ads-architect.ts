@@ -1,5 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
+import { DEFAULT_PHONE_DISPLAY, DEFAULT_STUDIO_ADDRESS } from '@/lib/constants/contact';
 import { prisma } from './prisma';
 
 export interface HeadlineItem {
@@ -230,8 +231,8 @@ export async function generateGoogleAdsCampaignPlan(params: {
   ]);
 
   const brandName = settings?.brandName || 'PlusMoments';
-  const hotline = settings?.hotline || '0903.768.871';
-  const address = settings?.address || '31 Hùng Vương, Phường An Đông';
+  const hotline = settings?.hotline || DEFAULT_PHONE_DISPLAY;
+  const address = settings?.address || DEFAULT_STUDIO_ADDRESS;
   const siteUrl = (settings?.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/$/, '');
 
   // Filter realistic package pricing (excluding dummy testing values if any)

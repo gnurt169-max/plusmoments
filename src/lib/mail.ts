@@ -6,6 +6,12 @@ import OrderConfirmationEmail from '@/components/emails/OrderConfirmationEmail';
 import AdminBookingAlertEmail from '@/components/emails/AdminBookingAlertEmail';
 import LeadCustomerConfirmationEmail from '@/components/emails/LeadCustomerConfirmationEmail';
 import AdminNewLeadAlertEmail from '@/components/emails/AdminNewLeadAlertEmail';
+import {
+  DEFAULT_PHONE_DISPLAY,
+  DEFAULT_STUDIO_ADDRESS,
+  DEFAULT_ZALO_URL,
+  buildZaloUrl,
+} from '@/lib/constants/contact';
 import { prisma } from './prisma';
 
 export interface SmtpConfigParams {
@@ -151,12 +157,12 @@ export async function resolveEmailRuntimeConfig(
     senderEmail,
     resendApiKey,
     adminNotifyEmail,
-    hotlineDisplay: settings?.hotlineDisplay || '0901 577 993',
+    hotlineDisplay: settings?.hotlineDisplay || DEFAULT_PHONE_DISPLAY,
     studioAddress:
       settings?.studioAddress ||
       settings?.address ||
-      '32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP.HCM',
-    zaloUrl: settings?.zaloUrl || 'https://zalo.me/0901577993',
+      DEFAULT_STUDIO_ADDRESS,
+    zaloUrl: buildZaloUrl(settings?.zaloUrl, settings?.zaloNumber || settings?.hotline) || DEFAULT_ZALO_URL,
     siteUrl: (settings?.canonicalBaseUrl || process.env.NEXT_PUBLIC_SITE_URL || 'https://plusmoments.vn').replace(/\/+$/, ''),
   };
 }
@@ -217,7 +223,7 @@ export function wrapLuxuryEmailHtml(
         ${formattedContent}
       </div>
       <div style="background-color: #F5F2EB; padding: 16px 24px; text-align: center; border-top: 1px solid #E8E2D9; font-size: 12px; color: #78716C;">
-        <p style="margin: 0;">Hotline: <strong>${footerHotline || '0903.768.871'}</strong> | Địa chỉ: ${footerAddress || '31 Hùng Vương, Phường An Đông'}</p>
+        <p style="margin: 0;">Hotline: <strong>${footerHotline || DEFAULT_PHONE_DISPLAY}</strong> | Địa chỉ: ${footerAddress || DEFAULT_STUDIO_ADDRESS}</p>
         <p style="margin: 4px 0 0 0; font-size: 11px; color: #A8A29E;">© ${new Date().getFullYear()} PlusMoments Wedding Studio. All rights reserved.</p>
       </div>
     </div>
@@ -360,7 +366,7 @@ export async function sendOrderConfirmationEmail(orderData: CustomerOrderEmailDa
     };
 
     const defaultOrderSubject = `[PlusMoments] Xác nhận đăng ký gói dịch vụ & Hướng dẫn thanh toán - Mã đơn #{orderCode}`;
-    const defaultOrderBody = `Kính gửi {customerName},\n\nPlusMoments xin chân thành cảm ơn bạn đã tin tưởng lựa chọn dịch vụ chụp ảnh cưới của chúng tôi. Đơn đặt gói của bạn đã được khởi tạo thành công trên hệ thống.\n\nTHÔNG TIN ĐƠN HÀNG:\n• Mã đơn hàng: #{orderCode}\n• Gói dịch vụ: {packageName}\n• Số tiền thanh toán: {packagePrice}\n• Số điện thoại: {customerPhone}\n\nHƯỚNG DẪN THANH TOÁN VIETQR:\nQuý khách vui lòng hoàn tất thanh toán cọc bằng cách quét mã VietQR tự động trên hệ thống hoặc chuyển khoản chính xác với nội dung chuyển khoản là mã đơn hàng: {orderCode}.\n\nHệ thống sẽ tự động xác nhận ngay khi nhận được thanh toán. Chuyên viên PlusMoments sẽ liên hệ để xếp lịch thử váy cưới và chốt kịch bản chụp.\n\nHotline hỗ trợ 24/7: ${settings?.hotlineDisplay || '0903.768.871'}`;
+    const defaultOrderBody = `Kính gửi {customerName},\n\nPlusMoments xin chân thành cảm ơn bạn đã tin tưởng lựa chọn dịch vụ chụp ảnh cưới của chúng tôi. Đơn đặt gói của bạn đã được khởi tạo thành công trên hệ thống.\n\nTHÔNG TIN ĐƠN HÀNG:\n• Mã đơn hàng: #{orderCode}\n• Gói dịch vụ: {packageName}\n• Số tiền thanh toán: {packagePrice}\n• Số điện thoại: {customerPhone}\n\nHƯỚNG DẪN THANH TOÁN VIETQR:\nQuý khách vui lòng hoàn tất thanh toán cọc bằng cách quét mã VietQR tự động trên hệ thống hoặc chuyển khoản chính xác với nội dung chuyển khoản là mã đơn hàng: {orderCode}.\n\nHệ thống sẽ tự động xác nhận ngay khi nhận được thanh toán. Chuyên viên PlusMoments sẽ liên hệ để xếp lịch thử váy cưới và chốt kịch bản chụp.\n\nHotline hỗ trợ 24/7: ${settings?.hotlineDisplay || DEFAULT_PHONE_DISPLAY}`;
 
     const rawSubject = (settings as any)?.packageOrderEmailSubject || defaultOrderSubject;
     const rawBody = (settings as any)?.packageOrderEmailBody || defaultOrderBody;
@@ -370,8 +376,8 @@ export async function sendOrderConfirmationEmail(orderData: CustomerOrderEmailDa
 
     const html = wrapLuxuryEmailHtml(
       compiledBody,
-      settings?.hotlineDisplay || '0903.768.871',
-      settings?.studioAddress || '31 Hùng Vương, Phường An Đông'
+      settings?.hotlineDisplay || DEFAULT_PHONE_DISPLAY,
+      settings?.studioAddress || DEFAULT_STUDIO_ADDRESS
     );
     const textContent = compiledBody;
 

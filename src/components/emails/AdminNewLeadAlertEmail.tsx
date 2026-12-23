@@ -31,14 +31,14 @@ export interface AdminNewLeadAlertEmailProps {
 }
 
 export default function AdminNewLeadAlertEmail({
-  leadId = 'PM-LEAD-88',
-  customerName = 'Nguyễn Văn A & Trần Thị B',
-  customerPhone = '0903768871',
+  leadId = '',
+  customerName = 'Khách Hàng',
+  customerPhone = '',
   zaloPhone,
   customerEmail,
   eventDate,
-  budgetRange = 'Từ 15 - 25 triệu',
-  conceptOfInterest = 'Pre-Wedding Luxury',
+  budgetRange = '',
+  conceptOfInterest = '',
   notes,
   sourceUrl,
   utmSource,

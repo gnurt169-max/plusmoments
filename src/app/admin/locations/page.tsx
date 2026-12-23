@@ -10,6 +10,7 @@ import {
   Building,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
+import { DEFAULT_EMAIL, DEFAULT_PHONE, DEFAULT_PHONE_DISPLAY } from '@/lib/constants/contact';
 
 interface LocationItem {
   id: string;
@@ -38,9 +39,9 @@ export default function AdminLocationsPage() {
   const [formData, setFormData] = useState({
     name: '',
     address: '',
-    hotline: '0903768871',
-    hotlineDisplay: '0903.768.871',
-    email: 'contact@plusmoments.vn',
+    hotline: DEFAULT_PHONE,
+    hotlineDisplay: DEFAULT_PHONE_DISPLAY,
+    email: DEFAULT_EMAIL,
     googleMapsUrl: 'https://maps.google.com',
     googleMapsEmbed: '',
     openingHours: '09:00 - 21:00 hàng ngày',
@@ -78,9 +79,9 @@ export default function AdminLocationsPage() {
     setFormData({
       name: '',
       address: '',
-      hotline: '0903768871',
-      hotlineDisplay: '0903.768.871',
-      email: 'contact@plusmoments.vn',
+      hotline: DEFAULT_PHONE,
+      hotlineDisplay: DEFAULT_PHONE_DISPLAY,
+      email: DEFAULT_EMAIL,
       googleMapsUrl: 'https://maps.google.com',
       googleMapsEmbed: '',
       openingHours: '09:00 - 21:00 hàng ngày',
@@ -335,7 +336,7 @@ export default function AdminLocationsPage() {
               required
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              placeholder="31 Hùng Vương, Phường An Đông"
+              placeholder="32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh"
               className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400"
             />
           </div>
@@ -350,7 +351,7 @@ export default function AdminLocationsPage() {
                 required
                 value={formData.hotline}
                 onChange={(e) => setFormData({ ...formData, hotline: e.target.value })}
-                placeholder="0903768871"
+                placeholder="0901577993"
                 className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-luxury-400"
               />
             </div>
@@ -366,7 +367,7 @@ export default function AdminLocationsPage() {
                 onChange={(e) =>
                   setFormData({ ...formData, hotlineDisplay: e.target.value })
                 }
-                placeholder="0903.768.871"
+                placeholder="0901 577 993"
                 className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-luxury-400"
               />
             </div>

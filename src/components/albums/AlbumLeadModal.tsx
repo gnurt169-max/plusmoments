@@ -13,6 +13,8 @@ import {
   MessageCircle,
   AlertCircle,
 } from 'lucide-react';
+import { useContact } from '@/context/ContactContext';
+import { DEFAULT_PHONE_DISPLAY, buildZaloUrl } from '@/lib/constants/contact';
 
 interface AlbumLeadModalProps {
   isOpen: boolean;
@@ -59,6 +61,9 @@ export function AlbumLeadModal({
   coverImage,
   slug,
 }: AlbumLeadModalProps) {
+  const { contact } = useContact();
+  const zaloHref = buildZaloUrl(contact.zaloUrl, contact.zaloPhone || contact.hotline);
+  const displayHotline = contact.hotlineDisplay || DEFAULT_PHONE_DISPLAY;
   const [mounted, setMounted] = useState(false);
 
   const defaultConceptValue = conceptName
@@ -297,7 +302,7 @@ export function AlbumLeadModal({
 
                   <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
                     <a
-                      href="https://zalo.me/0901577993"
+                      href={zaloHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="w-full sm:w-auto min-h-[46px] px-6 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.16em] font-medium inline-flex items-center justify-center gap-2 transition-colors duration-300"
@@ -314,7 +319,7 @@ export function AlbumLeadModal({
                     </button>
                   </div>
                   <p className="text-[11px] font-mono text-[#8C8275]">
-                    Hotline / Zalo trực tiếp: 0901 577 993
+                    Hotline / Zalo trực tiếp: {displayHotline}
                   </p>
                 </motion.div>
               ) : (

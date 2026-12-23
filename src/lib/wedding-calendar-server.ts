@@ -13,11 +13,10 @@ export interface CalendarConceptPhotos {
   prewedding: string; // LOW (Lịch Xanh — Ngoại cảnh / Pre-wedding lãng mạn)
 }
 
-const DEFAULT_FALLBACK_PHOTO = '/uploads/albums/pre-wedding/phim-truong-da-lat-01.webp';
-
 /**
  * Resolve real wedding photographs from published Albums in PostgreSQL
  * to pair each calendar demand mood with authentic PlusMoments imagery.
+ * Returns empty strings when DB has no published albums (strictly zero fake fallback photos).
  */
 export async function getCalendarConceptPhotos(): Promise<CalendarConceptPhotos> {
   const albums = await prisma.album
@@ -40,9 +39,9 @@ export async function getCalendarConceptPhotos(): Promise<CalendarConceptPhotos>
   const validAlbums = albums.filter((a) => a.coverImage && a.coverImage.trim().length > 0);
   if (validAlbums.length === 0) {
     return {
-      ceremony: DEFAULT_FALLBACK_PHOTO,
-      weekend: DEFAULT_FALLBACK_PHOTO,
-      prewedding: DEFAULT_FALLBACK_PHOTO,
+      ceremony: '',
+      weekend: '',
+      prewedding: '',
     };
   }
 

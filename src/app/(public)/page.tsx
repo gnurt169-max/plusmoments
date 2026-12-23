@@ -153,19 +153,17 @@ export default async function HomePage() {
   // 2. Packages list
   const packages = allPackagesRaw;
 
-  // Safe Stats Fallback
+  // Database-only stats (no fabricated static fallback numbers when DB statsJson is empty)
   let statsList: { label: string; value: string }[] = [];
-  try {
-    statsList = JSON.parse(
-      homeConfig?.statsJson ||
-        '[{"label":"Cặp Đôi Hạnh Phúc","value":"500+"},{"label":"Váy Cưới Cao Cấp","value":"100%"},{"label":"Đánh Giá Tuyệt Đối","value":"5.0 ★"}]'
-    );
-  } catch {
-    statsList = [
-      { label: 'Cặp Đôi Hạnh Phúc', value: '500+' },
-      { label: 'Váy Cưới Cao Cấp', value: '100%' },
-      { label: 'Đánh Giá Tuyệt Đối', value: '5.0 ★' },
-    ];
+  if (homeConfig?.statsJson) {
+    try {
+      const parsed = JSON.parse(homeConfig.statsJson);
+      if (Array.isArray(parsed)) {
+        statsList = parsed.filter((s: any) => s && s.label && s.value);
+      }
+    } catch {
+      statsList = [];
+    }
   }
 
   const heroBadge = homeConfig?.heroBadge || 'BESPOKE WEDDING PHOTOGRAPHY & CINEMA';

@@ -22,34 +22,7 @@ import {
   extractPackageHighlights,
   extractPackageInclusions,
 } from '@/lib/package-features';
-
-const DEFAULT_ATELIER_FAQS: AtelierFaqItem[] = [
-  {
-    question: 'Dâu rể nên đặt lịch chụp ảnh và quay phim cưới trước bao lâu?',
-    answer:
-      'Để chủ động giữ ekip chính và khung ngày đẹp (đặc biệt các ngày cuối tuần hoặc mùa cưới cao điểm tháng 9 – tháng 3), hai bạn nên đặt lịch trước từ 1 đến 3 tháng. Với các lịch trình gấp hơn, PlusMoments vẫn luôn kiểm tra nhanh lịch ekip và hỗ trợ sắp xếp chu đáo nhất.',
-  },
-  {
-    question: 'PlusMoments có nhận chụp phóng sự cưới và quay phim ngoại tỉnh hoặc Destination Wedding không?',
-    answer:
-      'Có. Ekip PlusMoments thường xuyên tác nghiệp tại TP.HCM, các tỉnh miền Tây, miền Đông, Đà Lạt, Phú Quốc, Nha Trang và các điểm đến du lịch cưới. Mọi chi phí di chuyển – lưu trú (nếu có) đều được thống nhất minh bạch ngay từ đầu, cam kết không phát sinh chi phí ẩn.',
-  },
-  {
-    question: 'Có thể tùy chỉnh thêm máy chụp phóng sự hoặc máy quay phim theo quy mô khách mời không?',
-    answer:
-      'Hoàn toàn được. Tùy vào số lượng bàn tiệc (ví dụ từ 20 bàn, 40 bàn hay tổ chức song song lễ gia tiên hai nhà), chuyên viên PlusMoments sẽ tư vấn bố trí thêm máy chụp phóng sự, máy quay 4K hoặc Flycam để đảm bảo không bỏ lỡ bất kỳ khoảnh khắc nào của gia đình và quan khách.',
-  },
-  {
-    question: 'Sau ngày cưới bao lâu thì nhận được ảnh chỉnh màu, phim cưới và Photobook?',
-    answer:
-      'Trong vòng 24 – 48 giờ sau lễ cưới, ekip sẽ gửi trước bộ ảnh chọn lọc nhanh để hai bạn chia sẻ niềm vui cùng người thân. Toàn bộ ảnh hậu kỳ màu điện ảnh và phim cưới hoàn thiện được bàn giao trong khoảng 10 – 15 ngày làm việc; Photobook in thủ công hoàn thiện sau 7 – 10 ngày kể từ lúc dâu rể duyệt layout.',
-  },
-  {
-    question: 'Dâu rể có được bàn giao toàn bộ file ảnh gốc và lưu trữ dài lâu không?',
-    answer:
-      'Có. 100% gói dịch vụ tại PlusMoments đều bàn giao đầy đủ file gốc chất lượng cao cùng toàn bộ file đã chỉnh màu. Ngoài ra, dữ liệu của cặp đôi được sao lưu an toàn trên hệ thống lưu trữ dự phòng và cổng xem/chọn ảnh riêng tư trực tuyến.',
-  },
-];
+import { buildZaloUrl } from '@/lib/constants/contact';
 
 export const metadata: Metadata = {
   title: 'Gói Dịch Vụ Cưới Thiết Kế Riêng | Bespoke Atelier — PlusMoments',
@@ -96,7 +69,7 @@ export default async function BangGiaPage() {
 
   const { aggregateRating, reviews } = computeReviewStats(testimonials);
   const baseUrl = (settings.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
-  const zaloUrl = settings.zaloUrl || 'https://zalo.me/0901577993';
+  const zaloUrl = buildZaloUrl(settings.zaloUrl, settings.zaloNumber || settings.hotline);
 
   const packages: PricingPackageData[] = packagesRaw.map((pkg) => {
     const coreHighlights = extractPackageHighlights(pkg);
@@ -158,9 +131,7 @@ export default async function BangGiaPage() {
     }
   }
 
-  if (faqs.length === 0) {
-    faqs = DEFAULT_ATELIER_FAQS;
-  }
+  // Strictly database-backed FAQs (empty state hides FAQ section cleanly — zero hardcoded fallback)
 
   const studioFallbackImage =
     (settings as any)?.heroImage ||

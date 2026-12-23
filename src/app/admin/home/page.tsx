@@ -80,11 +80,7 @@ export default function AdminHomePageConfig() {
       'PlusMoments không đơn thuần chụp lại những tư thế, chúng tôi lưu giữ ánh nhìn say đắm, những cái ôm siết chặt và rung cảm thuần khiết nhất của hai bạn trong từng khung hình điện ảnh.',
     heroBannerImage: '',
     heroAlbumIds: [] as string[],
-    stats: [
-      { label: 'Cặp Đôi Hạnh Phúc', value: '500+' },
-      { label: 'Váy Cưới Cao Cấp', value: '100%' },
-      { label: 'Đánh Giá Tuyệt Đối', value: '5.0 ★' },
-    ] as StatItem[],
+    stats: [] as StatItem[],
   });
 
   const showToast = (msg: string) => {
@@ -104,13 +100,10 @@ export default function AdminHomePageConfig() {
         if (data.config) {
           let parsedStats: StatItem[] = [];
           try {
-            parsedStats = JSON.parse(data.config.statsJson || '[]');
+            const parsed = JSON.parse(data.config.statsJson || '[]');
+            parsedStats = Array.isArray(parsed) ? parsed : [];
           } catch {
-            parsedStats = [
-              { label: 'Cặp Đôi Hạnh Phúc', value: '500+' },
-              { label: 'Váy Cưới Cao Cấp', value: '100%' },
-              { label: 'Đánh Giá Tuyệt Đối', value: '5.0 ★' },
-            ];
+            parsedStats = [];
           }
 
           // If Admin hasn't saved heroAlbumIds yet, pre-populate with all currently published albums so UI mirrors live Homepage
@@ -716,7 +709,7 @@ export default function AdminHomePageConfig() {
                     3. Số Liệu Thống Kê Nổi Bật (Stats Highlights)
                   </h3>
                   <p className="text-xs text-charcoal-500 font-light mt-0.5">
-                    Các con số bảo chứng uy tín thương hiệu (ví dụ: 500+ Cặp Đôi, 100% Concept Độc Bản).
+                    Các chỉ số thực tế của studio hiển thị trên trang chủ (để trống nếu muốn ẩn).
                   </p>
                 </div>
                 <button
@@ -734,7 +727,7 @@ export default function AdminHomePageConfig() {
                   <div key={idx} className="flex items-center gap-3">
                     <input
                       type="text"
-                      placeholder="Con số (vd: 500+)"
+                      placeholder="Chỉ số"
                       value={stat.value}
                       onChange={(e) => handleStatChange(idx, 'value', e.target.value)}
                       className="w-36 px-3 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl font-mono focus:bg-white focus:ring-2 focus:ring-luxury-400"

@@ -154,7 +154,9 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
 
   const baseUrl = (settings.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '');
   const albumUrl = `${baseUrl}/bo-suu-tap/${album.slug}`;
-  const zaloHref = settings.zaloUrl || 'https://zalo.me/0901577993';
+  const cleanHotline = (settings.hotline || '0901577993').replace(/[^0-9+]/g, '') || '0901577993';
+  const cleanZaloDigits = (settings.zaloNumber || settings.hotline || '0901577993').replace(/[^0-9]/g, '') || '0901577993';
+  const zaloHref = settings.zaloUrl?.trim() || `https://zalo.me/${cleanZaloDigits}`;
 
   const albumSeoKeywords: string[] =
     Array.isArray((album as any).seoKeywords) && (album as any).seoKeywords.length > 0
@@ -246,9 +248,9 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
         keywords={albumSeoKeywords}
         articleBody={albumSeoArticle || album.description || undefined}
         organization={{
-          name: 'PlusMoments Studio',
-          address: '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh',
-          telephone: '0901577993',
+          name: settings.siteName || 'PlusMoments Studio',
+          address: settings.studioAddress || '32/35 Cao Thắng, P. Bàn Cờ, Q.3, TP. Hồ Chí Minh',
+          telephone: cleanHotline,
           url: baseUrl,
         }}
         images={resolvedMedia.map((m) => ({

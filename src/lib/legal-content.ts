@@ -1,5 +1,10 @@
 import { prisma } from '@/lib/prisma';
 import { getGeminiConfig } from '@/lib/gemini-config';
+import {
+  DEFAULT_EMAIL,
+  DEFAULT_PHONE_DISPLAY,
+  DEFAULT_STUDIO_ADDRESS,
+} from '@/lib/constants/contact';
 
 export type LegalDocType = 'privacy' | 'terms';
 
@@ -88,20 +93,16 @@ export async function getLegalStudioContext(): Promise<LegalStudioContext> {
   ]);
 
   const rawAddress = setting?.address?.trim() || setting?.studioAddress?.trim() || '';
-  const address =
-    rawAddress && rawAddress !== '31 Hùng Vương, Phường An Đông'
-      ? rawAddress
-      : '32/35 Cao Thắng, Phường Bàn Cờ, TP. Hồ Chí Minh';
+  const address = rawAddress || DEFAULT_STUDIO_ADDRESS;
 
   const rawHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '';
-  const hotline =
-    rawHotline && rawHotline !== '0903.768.871' ? rawHotline : '0901 577 993';
+  const hotline = rawHotline || DEFAULT_PHONE_DISPLAY;
 
   return {
     brandName: 'PlusMoments — Wedding Pictures & Films',
     address,
     hotline,
-    email: setting?.contactEmail?.trim() || setting?.email?.trim() || 'contact@plusmoments.vn',
+    email: setting?.contactEmail?.trim() || setting?.email?.trim() || DEFAULT_EMAIL,
     baseUrl: (setting?.canonicalBaseUrl?.trim() || 'https://plusmoments.vn').replace(/\/+$/, ''),
     workingHours: setting?.workingHours?.trim() || setting?.openingHours?.trim() || '09:00 – 21:00 (Thứ 2 – Chủ Nhật)',
     packageNames: packages.map((p) => p.name).filter(Boolean),
