@@ -35,12 +35,20 @@ export async function GET() {
     settings.googleServiceAccountSource = gscCreds.source;
     settings.googleServiceAccountEmail = gscCreds.account?.client_email || '';
 
-    // RBAC: If ADMIN, hide sensitive API Keys & Maintenance data
+    // RBAC: If ADMIN (not SUPER_ADMIN), hide sensitive API Keys & Payment Gateway secrets
     if (authCheck.session.role === AdminRole.ADMIN) {
       if (settings.geminiApiKey) settings.geminiApiKey = '••••••••••••••••';
       if (settings.googleDriveApiKey) settings.googleDriveApiKey = '••••••••••••••••';
       if (settings.pineconeApiKey) settings.pineconeApiKey = '••••••••••••••••';
       if (settings.turnstileSecretKey) settings.turnstileSecretKey = '••••••••••••••••';
+      if (settings.paymentWebhookKey) settings.paymentWebhookKey = '••••••••••••••••';
+      if (settings.sepayApiKey) settings.sepayApiKey = '••••••••••••••••';
+      if (settings.cassoSecureToken) settings.cassoSecureToken = '••••••••••••••••';
+      if (settings.payosApiKey) settings.payosApiKey = '••••••••••••••••';
+      if (settings.payosChecksumKey) settings.payosChecksumKey = '••••••••••••••••';
+      if (settings.vnpayHashSecret) settings.vnpayHashSecret = '••••••••••••••••';
+      if (settings.momoAccessKey) settings.momoAccessKey = '••••••••••••••••';
+      if (settings.momoSecretKey) settings.momoSecretKey = '••••••••••••••••';
     }
 
     return NextResponse.json({ success: true, settings, currentUserRole: authCheck.session.role });

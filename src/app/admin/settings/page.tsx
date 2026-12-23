@@ -1137,22 +1137,22 @@ export default function AdminSettingsPage() {
           <span>Google Drive</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('payment')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all cursor-pointer ${
-            activeTab === 'payment'
-              ? 'bg-stone-900 text-white shadow-sm'
-              : 'text-stone-600 hover:text-stone-900 hover:bg-white/60'
-          }`}
-        >
-          <CreditCard className="w-3.5 h-3.5 text-luxury-400" />
-          <span>Thanh Toán VietQR</span>
-        </button>
-
         {/* SUPER_ADMIN ONLY TABS */}
         {currentUserRole === 'SUPER_ADMIN' && (
           <>
+            <button
+              type="button"
+              onClick={() => setActiveTab('payment')}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-all cursor-pointer ${
+                activeTab === 'payment'
+                  ? 'bg-stone-900 text-white shadow-sm'
+                  : 'text-stone-600 hover:text-stone-900 hover:bg-white/60'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5 text-luxury-400" />
+              <span>Thanh Toán &amp; Cổng Tiền Thật</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setActiveTab('email')}
@@ -1197,7 +1197,13 @@ export default function AdminSettingsPage() {
 
       {activeTab === 'payment' ? (
         <div className="pt-2">
-          <BankSettingsCard />
+          {currentUserRole === 'SUPER_ADMIN' ? (
+            <BankSettingsCard />
+          ) : (
+            <div className="p-6 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+              Khu vực Cấu hình Thanh toán &amp; Đối soát Sổ cái chỉ dành riêng cho tài khoản Super Admin.
+            </div>
+          )}
         </div>
       ) : activeTab === 'email' ? (
         <div className="pt-2">

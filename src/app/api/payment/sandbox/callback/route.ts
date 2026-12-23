@@ -16,6 +16,16 @@ const callbackSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'Callback thanh toán giả lập (Sandbox Mock) bị vô hiệu hóa hoàn toàn trên Production.',
+      },
+      { status: 403 }
+    );
+  }
+
   try {
     const json = await request.json();
     const parsed = callbackSchema.safeParse(json);

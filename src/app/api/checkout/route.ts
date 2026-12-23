@@ -10,6 +10,10 @@ import {
   sendAdminBookingNotificationEmail,
   sendOrderConfirmationEmail,
 } from '@/lib/mail';
+import {
+  generateUniquePaymentCode,
+  getPaymentGatewayConfig,
+} from '@/lib/payments/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,9 +38,20 @@ const checkoutBodySchema = z.object({
   notes: z.string().max(1500).optional().nullable(),
   voucherCode: z.string().max(40).optional().nullable(),
   paymentMethod: z
-    .enum(['VIETQR', 'VNPAY_SANDBOX', 'MOMO_SANDBOX', 'STUDIO_DIRECT'])
+    .enum([
+      'VIETQR_SEPAY',
+      'VIETQR_CASSO',
+      'PAYOS',
+      'VNPAY',
+      'MOMO',
+      'MANUAL',
+      'STUDIO_DIRECT',
+      'VIETQR',
+      'VNPAY_SANDBOX',
+      'MOMO_SANDBOX',
+    ])
     .optional()
-    .default('VNPAY_SANDBOX'),
+    .default('VIETQR_SEPAY'),
   shippingProvince: z.string().max(160).optional().nullable(),
   shippingDistrict: z.string().max(160).optional().nullable(),
   shippingAddress: z.string().max(300).optional().nullable(),
@@ -212,7 +227,19 @@ export async function POST(request: Request) {
         ? primaryPkg.name
         : `${primaryPkg.name} (+${normalizedItems.length - 1} dịch vụ)`;
 
-    const orderCode = generateOrderCode();
+    const orderCode = await generateUniquePaymentCode();
+    const paymentCode = orderCode;
+    const gwConfig = await getPaymentGatewayConfig().catch(() => null);
+    const resolvedPaymentMethod =
+      paymentMethod === 'VIETQR'
+        ? gwConfig?.vietqrProvider === 'PAYOS'
+          ? 'PAYOS'
+          : gwConfig?.vietqrProvider === 'CASSO'
+            ? 'VIETQR_CASSO'
+            : 'VIETQR_SEPAY'
+        : paymentMethod === 'STUDIO_DIRECT'
+          ? 'MANUAL'
+          : paymentMethod;
 
     const order = await prisma.$transaction(async (tx) => {
       if (appliedVoucherId) {
@@ -225,6 +252,7 @@ export async function POST(request: Request) {
       return tx.order.create({
         data: {
           orderCode,
+          paymentCode,
           customerId: session?.customerId || null,
           customerName,
           customerEmail,
@@ -236,6 +264,7 @@ export async function POST(request: Request) {
               : null,
           packageName: summaryName,
           amount: depositAmount,
+          paidAmount: 0,
           basePrice: subtotal,
           totalEstimatedPrice,
           voucherId: appliedVoucherId,
@@ -247,8 +276,8 @@ export async function POST(request: Request) {
           shippingFee,
           deliveryStatus: 'PREPARING',
           status: 'PENDING',
-          paymentStatus: 'PENDING',
-          paymentMethod,
+          paymentStatus: 'UNPAID',
+          paymentMethod: resolvedPaymentMethod,
           notes,
           items: normalizedItems as any,
           selectedAddons: normalizedItems.filter((i) => i.type === 'ADDON') as any,
@@ -290,10 +319,12 @@ export async function POST(request: Request) {
         order: {
           id: order.id,
           orderCode: order.orderCode,
+          paymentCode: order.paymentCode || order.orderCode,
           status: order.status,
           paymentStatus: order.paymentStatus,
           paymentMethod: order.paymentMethod,
           amount: order.amount,
+          paidAmount: order.paidAmount,
           shippingFee: order.shippingFee,
           totalEstimatedPrice: order.totalEstimatedPrice,
           discountAmount: order.discountAmount,

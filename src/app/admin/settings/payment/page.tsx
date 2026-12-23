@@ -1,11 +1,22 @@
-'use client';
-
 import React from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { CreditCard, ChevronLeft } from 'lucide-react';
+import { AdminRole } from '@prisma/client';
+import { getAdminSession } from '@/lib/auth';
 import { BankSettingsCard } from '@/components/admin/BankSettingsCard';
 
-export default function AdminPaymentSettingsPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function AdminPaymentSettingsPage() {
+  const session = await getAdminSession();
+  if (!session) {
+    redirect('/admin/login');
+  }
+  if (session.role !== AdminRole.SUPER_ADMIN) {
+    redirect('/admin?error=forbidden');
+  }
+
   return (
     <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
       {/* HEADER BREADCRUMB */}
@@ -26,17 +37,17 @@ export default function AdminPaymentSettingsPage() {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-serif font-medium text-stone-900 tracking-tight">
-                Cấu Hình Thanh Toán VietQR & Webhook
+                Cấu Hình Đa Cổng Thanh Toán &amp; Sổ Cái Đối Soát
               </h1>
               <p className="text-xs text-stone-500 font-light">
-                Quản lý số tài khoản nhận tiền Studio, mã QR động và đối soát giao dịch tự động qua SePay/Casso.
+                Quản lý tài khoản VietQR, công tắc SePay / Casso / PayOS / VNPay / MoMo và đối soát giao dịch tiền thật (Super Admin).
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* BANK SETTINGS CONTENT */}
+      {/* BANK & MULTI-GATEWAY SETTINGS CONTENT */}
       <BankSettingsCard />
     </div>
   );

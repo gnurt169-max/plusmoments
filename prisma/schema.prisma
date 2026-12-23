@@ -131,12 +131,34 @@ model SystemSetting {
   pineconeIndexHost       String?  @default("")
   pineconeNamespace       String?  @default("plusmoments-media")
 
-  // VietQR & Automated Payment Configuration (SePay / Casso)
+  // VietQR & Multi-Gateway Real Payment Configuration (SePay / Casso / PayOS + VNPay + MoMo)
   bankBin                 String?  @default("") // Mã BIN ngân hàng (ví dụ: 970422 cho MB, 970415 cho VietinBank, v.v.)
   bankShortName           String?  @default("") // Tên viết tắt (ví dụ: "MBBank", "VCB", "TPBank")
   bankAccountNumber       String?  @default("") // Số tài khoản ngân hàng
   bankAccountName         String?  @default("") // Tên chủ tài khoản (in hoa không dấu)
-  paymentWebhookKey       String?  @default("") // Secret token để bảo mật xác thực Webhook
+  paymentWebhookKey       String?  @default("") // Legacy secret token xác thực Webhook
+
+  // 1. VietQR Tự Động (SePay / Casso / PayOS)
+  vietqrEnabled           Boolean  @default(true)
+  vietqrProvider          String   @default("SEPAY") // "SEPAY" | "CASSO" | "PAYOS"
+  sepayApiKey             String?  @default("")
+  cassoSecureToken        String?  @default("")
+  payosClientId           String?  @default("")
+  payosApiKey             String?  @default("")
+  payosChecksumKey        String?  @default("")
+
+  // 2. VNPay (ATM / Visa / Mastercard)
+  vnpayEnabled            Boolean  @default(false)
+  vnpayMode               String   @default("sandbox") // "sandbox" | "production"
+  vnpayTmnCode            String?  @default("")
+  vnpayHashSecret         String?  @default("")
+
+  // 3. Ví MoMo
+  momoEnabled             Boolean  @default(false)
+  momoMode                String   @default("sandbox") // "sandbox" | "production"
+  momoPartnerCode         String?  @default("")
+  momoAccessKey           String?  @default("")
+  momoSecretKey           String?  @default("")
 
   // SMTP Email Pro Configuration (Nodemailer)
   smtpEnabled             Boolean  @default(true)
@@ -689,9 +711,25 @@ model PackageReview {
   @@index([createdAt])
 }
 
+enum PaymentProvider {
+  SEPAY
+  CASSO
+  PAYOS
+  VNPAY
+  MOMO
+  MANUAL
+}
+
+enum PaymentTxStatus {
+  MATCHED
+  UNMATCHED
+  FAILED
+}
+
 model Order {
   id              String          @id @default(cuid())
   orderCode       String          @unique // Mã đơn dạng PM10234
+  paymentCode     String?         @unique // Mã thanh toán ngắn không dấu duy nhất cho VietQR (VD: PM839201)
   customerId      String?
   customer        Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
   customerName    String
@@ -701,16 +739,17 @@ model Order {
   packageId       String?
   package         ServicePackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
   packageName     String
-  amount          Int             // Số tiền cần thanh toán
+  amount          Int             // Số tiền cần đặt cọc / thanh toán
+  paidAmount      Int             @default(0) // Tổng số tiền thực tế khách đã thanh toán thành công
   voucherId       String?
   voucher         Voucher?        @relation(fields: [voucherId], references: [id], onDelete: SetNull)
   voucherCode     String?
   discountAmount  Int             @default(0)
   status          OrderStatus     @default(PENDING) // PENDING, PAID, IN_PROGRESS, COMPLETED, FAILED, CANCELLED
-  paymentStatus   String          @default("PENDING") // PENDING, PAID, FAILED, CANCELLED
-  paymentMethod   String          @default("VIETQR") // VIETQR, VNPAY_SANDBOX, MOMO_SANDBOX, STUDIO_DIRECT
-  transactionId   String?         // Mã giao dịch ngân hàng / Sandbox
-  paymentSignature String?        // Chữ ký HMAC-SHA256 xác thực Callback
+  paymentStatus   String          @default("UNPAID") // UNPAID, PARTIAL, PAID, OVERPAID, REFUNDED
+  paymentMethod   String          @default("VIETQR_SEPAY") // VIETQR_SEPAY, VIETQR_CASSO, PAYOS, VNPAY, MOMO, MANUAL
+  transactionId   String?         // Mã giao dịch ngân hàng / Cổng thanh toán gần nhất
+  paymentSignature String?        // Chữ ký xác thực Callback / IPN
   paidAt          DateTime?
   notes           String?         @db.Text
 
@@ -727,13 +766,36 @@ model Order {
   selectedAddons      Json?       // Mảng chi tiết Addons [{ id, name, price, quantity, unit }]
   items               Json?       // Mảng chi tiết các gói/dịch vụ trong giỏ [{ id, type, name, slug, price, quantity, coverImage }]
 
+  transactions    PaymentTransaction[]
+
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
   @@index([orderCode])
+  @@index([paymentCode])
   @@index([customerId])
   @@index([customerEmail])
   @@index([status])
+  @@index([paymentStatus])
+}
+
+model PaymentTransaction {
+  id                   String          @id @default(cuid())
+  orderId              String?
+  order                Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  provider             PaymentProvider
+  gatewayTransactionId String          @unique // Khóa cứng chống cộng tiền 2 lần khi webhook/IPN gửi lặp
+  amount               Int
+  transferContent      String?         @db.Text
+  status               PaymentTxStatus @default(UNMATCHED) // MATCHED | UNMATCHED | FAILED
+  rawPayload           Json
+  verifiedAt           DateTime        @default(now())
+  createdAt            DateTime        @default(now())
+
+  @@index([orderId])
+  @@index([provider])
+  @@index([status])
+  @@index([createdAt])
 }
 
 // -----------------------------------------------------------------------------

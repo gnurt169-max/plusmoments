@@ -8,15 +8,13 @@ import {
   AlertCircle,
   Loader2,
   Search,
-  Key,
   Building2,
-  Copy,
-  Check,
   Download,
   Banknote,
   MessageSquareText,
   X,
 } from 'lucide-react';
+import { MultiGatewayPaymentPanel } from './MultiGatewayPaymentPanel';
 
 interface BankItem {
   id?: number;
@@ -58,13 +56,11 @@ export function BankSettingsCard() {
   const [errorMessage, setErrorMessage] = useState('');
   const [bankSearch, setBankSearch] = useState('');
   const [isBankDropdownOpen, setIsBankDropdownOpen] = useState(false);
-  const [copiedWebhookUrl, setCopiedWebhookUrl] = useState(false);
 
   // Persisted Bank Configuration State (Saved to SystemSetting)
   const [bankBin, setBankBin] = useState('');
   const [bankShortName, setBankShortName] = useState('');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
-  const [paymentWebhookKey, setPaymentWebhookKey] = useState('');
 
   // Quick VietQR Preview & Download Inputs (Local preview tool ONLY — never overrides public checkout)
   const [quickAmountInput, setQuickAmountInput] = useState('');
@@ -109,7 +105,6 @@ export function BankSettingsCard() {
         setBankBin(loadedBin);
         setBankShortName(s.bankShortName || 'MBBank');
         setBankAccountNumber(loadedAcc);
-        setPaymentWebhookKey(s.paymentWebhookKey || '');
         setDebouncedQrParams({
           bankBin: loadedBin,
           accountNo: loadedAcc,
@@ -189,7 +184,6 @@ export function BankSettingsCard() {
         bankBin: bankBin.trim(),
         bankShortName: bankShortName.trim(),
         bankAccountNumber: bankAccountNumber.replace(/\s+/g, '').trim(),
-        paymentWebhookKey: paymentWebhookKey.trim(),
         snapshotSeed: true,
       };
 
@@ -288,17 +282,6 @@ export function BankSettingsCard() {
     } finally {
       setDownloadingQr(false);
     }
-  };
-
-  const webhookPublicUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/webhooks/payment`
-      : 'https://plusmoments.vn/api/webhooks/payment';
-
-  const copyWebhookUrl = () => {
-    navigator.clipboard.writeText(webhookPublicUrl);
-    setCopiedWebhookUrl(true);
-    setTimeout(() => setCopiedWebhookUrl(false), 2500);
   };
 
   const liveAmountNumber = parseAmountDigits(quickAmountInput);
@@ -533,56 +516,6 @@ export function BankSettingsCard() {
               </p>
             </div>
 
-            {/* WEBHOOK SECRET */}
-            <div className="space-y-1.5 pt-3 border-t border-stone-100">
-              <div className="flex items-center justify-between">
-                <label className="block font-semibold text-stone-700 flex items-center gap-1.5">
-                  <Key className="w-3.5 h-3.5 text-luxury-600" />
-                  <span>Webhook API Secret Token</span>
-                </label>
-                <span className="text-[10px] text-stone-400">Tùy chọn bảo mật</span>
-              </div>
-              <input
-                type="password"
-                placeholder="Nhập secret token đã cấu hình trên SePay hoặc Casso..."
-                value={paymentWebhookKey}
-                onChange={(e) => setPaymentWebhookKey(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl font-mono text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-luxury-600"
-              />
-              <p className="text-[11px] text-stone-400">
-                Dùng để xác thực tính toàn vẹn khi cổng SePay/Casso đẩy thông báo giao dịch về website.
-              </p>
-            </div>
-
-            {/* WEBHOOK URL HELPER */}
-            <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-stone-700 text-[11px]">
-                  URL Webhook nhận biến động số dư:
-                </span>
-                <button
-                  type="button"
-                  onClick={copyWebhookUrl}
-                  className="inline-flex items-center gap-1 text-[10px] text-luxury-600 hover:text-luxury-800 font-medium cursor-pointer"
-                >
-                  {copiedWebhookUrl ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-600" />
-                      <span className="text-emerald-700">Đã sao chép</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" />
-                      <span>Sao chép URL</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              <code className="block p-2 bg-white rounded-lg border border-stone-200 font-mono text-[11px] text-stone-700 break-all select-all">
-                {webhookPublicUrl}
-              </code>
-            </div>
-
             <div className="pt-2">
               <button
                 type="submit"
@@ -597,7 +530,7 @@ export function BankSettingsCard() {
                 ) : (
                   <>
                     <Save className="w-4 h-4 text-champagne-gold" />
-                    <span>Lưu Cài Đặt Ngân Hàng</span>
+                    <span>Lưu Tài Khoản Ngân Hàng</span>
                   </>
                 )}
               </button>
@@ -693,6 +626,11 @@ export function BankSettingsCard() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* MULTI-GATEWAY REAL PAYMENT CONFIG + TRANSACTION LEDGER (SUPER ADMIN EXCLUSIVE) */}
+      <div className="pt-4 border-t border-stone-200">
+        <MultiGatewayPaymentPanel />
       </div>
     </div>
   );

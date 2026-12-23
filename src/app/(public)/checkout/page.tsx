@@ -29,6 +29,12 @@ interface AddonOption {
   unit: string;
 }
 
+interface PaymentMethodOption {
+  id: 'VIETQR_SEPAY' | 'VIETQR_CASSO' | 'PAYOS' | 'VNPAY' | 'MOMO' | 'MANUAL';
+  label: string;
+  sublabel: string;
+}
+
 function formatVnd(n: number): string {
   if (!n || n <= 0) return 'Tư vấn Bespoke';
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(n))}đ`;
@@ -55,9 +61,19 @@ export default function CheckoutPage() {
   const [shippingProvince, setShippingProvince] = useState(SHIPPING_ZONES[0].province);
   const [shippingDistrict, setShippingDistrict] = useState(SHIPPING_ZONES[0].districts[0]);
   const [shippingAddress, setShippingAddress] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<
-    'VNPAY_SANDBOX' | 'MOMO_SANDBOX' | 'VIETQR' | 'STUDIO_DIRECT'
-  >('VNPAY_SANDBOX');
+  const [availableMethods, setAvailableMethods] = useState<PaymentMethodOption[]>([
+    {
+      id: 'VIETQR_SEPAY',
+      label: 'Chuyển khoản VietQR',
+      sublabel: 'Xác nhận tự động 3–5 giây',
+    },
+    {
+      id: 'MANUAL',
+      label: 'Chốt lịch tại Studio',
+      sublabel: 'Thanh toán trực tiếp khi ký hợp đồng',
+    },
+  ]);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption['id']>('VIETQR_SEPAY');
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -87,6 +103,62 @@ export default function CheckoutPage() {
       .then((data) => {
         if (data?.success && Array.isArray(data.addons)) {
           setAddons(data.addons.slice(0, 6));
+        }
+      })
+      .catch(() => {});
+
+    // Load currently enabled real payment gateways from Admin settings
+    fetch('/api/payments/methods')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.success && data.methods) {
+          const m = data.methods;
+          const opts: PaymentMethodOption[] = [];
+
+          if (m.vietqr?.enabled) {
+            if (m.vietqr.provider === 'PAYOS') {
+              opts.push({
+                id: 'PAYOS',
+                label: 'VietQR PayOS',
+                sublabel: 'Quét mã QR liên ngân hàng tức thì',
+              });
+            } else {
+              opts.push({
+                id: m.vietqr.methodCode === 'VIETQR_CASSO' ? 'VIETQR_CASSO' : 'VIETQR_SEPAY',
+                label: 'Chuyển khoản VietQR',
+                sublabel: 'Khớp giao dịch tự động 3–5 giây',
+              });
+            }
+          }
+
+          if (m.vnpay?.enabled) {
+            opts.push({
+              id: 'VNPAY',
+              label: 'Cổng VNPay',
+              sublabel:
+                m.vnpay.mode === 'sandbox'
+                  ? 'Thẻ ATM / Visa / Master (Sandbox)'
+                  : 'Thẻ ATM / Visa / Mastercard',
+            });
+          }
+
+          if (m.momo?.enabled) {
+            opts.push({
+              id: 'MOMO',
+              label: 'Ví Điện Tử MoMo',
+              sublabel:
+                m.momo.mode === 'sandbox' ? 'Quét QR / App MoMo (Sandbox)' : 'Quét QR / App MoMo',
+            });
+          }
+
+          opts.push({
+            id: 'MANUAL',
+            label: 'Chốt lịch tại Studio',
+            sublabel: 'Đặt lịch trước, thanh toán trực tiếp',
+          });
+
+          setAvailableMethods(opts);
+          setPaymentMethod(opts[0].id);
         }
       })
       .catch(() => {});
@@ -167,15 +239,44 @@ export default function CheckoutPage() {
       }
 
       clearCart();
-      if (paymentMethod !== 'STUDIO_DIRECT' && data.order?.orderCode) {
-        router.push(`/thanh-toan/${data.order.orderCode}`);
-      } else {
+      const createdCode = data.order?.orderCode;
+
+      if (paymentMethod === 'MANUAL' || !createdCode) {
         setCreatedOrder({
-          orderCode: data.order.orderCode,
+          orderCode: createdCode || '',
           totalEstimatedPrice: data.order.totalEstimatedPrice || 0,
           amount: data.order.amount || 0,
         });
+        return;
       }
+
+      // For redirect-based real gateways (PayOS / VNPay / MoMo), immediately launch official payment session
+      if (paymentMethod === 'VNPAY' || paymentMethod === 'MOMO' || paymentMethod === 'PAYOS') {
+        const endpoint =
+          paymentMethod === 'VNPAY'
+            ? '/api/payments/vnpay/create'
+            : paymentMethod === 'MOMO'
+              ? '/api/payments/momo/create'
+              : '/api/payments/payos/create';
+
+        try {
+          const gwRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ orderCode: createdCode }),
+          });
+          const gwData = await gwRes.json();
+          const targetUrl = gwData.paymentUrl || gwData.payUrl || gwData.checkoutUrl;
+          if (gwRes.ok && gwData.success && targetUrl) {
+            window.location.href = targetUrl;
+            return;
+          }
+        } catch {
+          // Fallback cleanly to order payment page where customer can retry or switch to VietQR
+        }
+      }
+
+      router.push(`/thanh-toan/${createdCode}`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi kết nối máy chủ.');
     } finally {
@@ -549,30 +650,32 @@ export default function CheckoutPage() {
                   )}
                 </div>
 
-                {/* Payment Gateway Selector */}
+                {/* Payment Gateway Selector (Dynamically synced with enabled Admin gateways) */}
                 <div>
                   <label className="block text-[11px] uppercase tracking-wider text-[#57534E] mb-1.5 font-medium flex items-center gap-1.5">
                     <CreditCard className="w-3.5 h-3.5 text-[#A68256]" />
                     <span>Phương Thức Thanh Toán / Đặt Cọc</span>
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { id: 'VNPAY_SANDBOX', label: 'VNPay Sandbox' },
-                      { id: 'MOMO_SANDBOX', label: 'MoMo Sandbox' },
-                      { id: 'VIETQR', label: 'Chuyển khoản VietQR' },
-                      { id: 'STUDIO_DIRECT', label: 'Chốt lịch tại Studio' },
-                    ].map((pm) => (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {availableMethods.map((pm) => (
                       <button
                         key={pm.id}
                         type="button"
-                        onClick={() => setPaymentMethod(pm.id as any)}
-                        className={`py-2.5 px-3 rounded-xl text-xs border font-medium cursor-pointer transition-colors ${
+                        onClick={() => setPaymentMethod(pm.id)}
+                        className={`py-2.5 px-3 rounded-xl text-left border transition-colors cursor-pointer ${
                           paymentMethod === pm.id
                             ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
-                            : 'bg-white text-[#57534E] border-[#D4B996]/50 hover:border-[#A68256]'
+                            : 'bg-white text-[#1C1917] border-[#D4B996]/50 hover:border-[#A68256]'
                         }`}
                       >
-                        {pm.label}
+                        <span className="block text-xs font-semibold">{pm.label}</span>
+                        <span
+                          className={`block text-[10.5px] mt-0.5 ${
+                            paymentMethod === pm.id ? 'text-[#D4B996]' : 'text-[#78716C]'
+                          }`}
+                        >
+                          {pm.sublabel}
+                        </span>
                       </button>
                     ))}
                   </div>

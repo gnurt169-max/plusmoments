@@ -3,10 +3,11 @@ import { prisma } from '@/lib/prisma';
 import { sendAdminBookingNotificationEmail } from '@/lib/mail';
 import { formatVND } from '@/lib/utils';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { generateUniquePaymentCode, getPaymentGatewayConfig } from '@/lib/payments/config';
 
 export function generateOrderCode(): string {
-  // Generates PM + 5 random digits, e.g. PM10234
-  const randomNum = Math.floor(10000 + Math.random() * 90000);
+  // Generates PM + 6 random digits, e.g. PM839201
+  const randomNum = Math.floor(100000 + Math.random() * 900000);
   return `PM${randomNum}`;
 }
 
@@ -164,32 +165,33 @@ export async function processCreateOrder(request: Request) {
         : `[Dịch vụ chọn thêm: ${addonsSummary}]`;
     }
 
-    // Generate unique orderCode
-    let orderCode = generateOrderCode();
-    let attempts = 0;
-    while (attempts < 5) {
-      const existing = await prisma.order.findUnique({
-        where: { orderCode },
-      });
-      if (!existing) break;
-      orderCode = generateOrderCode();
-      attempts++;
-    }
+    // Generate unique 6-digit orderCode / paymentCode
+    const orderCode = await generateUniquePaymentCode();
+    const gwConfig = await getPaymentGatewayConfig().catch(() => null);
+    const defaultPaymentMethod =
+      gwConfig?.vietqrProvider === 'PAYOS'
+        ? 'PAYOS'
+        : gwConfig?.vietqrProvider === 'CASSO'
+          ? 'VIETQR_CASSO'
+          : 'VIETQR_SEPAY';
 
     const order = await prisma.order.create({
       data: {
         orderCode,
+        paymentCode: orderCode,
         customerName: name,
         customerEmail: email,
         customerPhone: phone,
         packageId: packageId && String(packageId).trim() ? String(packageId).trim() : null,
         packageName: finalPackageName,
         amount: parsedAmount,
+        paidAmount: 0,
         basePrice,
         totalEstimatedPrice,
         selectedAddons: selectedAddonsJson,
         status: 'PENDING',
-        paymentMethod: 'VIETQR',
+        paymentStatus: 'UNPAID',
+        paymentMethod: defaultPaymentMethod,
         notes: finalNotes || null,
       },
     });

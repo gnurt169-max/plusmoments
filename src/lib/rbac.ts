@@ -190,6 +190,9 @@ export function getRequiredScopeForAdminPath(pathname: string): RouteAccessScope
   if (clean === '/admin/ai-monitor' || clean.startsWith('/admin/ai-monitor/')) {
     return 'SUPER_ADMIN_ONLY';
   }
+  if (clean === '/admin/settings/payment' || clean.startsWith('/admin/settings/payment/')) {
+    return 'SUPER_ADMIN_ONLY';
+  }
   if (ADMIN_ONLY_PREFIXES.some((prefix) => clean === prefix || clean.startsWith(`${prefix}/`))) {
     return 'ADMIN_ONLY';
   }

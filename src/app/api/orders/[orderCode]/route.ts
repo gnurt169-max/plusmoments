@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/settings';
+import { getPublicPaymentOptions } from '@/lib/payments/config';
 import { getCustomerSession } from '@/lib/customer-auth';
 import { getAdminSession } from '@/lib/auth';
 
@@ -34,11 +35,18 @@ export async function GET(_request: Request, { params }: Props) {
     }
 
     const [order, customerSession, adminSession] = await Promise.all([
-      prisma.order.findUnique({
-        where: { orderCode: orderCode.toUpperCase() },
+      prisma.order.findFirst({
+        where: {
+          OR: [
+            { orderCode: orderCode.toUpperCase() },
+            { paymentCode: orderCode.toUpperCase() },
+            { id: orderCode },
+          ],
+        },
         select: {
           id: true,
           orderCode: true,
+          paymentCode: true,
           customerId: true,
           customerName: true,
           customerEmail: true,
@@ -46,6 +54,7 @@ export async function GET(_request: Request, { params }: Props) {
           weddingDate: true,
           packageName: true,
           amount: true,
+          paidAmount: true,
           basePrice: true,
           totalEstimatedPrice: true,
           voucherCode: true,
@@ -107,7 +116,10 @@ export async function GET(_request: Request, { params }: Props) {
           shippingAddress: order.shippingAddress ? 'Đã ẩn địa chỉ chi tiết (bảo vệ quyền riêng tư)' : null,
         };
 
-    const settings = await getSystemSettings().catch(() => null);
+    const [settings, paymentMethods] = await Promise.all([
+      getSystemSettings().catch(() => null),
+      getPublicPaymentOptions().catch(() => null),
+    ]);
 
     const bank = {
       bankBin: settings?.bankBin || '970422',
@@ -124,8 +136,12 @@ export async function GET(_request: Request, { params }: Props) {
 
     return NextResponse.json({
       success: true,
-      order: safeOrder,
+      order: {
+        ...safeOrder,
+        paymentCode: safeOrder.paymentCode || safeOrder.orderCode,
+      },
       bank,
+      paymentMethods,
       tracking,
     });
   } catch (error: any) {
