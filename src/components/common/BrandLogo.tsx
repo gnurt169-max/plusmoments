@@ -15,6 +15,7 @@ export interface BrandLogoProps {
   logoLightUrl?: string | null;
   logoDarkUrl?: string | null;
   showSubtitle?: boolean;
+  subtitleClassName?: string;
   // Typography & Colors Customization
   logoFontFamily?: string;
   logoFontSize?: number;
@@ -45,6 +46,7 @@ export function BrandLogo({
   logoLightUrl: propLogoLightUrl,
   logoDarkUrl: propLogoDarkUrl,
   showSubtitle = true,
+  subtitleClassName,
   logoFontFamily: propLogoFontFamily,
   logoFontSize: propLogoFontSize,
   logoFontWeight: propLogoFontWeight,
@@ -144,8 +146,11 @@ export function BrandLogo({
           />
           {showSubtitle && subtitle ? (
             <p
-              className={`text-[9px] font-sans tracking-[0.28em] uppercase mt-1 leading-tight ${
-                variant === 'dark' ? 'text-stone-600' : 'text-stone-400'
+              className={`text-[9px] font-sans tracking-[0.22em] uppercase mt-1 leading-tight font-medium transition-colors duration-300 ${
+                subtitleClassName ||
+                (variant === 'dark'
+                  ? 'text-[#57534E]/90'
+                  : 'text-[#C8B89A]/90 drop-shadow-[0_1px_4px_rgba(14,13,11,0.55)]')
               }`}
             >
               {subtitle}
@@ -192,8 +197,11 @@ export function BrandLogo({
       </div>
       {showSubtitle && subtitle ? (
         <p
-          className={`text-[9px] font-sans tracking-[0.28em] uppercase mt-1 leading-tight ${
-            variant === 'dark' ? 'text-stone-600' : 'text-stone-400'
+          className={`text-[9px] font-sans tracking-[0.22em] uppercase mt-1 leading-tight font-medium transition-colors duration-300 ${
+            subtitleClassName ||
+            (variant === 'dark'
+              ? 'text-[#57534E]/90'
+              : 'text-[#C8B89A]/90 drop-shadow-[0_1px_4px_rgba(14,13,11,0.55)]')
           }`}
         >
           {subtitle}

@@ -33,30 +33,29 @@ export function formatLlmsMarkdown(
   const packageLines =
     packages.length > 0
       ? packages
-          .map((pkg) => {
-            const numericPrice = pkg.price != null ? Number(pkg.price) : 0;
-            const priceText =
-              Number.isFinite(numericPrice) && numericPrice > 0
-                ? `Giá từ ${numericPrice.toLocaleString('vi-VN')} VNĐ.`
-                : 'Báo giá thiết kế riêng (Bespoke).';
-            const subtitleText = pkg.subtitle
-              ? pkg.subtitle.replace(/\s+/g, ' ').trim()
+        .map((pkg) => {
+          const priceText =
+            pkg.price != null
+              ? `Giá từ ${Number(pkg.price).toLocaleString('vi-VN')} VNĐ.`
               : '';
-            return `- [${pkg.name}](https://plusmoments.vn/bang-gia): ${priceText} ${subtitleText}`.trim();
-          })
-          .join('\n')
+          const subtitleText = pkg.subtitle
+            ? pkg.subtitle.replace(/\s+/g, ' ').trim()
+            : '';
+          return `- [${pkg.name}](https://plusmoments.vn/bang-gia): ${priceText} ${subtitleText}`.trim();
+        })
+        .join('\n')
       : `- Xem bảng giá và thông tin các gói dịch vụ cập nhật trực tiếp tại [Bảng giá dịch vụ PlusMoments](https://plusmoments.vn/bang-gia).`;
 
   const postLines =
     posts.length > 0
       ? posts
-          .map((post) => {
-            const summaryText = post.summary
-              ? `: ${post.summary.replace(/\s+/g, ' ').trim()}`
-              : '';
-            return `- [${post.title}](https://plusmoments.vn/blog/${post.slug})${summaryText}`;
-          })
-          .join('\n')
+        .map((post) => {
+          const summaryText = post.summary
+            ? `: ${post.summary.replace(/\s+/g, ' ').trim()}`
+            : '';
+          return `- [${post.title}](https://plusmoments.vn/blog/${post.slug})${summaryText}`;
+        })
+        .join('\n')
       : `- Xem các bài viết cẩm nang cưới mới nhất tại [Cẩm nang cưới PlusMoments](https://plusmoments.vn/blog).`;
 
   return `# PlusMoments - Studio Chụp Ảnh Cưới & Phóng Sự Cưới Luxury tại TP.HCM
