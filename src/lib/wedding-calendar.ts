@@ -403,105 +403,238 @@ export function formatDisplayDate(year: number, month: number, day: number): str
   return `${pad2(day)}/${pad2(month)}/${year}`;
 }
 
+const VIETNAM_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+    return false;
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return (
+    utc.getUTCFullYear() === year &&
+    utc.getUTCMonth() === month - 1 &&
+    utc.getUTCDate() === day
+  );
+}
+
+function sanitizeLabelText(raw?: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .replace(/[✦✨★☆🌟]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || null;
+}
+
+function formatShortCustomTag(customLabel: string): string | null {
+  const cleaned = customLabel
+    .replace(/[✦✨★☆🌟]/g, '')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return null;
+
+  const words = cleaned.split(' ').filter(Boolean);
+  if (words.length === 0) return null;
+
+  const twoWords = words
+    .slice(0, 2)
+    .join(' ')
+    .replace(/[^\p{L}\p{N}\s]+$/gu, '')
+    .trim();
+  if (twoWords.length <= 12) {
+    return twoWords;
+  }
+
+  const firstWord = words[0].replace(/[^\p{L}\p{N}]+$/gu, '').trim();
+  if (firstWord.length <= 12) {
+    return firstWord;
+  }
+
+  return firstWord.slice(0, 12).trim();
+}
+
 export function getTodayVietnamParts(): { year: number; month: number; day: number; dateKey: string } {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  const dateKey = formatter.format(new Date()); // YYYY-MM-DD
+  const dateKey = VIETNAM_DATE_FORMATTER.format(new Date()); // YYYY-MM-DD
   const [y, m, d] = dateKey.split('-').map(Number);
   return { year: y, month: m, day: d, dateKey };
 }
 
 /**
  * Safely parse user-entered wedding/shoot date strings into canonical "YYYY-MM-DD"
- * Supports: "2026-12-12", "12/12/2026", "12-12-2026", "12.12.2026", ISO strings
+ * Supports: "2026-12-12", "12/12/2026", "12-12-2026", "12.12.2026", ISO strings with timezone
  */
 export function parseFlexibleDateKey(raw?: string | Date | null): string | null {
   if (!raw) return null;
   if (raw instanceof Date) {
     if (Number.isNaN(raw.getTime())) return null;
-    const formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    return formatter.format(raw);
+    return VIETNAM_DATE_FORMATTER.format(raw);
   }
 
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // 1. YYYY-MM-DD (or ISO prefix)
-  const isoMatch = trimmed.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
-  if (isoMatch) {
-    const y = Number(isoMatch[1]);
-    const m = Number(isoMatch[2]);
-    const d = Number(isoMatch[3]);
-    if (y >= 2020 && y <= 2040 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return formatDateKey(y, m, d);
+  // 1. Full ISO datetime with explicit timezone (Z or +/-HH:MM or +/-HHMM) -> convert to Asia/Ho_Chi_Minh
+  const isoDateTimeWithTzMatch = trimmed.match(
+    /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/i
+  );
+  if (isoDateTimeWithTzMatch) {
+    const rawYear = Number(isoDateTimeWithTzMatch[1]);
+    const rawMonth = Number(isoDateTimeWithTzMatch[2]);
+    const rawDay = Number(isoDateTimeWithTzMatch[3]);
+    if (!isValidCalendarDate(rawYear, rawMonth, rawDay)) {
+      return null;
     }
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) {
+      return null;
+    }
+    const vnDateKey = VIETNAM_DATE_FORMATTER.format(parsed);
+    const vnYear = Number(vnDateKey.slice(0, 4));
+    if (vnYear >= 2020 && vnYear <= 2040) {
+      return vnDateKey;
+    }
+    return null;
   }
 
-  // 2. DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
-  const vnMatch = trimmed.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
-  if (vnMatch) {
-    const d = Number(vnMatch[1]);
-    const m = Number(vnMatch[2]);
-    const y = Number(vnMatch[3]);
-    if (y >= 2020 && y <= 2040 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return formatDateKey(y, m, d);
+  // 2. Plain date tokens (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY) with non-digit boundaries
+  // Scan in order of appearance and return the first valid calendar date in 2020..2040
+  const dateTokenRegex =
+    /(?<!\d)(?:(\d{4})([-/.])(\d{1,2})([-/.])(\d{1,2})|(\d{1,2})([-/.])(\d{1,2})([-/.])(\d{4}))(?!\d)/g;
+
+  for (const match of trimmed.matchAll(dateTokenRegex)) {
+    let year: number;
+    let month: number;
+    let day: number;
+    let sep1: string;
+    let sep2: string;
+
+    if (match[1]) {
+      year = Number(match[1]);
+      sep1 = match[2];
+      month = Number(match[3]);
+      sep2 = match[4];
+      day = Number(match[5]);
+    } else {
+      day = Number(match[6]);
+      sep1 = match[7];
+      month = Number(match[8]);
+      sep2 = match[9];
+      year = Number(match[10]);
+    }
+
+    if (sep1 !== sep2) continue;
+    if (year >= 2020 && year <= 2040 && isValidCalendarDate(year, month, day)) {
+      return formatDateKey(year, month, day);
     }
   }
 
   return null;
 }
 
-function getConceptSuggestion(month: number, level: DemandLevel, isWeekend: boolean): string {
+function getConceptSuggestion(
+  month: number,
+  level: DemandLevel,
+  isWeekend: boolean,
+  isPast: boolean,
+  maxSlots: number
+): string {
+  if (isPast) {
+    return 'Ngày đã qua — chọn ngày sắp tới để xem gợi ý concept phù hợp theo mùa.';
+  }
+  if (level === 'FULL' && maxSlots === 0) {
+    return 'Studio tạm ngưng nhận lịch ngày này — hai bạn có thể chọn ngày kế cận còn trống ekip.';
+  }
   if (level === 'FULL') {
     return 'Ekip đã kín lịch — bạn có thể chọn ngày kề cận hoặc chụp Pre-wedding Studio trong tuần để nhận trọn ánh sáng đẹp.';
   }
+
+  const isDrySeason = month >= 11 || month <= 4;
+
   if (level === 'LOW') {
-    if (month >= 11 || month <= 3) {
-      return 'Ngoại cảnh Đà Lạt / Phim trường ánh sáng tự nhiên — không gian vắng vẻ, riêng tư tuyệt đối.';
+    if (isDrySeason) {
+      return 'Ngoại cảnh Đà Lạt, Biển Hồ Tràm / Phú Quốc hoặc Phim trường ánh sáng tự nhiên — thời tiết mùa khô trong trẻo, không gian riêng tư.';
     }
-    if (month >= 4 && month <= 8) {
-      return 'Studio Hàn Quốc Minimalism hoặc Ngoại cảnh Biển Hồ Tràm / Phú Quốc — đón nắng vàng trong trẻo không đông đúc.';
-    }
-    return 'Pre-wedding Studio Haute Couture kết hợp Phim trường — linh hoạt chọn khung giờ đẹp và Ekip chủ lực.';
+    return 'Studio Hàn Quốc Minimalism, Haute Couture hoặc Phim trường trong nhà — chủ động ánh sáng, tránh rủi ro mưa bất chợt mùa mưa.';
   }
   if (level === 'HIGH') {
     return isWeekend
       ? 'Phóng Sự Cưới Lễ Vu Quy / Thành Hôn trọn ngày — nên chốt sớm để giữ trọn Ekip Ảnh + Quay Phim đồng bộ.'
       : 'Phóng Sự Cưới & Tiệc Tối Ballroom — ngày đại cát được nhiều cặp đôi chọn tổ chức hôn lễ.';
   }
+  if (isDrySeason) {
+    return isWeekend
+      ? 'Phóng Sự Cưới hoặc Pre-wedding Ngoại cảnh Đà Lạt / Biển Hồ Tràm / Phim trường ánh sáng tự nhiên cuối tuần — mùa khô nắng đẹp thuận lợi.'
+      : 'Pre-wedding Ngoại cảnh hoặc Phim trường ánh sáng tự nhiên trong ngày — thời tiết mùa khô dễ sắp xếp khung giờ.';
+  }
   return isWeekend
-    ? 'Phóng Sự Cưới hoặc Pre-wedding Ngoại cảnh cuối tuần — thuận tiện sắp xếp lịch công việc của hai bạn.'
-    : 'Chụp Pre-wedding Studio & Ngoại cảnh nhẹ nhàng trong ngày — cân bằng giữa thời gian và chi phí.';
+    ? 'Phóng Sự Cưới hoặc Pre-wedding Studio Hàn Quốc Minimalism / Phim trường trong nhà cuối tuần — tránh rủi ro mưa bất chợt.'
+    : 'Chụp Pre-wedding Studio Haute Couture hoặc Phim trường trong nhà — chủ động lịch trình, an toàn trước thời tiết mùa mưa.';
 }
 
 function getDayAdvice(
   level: DemandLevel,
   bookedCount: number,
   maxSlots: number,
+  remainingSlots: number,
   holidayLabel: string | null,
-  isHoangDao: boolean
+  isHoangDao: boolean,
+  isWeekend: boolean,
+  isPast: boolean,
+  isManuallyOverridden: boolean
 ): string {
+  if (isPast) {
+    return 'Ngày đã qua — vui lòng chọn ngày từ hôm nay trở đi để kiểm tra suất ekip và đặt lịch.';
+  }
   if (level === 'FULL') {
-    return `Đã nhận đủ ${maxSlots}/${maxSlots} ekip trong ngày. Liên hệ Concierge để kiểm tra lịch dự phòng hoặc ngày đẹp liền kề.`;
+    if (maxSlots === 0) {
+      return 'Studio tạm ngưng nhận lịch trong ngày này. Vui lòng chọn ngày liền kề hoặc liên hệ Concierge.';
+    }
+    if (bookedCount >= maxSlots) {
+      return `Đã nhận đủ ${bookedCount}/${maxSlots} ekip trong ngày. Liên hệ Concierge để kiểm tra lịch dự phòng hoặc ngày đẹp liền kề.`;
+    }
+    return 'Ngày này hiện đã tạm khóa nhận lịch. Liên hệ Concierge để kiểm tra suất dự phòng hoặc ngày đẹp liền kề.';
   }
   if (level === 'HIGH') {
-    const remaining = Math.max(1, maxSlots - bookedCount);
-    if (bookedCount >= 2) {
-      return `Lịch Đỏ — Đã có ${bookedCount} cặp đôi giữ lịch (chỉ còn ${remaining} ekip trống), nên đặt cọc giữ chỗ ngay.`;
+    if (remainingSlots <= 0) {
+      return `Lịch Đỏ — Hiện đã đủ ${bookedCount}/${maxSlots} ekip, vui lòng liên hệ Concierge để xác nhận phương án dự phòng hoặc đổi sang ngày gần nhất.`;
     }
-    return `Lịch Đỏ — ${holidayLabel || (isHoangDao ? 'Ngày Hoàng Đạo đại cát mùa cưới' : 'Cuối tuần cao điểm mùa cưới')}, nên đặt giữ ekip trước 1–2 tháng.`;
+    if (bookedCount >= 2) {
+      return `Lịch Đỏ — Đã có ${bookedCount} cặp đôi giữ lịch (còn ${remainingSlots} ekip trống), nên đặt cọc giữ chỗ ngay.`;
+    }
+    const highReason =
+      holidayLabel ||
+      (isHoangDao
+        ? 'Ngày Hoàng Đạo đại cát mùa cưới'
+        : isWeekend
+          ? 'Cuối tuần cao điểm mùa cưới'
+          : isManuallyOverridden
+            ? 'Ngày cao điểm theo điều phối Studio'
+            : 'Ngày cao điểm mùa cưới');
+    return `Lịch Đỏ — ${highReason}, nên đặt giữ ekip trước 1–2 tháng.`;
   }
   if (level === 'MEDIUM') {
-    return `Lịch Cam — ${holidayLabel || 'Ngày đẹp cuối tuần / thuận lợi cưới hỏi'}, nhu cầu khá cao — khuyến nghị liên hệ sớm để chọn khung giờ tốt.`;
+    const mediumReason =
+      holidayLabel ||
+      (isWeekend
+        ? 'Ngày cuối tuần thuận lợi cưới hỏi'
+        : isHoangDao
+          ? 'Ngày Hoàng Đạo thuận lợi cưới hỏi'
+          : bookedCount >= 1
+            ? `Đã có ${bookedCount}/${maxSlots} ekip được giữ lịch`
+            : 'Ngày thuận lợi cưới hỏi');
+    return `Lịch Cam — ${mediumReason}, nhu cầu khá cao — khuyến nghị liên hệ sớm để chọn khung giờ tốt.`;
+  }
+  if (isWeekend) {
+    return 'Lịch Xanh — Cuối tuần hiện còn thoáng lịch, thuận tiện chụp Pre-wedding hoặc giữ trọn ekip chủ lực.';
   }
   return 'Lịch Xanh — Ngày trong tuần thoáng lịch, lý tưởng chụp Pre-wedding riêng tư tại Studio & Ngoại cảnh không đông đúc.';
 }
@@ -576,7 +709,7 @@ export function buildWeddingCalendarMonth(params: {
 
     // 1. Compute default demand level from calendar rules + real DB bookings
     let defaultDemandLevel: DemandLevel = 'LOW';
-    if (bookedCount >= maxSlots && maxSlots > 0) {
+    if (maxSlots === 0 || bookedCount >= maxSlots) {
       defaultDemandLevel = 'FULL';
     } else if (
       bookedCount >= 2 ||
@@ -598,9 +731,10 @@ export function buildWeddingCalendarMonth(params: {
       defaultDemandLevel = 'LOW';
     }
 
-    // 2. Apply Admin manual override if present
+    // 2. Apply Admin manual override if present (maxSlots === 0 always locks the day to FULL)
     const normalizedOverride = normalizeDemandLevel(override?.demandLevel);
-    const demandLevel: DemandLevel = normalizedOverride || defaultDemandLevel;
+    const demandLevel: DemandLevel =
+      maxSlots === 0 ? 'FULL' : normalizedOverride || defaultDemandLevel;
 
     if (demandLevel === 'HIGH') highCount++;
     else if (demandLevel === 'MEDIUM') mediumCount++;
@@ -610,27 +744,41 @@ export function buildWeddingCalendarMonth(params: {
     totalBooked += bookedCount;
     totalLeads += leadCount;
 
-    const customLabel = override?.customLabel?.trim() || null;
-    const badgeLabel =
-      customLabel ||
-      luckyDouble ||
-      holidayLabel ||
-      (demandLevel === 'HIGH' && lunar.isHoangDao ? 'Hoàng Đạo Đại Cát' : null) ||
-      (lunar.isHoangDao && isWeekend ? 'Ngày Hoàng Đạo' : null);
+    const isPast = dateKey < today.dateKey;
+    const remainingSlots = Math.max(0, maxSlots - bookedCount);
+    const isManuallyOverridden = Boolean(override);
 
+    const customLabel = sanitizeLabelText(override?.customLabel);
+    const badgeLabel = sanitizeLabelText(
+      customLabel ||
+        luckyDouble ||
+        holidayLabel ||
+        (demandLevel === 'HIGH' && lunar.isHoangDao ? 'Hoàng Đạo Đại Cát' : null) ||
+        (lunar.isHoangDao && isWeekend ? 'Ngày Hoàng Đạo' : null)
+    );
+
+    const shortCustomTag = customLabel ? formatShortCustomTag(customLabel) : null;
     // Guaranteed concise 1-2 word micro-badge for calendar cells (zero truncation)
     const shortCellTag: string | null =
-      demandLevel === 'FULL'
-        ? 'Kín'
-        : holidayLabel
-          ? 'Lễ'
-          : lunar.lunarDay === 1
-            ? 'Mùng 1'
-            : lunar.lunarDay === 15
-              ? 'Rằm'
-              : luckyDouble || (demandLevel === 'HIGH' && lunar.isHoangDao)
-                ? 'Đại Cát'
-                : null;
+      maxSlots === 0
+        ? 'Tạm đóng'
+        : demandLevel === 'FULL'
+          ? 'Kín'
+          : shortCustomTag
+            ? shortCustomTag
+            : ddmm === '14-02'
+              ? 'Valentine'
+              : holidayLabel
+                ? 'Lễ'
+                : lunar.lunarDay === 1
+                  ? 'Mùng 1'
+                  : lunar.lunarDay === 15
+                    ? 'Rằm'
+                    : demandLevel === 'HIGH' && lunar.isHoangDao
+                      ? 'Đại Cát'
+                      : luckyDouble
+                        ? 'Ngày Đôi'
+                        : null;
 
     days.push({
       dateKey,
@@ -640,7 +788,7 @@ export function buildWeddingCalendarMonth(params: {
       year,
       dayOfWeek,
       isToday: dateKey === today.dateKey,
-      isPast: dateKey < today.dateKey,
+      isPast,
       isWeekend,
       lunar,
       holidayLabel,
@@ -649,14 +797,24 @@ export function buildWeddingCalendarMonth(params: {
       shortCellTag,
       demandLevel,
       defaultDemandLevel,
-      isOverridden: Boolean(override),
+      isOverridden: isManuallyOverridden,
       customLabel,
       maxSlots,
       bookedCount,
       leadCount,
-      remainingSlots: Math.max(0, maxSlots - bookedCount),
-      advice: getDayAdvice(demandLevel, bookedCount, maxSlots, customLabel || holidayLabel || luckyDouble, lunar.isHoangDao),
-      conceptSuggestion: getConceptSuggestion(month, demandLevel, isWeekend),
+      remainingSlots,
+      advice: getDayAdvice(
+        demandLevel,
+        bookedCount,
+        maxSlots,
+        remainingSlots,
+        customLabel || luckyDouble || holidayLabel,
+        lunar.isHoangDao,
+        isWeekend,
+        isPast,
+        isManuallyOverridden
+      ),
+      conceptSuggestion: getConceptSuggestion(month, demandLevel, isWeekend, isPast, maxSlots),
       ...(includeAdminDetails
         ? {
             adminNote: override?.adminNote || null,
