@@ -14,6 +14,7 @@ import {
   type HeroFloatingAlbum,
 } from '@/components/home/CinematicHeroBanner';
 import { resolveOrderedHeroAlbums } from '@/lib/hero-albums';
+import { resolveImageDimension } from '@/lib/server-image-dimensions';
 import { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import {
   PricingPackagesJsonLd,
@@ -144,10 +145,23 @@ export default async function HomePage() {
   }));
 
   // Kết nối danh sách Album đúng theo thứ tự heroAlbumIds Admin đã kéo thả (không giới hạn số lượng)
-  // Tự động bỏ qua Album đã xóa/ẩn; nếu Admin chưa cấu hình sẽ fallback lấy toàn bộ Album đang công khai
-  const floatingAlbums: HeroFloatingAlbum[] = resolveOrderedHeroAlbums(
+  // Kèm đo trước tỷ lệ ảnh gốc từ ổ đĩa (SSR zero-jump) trước khi client preload xác nhận naturalWidth/naturalHeight
+  const rawFloatingAlbums = resolveOrderedHeroAlbums(
     allAlbumsRaw || [],
     (homeConfig as any)?.heroFloatingImages
+  );
+  const floatingAlbums: HeroFloatingAlbum[] = await Promise.all(
+    rawFloatingAlbums.map(async (album) => {
+      try {
+        const dim = await resolveImageDimension(album.coverImage);
+        const ratio = dim.height > 0 ? dim.width / dim.height : 0.75;
+        const initialOrientation: 'portrait' | 'landscape' | 'square' =
+          ratio < 0.92 ? 'portrait' : ratio > 1.08 ? 'landscape' : 'square';
+        return { ...album, initialOrientation };
+      } catch {
+        return album;
+      }
+    })
   );
 
   // 2. Packages list

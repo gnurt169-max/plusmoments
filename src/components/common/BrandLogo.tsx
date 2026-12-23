@@ -16,6 +16,7 @@ export interface BrandLogoProps {
   logoDarkUrl?: string | null;
   showSubtitle?: boolean;
   subtitleClassName?: string;
+  fluidFontSize?: string;
   // Typography & Colors Customization
   logoFontFamily?: string;
   logoFontSize?: number;
@@ -47,6 +48,7 @@ export function BrandLogo({
   logoDarkUrl: propLogoDarkUrl,
   showSubtitle = true,
   subtitleClassName,
+  fluidFontSize,
   logoFontFamily: propLogoFontFamily,
   logoFontSize: propLogoFontSize,
   logoFontWeight: propLogoFontWeight,
@@ -169,10 +171,10 @@ export function BrandLogo({
   return (
     <div className={`inline-block select-none ${className}`}>
       <div
-        className="uppercase leading-none flex items-baseline transition-all"
+        className="uppercase leading-none flex items-baseline transition-all whitespace-nowrap"
         style={{
           fontFamily: `'${fontFamily}', serif`,
-          fontSize: `${fontSize}px`,
+          fontSize: fluidFontSize || `${fontSize}px`,
           fontWeight: fontWeight,
           letterSpacing: letterSpacing,
         }}
