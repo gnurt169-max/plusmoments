@@ -60,6 +60,11 @@ export interface CalendarBookingRef {
   notes?: string | null;
 }
 
+export interface DemandScoreReason {
+  label: string;
+  delta: number;
+}
+
 export interface WeddingCalendarDay {
   dateKey: string; // "YYYY-MM-DD"
   displayDate: string; // "DD/MM/YYYY"
@@ -74,9 +79,14 @@ export interface WeddingCalendarDay {
   holidayLabel: string | null;
   auspiciousLabel: string | null;
   badgeLabel: string | null;
-  shortCellTag: string | null; // Guaranteed 1-2 word micro-badge ("Đại Cát", "Mùng 1", "Rằm", "Lễ", "Kín")
+  shortCellTag: string | null; // Guaranteed 1-2 word micro-badge ("Đại Cát", "Mùng 1", "Rằm", "Lễ", "Kín", "Tạm đóng", "Nghỉ Tết")
   demandLevel: DemandLevel;
   defaultDemandLevel: DemandLevel;
+  demandScore?: number;
+  scoreReasons?: DemandScoreReason[];
+  isTamNuong?: boolean;
+  isNguyetKy?: boolean;
+  isTetBreak?: boolean;
   isOverridden: boolean;
   customLabel: string | null;
   maxSlots: number;
@@ -375,8 +385,12 @@ export function convertSolarToLunar(
 }
 
 // ============================================================================
-// 2. HOLIDAYS, LUCKY DATES & DEMAND SCORING ENGINE
+// 2. HOLIDAYS, LUCKY DATES & WEIGHTED DEMAND SCORING ENGINE
 // ============================================================================
+
+const TAM_NUONG_LUNAR_DAYS = new Set<number>([3, 7, 13, 18, 22, 27]);
+const NGUYET_KY_LUNAR_DAYS = new Set<number>([5, 14, 23]);
+const PEAK_WEDDING_LUNAR_MONTHS = new Set<number>([9, 10, 11, 12, 1, 2, 3]);
 
 const SOLAR_HOLIDAYS: Record<string, string> = {
   '01-01': 'Tết Dương Lịch',
@@ -400,7 +414,11 @@ const LUCKY_DOUBLE_DATES: Record<string, string> = {
 };
 
 function getLunarEventLabel(lunar: LunarDateInfo): string | null {
-  if (lunar.isLeapMonth) return null;
+  if (lunar.isLeapMonth) {
+    if (lunar.lunarDay === 1) return 'Mùng 1 nhuận';
+    if (lunar.lunarDay === 15) return 'Rằm nhuận';
+    return null;
+  }
   if (lunar.lunarMonth === 1 && lunar.lunarDay === 1) return 'Mùng 1 Tết Nguyên Đán';
   if (lunar.lunarMonth === 1 && lunar.lunarDay === 2) return 'Mùng 2 Tết Nguyên Đán';
   if (lunar.lunarMonth === 1 && lunar.lunarDay === 3) return 'Mùng 3 Tết Nguyên Đán';
@@ -602,17 +620,142 @@ function getConceptSuggestion(
     : 'Chụp Pre-wedding Studio Haute Couture hoặc Phim trường trong nhà — chủ động lịch trình, an toàn trước thời tiết mùa mưa.';
 }
 
-function getDayAdvice(
-  level: DemandLevel,
-  bookedCount: number,
-  maxSlots: number,
-  remainingSlots: number,
-  holidayLabel: string | null,
-  isHoangDao: boolean,
-  isWeekend: boolean,
-  isPast: boolean,
-  isManuallyOverridden: boolean
-): string {
+function calculateDemandScore(params: {
+  bookedCount: number;
+  maxSlots: number;
+  leadCount: number;
+  dayOfWeek: number;
+  lunar: LunarDateInfo;
+  luckyDouble: string | null;
+  solarHoliday: string | null;
+  isPeakWeddingSeason: boolean;
+  isTetBreak: boolean;
+  isTamNuong: boolean;
+  isNguyetKy: boolean;
+}): { score: number; reasons: DemandScoreReason[] } {
+  const {
+    bookedCount,
+    maxSlots,
+    leadCount,
+    dayOfWeek,
+    lunar,
+    luckyDouble,
+    solarHoliday,
+    isPeakWeddingSeason,
+    isTetBreak,
+    isTamNuong,
+    isNguyetKy,
+  } = params;
+
+  if (isTetBreak) {
+    return {
+      score: 0,
+      reasons: [{ label: 'Nghỉ Tết Nguyên Đán (Mùng 1–3)', delta: 0 }],
+    };
+  }
+
+  let rawScore = 0;
+  const reasons: DemandScoreReason[] = [];
+
+  if (bookedCount > 0) {
+    const delta = Math.min(75, bookedCount * 25);
+    rawScore += delta;
+    reasons.push({ label: `${bookedCount} đơn đã chốt`, delta });
+  }
+
+  if (maxSlots >= 2 && bookedCount > 0 && maxSlots - bookedCount === 1) {
+    rawScore += 15;
+    reasons.push({ label: 'Chỉ còn 1 suất ekip cuối', delta: 15 });
+  }
+
+  if (leadCount > 0) {
+    const delta = Math.min(30, leadCount * 10);
+    rawScore += delta;
+    reasons.push({ label: `${leadCount} khách đang quan tâm`, delta });
+  }
+
+  if (lunar.isHoangDao) {
+    rawScore += 25;
+    reasons.push({ label: 'Ngày Hoàng Đạo', delta: 25 });
+  }
+
+  if (luckyDouble) {
+    rawScore += 30;
+    reasons.push({ label: luckyDouble, delta: 30 });
+  } else if (solarHoliday) {
+    rawScore += 20;
+    reasons.push({ label: solarHoliday, delta: 20 });
+  }
+
+  if (dayOfWeek === 0) {
+    rawScore += 25;
+    reasons.push({ label: 'Cuối tuần (Chủ Nhật)', delta: 25 });
+  } else if (dayOfWeek === 6) {
+    rawScore += 20;
+    reasons.push({ label: 'Cuối tuần (Thứ 7)', delta: 20 });
+  }
+
+  if (isPeakWeddingSeason) {
+    rawScore += 15;
+    reasons.push({ label: 'Mùa cưới cao điểm', delta: 15 });
+  }
+
+  if (isTamNuong) {
+    rawScore -= 25;
+    reasons.push({ label: 'Ngày Tam Nương (kiêng cưới)', delta: -25 });
+  }
+
+  if (isNguyetKy) {
+    rawScore -= 25;
+    reasons.push({ label: 'Ngày Nguyệt Kỵ (kiêng cưới)', delta: -25 });
+  }
+
+  if (lunar.lunarMonth === 7) {
+    rawScore -= 20;
+    reasons.push({ label: 'Tháng 7 Âm lịch (thấp điểm)', delta: -20 });
+  }
+
+  if (lunar.isLeapMonth) {
+    reasons.push({ label: 'Tháng nhuận Âm lịch', delta: 0 });
+  }
+
+  return {
+    score: Math.max(0, Math.min(100, rawScore)),
+    reasons,
+  };
+}
+
+function getDayAdvice(params: {
+  level: DemandLevel;
+  bookedCount: number;
+  maxSlots: number;
+  remainingSlots: number;
+  holidayLabel: string | null;
+  isHoangDao: boolean;
+  isWeekend: boolean;
+  isPast: boolean;
+  isManuallyOverridden: boolean;
+  isTetBreak: boolean;
+  isTamNuong: boolean;
+  isNguyetKy: boolean;
+  lunarMonth: number;
+}): string {
+  const {
+    level,
+    bookedCount,
+    maxSlots,
+    remainingSlots,
+    holidayLabel,
+    isHoangDao,
+    isWeekend,
+    isPast,
+    isManuallyOverridden,
+    isTetBreak,
+    isTamNuong,
+    isNguyetKy,
+    lunarMonth,
+  } = params;
+
   if (isPast) {
     return 'Ngày đã qua — vui lòng chọn ngày từ hôm nay trở đi để kiểm tra suất ekip và đặt lịch.';
   }
@@ -625,9 +768,19 @@ function getDayAdvice(
     }
     return 'Ngày này hiện đã tạm khóa nhận lịch. Liên hệ Concierge để kiểm tra suất dự phòng hoặc ngày đẹp liền kề.';
   }
+  if (isTetBreak) {
+    return 'Dịp nghỉ Tết Nguyên Đán (Mùng 1–3) — Studio tạm nghỉ lễ đầu năm, vui lòng chọn ngày từ Mùng 4 trở đi hoặc liên hệ Concierge để đặt lịch chụp Du xuân / Pre-wedding.';
+  }
   if (level === 'HIGH') {
     if (remainingSlots <= 0) {
       return `Lịch Đỏ — Hiện đã đủ ${bookedCount}/${maxSlots} ekip, vui lòng liên hệ Concierge để xác nhận phương án dự phòng hoặc đổi sang ngày gần nhất.`;
+    }
+    if (isTamNuong || isNguyetKy) {
+      const tabooName = isTamNuong ? 'Tam Nương' : 'Nguyệt Kỵ';
+      if (bookedCount >= 2) {
+        return `Lịch Đỏ — Nhu cầu đặt lịch đang cao (đã có ${bookedCount} cặp đôi giữ lịch, còn ${remainingSlots} ekip trống). Lưu ý đây là ngày ${tabooName}, hai bạn nên cân nhắc yếu tố ngày kiêng nếu tổ chức lễ cưới.`;
+      }
+      return `Lịch Đỏ — Nhu cầu đặt lịch trong ngày đang cao, tuy nhiên đây là ngày ${tabooName} — hai bạn nên cân nhắc yếu tố ngày kiêng nếu tổ chức lễ cưới hoặc ưu tiên cho lịch chụp Pre-wedding.`;
     }
     if (bookedCount >= 2) {
       return `Lịch Đỏ — Đã có ${bookedCount} cặp đôi giữ lịch (còn ${remainingSlots} ekip trống), nên đặt cọc giữ chỗ ngay.`;
@@ -644,6 +797,10 @@ function getDayAdvice(
     return `Lịch Đỏ — ${highReason}, nên đặt giữ ekip trước 1–2 tháng.`;
   }
   if (level === 'MEDIUM') {
+    if (isTamNuong || isNguyetKy) {
+      const tabooName = isTamNuong ? 'Tam Nương' : 'Nguyệt Kỵ';
+      return `Lịch Cam — Nhu cầu đặt lịch khá ổn định nhưng rơi vào ngày ${tabooName}, phù hợp chụp Pre-wedding hơn tổ chức lễ cưới — khuyến nghị liên hệ sớm để chọn khung giờ tốt.`;
+    }
     const mediumReason =
       holidayLabel ||
       (isWeekend
@@ -654,6 +811,14 @@ function getDayAdvice(
             ? `Đã có ${bookedCount}/${maxSlots} ekip được giữ lịch`
             : 'Ngày thuận lợi cưới hỏi');
     return `Lịch Cam — ${mediumReason}, nhu cầu khá cao — khuyến nghị liên hệ sớm để chọn khung giờ tốt.`;
+  }
+  if (isTamNuong || isNguyetKy || lunarMonth === 7) {
+    const lowContext = isTamNuong
+      ? 'Ngày Tam Nương ít tiệc cưới'
+      : isNguyetKy
+        ? 'Ngày Nguyệt Kỵ ít tiệc cưới'
+        : 'Tháng 7 Âm lịch ít tiệc cưới';
+    return `Lịch Xanh — ${lowContext}, Studio và điểm ngoại cảnh thoáng lịch — lựa chọn lý tưởng để chụp Pre-wedding riêng tư với ekip chăm sóc kỹ 1-1.`;
   }
   if (isWeekend) {
     return 'Lịch Xanh — Cuối tuần hiện còn thoáng lịch, thuận tiện chụp Pre-wedding hoặc giữ trọn ekip chủ lực.';
@@ -708,19 +873,34 @@ export function buildWeddingCalendarMonth(params: {
     const luckyDouble = LUCKY_DOUBLE_DATES[ddmm] || null;
     const lunarEvent = getLunarEventLabel(lunar);
 
+    const isTetBreak =
+      lunar.lunarMonth === 1 && !lunar.isLeapMonth && lunar.lunarDay >= 1 && lunar.lunarDay <= 3;
+    const isTetExtended =
+      lunar.lunarMonth === 1 && !lunar.isLeapMonth && lunar.lunarDay >= 1 && lunar.lunarDay <= 5;
     const isPeakWeddingSeason =
-      !lunar.isLeapMonth &&
-      (lunar.lunarMonth >= 9 || lunar.lunarMonth <= 3) &&
-      !(lunar.lunarMonth === 1 && lunar.lunarDay <= 5);
+      PEAK_WEDDING_LUNAR_MONTHS.has(lunar.lunarMonth) && !isTetExtended;
+    const isTamNuong = TAM_NUONG_LUNAR_DAYS.has(lunar.lunarDay);
+    const isNguyetKy = NGUYET_KY_LUNAR_DAYS.has(lunar.lunarDay);
 
-    const isTetHoliday = !lunar.isLeapMonth && lunar.lunarMonth === 1 && lunar.lunarDay <= 3;
+    const isRegularLunarMarker =
+      Boolean(lunarEvent) &&
+      (lunarEvent!.startsWith('Mùng 1 tháng') ||
+        lunarEvent!.startsWith('Rằm tháng') ||
+        lunarEvent === 'Mùng 1 nhuận' ||
+        lunarEvent === 'Rằm nhuận');
 
-    const holidayLabel = solarHoliday || (lunarEvent && !lunarEvent.startsWith('Mùng 1 tháng') && !lunarEvent.startsWith('Rằm tháng') ? lunarEvent : null);
+    const holidayLabel = solarHoliday || (lunarEvent && !isRegularLunarMarker ? lunarEvent : null);
     const auspiciousLabel = luckyDouble
       ? luckyDouble
-      : lunar.isHoangDao && !isTetHoliday
-        ? 'Ngày Hoàng Đạo'
-        : lunarEvent;
+      : isTetBreak
+        ? lunarEvent
+        : isTamNuong
+          ? 'Ngày Tam Nương'
+          : isNguyetKy
+            ? 'Ngày Nguyệt Kỵ'
+            : lunar.isHoangDao
+              ? 'Ngày Hoàng Đạo'
+              : lunarEvent;
 
     const dayRefs = bookingsByDate[dateKey] || [];
     const bookedCount = dayRefs.filter((r) => isConfirmedBookingRef(r)).length;
@@ -732,31 +912,36 @@ export function buildWeddingCalendarMonth(params: {
     const override = overrideMap.get(dateKey);
     const maxSlots = Math.max(0, override?.maxSlots ?? 3);
 
-    // 1. Compute default demand level from calendar rules + real DB bookings
+    // 1. Compute weighted demand score (0..100) + transparent Vietnamese reasons
+    const { score: demandScore, reasons: scoreReasons } = calculateDemandScore({
+      bookedCount,
+      maxSlots,
+      leadCount,
+      dayOfWeek,
+      lunar,
+      luckyDouble,
+      solarHoliday,
+      isPeakWeddingSeason,
+      isTetBreak,
+      isTamNuong,
+      isNguyetKy,
+    });
+
+    // 2. Classify default demand level from score thresholds + hard slot lock
     let defaultDemandLevel: DemandLevel = 'LOW';
     if (maxSlots === 0 || bookedCount >= maxSlots) {
       defaultDemandLevel = 'FULL';
-    } else if (
-      bookedCount >= 2 ||
-      Boolean(luckyDouble) ||
-      (isPeakWeddingSeason && isWeekend && lunar.isHoangDao) ||
-      (isPeakWeddingSeason && dayOfWeek === 0) ||
-      (isPeakWeddingSeason && isWeekend && (lunar.lunarMonth === 10 || lunar.lunarMonth === 11 || lunar.lunarMonth === 12))
-    ) {
+    } else if (isTetBreak) {
+      defaultDemandLevel = 'LOW';
+    } else if (demandScore >= 65) {
       defaultDemandLevel = 'HIGH';
-    } else if (
-      isWeekend ||
-      Boolean(solarHoliday) ||
-      Boolean(holidayLabel) ||
-      (isPeakWeddingSeason && lunar.isHoangDao) ||
-      bookedCount === 1
-    ) {
+    } else if (demandScore >= 35) {
       defaultDemandLevel = 'MEDIUM';
     } else {
       defaultDemandLevel = 'LOW';
     }
 
-    // 2. Apply Admin manual override if present (maxSlots === 0 always locks the day to FULL)
+    // 3. Apply Admin manual override if present (maxSlots === 0 always locks the day to FULL)
     const normalizedOverride = normalizeDemandLevel(override?.demandLevel);
     const demandLevel: DemandLevel =
       maxSlots === 0 ? 'FULL' : normalizedOverride || defaultDemandLevel;
@@ -774,16 +959,32 @@ export function buildWeddingCalendarMonth(params: {
     const isManuallyOverridden = Boolean(override);
 
     const customLabel = sanitizeLabelText(override?.customLabel);
+    const leapDayBadge = lunar.isLeapMonth
+      ? lunar.lunarDay === 1
+        ? 'Mùng 1 nhuận'
+        : lunar.lunarDay === 15
+          ? 'Rằm nhuận'
+          : null
+      : null;
+    const tabooBadge = isTamNuong
+      ? 'Ngày Tam Nương'
+      : isNguyetKy
+        ? 'Ngày Nguyệt Kỵ'
+        : null;
+
     const badgeLabel = sanitizeLabelText(
       customLabel ||
+        (isTetBreak ? holidayLabel || 'Nghỉ Tết Nguyên Đán' : null) ||
         luckyDouble ||
         holidayLabel ||
+        leapDayBadge ||
+        tabooBadge ||
         (demandLevel === 'HIGH' && lunar.isHoangDao ? 'Hoàng Đạo Đại Cát' : null) ||
         (lunar.isHoangDao && isWeekend ? 'Ngày Hoàng Đạo' : null)
     );
 
     const shortCustomTag = customLabel ? formatShortCustomTag(customLabel) : null;
-    // Guaranteed concise 1-2 word micro-badge for calendar cells (zero truncation)
+    // Guaranteed concise 1-2 word micro-badge for calendar cells (<= 12 chars, zero AI icons)
     const shortCellTag: string | null =
       maxSlots === 0
         ? 'Tạm đóng'
@@ -791,19 +992,21 @@ export function buildWeddingCalendarMonth(params: {
           ? 'Kín'
           : shortCustomTag
             ? shortCustomTag
-            : ddmm === '14-02'
-              ? 'Valentine'
-              : holidayLabel
-                ? 'Lễ'
-                : lunar.lunarDay === 1
-                  ? 'Mùng 1'
-                  : lunar.lunarDay === 15
-                    ? 'Rằm'
-                    : demandLevel === 'HIGH' && lunar.isHoangDao
-                      ? 'Đại Cát'
+            : isTetBreak
+              ? 'Nghỉ Tết'
+              : ddmm === '14-02'
+                ? 'Valentine'
+                : holidayLabel
+                  ? 'Lễ'
+                  : lunar.lunarDay === 1
+                    ? 'Mùng 1'
+                    : lunar.lunarDay === 15
+                      ? 'Rằm'
                       : luckyDouble
                         ? 'Ngày Đôi'
-                        : null;
+                        : demandLevel === 'HIGH' && lunar.isHoangDao && !isTamNuong && !isNguyetKy
+                          ? 'Đại Cát'
+                          : null;
 
     days.push({
       dateKey,
@@ -822,6 +1025,11 @@ export function buildWeddingCalendarMonth(params: {
       shortCellTag,
       demandLevel,
       defaultDemandLevel,
+      demandScore,
+      scoreReasons,
+      isTamNuong,
+      isNguyetKy,
+      isTetBreak,
       isOverridden: isManuallyOverridden,
       customLabel,
       maxSlots,
@@ -829,17 +1037,21 @@ export function buildWeddingCalendarMonth(params: {
       pendingCount,
       leadCount,
       remainingSlots,
-      advice: getDayAdvice(
-        demandLevel,
+      advice: getDayAdvice({
+        level: demandLevel,
         bookedCount,
         maxSlots,
         remainingSlots,
-        customLabel || luckyDouble || holidayLabel,
-        lunar.isHoangDao,
+        holidayLabel: customLabel || luckyDouble || holidayLabel,
+        isHoangDao: lunar.isHoangDao,
         isWeekend,
         isPast,
-        isManuallyOverridden
-      ),
+        isManuallyOverridden,
+        isTetBreak,
+        isTamNuong,
+        isNguyetKy,
+        lunarMonth: lunar.lunarMonth,
+      }),
       conceptSuggestion: getConceptSuggestion(month, demandLevel, isWeekend, isPast, maxSlots),
       ...(includeAdminDetails
         ? {
