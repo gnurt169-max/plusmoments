@@ -1,13 +1,14 @@
 import crypto from 'crypto';
+import { resolveAppSecret } from './security';
 
 export type SandboxGateway = 'VNPAY_SANDBOX' | 'MOMO_SANDBOX' | 'VIETQR';
 export type SandboxResult = 'SUCCESS' | 'FAILED' | 'CANCELLED';
 
 function getSandboxSecret(): string {
-  return (
-    process.env.PAYMENT_SANDBOX_SECRET ||
-    process.env.JWT_SECRET ||
-    'plusmoments-sandbox-hmac-secret-2026'
+  return resolveAppSecret(
+    'PAYMENT_SANDBOX_SECRET',
+    'payment-sandbox-hmac',
+    'plusmoments-sandbox-hmac-dev-only'
   );
 }
 

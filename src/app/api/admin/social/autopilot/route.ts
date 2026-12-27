@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 import { isCorruptedFirstComment, sanitizeSocialText } from '@/lib/facebook-editorial-engine';
 import { buildChunkMatchProofForUrls } from '@/lib/media-usage-guard';
 import { formatVietnamHHmm, getActiveQuotaWaitStatus } from '@/lib/ai-job-queue';
@@ -28,10 +29,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const view = (searchParams.get('view') || '').trim().toLowerCase();
@@ -231,10 +230,10 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json().catch(() => ({}));
     const {
@@ -312,10 +311,10 @@ export async function PUT(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json().catch(() => ({}));
     const { action } = body;

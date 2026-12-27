@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('PACKAGES');
+    if (!auth.authorized) return auth.response;
 
     const addons = await prisma.packageAddon.findMany({
       orderBy: { orderIndex: 'asc' },
@@ -30,10 +29,11 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(req);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('PACKAGES');
+    if (!auth.authorized) return auth.response;
 
     const body = await req.json();
     const { name, description, price, unit, allowQuantity, isActive, orderIndex } = body;

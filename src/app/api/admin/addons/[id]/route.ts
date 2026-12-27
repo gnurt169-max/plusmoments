@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,10 +11,11 @@ interface Props {
 
 export async function PATCH(req: Request, { params }: Props) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(req);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('PACKAGES');
+    if (!auth.authorized) return auth.response;
 
     const { id } = params;
     const body = await req.json();
@@ -48,12 +50,13 @@ export async function PATCH(req: Request, { params }: Props) {
   }
 }
 
-export async function DELETE(_req: Request, { params }: Props) {
+export async function DELETE(req: Request, { params }: Props) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(req);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('PACKAGES');
+    if (!auth.authorized) return auth.response;
 
     const { id } = params;
 

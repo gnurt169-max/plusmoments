@@ -2,15 +2,17 @@ import { SignJWT, jwtVerify } from 'jose';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
 import { prisma } from './prisma';
+import { resolveAppSecret } from './security';
 
 const CUSTOMER_COOKIE_NAME = 'pm_customer_session';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 function getJwtSecret(): Uint8Array {
-  const secret =
-    process.env.CUSTOMER_JWT_SECRET ||
-    process.env.JWT_SECRET ||
-    'plusmoments-customer-session-secret-key-2026';
+  const secret = resolveAppSecret(
+    'CUSTOMER_JWT_SECRET',
+    'customer-session-jwt',
+    'plusmoments-customer-session-dev-only'
+  );
   return new TextEncoder().encode(secret);
 }
 

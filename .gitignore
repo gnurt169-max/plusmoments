@@ -1,8 +1,10 @@
-# Next.js
+# Next.js & TypeScript build caches
 .next/
 out/
 build/
 dist/
+*.tsbuildinfo
+tsconfig.tsbuildinfo
 
 # Dependencies
 node_modules/

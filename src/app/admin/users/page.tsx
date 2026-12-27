@@ -21,6 +21,7 @@ import {
   Aperture,
   X,
   History,
+  Users,
 } from 'lucide-react';
 import {
   MODULE_PRESETS,
@@ -30,6 +31,7 @@ import {
   type ModulePermission,
 } from '@/lib/rbac';
 import { LoginAuditLogPanel } from '@/components/admin/LoginAuditLogPanel';
+import { AdminCustomersPanel } from '@/components/admin/AdminCustomersPanel';
 
 interface AdminUserItem {
   id: string;
@@ -93,7 +95,7 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [currentUserRole, setCurrentUserRole] = useState<string>('ADMIN');
   const [currentUsername, setCurrentUsername] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'USERS' | 'AUDIT_LOGS'>('USERS');
+  const [activeTab, setActiveTab] = useState<'USERS' | 'CUSTOMERS' | 'AUDIT_LOGS'>('USERS');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -489,22 +491,35 @@ export default function AdminUsersPage() {
         </button>
       </div>
 
-      {/* SUPER ADMIN (trunglnm) EXCLUSIVE TAB BAR */}
-      {isOwnerTrunglnm && (
-        <div className="flex items-center gap-2 border-b border-stone-200 pb-3">
-          <button
-            type="button"
-            onClick={() => setActiveTab('USERS')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === 'USERS'
-                ? 'bg-[#1C1917] text-[#FAF7F2]'
-                : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>Danh Sách Thành Viên ({users.length})</span>
-          </button>
+      {/* TAB BAR: CMS STAFF + REGISTERED CUSTOMERS (+ SUPER ADMIN AUDIT LOGS) */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('USERS')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'USERS'
+              ? 'bg-[#1C1917] text-[#FAF7F2]'
+              : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>Thành Viên CMS ({users.length})</span>
+        </button>
 
+        <button
+          type="button"
+          onClick={() => setActiveTab('CUSTOMERS')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'CUSTOMERS'
+              ? 'bg-[#1C1917] text-[#FAF7F2]'
+              : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'
+          }`}
+        >
+          <Users className="w-4 h-4 text-[#A68256]" />
+          <span>Khách Hàng Đăng Ký (Customer)</span>
+        </button>
+
+        {isOwnerTrunglnm && (
           <button
             type="button"
             onClick={() => setActiveTab('AUDIT_LOGS')}
@@ -517,11 +532,13 @@ export default function AdminUsersPage() {
             <History className="w-4 h-4 text-[#A68256]" />
             <span>Nhật Ký Đăng Nhập</span>
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {isOwnerTrunglnm && activeTab === 'AUDIT_LOGS' ? (
         <LoginAuditLogPanel />
+      ) : activeTab === 'CUSTOMERS' ? (
+        <AdminCustomersPanel />
       ) : (
       <>
 

@@ -194,7 +194,8 @@ export async function getPublicPaymentOptions(): Promise<PublicPaymentMethodsCon
     manual: {
       enabled: true,
     },
-    allowSandboxSimulation: !isProductionEnv(),
+    allowSandboxSimulation:
+      !isProductionEnv() || process.env.ENABLE_PAYMENT_SANDBOX === 'true',
   };
 }
 

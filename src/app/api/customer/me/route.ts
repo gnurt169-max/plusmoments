@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthenticatedCustomer } from '@/lib/customer-auth';
+import { sanitizePlainText, verifySameOrigin } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,21 +37,31 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
     const customer = await getAuthenticatedCustomer();
     if (!customer) {
       return NextResponse.json({ success: false, error: 'Vui lòng đăng nhập.' }, { status: 401 });
     }
 
     const body = await request.json();
-    const fullName = body.fullName !== undefined ? String(body.fullName).trim() : customer.fullName;
+    const fullName =
+      body.fullName !== undefined
+        ? sanitizePlainText(body.fullName, 120)
+        : customer.fullName;
     const phone =
       body.phone !== undefined
-        ? String(body.phone).replace(/[^0-9+]/g, '').trim()
+        ? String(body.phone).replace(/[^0-9+]/g, '').trim().slice(0, 20)
         : customer.phone;
     const weddingDate =
-      body.weddingDate !== undefined ? String(body.weddingDate || '').trim() || null : customer.weddingDate;
+      body.weddingDate !== undefined
+        ? sanitizePlainText(body.weddingDate || '', 40) || null
+        : customer.weddingDate;
     const address =
-      body.address !== undefined ? String(body.address || '').trim() || null : customer.address;
+      body.address !== undefined
+        ? sanitizePlainText(body.address || '', 300) || null
+        : customer.address;
 
     if (fullName.length < 2) {
       return NextResponse.json(

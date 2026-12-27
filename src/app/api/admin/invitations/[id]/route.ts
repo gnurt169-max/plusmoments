@@ -3,7 +3,8 @@ import { revalidatePath } from 'next/cache';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 import { parseVietnamWeddingDate } from '@/lib/utils';
 import { buildVietQrUrl } from '@/lib/invitations/templates';
 
@@ -14,10 +15,8 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requirePermission('INVITATIONS');
+    if (!auth.authorized) return auth.response;
 
     const invitation = await prisma.weddingInvitation.findUnique({
       where: { id: params.id },
@@ -55,10 +54,11 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('INVITATIONS');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json();
     const updateData: Record<string, any> = {};
@@ -252,10 +252,11 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('INVITATIONS');
+    if (!auth.authorized) return auth.response;
 
     const invitation = await prisma.weddingInvitation.findUnique({
       where: { id: params.id },

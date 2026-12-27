@@ -4,7 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/settings';
 import { exportDatabaseToSeedFiles } from '@/lib/seed-exporter';
 import { resolveGoogleMapsUrl } from '@/lib/maps-converter';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,10 +17,11 @@ function extractIframeSrc(input: string): string {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json();
     const existing = await getSystemSettings();

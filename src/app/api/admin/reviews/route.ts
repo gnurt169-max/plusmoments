@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requirePermission('PACKAGES');
+  if (!auth.authorized) return auth.response;
 
   const reviews = await prisma.packageReview.findMany({
     orderBy: { createdAt: 'desc' },
@@ -22,10 +21,11 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  }
+  const csrf = verifySameOrigin(request);
+  if (!csrf.ok) return csrf.response;
+
+  const auth = await requirePermission('PACKAGES');
+  if (!auth.authorized) return auth.response;
 
   const body = await request.json();
   const id = String(body.id || '').trim();
@@ -42,10 +42,11 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  }
+  const csrf = verifySameOrigin(request);
+  if (!csrf.ok) return csrf.response;
+
+  const auth = await requirePermission('PACKAGES');
+  if (!auth.authorized) return auth.response;
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');

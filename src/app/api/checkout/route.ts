@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { getCustomerSession } from '@/lib/customer-auth';
 import { validateVoucherCode } from '@/lib/voucher';
 import { calculateShippingFee } from '@/lib/shipping';
-import { sanitizePlainText } from '@/lib/security';
+import { sanitizePlainText, verifySameOrigin } from '@/lib/security';
 import {
   isValidEmailAddress,
   sendAdminBookingNotificationEmail,
@@ -62,13 +62,18 @@ const checkoutBodySchema = z.object({
   items: z.array(checkoutItemSchema).min(1),
 });
 
-function generateOrderCode(): string {
-  const rand = Math.floor(10000 + Math.random() * 90000);
-  return `PM${rand}`;
+class VoucherLimitExceededError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'VoucherLimitExceededError';
+  }
 }
 
 export async function POST(request: Request) {
   try {
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
     const rawJson = await request.json();
     const parsed = checkoutBodySchema.safeParse(rawJson);
     if (!parsed.success) {
@@ -140,7 +145,7 @@ export async function POST(request: Request) {
         : Promise.resolve([]),
       addonIds.length > 0
         ? prisma.packageAddon.findMany({
-            where: { id: { in: addonIds } },
+            where: { id: { in: addonIds }, isActive: true },
             select: { id: true, name: true, price: true, unit: true },
           })
         : Promise.resolve([]),
@@ -150,9 +155,26 @@ export async function POST(request: Request) {
     const pkgMap = new Map(dbPackages.map((p) => [p.id, p]));
     const addonMap = new Map(dbAddons.map((a) => [a.id, a]));
 
+    // Strictly reject any unknown / spoofed item IDs — NEVER trust client-supplied prices
+    const unknownItems = body.items.filter((item) => {
+      if (item.type === 'PACKAGE') return !pkgMap.has(item.id);
+      if (item.type === 'ADDON') return !addonMap.has(item.id);
+      return true;
+    });
+    if (unknownItems.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Một hoặc nhiều dịch vụ trong giỏ hàng không tồn tại hoặc đã ngừng cung cấp. Vui lòng tải lại trang và chọn lại.',
+        },
+        { status: 400 }
+      );
+    }
+
     const normalizedItems = body.items.map((item) => {
       const qty = Math.max(1, Math.min(20, Math.floor(Number(item.quantity) || 1)));
-      if (item.type === 'PACKAGE' && pkgMap.has(item.id)) {
+      if (item.type === 'PACKAGE') {
         const dbPkg = pkgMap.get(item.id)!;
         return {
           id: dbPkg.id,
@@ -162,31 +184,19 @@ export async function POST(request: Request) {
           category: dbPkg.category,
           price: Number(dbPkg.price || 0),
           quantity: qty,
-          coverImage: dbPkg.coverImage || item.coverImage || '',
+          coverImage: dbPkg.coverImage || '',
         };
       }
-      if (item.type === 'ADDON' && addonMap.has(item.id)) {
-        const dbAddon = addonMap.get(item.id)!;
-        return {
-          id: dbAddon.id,
-          type: 'ADDON' as const,
-          name: dbAddon.name,
-          slug: '',
-          category: 'ADDON',
-          price: Number(dbAddon.price || 0),
-          quantity: qty,
-          coverImage: '',
-        };
-      }
+      const dbAddon = addonMap.get(item.id)!;
       return {
-        id: item.id,
-        type: item.type,
-        name: sanitizePlainText(item.name || 'Dịch vụ cưới PlusMoments', 200),
-        slug: item.slug || '',
-        category: 'GENERAL',
-        price: Math.max(0, Math.floor(Number(item.price) || 0)),
+        id: dbAddon.id,
+        type: 'ADDON' as const,
+        name: dbAddon.name,
+        slug: '',
+        category: 'ADDON',
+        price: Number(dbAddon.price || 0),
         quantity: qty,
-        coverImage: item.coverImage || '',
+        coverImage: '',
       };
     });
 
@@ -200,6 +210,7 @@ export async function POST(request: Request) {
     let discountAmount = 0;
     let appliedVoucherCode: string | null = null;
     let appliedVoucherId: string | null = null;
+    let appliedVoucherUsageLimit = 0;
 
     if (rawVoucher) {
       const voucherCheck = await validateVoucherCode({
@@ -216,6 +227,13 @@ export async function POST(request: Request) {
       discountAmount = voucherCheck.discountAmount;
       appliedVoucherCode = voucherCheck.voucher?.code || rawVoucher;
       appliedVoucherId = voucherCheck.voucher?.id || null;
+      if (appliedVoucherId) {
+        const vMeta = await prisma.voucher.findUnique({
+          where: { id: appliedVoucherId },
+          select: { usageLimit: true },
+        });
+        appliedVoucherUsageLimit = vMeta?.usageLimit ?? 0;
+      }
     }
 
     const totalEstimatedPrice = Math.max(0, subtotal - discountAmount + shippingFee);
@@ -251,10 +269,25 @@ export async function POST(request: Request) {
       }
 
       if (appliedVoucherId) {
-        await tx.voucher.update({
-          where: { id: appliedVoucherId },
+        const nowTx = new Date();
+        // Atomic conditional increment prevents concurrent race conditions from exceeding usageLimit
+        const updated = await tx.voucher.updateMany({
+          where: {
+            id: appliedVoucherId,
+            isActive: true,
+            startDate: { lte: nowTx },
+            endDate: { gte: nowTx },
+            ...(appliedVoucherUsageLimit > 0
+              ? { usedCount: { lt: appliedVoucherUsageLimit } }
+              : {}),
+          },
           data: { usedCount: { increment: 1 } },
         });
+        if (updated.count === 0) {
+          throw new VoucherLimitExceededError(
+            `Mã giảm giá "${appliedVoucherCode}" vừa hết lượt sử dụng hoặc đã hết hiệu lực. Vui lòng thử mã khác.`
+          );
+        }
       }
 
       return tx.order.create({
@@ -343,6 +376,12 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (error: any) {
+    if (error instanceof VoucherLimitExceededError) {
+      return NextResponse.json(
+        { success: false, error: error.message, code: 'VOUCHER_LIMIT_EXCEEDED' },
+        { status: 409 }
+      );
+    }
     if (error instanceof WeddingSlotConflictError) {
       return NextResponse.json(
         {

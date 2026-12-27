@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 import { AdminRole } from '@prisma/client';
 import { resolvePublicUrlBlurDataUrl } from '@/lib/image-variants';
 import { normalizeLocationLabel } from '@/lib/album-utils';
@@ -121,6 +122,9 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await requirePermission('ALBUMS');
+    if (!auth.authorized) return auth.response;
+
     const id = params.id;
     const album = await prisma.album.findUnique({
       where: { id },
@@ -168,10 +172,12 @@ export async function PATCH(
 
 async function handleUpdate(request: Request, id: string) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('ALBUMS');
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const body = await request.json();
 
@@ -338,10 +344,12 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('ALBUMS');
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const id = params.id;
     if (!id) {

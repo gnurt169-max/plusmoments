@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requirePermission, hashPassword, isPasswordHashBlank } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 import { sanitizePermissions } from '@/lib/rbac';
 import { AdminRole } from '@prisma/client';
 
@@ -102,6 +103,9 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
     const auth = await requirePermission('ADMIN_ONLY');
     if (!auth.authorized) return auth.response;
     const session = auth.session;

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { getClientIp } from '@/lib/rate-limit';
+import { resolveAppSecret } from '@/lib/security';
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const MIN_INTERACTION_MS = 300; // Block instant scripted clicks (< 300ms)
@@ -23,11 +24,10 @@ function cleanupExpiredNonces() {
 }
 
 function getSigningSecret(): string {
-  return (
-    process.env.BOT_CHALLENGE_SECRET ||
-    process.env.JWT_SECRET ||
-    process.env.PAYMENT_SANDBOX_SECRET ||
-    'plusmoments-human-verification-hmac-2026'
+  return resolveAppSecret(
+    'BOT_CHALLENGE_SECRET',
+    'bot-verification-hmac',
+    'plusmoments-human-verification-dev-only'
   );
 }
 

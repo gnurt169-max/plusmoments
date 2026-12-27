@@ -36,6 +36,7 @@ import { MediaLibraryPickerModal } from '@/components/admin/MediaLibraryPickerMo
 import { MultiImagePicker } from '@/components/admin/ImageFieldPicker';
 import { PricingFaqManager } from '@/components/admin/PricingFaqManager';
 import { PackageAddonManager } from '@/components/admin/PackageAddonManager';
+import { TaxonomySelect } from '@/components/admin/TaxonomySelect';
 import { FacebookPostGeneratorModal, FacebookPostData } from '@/components/admin/FacebookPostGeneratorModal';
 import { GoogleDriveVideoManager } from '@/components/admin/GoogleDriveVideoManager';
 import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
@@ -1238,24 +1239,14 @@ export default function AdminPackagesPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="pkg-category-input" className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                    Danh Mục Gói Dịch Vụ <span className="text-luxury-600">*</span>
-                  </label>
-                  <input
-                    id="pkg-category-input"
-                    list="existing-categories"
-                    type="text"
-                    required
-                    placeholder="Nhập hoặc chọn danh mục (vd: PRE-WEDDING, PHÓNG SỰ...)"
+                  <TaxonomySelect
+                    type="service-categories"
+                    label="Danh Mục Gói Dịch Vụ"
                     value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full px-3.5 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-medium"
+                    onChange={(val) => setFormData({ ...formData, category: val })}
+                    required
+                    helperText="Bấm nút Quản lý để thêm, sửa hoặc xóa Danh mục gói dịch vụ."
                   />
-                  <datalist id="existing-categories">
-                    {existingCategories.map((cat, idx) => (
-                      <option key={idx} value={cat} />
-                    ))}
-                  </datalist>
                 </div>
 
                 <div>

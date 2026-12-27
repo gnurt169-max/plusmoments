@@ -6,6 +6,7 @@ import {
   signSandboxPayload,
   type SandboxGateway,
 } from '@/lib/payment-sandbox';
+import { verifySameOrigin } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,15 +16,21 @@ const createSandboxSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  if (process.env.NODE_ENV === 'production') {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.ENABLE_PAYMENT_SANDBOX !== 'true'
+  ) {
     return NextResponse.json(
       {
         success: false,
-        error: 'Chức năng thanh toán giả lập (Sandbox Mock) bị vô hiệu hóa hoàn toàn trên Production.',
+        error: 'Chức năng thanh toán giả lập (Sandbox Mock) bị vô hiệu hóa trên Production.',
       },
       { status: 403 }
     );
   }
+
+  const csrf = verifySameOrigin(request);
+  if (!csrf.ok) return csrf.response;
 
   try {
     const json = await request.json();

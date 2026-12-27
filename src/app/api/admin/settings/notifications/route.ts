@@ -3,16 +3,15 @@ import { prisma } from '@/lib/prisma';
 import { getNotificationSettings } from '@/lib/notifications';
 import { getEmailDiagnosticStatus } from '@/lib/mail';
 import { syncNotificationEmailToSeeds } from '@/lib/seed-sync';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
 
     const [settings, emailDiagnostics] = await Promise.all([
       getNotificationSettings(),
@@ -29,10 +28,11 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const csrf = verifySameOrigin(request);
+    if (!csrf.ok) return csrf.response;
+
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json();
     const {
