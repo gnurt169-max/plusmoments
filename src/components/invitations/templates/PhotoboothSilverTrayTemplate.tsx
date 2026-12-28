@@ -100,12 +100,13 @@ export function PhotoboothSilverTrayTemplate({
   const [rsvpSuccess, setRsvpSuccess] = useState(false);
   const [rsvpError, setRsvpError] = useState('');
 
-  // Device-aware Google Maps Directions (mobile -> motorbike, desktop -> car)
-  const { directionsUrl, travelMode, handleDirectionsClick } = useWeddingDirections({
-    googleMapsUrl: data.googleMapsUrl,
-    venueName: data.venueName,
-    venueAddress: data.venueAddress,
-  });
+  // Device-aware Google Maps Directions & mobile-only Save to Calendar
+  const { directionsUrl, travelMode, isMobileDevice, handleDirectionsClick } =
+    useWeddingDirections({
+      googleMapsUrl: data.googleMapsUrl,
+      venueName: data.venueName,
+      venueAddress: data.venueAddress,
+    });
 
   // Extract 5 dynamic visual slots from invitation data:
   // heroPhoto (machine screen), 3 photobooth strip photos, backgroundPhoto (Stage 2 backdrop)
@@ -1005,49 +1006,53 @@ export function PhotoboothSilverTrayTemplate({
                 )}
               </div>
 
-              {/* Actions: Google Maps + Save to Calendar */}
-              <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-                {directionsUrl && (
-                  <a
-                    href={directionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={handleDirectionsClick}
-                    aria-label={
-                      travelMode === 'two-wheeler'
-                        ? 'Chỉ đường Google Maps bằng xe máy'
-                        : 'Chỉ đường Google Maps bằng ô tô'
-                    }
-                    title={
-                      travelMode === 'two-wheeler'
-                        ? 'Mở chỉ đường Google Maps (Xe máy)'
-                        : 'Mở chỉ đường Google Maps (Ô tô)'
-                    }
-                    className="flex-1 min-h-[44px] px-4 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.15em] font-medium inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Navigation className="w-3.5 h-3.5 text-[#D4B996]" />
-                    <span>Chỉ Đường Google Maps</span>
-                  </a>
-                )}
+              {/* Actions: Google Maps + Save to Calendar (mobile phones only) */}
+              {(directionsUrl || isMobileDevice) && (
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                  {directionsUrl && (
+                    <a
+                      href={directionsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleDirectionsClick}
+                      aria-label={
+                        travelMode === 'two-wheeler'
+                          ? 'Chỉ đường Google Maps bằng xe máy'
+                          : 'Chỉ đường Google Maps bằng ô tô'
+                      }
+                      title={
+                        travelMode === 'two-wheeler'
+                          ? 'Mở chỉ đường Google Maps (Xe máy)'
+                          : 'Mở chỉ đường Google Maps (Ô tô)'
+                      }
+                      className="flex-1 min-h-[44px] px-4 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs uppercase tracking-[0.15em] font-medium inline-flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <Navigation className="w-3.5 h-3.5 text-[#D4B996]" />
+                      <span>Chỉ Đường Google Maps</span>
+                    </a>
+                  )}
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadWeddingIcs({
-                      groomName: data.groomName,
-                      brideName: data.brideName,
-                      ceremonyDate: data.ceremonyDate,
-                      venueName: data.venueName,
-                      venueAddress: data.venueAddress,
-                      slug: data.slug || 'noir-photobooth',
-                    })
-                  }
-                  className="flex-1 min-h-[44px] px-4 py-2.5 rounded-full bg-[#F3EDE4] hover:bg-[#EFE7DB] border border-[#A68256]/35 text-[#1C1917] text-xs uppercase tracking-[0.15em] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <CalendarPlus className="w-3.5 h-3.5 text-[#A68256]" />
-                  <span>Lưu Vào Lịch</span>
-                </button>
-              </div>
+                  {isMobileDevice && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadWeddingIcs({
+                          groomName: data.groomName,
+                          brideName: data.brideName,
+                          ceremonyDate: data.ceremonyDate,
+                          venueName: data.venueName,
+                          venueAddress: data.venueAddress,
+                          slug: data.slug || 'noir-photobooth',
+                        })
+                      }
+                      className="flex-1 min-h-[44px] px-4 py-2.5 rounded-full bg-[#F3EDE4] hover:bg-[#EFE7DB] border border-[#A68256]/35 text-[#1C1917] text-xs uppercase tracking-[0.15em] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5 text-[#A68256]" />
+                      <span>Lưu Vào Lịch</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </motion.div>
           </motion.div>
         )}

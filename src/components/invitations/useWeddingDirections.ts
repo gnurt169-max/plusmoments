@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'reac
 import {
   buildGoogleMapsDirectionsUrl,
   getDefaultWeddingTravelMode,
+  isMobilePhoneDevice,
   type GoogleMapsTravelMode,
   type WeddingDirectionsTarget,
 } from '@/lib/maps-converter';
@@ -11,26 +12,28 @@ import {
 export interface WeddingDirectionsState {
   directionsUrl: string;
   travelMode: GoogleMapsTravelMode;
+  isMobileDevice: boolean;
   handleDirectionsClick: (event: MouseEvent<HTMLAnchorElement>) => void;
 }
 
 /**
- * Hydration-safe client hook that builds a device-aware Google Maps Directions link:
- * - Mobile phones -> motorbike (`two-wheeler`)
- * - Desktops / computers -> car (`driving`)
+ * Hydration-safe client hook that detects mobile phone vs desktop/computer:
+ * - Mobile phones -> motorbike (`two-wheeler`) directions + show Save-to-Calendar button
+ * - Desktops / computers -> car (`driving`) directions + hide Save-to-Calendar button
  */
 export function useWeddingDirections(
   target: WeddingDirectionsTarget
 ): WeddingDirectionsState {
-  // Keep SSR and initial hydration identical (`driving`), then immediately sync to the live device.
-  const [travelMode, setTravelMode] = useState<GoogleMapsTravelMode>('driving');
+  // Keep SSR and initial hydration identical (`false` / `driving`), then immediately sync to the live device.
+  const [isMobileDevice, setIsMobileDevice] = useState<boolean>(false);
+  const travelMode = getDefaultWeddingTravelMode(isMobileDevice);
 
   useEffect(() => {
-    const syncTravelMode = () => {
-      setTravelMode(getDefaultWeddingTravelMode());
+    const syncDevice = () => {
+      setIsMobileDevice(isMobilePhoneDevice());
     };
 
-    syncTravelMode();
+    syncDevice();
 
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return;
@@ -48,8 +51,8 @@ export function useWeddingDirections(
       return () => mq.removeListener(cb);
     };
 
-    const detachCoarse = attachChangeListener(coarseMq, syncTravelMode);
-    const detachWidth = attachChangeListener(widthMq, syncTravelMode);
+    const detachCoarse = attachChangeListener(coarseMq, syncDevice);
+    const detachWidth = attachChangeListener(widthMq, syncDevice);
 
     return () => {
       detachCoarse();
@@ -72,7 +75,8 @@ export function useWeddingDirections(
 
   const handleDirectionsClick = useCallback(
     (event: MouseEvent<HTMLAnchorElement>) => {
-      const liveMode = getDefaultWeddingTravelMode();
+      const liveIsMobile = isMobilePhoneDevice();
+      const liveMode = getDefaultWeddingTravelMode(liveIsMobile);
       const liveUrl = buildGoogleMapsDirectionsUrl(
         {
           googleMapsUrl: target.googleMapsUrl,
@@ -82,19 +86,20 @@ export function useWeddingDirections(
         liveMode
       );
 
-      if (liveMode !== travelMode) {
-        setTravelMode(liveMode);
+      if (liveIsMobile !== isMobileDevice) {
+        setIsMobileDevice(liveIsMobile);
       }
       if (liveUrl && event.currentTarget.href !== liveUrl) {
         event.currentTarget.href = liveUrl;
       }
     },
-    [target.googleMapsUrl, target.venueName, target.venueAddress, travelMode]
+    [target.googleMapsUrl, target.venueName, target.venueAddress, isMobileDevice]
   );
 
   return {
     directionsUrl,
     travelMode,
+    isMobileDevice,
     handleDirectionsClick,
   };
 }

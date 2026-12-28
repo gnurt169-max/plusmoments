@@ -557,12 +557,13 @@ function ClassicFineArtInvitationView({
     [data.ceremonyDate]
   );
 
-  // Device-aware Google Maps Directions (mobile -> motorbike, desktop -> car)
-  const { directionsUrl, travelMode, handleDirectionsClick } = useWeddingDirections({
-    googleMapsUrl: data.googleMapsUrl,
-    venueName: data.venueName,
-    venueAddress: data.venueAddress,
-  });
+  // Device-aware Google Maps Directions & mobile-only Save to Calendar
+  const { directionsUrl, travelMode, isMobileDevice, handleDirectionsClick } =
+    useWeddingDirections({
+      googleMapsUrl: data.googleMapsUrl,
+      venueName: data.venueName,
+      venueAddress: data.venueAddress,
+    });
 
   // Presence flags (strict real data)
   const hasCoupleNames = Boolean(data.groomName?.trim() || data.brideName?.trim());
@@ -1354,60 +1355,62 @@ function ClassicFineArtInvitationView({
                 )}
               </div>
 
-              {/* 1-Tap Actions: Google Maps + Save to Calendar (.ics) */}
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                {directionsUrl && (
-                  <a
-                    href={directionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={handleDirectionsClick}
-                    aria-label={
-                      travelMode === 'two-wheeler'
-                        ? 'Chỉ đường Google Maps bằng xe máy'
-                        : 'Chỉ đường Google Maps bằng ô tô'
-                    }
-                    title={
-                      travelMode === 'two-wheeler'
-                        ? 'Mở chỉ đường Google Maps (Xe máy)'
-                        : 'Mở chỉ đường Google Maps (Ô tô)'
-                    }
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-xs uppercase tracking-[0.16em] font-medium transition-opacity hover:opacity-90"
-                    style={{
-                      backgroundColor: accentColor,
-                      color: palette.isDark ? '#161412' : '#FAF7F2',
-                    }}
-                  >
-                    <Navigation className="w-3.5 h-3.5" />
-                    <span>Chỉ Đường Google Maps</span>
-                  </a>
-                )}
+              {/* 1-Tap Actions: Google Maps + Save to Calendar (.ics on mobile phones only) */}
+              {(directionsUrl || (hasCeremonyDate && isMobileDevice)) && (
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                  {directionsUrl && (
+                    <a
+                      href={directionsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleDirectionsClick}
+                      aria-label={
+                        travelMode === 'two-wheeler'
+                          ? 'Chỉ đường Google Maps bằng xe máy'
+                          : 'Chỉ đường Google Maps bằng ô tô'
+                      }
+                      title={
+                        travelMode === 'two-wheeler'
+                          ? 'Mở chỉ đường Google Maps (Xe máy)'
+                          : 'Mở chỉ đường Google Maps (Ô tô)'
+                      }
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-xs uppercase tracking-[0.16em] font-medium transition-opacity hover:opacity-90"
+                      style={{
+                        backgroundColor: accentColor,
+                        color: palette.isDark ? '#161412' : '#FAF7F2',
+                      }}
+                    >
+                      <Navigation className="w-3.5 h-3.5" />
+                      <span>Chỉ Đường Google Maps</span>
+                    </a>
+                  )}
 
-                {hasCeremonyDate && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadWeddingIcs({
-                        groomName: data.groomName,
-                        brideName: data.brideName,
-                        ceremonyDate: data.ceremonyDate,
-                        venueName: data.venueName,
-                        venueAddress: data.venueAddress,
-                        slug: data.slug,
-                      })
-                    }
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-xs uppercase tracking-[0.16em] font-medium transition-colors cursor-pointer"
-                    style={{
-                      border: `1px solid ${palette.border}`,
-                      color: palette.ink,
-                      backgroundColor: palette.surface,
-                    }}
-                  >
-                    <CalendarPlus className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                    <span>Lưu Vào Lịch (.ics)</span>
-                  </button>
-                )}
-              </div>
+                  {hasCeremonyDate && isMobileDevice && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadWeddingIcs({
+                          groomName: data.groomName,
+                          brideName: data.brideName,
+                          ceremonyDate: data.ceremonyDate,
+                          venueName: data.venueName,
+                          venueAddress: data.venueAddress,
+                          slug: data.slug,
+                        })
+                      }
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-xs uppercase tracking-[0.16em] font-medium transition-colors cursor-pointer"
+                      style={{
+                        border: `1px solid ${palette.border}`,
+                        color: palette.ink,
+                        backgroundColor: palette.surface,
+                      }}
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                      <span>Lưu Vào Lịch (.ics)</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </InvitationSectionReveal>
         </section>
