@@ -4516,25 +4516,63 @@ export default function AdminSettingsPage() {
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-800">
                       1. Google OAuth 2.0 (Google Cloud Console)
                     </h3>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleCopy(
-                          `${(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/google`,
-                          'oauth-google-cb'
-                        )
-                      }
-                      className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:border-[#A68256] text-stone-700 inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedKey === 'oauth-google-cb' ? (
-                        <Check className="w-3 h-3 text-emerald-600" />
-                      ) : (
-                        <Copy className="w-3 h-3 text-[#A68256]" />
-                      )}
-                      <span>
-                        Redirect URI: {(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/google
-                      </span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-[#1C1917] hover:bg-[#8E6D45] text-[#FAF7F2] inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                        <span>Nạp tệp client_secret_*.json</span>
+                        <input
+                          type="file"
+                          accept="application/json,.json"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            try {
+                              const parsed = JSON.parse(await file.text());
+                              const web = parsed?.web || parsed?.installed || parsed;
+                              if (!web?.client_id || !web?.client_secret) {
+                                alert('Tệp JSON không chứa client_id và client_secret hợp lệ của Google OAuth.');
+                                return;
+                              }
+                              setFormData((prev) => ({
+                                ...prev,
+                                googleOAuthClientId: String(web.client_id).trim(),
+                                googleOAuthClientSecret: String(web.client_secret).trim(),
+                              }));
+                              const uris: string[] = Array.isArray(web.redirect_uris) ? web.redirect_uris : [];
+                              const expectedProd = `${(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/google`;
+                              const hasProdUri = uris.includes(expectedProd);
+                              showToast(
+                                hasProdUri
+                                  ? 'Đã nạp Google Client ID & Secret từ file JSON! Hãy bấm Lưu Thay Đổi bên dưới.'
+                                  : `Đã nạp Google Client ID & Secret! Lưu ý thêm Redirect URI ${expectedProd} trên Google Cloud Console rồi bấm Lưu.`
+                              );
+                            } catch {
+                              alert('Không thể đọc tệp JSON Google OAuth.');
+                            }
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopy(
+                            `${(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/google`,
+                            'oauth-google-cb'
+                          )
+                        }
+                        className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:border-[#A68256] text-stone-700 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {copiedKey === 'oauth-google-cb' ? (
+                          <Check className="w-3 h-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-[#A68256]" />
+                        )}
+                        <span>
+                          Redirect URI: {(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/google
+                        </span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4576,6 +4614,29 @@ export default function AdminSettingsPage() {
                         className="w-full px-3.5 py-2.5 text-xs font-mono bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#A68256]"
                       />
                     </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-stone-500">
+                    <span>
+                      Nếu muốn test đăng nhập Google trên máy cá nhân (<code className="font-mono">localhost:3000</code>), cần thêm cả Redirect URI local vào Google Cloud Console:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopy(
+                          'http://localhost:3000/api/auth/callback/google',
+                          'oauth-google-cb-local'
+                        )
+                      }
+                      className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white border border-stone-200 hover:border-[#A68256] text-stone-600 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedKey === 'oauth-google-cb-local' ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3 h-3 text-[#A68256]" />
+                      )}
+                      <span>http://localhost:3000/api/auth/callback/google</span>
+                    </button>
                   </div>
                 </div>
 

@@ -1,6 +1,10 @@
 import NextAuth from 'next-auth';
 import { NextResponse } from 'next/server';
-import { getAuthOptions, resolveOAuthConfig } from '@/lib/next-auth';
+import {
+  ensureNextAuthOrigin,
+  getAuthOptions,
+  resolveOAuthConfig,
+} from '@/lib/next-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,16 +12,10 @@ async function authHandler(
   req: Request,
   context: { params: { nextauth: string[] } }
 ) {
-  const url = new URL(req.url);
-  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').toLowerCase();
-  const isLocalhost = host.includes('localhost') || host.includes('127.0.0.1');
-
   const config = await resolveOAuthConfig();
 
-  // Safeguard behind reverse proxies (aaPanel / Nginx): ensure NEXTAUTH_URL uses canonical domain in prod
-  if (!process.env.NEXTAUTH_URL && !isLocalhost && config.canonicalBaseUrl) {
-    process.env.NEXTAUTH_URL = config.canonicalBaseUrl;
-  }
+  // Always resolve effective public origin before NextAuth builds redirect_uri / secure cookies
+  ensureNextAuthOrigin(req.headers, config.canonicalBaseUrl);
 
   const segments = context?.params?.nextauth || [];
   const action = segments[0] || '';
@@ -40,7 +38,7 @@ async function authHandler(
   try {
     const options = await getAuthOptions();
     const handler = NextAuth(options);
-    return handler(req, context);
+    return await handler(req, context);
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : 'OAuth configuration is invalid.';

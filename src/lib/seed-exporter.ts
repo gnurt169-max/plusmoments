@@ -102,8 +102,21 @@ export async function exportDatabaseToSeedFiles(): Promise<SeedExportResult> {
   const sanitizedSystemSetting = systemSetting.map((s) => ({
     ...s,
     googleDriveApiKey: '',
+    googleServiceAccountJson: '',
     geminiApiKey: '',
+    pineconeApiKey: '',
+    metaAdsAccessToken: '',
     smtpPass: '',
+    turnstileSecretKey: '',
+    googleOAuthClientSecret: '',
+    facebookAppSecret: '',
+    sepayApiKey: '',
+    cassoSecureToken: '',
+    payosApiKey: '',
+    payosChecksumKey: '',
+    vnpayHashSecret: '',
+    momoAccessKey: '',
+    momoSecretKey: '',
     paymentWebhookKey: s.paymentWebhookKey ? 'webhook_secret_placeholder' : '',
   }));
 

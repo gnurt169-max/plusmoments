@@ -5,9 +5,91 @@ import { getServerSession } from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
 import FacebookProvider from 'next-auth/providers/facebook';
 import { PrismaAdapter } from '@next-auth/prisma-adapter';
+import type { AdapterAccount } from 'next-auth/adapters';
 import type { UserRole } from '@prisma/client';
+import { headers } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { resolveAppSecret } from '@/lib/security';
+
+const BOOT_NEXTAUTH_URL = (process.env.NEXTAUTH_URL || '').trim().replace(/\/+$/, '');
+
+function isLocalHostLike(value: string): boolean {
+  const lower = value.toLowerCase();
+  return (
+    !lower ||
+    lower.includes('localhost') ||
+    lower.includes('127.0.0.1') ||
+    lower.includes('0.0.0.0')
+  );
+}
+
+/**
+ * Resolves and applies the effective origin to process.env.NEXTAUTH_URL before any
+ * NextAuth handler or getServerSession() call. Protects behind reverse proxies
+ * (aaPanel / Nginx) that forward Host: 127.0.0.1:3000 so OAuth redirect_uri and
+ * __Secure-next-auth.session-token cookies stay 100% consistent in production & dev.
+ */
+export function ensureNextAuthOrigin(
+  reqHeaders?: Headers | null,
+  canonicalBaseUrl?: string
+): string {
+  const forwardedHost = (
+    reqHeaders?.get('x-forwarded-host') ||
+    reqHeaders?.get('host') ||
+    ''
+  )
+    .split(',')[0]
+    .trim();
+  const forwardedProto = (reqHeaders?.get('x-forwarded-proto') || '')
+    .split(',')[0]
+    .trim();
+
+  let resolved = '';
+
+  if (process.env.NODE_ENV === 'production') {
+    if (BOOT_NEXTAUTH_URL && !isLocalHostLike(BOOT_NEXTAUTH_URL)) {
+      resolved = BOOT_NEXTAUTH_URL;
+    } else if (forwardedHost && !isLocalHostLike(forwardedHost)) {
+      resolved = `${forwardedProto || 'https'}://${forwardedHost}`;
+    } else {
+      resolved = (canonicalBaseUrl || 'https://plusmoments.vn').trim().replace(/\/+$/, '');
+    }
+  } else {
+    if (forwardedHost) {
+      resolved = `${forwardedProto || 'http'}://${forwardedHost}`;
+    } else {
+      resolved = BOOT_NEXTAUTH_URL || 'http://localhost:3000';
+    }
+  }
+
+  process.env.NEXTAUTH_URL = resolved;
+  return resolved;
+}
+
+function createHardenedPrismaAdapter() {
+  const baseAdapter = PrismaAdapter(prisma);
+  return {
+    ...baseAdapter,
+    linkAccount(account: AdapterAccount) {
+      return prisma.account.create({
+        data: {
+          userId: account.userId,
+          type: account.type,
+          provider: account.provider,
+          providerAccountId: account.providerAccountId,
+          refresh_token: account.refresh_token ?? null,
+          access_token: account.access_token ?? null,
+          expires_at: typeof account.expires_at === 'number' ? account.expires_at : null,
+          token_type: account.token_type ?? null,
+          scope: account.scope ?? null,
+          id_token: account.id_token ?? null,
+          session_state:
+            typeof account.session_state === 'string' ? account.session_state : null,
+        },
+      }) as ReturnType<NonNullable<typeof baseAdapter.linkAccount>>;
+    },
+  };
+}
 
 export interface ResolvedOAuthConfig {
   secret: string;
@@ -208,7 +290,7 @@ export async function getAuthOptions(): Promise<NextAuthOptions> {
   }
 
   return {
-    adapter: PrismaAdapter(prisma),
+    adapter: createHardenedPrismaAdapter(),
     secret: env.secret,
     session: {
       strategy: 'jwt',
@@ -303,6 +385,14 @@ export async function getAuthOptions(): Promise<NextAuthOptions> {
 }
 
 export async function getServerAuthSession() {
+  const cfg = await resolveOAuthConfig();
+  let reqHeaders: Headers | null = null;
+  try {
+    reqHeaders = await headers();
+  } catch {
+    reqHeaders = null;
+  }
+  ensureNextAuthOrigin(reqHeaders, cfg.canonicalBaseUrl);
   const options = await getAuthOptions();
   return getServerSession(options);
 }
