@@ -174,11 +174,24 @@ export async function resolveOAuthConfig(): Promise<ResolvedOAuthConfig> {
     ''
   ).trim();
 
+  const canonicalCandidates =
+    process.env.NODE_ENV === 'production'
+      ? [
+          BOOT_NEXTAUTH_URL,
+          process.env.NEXT_PUBLIC_SITE_URL || '',
+          dbSetting?.canonicalBaseUrl || '',
+          'https://plusmoments.vn',
+        ].filter((v) => v.trim() && !isLocalHostLike(v.trim()))
+      : [
+          BOOT_NEXTAUTH_URL,
+          process.env.NEXT_PUBLIC_SITE_URL || '',
+          dbSetting?.canonicalBaseUrl || '',
+          'http://localhost:3000',
+        ].filter((v) => v.trim());
+
   const canonicalBaseUrl = (
-    process.env.NEXTAUTH_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    dbSetting?.canonicalBaseUrl ||
-    'https://plusmoments.vn'
+    canonicalCandidates[0] ||
+    (process.env.NODE_ENV === 'production' ? 'https://plusmoments.vn' : 'http://localhost:3000')
   )
     .trim()
     .replace(/\/+$/, '');

@@ -102,6 +102,11 @@ export function DatabaseSnapshotSyncCard() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
+      if (parsed?.web?.client_id || parsed?.installed?.client_id) {
+        throw new Error(
+          'Đây là tệp cấu hình Google OAuth (client_secret_*.json), không phải bản sao lưu Database. Vui lòng dùng nút "Nạp tệp client_secret_*.json" ở mục "Đăng Nhập Khách Hàng — Google & Facebook OAuth" ngay bên dưới.'
+        );
+      }
       if (!parsed || parsed.schemaVersion !== '1.0' || !parsed.data || typeof parsed.data !== 'object') {
         throw new Error('File JSON không đúng định dạng PlusMoments Snapshot (thiếu schemaVersion "1.0" hoặc data).');
       }

@@ -15,7 +15,8 @@ export async function GET() {
       googleEnabled: cfg.googleEnabled,
       facebookEnabled: cfg.facebookEnabled,
     });
-  } catch {
+  } catch (err) {
+    console.error('[OAUTH_STATUS_ERROR]:', err);
     return NextResponse.json({
       success: true,
       googleEnabled: false,
