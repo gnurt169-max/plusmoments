@@ -19,25 +19,32 @@ import { AdminNotificationBell } from '@/components/admin/AdminNotificationBell'
 import { useAdminNav } from '@/context/AdminNavContext';
 import { formatUserRoleBadge, isFullAdminRole } from '@/lib/rbac';
 
-const routeTitleMap: Record<string, string> = {
-  '/admin': 'Tổng Quan Dashboard',
-  '/admin/home': 'Quản Lý Trang Chủ',
-  '/admin/testimonials': 'Đánh Giá Dâu Rể',
-  '/admin/albums': 'Bộ Sưu Tập Album',
-  '/admin/proofing': 'Trả Ảnh Khách (Proofing)',
-  '/admin/invitations': 'Thiệp Cưới Online',
-  '/admin/social-autopilot': 'Auto-Post Fanpage (3 Bài/Ngày)',
-  '/admin/media': 'Kho Lưu Trữ Media',
-  '/admin/packages': 'Quản Lý Gói Dịch Vụ',
-  '/admin/orders': 'Đơn Hàng & Đặt Cọc VietQR',
-  '/admin/calendar': 'Lịch Đỏ – Lịch Xanh Ekip',
-  '/admin/blog': 'Cẩm Nang Cưới',
-  '/admin/locations': 'Studio & Chi Nhánh',
-  '/admin/leads': 'Khách Hàng (Leads)',
-  '/admin/notifications': 'Cấu Hình Thông Báo',
-  '/admin/seo-index': 'Kiểm Tra Google Index',
-  '/admin/users': 'Quản Lý Tài Khoản & Phân Quyền',
-  '/admin/settings': 'Cài Đặt & Tracking SEO',
+const routeMetaMap: Record<string, { group: string; title: string }> = {
+  '/admin': { group: 'Tổng Quan', title: 'Bảng Điều Khiển' },
+  '/admin/leads': { group: 'Vận Hành & Khách Hàng', title: 'Khách Hàng & Tư Vấn' },
+  '/admin/calendar': { group: 'Vận Hành & Khách Hàng', title: 'Lịch Đỏ – Xanh' },
+  '/admin/orders': { group: 'Vận Hành & Khách Hàng', title: 'Đơn Hàng & Đặt Cọc' },
+  '/admin/packages': { group: 'Vận Hành & Khách Hàng', title: 'Gói Dịch Vụ' },
+  '/admin/vouchers': { group: 'Vận Hành & Khách Hàng', title: 'Mã Giảm Giá' },
+  '/admin/proofing': { group: 'Ảnh Cưới & Sản Phẩm', title: 'Trả Ảnh Khách Hàng' },
+  '/admin/media': { group: 'Ảnh Cưới & Sản Phẩm', title: 'Kho Lưu Trữ Media' },
+  '/admin/albums': { group: 'Ảnh Cưới & Sản Phẩm', title: 'Bộ Sưu Tập Album' },
+  '/admin/invitations': { group: 'Ảnh Cưới & Sản Phẩm', title: 'Thiệp Cưới Online' },
+  '/admin/home': { group: 'Nội Dung & Website', title: 'Trang Chủ' },
+  '/admin/blog': { group: 'Nội Dung & Website', title: 'Cẩm Nang Cưới' },
+  '/admin/testimonials': { group: 'Nội Dung & Website', title: 'Đánh Giá Dâu Rể' },
+  '/admin/locations': { group: 'Nội Dung & Website', title: 'Studio & Chi Nhánh' },
+  '/admin/social-autopilot': { group: 'Marketing & Tăng Trưởng', title: 'Auto-Post Fanpage' },
+  '/admin/comment-copilot': { group: 'Marketing & Tăng Trưởng', title: 'Kéo Khách Comment' },
+  '/admin/ads-copilot': { group: 'Marketing & Tăng Trưởng', title: 'Trợ Thủ Quảng Cáo' },
+  '/admin/google-ads-guide': { group: 'Marketing & Tăng Trưởng', title: 'Chiến Dịch Google Ads' },
+  '/admin/seo-index': { group: 'Marketing & Tăng Trưởng', title: 'Kiểm Tra Google Index' },
+  '/admin/ai-monitor': { group: 'Hệ Thống & Quản Trị', title: 'Giám Sát AI' },
+  '/admin/users': { group: 'Hệ Thống & Quản Trị', title: 'Nhân Sự & Phân Quyền' },
+  '/admin/settings': { group: 'Hệ Thống & Quản Trị', title: 'Cài Đặt & SEO' },
+  '/admin/settings/payment': { group: 'Hệ Thống & Quản Trị', title: 'Cổng Thanh Toán' },
+  '/admin/notifications': { group: 'Hệ Thống & Quản Trị', title: 'Thông Báo & Email' },
+  '/admin/legal': { group: 'Hệ Thống & Quản Trị', title: 'Chính Sách & Điều Khoản' },
 };
 
 interface CurrentUser {
@@ -161,13 +168,15 @@ export function AdminHeader() {
     }
   };
 
-  const currentTitle =
-    routeTitleMap[pathname] ||
+  const currentMeta =
+    routeMetaMap[pathname] ||
     (pathname.startsWith('/admin/albums')
-      ? 'Chi Tiết Album'
+      ? { group: 'Ảnh Cưới & Sản Phẩm', title: 'Chi Tiết Album' }
       : pathname.startsWith('/admin/blog')
-      ? 'Chi Tiết Bài Viết'
-      : 'Hệ Thống Quản Trị');
+      ? { group: 'Nội Dung & Website', title: 'Chi Tiết Bài Viết' }
+      : { group: 'Hệ Thống', title: 'Quản Trị Studio' });
+  const currentGroup = currentMeta.group;
+  const currentTitle = currentMeta.title;
 
   const initials = currentUser?.fullName
     ? currentUser.fullName
@@ -199,9 +208,9 @@ export function AdminHeader() {
           <Menu className="w-5 h-5" />
         </button>
 
-        <span className="hidden sm:inline text-stone-400 font-medium">Hệ Thống</span>
+        <span className="hidden sm:inline text-stone-400 font-medium">{currentGroup}</span>
         <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-stone-300" />
-        <span className="font-semibold text-stone-900 font-serif tracking-wide truncate max-w-[160px] sm:max-w-none">
+        <span className="font-semibold text-stone-900 font-serif tracking-wide truncate max-w-[180px] sm:max-w-none">
           {currentTitle}
         </span>
       </div>

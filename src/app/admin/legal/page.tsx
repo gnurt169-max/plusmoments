@@ -132,7 +132,7 @@ export default function AdminLegalPage() {
   const termsUrl = `${baseUrl}/dieu-khoan-dich-vu`;
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className="p-5 sm:p-6 lg:p-8 max-w-[1440px] mx-auto space-y-6 pb-16">
       {/* HEADER */}
       <div className="bg-[#161412] text-[#FAF7F2] rounded-2xl p-6 border border-[#A68256]/30 shadow-md">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

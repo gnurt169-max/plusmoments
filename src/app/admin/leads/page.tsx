@@ -310,7 +310,7 @@ export default function AdminLeadsPage() {
   };
 
   return (
-    <div className="space-y-8 relative">
+    <div className="p-5 sm:p-6 lg:p-8 max-w-[1440px] mx-auto space-y-6 relative">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-24 right-8 z-50 flex items-center gap-2 px-5 py-3 rounded-2xl bg-charcoal-900 text-white text-xs shadow-2xl border border-luxury-500/40 animate-in fade-in duration-300">

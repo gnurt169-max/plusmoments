@@ -757,176 +757,195 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
         : galleries;
 
   return (
-    <div className="space-y-6">
+    <div className="p-5 sm:p-6 lg:p-8 max-w-[1440px] mx-auto space-y-5">
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-[100] px-4 py-3 bg-stone-900 text-amber-300 text-xs rounded-xl shadow-2xl border border-amber-500/30 flex items-center gap-2">
-          <Aperture className="w-4 h-4 text-amber-400 shrink-0" />
+        <div className="fixed bottom-6 right-6 z-[100] px-4 py-3 bg-[#1C1917] text-[#E5C99B] text-xs rounded-xl shadow-2xl border border-[#A68256]/40 flex items-center gap-2">
+          <Aperture className="w-4 h-4 text-[#D4B996] shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* TOP HEADER */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-stone-200">
-        <div>
-          <h1 className="font-serif text-2xl font-light text-charcoal-900 tracking-wide flex flex-wrap items-center gap-2.5">
-            <span>Cổng Trả Ảnh Khách Hàng (Proofing)</span>
-            <span className="text-xs bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full font-mono font-medium border border-amber-300">
-              2 Phân Luồng · PIN Bảo Mật
-            </span>
+      {/* COMPACT QUIET LUXURY HEADER — SINGLE ROW, ZERO BUTTON STACKING */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-[#E7DFD3]">
+        <div className="min-w-0">
+          <h1 className="font-serif text-2xl sm:text-[26px] font-normal text-[#1C1917] tracking-tight leading-tight">
+            Trả Ảnh Khách Hàng
           </h1>
-          <p className="text-xs text-charcoal-500 font-light mt-1">
-            Luồng 1 trả ảnh gốc cho khách chọn Retouch/Photobook; Luồng 2 trả ảnh hoàn thiện tự động lưu vào Kho Media &amp; chạy AI Chunks làm nguồn cho Album, Blog SEO &amp; Fanpage.
+          <p className="text-xs text-[#78716C] mt-1">
+            Quản lý chọn ảnh gốc và bàn giao bộ ảnh hoàn thiện bảo mật bằng mã PIN.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
           <button
             type="button"
             onClick={() => handleOpenCreateModal('PRE_EDIT')}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-stone-50 text-charcoal-900 border border-stone-300 rounded-xl text-xs font-semibold tracking-wide transition-all cursor-pointer"
+            className="whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-[#F5F0E8] text-[#1C1917] border border-[#DDD4C6] rounded-xl text-xs font-medium transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-amber-700" />
-            <span>Trả Ảnh Trước Chỉnh Sửa</span>
+            <Plus className="w-3.5 h-3.5 text-[#A68256]" />
+            <span>Trước chỉnh sửa</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleOpenCreateModal('POST_EDIT')}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-charcoal-900 hover:bg-[#8E6D45] text-white rounded-xl text-xs font-semibold tracking-wide transition-all shadow-md hover:shadow-lg cursor-pointer"
+            className="whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#1C1917] hover:bg-[#8E6D45] text-[#FAF7F2] rounded-xl text-xs font-medium transition-colors shadow-xs cursor-pointer"
           >
             <Database className="w-3.5 h-3.5 text-[#D4B996]" />
-            <span>Trả Ảnh Sau Chỉnh Sửa</span>
+            <span>Sau chỉnh sửa</span>
           </button>
         </div>
       </div>
 
-      {/* STATS OVERVIEW CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-2xl bg-white border border-stone-200/80 shadow-2xs space-y-1">
-          <span className="text-[10px] uppercase font-mono text-stone-500 block">Tổng Dự Án</span>
-          <span className="font-serif text-2xl text-charcoal-900 font-light">{totalCount}</span>
-        </div>
-        <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200 shadow-2xs space-y-1">
-          <span className="text-[10px] uppercase font-mono text-amber-800 block">
-            Luồng 1 · Trước Chỉnh Sửa
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-serif text-2xl text-amber-900 font-light">
-              {preEditGalleries.length}
-            </span>
-            <span className="text-[11px] text-amber-800/80 font-mono">
-              ({preOpenCount} đang chọn · {preSubmittedCount} đã chốt)
-            </span>
-          </div>
-        </div>
-        <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 shadow-2xs space-y-1">
-          <span className="text-[10px] uppercase font-mono text-emerald-800 block">
-            Luồng 2 · Sau Chỉnh Sửa
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-serif text-2xl text-emerald-900 font-light">
-              {postEditGalleries.length}
-            </span>
-            <span className="text-[11px] text-emerald-800/80 font-mono">bộ hoàn thiện</span>
-          </div>
-        </div>
-        <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 shadow-2xs space-y-1">
-          <span className="text-[10px] uppercase font-mono text-[#8E6D45] block">
-            Tài Nguyên Kho Media &amp; AI Chunks
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-serif text-2xl text-[#1C1917] font-light">
-              {totalPostEditSyncedPhotos}
-            </span>
-            <span className="text-[11px] text-[#78716C] font-mono">
-              ảnh ({totalPostEditChunkedPhotos} đã Chunk)
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 2-TRACK SEGMENTED FILTER TABS */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-stone-100/90 border border-stone-200/80">
-        <button
-          type="button"
-          onClick={() => setActiveTrackFilter('ALL')}
-          className={`flex-1 min-w-[140px] px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
-            activeTrackFilter === 'ALL'
-              ? 'bg-white text-charcoal-900 shadow-xs border border-stone-200'
-              : 'text-stone-600 hover:text-charcoal-900'
-          }`}
-        >
-          <span>Tất Cả Dự Án</span>
-          <span className="px-2 py-0.5 rounded-full bg-stone-100 text-[10px] font-mono text-stone-700">
-            {totalCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTrackFilter('PRE_EDIT')}
-          className={`flex-1 min-w-[200px] px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
-            activeTrackFilter === 'PRE_EDIT'
-              ? 'bg-white text-amber-950 shadow-xs border border-amber-300'
-              : 'text-stone-600 hover:text-charcoal-900'
-          }`}
-        >
-          <Heart className="w-3.5 h-3.5 text-amber-700" />
-          <span>Luồng 1 · Trước Chỉnh Sửa</span>
-          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-[10px] font-mono text-amber-900">
-            {preEditGalleries.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTrackFilter('POST_EDIT')}
-          className={`flex-1 min-w-[220px] px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
-            activeTrackFilter === 'POST_EDIT'
-              ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs border border-[#1C1917]'
-              : 'text-stone-600 hover:text-charcoal-900'
-          }`}
-        >
-          <Database
-            className={`w-3.5 h-3.5 ${
-              activeTrackFilter === 'POST_EDIT' ? 'text-[#D4B996]' : 'text-[#8E6D45]'
-            }`}
-          />
-          <span>Luồng 2 · Sau Chỉnh Sửa (Auto Kho Media)</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
-              activeTrackFilter === 'POST_EDIT'
-                ? 'bg-[#A68256] text-white'
-                : 'bg-emerald-100 text-emerald-900'
+      {/* UNIFIED 2-TRACK FILTER & COMPACT METRICS BAR (NO BLOATED PASTEL BOXES) */}
+      <div className="bg-white rounded-2xl border border-[#E7DFD3] px-3 sm:px-4 py-2.5 shadow-[0_2px_12px_rgba(28,25,23,0.025)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Left: Clean 2-Track Segmented Pills */}
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setActiveTrackFilter('ALL')}
+            className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+              activeTrackFilter === 'ALL'
+                ? 'bg-[#1C1917] text-[#FAF7F2] shadow-2xs'
+                : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#F6F2EC]'
             }`}
           >
-            {postEditGalleries.length}
-          </span>
-        </button>
+            <span>Tất cả</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                activeTrackFilter === 'ALL'
+                  ? 'bg-white/15 text-[#FAF7F2]'
+                  : 'bg-[#F3EDE4] text-[#57534E]'
+              }`}
+            >
+              {totalCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTrackFilter('PRE_EDIT')}
+            className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+              activeTrackFilter === 'PRE_EDIT'
+                ? 'bg-[#1C1917] text-[#FAF7F2] shadow-2xs'
+                : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#F6F2EC]'
+            }`}
+          >
+            <Heart
+              className={`w-3.5 h-3.5 ${
+                activeTrackFilter === 'PRE_EDIT' ? 'text-[#D4B996]' : 'text-[#A68256]'
+              }`}
+            />
+            <span>Luồng 1 · Trước chỉnh sửa</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                activeTrackFilter === 'PRE_EDIT'
+                  ? 'bg-white/15 text-[#FAF7F2]'
+                  : 'bg-[#F3EDE4] text-[#57534E]'
+              }`}
+            >
+              {preEditGalleries.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTrackFilter('POST_EDIT')}
+            className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+              activeTrackFilter === 'POST_EDIT'
+                ? 'bg-[#1C1917] text-[#FAF7F2] shadow-2xs'
+                : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#F6F2EC]'
+            }`}
+          >
+            <Database
+              className={`w-3.5 h-3.5 ${
+                activeTrackFilter === 'POST_EDIT' ? 'text-[#D4B996]' : 'text-[#A68256]'
+              }`}
+            />
+            <span>Luồng 2 · Sau chỉnh sửa</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                activeTrackFilter === 'POST_EDIT'
+                  ? 'bg-[#A68256] text-white'
+                  : 'bg-[#F3EDE4] text-[#57534E]'
+              }`}
+            >
+              {postEditGalleries.length}
+            </span>
+          </button>
+        </div>
+
+        {/* Right: Crisp Inline Hairline Metrics + Refresh */}
+        <div className="flex items-center gap-3 text-[11px] text-[#57534E] px-1 lg:border-l lg:border-[#EDE7DD] lg:pl-4 shrink-0">
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#C89B52]" />
+            <span>Đang chọn</span>
+            <strong className="font-mono text-[#1C1917]">{preOpenCount}</strong>
+          </div>
+          <span className="text-[#DDD4C6]">·</span>
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>Đã chốt</span>
+            <strong className="font-mono text-[#1C1917]">{preSubmittedCount}</strong>
+          </div>
+          <span className="text-[#DDD4C6]">·</span>
+          <div
+            className="flex items-center gap-1.5 whitespace-nowrap"
+            title="Ảnh hoàn thiện từ Luồng 2 đã tự động lưu Kho Media & chạy AI Chunks"
+          >
+            <Layers className="w-3 h-3 text-[#A68256]" />
+            <span>Kho Media</span>
+            <strong className="font-mono text-[#1C1917]">{totalPostEditSyncedPhotos}</strong>
+            <span className="text-[#8C847B] font-mono">({totalPostEditChunkedPhotos} Chunk)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchGalleries()}
+            title="Làm mới danh sách"
+            className="ml-1 p-1.5 rounded-lg text-[#78716C] hover:text-[#1C1917] hover:bg-[#F5F0E8] transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
+
+      {/* Contextual Slim Strip when viewing Track 2 */}
+      {activeTrackFilter === 'POST_EDIT' && (
+        <div className="px-4 py-2.5 rounded-xl bg-[#FAF6EF] border border-[#E5D7C3] text-xs text-[#6B4F2C] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Mọi bộ ảnh ở <strong>Luồng 2 · Sau chỉnh sửa</strong> mặc định tự lưu vào Kho Media &amp; chạy AI Chunks làm nguồn cho Album, Blog SEO và Fanpage.
+          </span>
+          <Link
+            href="/admin/media"
+            className="font-medium underline underline-offset-4 hover:text-[#1C1917] whitespace-nowrap"
+          >
+            Mở Kho Media →
+          </Link>
+        </div>
+      )}
 
       {/* GALLERIES LIST */}
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center text-stone-400 space-y-3 bg-white rounded-2xl border border-stone-200">
-          <Loader2 className="w-8 h-8 animate-spin text-amber-600" />
+        <div className="py-20 flex flex-col items-center justify-center text-stone-400 space-y-3 bg-white rounded-2xl border border-[#E7DFD3]">
+          <Loader2 className="w-7 h-7 animate-spin text-[#A68256]" />
           <p className="text-xs">Đang tải danh sách dự án trả ảnh...</p>
         </div>
       ) : visibleGalleries.length === 0 ? (
-        <div className="py-20 text-center bg-white rounded-2xl border border-stone-200 p-8 space-y-4">
-          <Folder className="w-12 h-12 text-stone-300 mx-auto" />
+        <div className="py-16 text-center bg-white rounded-2xl border border-[#E7DFD3] p-8 space-y-4">
+          <Folder className="w-10 h-10 text-[#C8BEB0] mx-auto" strokeWidth={1.4} />
           <div className="space-y-1">
-            <h3 className="font-serif text-lg text-charcoal-800">
+            <h3 className="font-serif text-lg text-[#1C1917]">
               {activeTrackFilter === 'POST_EDIT'
                 ? 'Chưa có bộ ảnh hoàn thiện nào ở Luồng 2'
                 : activeTrackFilter === 'PRE_EDIT'
                   ? 'Chưa có dự án chọn ảnh nào ở Luồng 1'
                   : 'Chưa có dự án trả ảnh nào'}
             </h3>
-            <p className="text-xs text-stone-500 max-w-md mx-auto">
+            <p className="text-xs text-[#78716C] max-w-md mx-auto leading-relaxed">
               {activeTrackFilter === 'POST_EDIT'
-                ? 'Tạo dự án Trả Ảnh Sau Chỉnh Sửa để bàn giao ảnh hoàn thiện cho dâu rể, đồng thời tự động lưu vào Kho Media & chạy AI Chunks cho Album, Blog.'
-                : 'Chọn một trong hai phân luồng phía trên để tạo cổng trả ảnh riêng tư có mã PIN cho dâu rể.'}
+                ? 'Tạo dự án Sau Chỉnh Sửa để bàn giao ảnh hoàn thiện cho dâu rể, tự động lưu Kho Media & chạy AI Chunks.'
+                : 'Khởi tạo cổng trả ảnh có mã PIN để gửi khách chọn ảnh Retouch/Photobook hoặc bàn giao ảnh hoàn thiện.'}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
@@ -935,19 +954,19 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
               onClick={() =>
                 handleOpenCreateModal(activeTrackFilter === 'POST_EDIT' ? 'POST_EDIT' : 'PRE_EDIT')
               }
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-charcoal-900 text-white rounded-xl text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#1C1917] hover:bg-[#8E6D45] text-[#FAF7F2] rounded-xl text-xs font-medium cursor-pointer transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 text-[#D4B996]" />
               <span>
                 {activeTrackFilter === 'POST_EDIT'
-                  ? 'Tạo Dự Án Trả Ảnh Sau Chỉnh Sửa'
-                  : 'Tạo Dự Án Trả Ảnh Đầu Tiên'}
+                  ? 'Tạo Dự Án Sau Chỉnh Sửa'
+                  : 'Tạo Dự Án Đầu Tiên'}
               </span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {visibleGalleries.map((item) => {
             const isPostEdit = item.deliveryType === 'POST_EDIT';
             const isSubmitted = item.status === 'SUBMITTED';
@@ -960,155 +979,146 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
             return (
               <div
                 key={item.id}
-                className={`bg-white rounded-2xl border shadow-2xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group ${
-                  isPostEdit ? 'border-[#A68256]/45' : 'border-stone-200/90'
+                className={`bg-white rounded-2xl border shadow-[0_2px_14px_rgba(28,25,23,0.03)] hover:shadow-[0_10px_28px_rgba(28,25,23,0.07)] transition-all duration-200 flex flex-col justify-between overflow-hidden group ${
+                  isPostEdit ? 'border-[#D8C5AA]' : 'border-[#E7DFD3]'
                 }`}
               >
                 {/* CARD HEADER & COVER */}
                 <div>
-                  <div className="relative h-40 bg-stone-100 overflow-hidden border-b border-stone-200/80">
+                  <div className="relative h-44 bg-[#1C1917] overflow-hidden">
                     {item.coverImage ? (
                       <img
                         src={item.coverImage}
                         alt={item.coupleName}
-                        className="w-full h-full object-cover object-[50%_18%] group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-full object-cover object-[50%_18%] group-hover:scale-[1.03] transition-transform duration-500"
                         loading="lazy"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-stone-100 text-stone-400">
-                        <ImageIcon className="w-8 h-8 text-stone-300" />
+                      <div className="w-full h-full flex items-center justify-center bg-[#F3EDE4] text-[#A8A29E]">
+                        <ImageIcon className="w-8 h-8" strokeWidth={1.3} />
                       </div>
                     )}
 
-                    {/* Gradient Overlay */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                    {/* Soft Editorial Vignette */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#141210]/85 via-[#141210]/15 to-[#141210]/30" />
 
-                    {/* Track + Status Badge */}
-                    <div className="absolute top-3 left-3 flex flex-col items-start gap-1">
-                      {isPostEdit ? (
-                        <span className="px-2.5 py-1 rounded-full bg-[#1C1917]/90 text-[#E5C99B] border border-[#A68256]/60 text-[10px] font-semibold tracking-wider uppercase backdrop-blur-sm flex items-center gap-1 shadow-sm">
-                          <Database className="w-3 h-3" />
-                          <span>Sau Chỉnh Sửa · Hoàn Thiện</span>
+                    {/* Top-Left Refined Dark Glass Status Pill */}
+                    <div className="absolute top-3 left-3">
+                      <span className="px-2.5 py-1 rounded-full bg-[#141210]/70 backdrop-blur-md border border-white/15 text-[#FAF7F2] text-[10px] font-medium tracking-wide inline-flex items-center gap-1.5">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isPostEdit
+                              ? 'bg-[#D4B996]'
+                              : isSubmitted
+                                ? 'bg-emerald-400'
+                                : isCompleted
+                                  ? 'bg-stone-300'
+                                  : 'bg-[#E5B85B]'
+                          }`}
+                        />
+                        <span>
+                          {isPostEdit
+                            ? 'Sau chỉnh sửa'
+                            : isSubmitted
+                              ? 'Trước sửa · Đã chốt'
+                              : isCompleted
+                                ? 'Trước sửa · Hoàn tất'
+                                : 'Trước sửa · Đang chọn'}
                         </span>
-                      ) : isSubmitted ? (
-                        <span className="px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-semibold tracking-wider uppercase backdrop-blur-sm flex items-center gap-1 shadow-sm">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Trước Sửa · Đã Chốt</span>
-                        </span>
-                      ) : isCompleted ? (
-                        <span className="px-2.5 py-1 rounded-full bg-stone-700/90 text-white text-[10px] font-semibold tracking-wider uppercase backdrop-blur-sm">
-                          Trước Sửa · Hoàn Tất
-                        </span>
-                      ) : (
-                        <span className="px-2.5 py-1 rounded-full bg-amber-500/90 text-white text-[10px] font-semibold tracking-wider uppercase backdrop-blur-sm flex items-center gap-1 shadow-sm">
-                          <Clock className="w-3 h-3" />
-                          <span>Trước Sửa · Đang Chọn</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {/* PIN Badge */}
-                    <div className="absolute top-3 right-3 flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold border border-white/20 flex items-center gap-1">
-                        <Lock className="w-3 h-3 text-amber-300" />
-                        <span>PIN: {item.pinCode}</span>
                       </span>
                     </div>
 
-                    {/* Couple Name on Cover */}
-                    <div className="absolute bottom-3 left-3 right-3">
-                      <h3 className="font-serif text-lg text-white font-medium drop-shadow-md truncate">
+                    {/* Top-Right Click-to-Copy PIN Pill */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(item.pinCode);
+                        showToast(`Đã chép mã PIN: ${item.pinCode}`);
+                      }}
+                      title="Bấm để chép nhanh mã PIN"
+                      className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#141210]/70 hover:bg-[#141210]/90 backdrop-blur-md border border-white/15 text-[#FAF7F2] font-mono text-[10.5px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <Lock className="w-2.5 h-2.5 text-[#D4B996]" />
+                      <span>{item.pinCode}</span>
+                    </button>
+
+                    {/* Bottom Couple Title & Metadata */}
+                    <div className="absolute bottom-3 left-3.5 right-3.5">
+                      <h3 className="font-serif text-[17px] text-[#FAF7F2] font-normal leading-snug truncate">
                         {item.coupleName}
                       </h3>
-                      <div className="flex items-center gap-2 text-[11px] text-stone-300 font-light">
-                        {item.shootDate && <span>{item.shootDate} •</span>}
-                        <span>📁 {item.totalPhotos} ảnh</span>
-                        {item.sourceType === 'GOOGLE_DRIVE' && <span>• Google Drive</span>}
+                      <div className="flex items-center gap-1.5 text-[11px] text-stone-300/90 mt-0.5">
+                        <ImageIcon className="w-3 h-3 text-[#D4B996]/80 shrink-0" />
+                        <span>{item.totalPhotos} ảnh</span>
+                        <span className="text-stone-500">·</span>
+                        <span>{item.sourceType === 'GOOGLE_DRIVE' ? 'Google Drive' : 'Kho Media'}</span>
                       </div>
                     </div>
                   </div>
 
-                  {/* BODY: TRACK 2 (AUTO MEDIA + AI CHUNKS) VS TRACK 1 (SELECTION PROGRESS) */}
-                  <div className="p-4 space-y-3">
+                  {/* COMPACT METRICS SECTION (NO NESTED GREY BOXES) */}
+                  <div className="px-4 pt-3.5 pb-3 space-y-2.5">
                     {isPostEdit ? (
-                      <div className="space-y-2.5">
-                        {/* Media Library Sync Status */}
-                        <div className="p-3 rounded-xl bg-[#FDFBF7] border border-[#A68256]/30 space-y-2">
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className="font-semibold text-[#1C1917] flex items-center gap-1.5">
-                              {item.mediaSyncStatus === 'SYNCING' ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A68256]" />
-                              ) : item.mediaSyncStatus === 'SYNCED' ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              ) : item.mediaSyncStatus === 'FAILED' ? (
-                                <AlertCircle className="w-3.5 h-3.5 text-red-600" />
-                              ) : (
-                                <Database className="w-3.5 h-3.5 text-[#A68256]" />
-                              )}
-                              <span>
-                                {item.mediaSyncStatus === 'SYNCING'
-                                  ? `Đang lưu Kho Media (${item.mediaSyncedCount || 0}/${item.totalPhotos})...`
-                                  : item.mediaSyncStatus === 'SYNCED'
-                                    ? `Đã lưu Kho Media (${mediaTotal} ảnh)`
-                                    : item.mediaSyncStatus === 'PARTIAL'
-                                      ? `Đã lưu một phần (${item.mediaSyncedCount || 0}/${item.totalPhotos})`
-                                      : item.mediaSyncStatus === 'FAILED'
-                                        ? 'Đồng bộ Kho Media thất bại'
-                                        : 'Chưa đồng bộ Kho Media'}
-                              </span>
-                            </span>
-                            {syncedFolderSlug && (
-                              <span className="font-mono text-[10px] text-[#8E6D45] truncate max-w-[110px]" title={syncedFolderSlug}>
-                                /{syncedFolderSlug}
-                              </span>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-medium text-[#1C1917] flex items-center gap-1.5 truncate">
+                            {item.mediaSyncStatus === 'SYNCING' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A68256] shrink-0" />
+                            ) : item.mediaSyncStatus === 'SYNCED' ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            ) : item.mediaSyncStatus === 'FAILED' ? (
+                              <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                            ) : (
+                              <Database className="w-3.5 h-3.5 text-[#A68256] shrink-0" />
                             )}
-                          </div>
+                            <span className="truncate">
+                              {item.mediaSyncStatus === 'SYNCING'
+                                ? `Đang lưu Kho Media (${item.mediaSyncedCount || 0}/${item.totalPhotos})`
+                                : item.mediaSyncStatus === 'SYNCED'
+                                  ? `Kho Media · ${mediaTotal} ảnh`
+                                  : item.mediaSyncStatus === 'PARTIAL'
+                                    ? `Đã lưu ${item.mediaSyncedCount || 0}/${item.totalPhotos} ảnh`
+                                    : item.mediaSyncStatus === 'FAILED'
+                                      ? 'Đồng bộ Kho Media lỗi'
+                                      : 'Chưa đồng bộ Kho Media'}
+                            </span>
+                          </span>
 
-                          {/* AI Vision Chunks Progress Bar */}
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-[#57534E] flex items-center gap-1">
-                                <Layers className="w-3 h-3 text-[#A68256]" />
-                                <span>AI Chunks (Album · Blog · Ads):</span>
-                              </span>
-                              <span className="font-mono font-bold text-[#1C1917]">
-                                {mediaChunked}/{mediaTotal} ({chunkPct}%)
-                              </span>
-                            </div>
-                            <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
-                              <div
-                                className={`h-full rounded-full transition-all duration-500 ${
-                                  chunkPct >= 100 && mediaTotal > 0
-                                    ? 'bg-emerald-500'
-                                    : 'bg-[#A68256]'
-                                }`}
-                                style={{ width: `${chunkPct}%` }}
-                              />
-                            </div>
-                          </div>
-
-                          {item.mediaSyncError && (
-                            <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
-                              {item.mediaSyncError}
-                            </p>
-                          )}
+                          <span className="font-mono text-[11px] font-semibold text-[#6B4F2C] shrink-0">
+                            AI Chunks {mediaChunked}/{mediaTotal} ({chunkPct}%)
+                          </span>
                         </div>
+
+                        <div className="w-full bg-[#EFE9DF] rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              chunkPct >= 100 && mediaTotal > 0 ? 'bg-emerald-500' : 'bg-[#A68256]'
+                            }`}
+                            style={{ width: `${chunkPct}%` }}
+                          />
+                        </div>
+
+                        {item.mediaSyncError && (
+                          <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5">
+                            {item.mediaSyncError}
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          {/* Retouch Progress (First) */}
-                          <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
-                            <div className="flex items-center justify-between text-[11px] text-stone-600">
-                              <span className="flex items-center gap-1 font-medium text-stone-800">
-                                <Aperture className="w-3 h-3 text-[#A68256]" />
-                                <span>Chỉnh Ảnh:</span>
-                              </span>
-                              <span className="font-mono font-bold text-stone-900">
-                                {item.retouchCount ?? item.portraitCount ?? 0}/{item.maxRetouch || 60}
+                        <div className="grid grid-cols-2 gap-4">
+                          {/* Retouch Progress */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-[#57534E] font-medium">Chỉnh ảnh</span>
+                              <span className="font-mono font-semibold text-[#1C1917]">
+                                {item.retouchCount ?? item.portraitCount ?? 0}
+                                <span className="text-[#A8A29E] font-normal">
+                                  /{item.maxRetouch || 60}
+                                </span>
                               </span>
                             </div>
-                            <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
+                            <div className="w-full bg-[#EFE9DF] rounded-full h-1 overflow-hidden">
                               <div
                                 className={`h-full rounded-full transition-all ${
                                   (item.retouchCount ?? 0) >= (item.maxRetouch || 60)
@@ -1125,24 +1135,29 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                             </div>
                           </div>
 
-                          {/* Photobook Progress (Second) */}
-                          <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
-                            <div className="flex items-center justify-between text-[11px] text-stone-600">
-                              <span className="flex items-center gap-1 font-medium text-stone-800">
-                                <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
-                                <span>Photobook:</span>
-                              </span>
-                              <span className="font-mono font-bold text-stone-900">
-                                {item.photobookCount}/{item.maxPhotobook}
+                          {/* Photobook Progress */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-[#57534E] font-medium">Photobook</span>
+                              <span className="font-mono font-semibold text-[#1C1917]">
+                                {item.photobookCount}
+                                <span className="text-[#A8A29E] font-normal">
+                                  /{item.maxPhotobook || 0}
+                                </span>
                               </span>
                             </div>
-                            <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
+                            <div className="w-full bg-[#EFE9DF] rounded-full h-1 overflow-hidden">
                               <div
                                 className={`h-full rounded-full transition-all ${
-                                  item.photobookCount >= item.maxPhotobook ? 'bg-emerald-500' : 'bg-rose-500'
+                                  item.photobookCount >= (item.maxPhotobook || 1)
+                                    ? 'bg-emerald-500'
+                                    : 'bg-[#8B2635]'
                                 }`}
                                 style={{
-                                  width: `${Math.min(100, (item.photobookCount / (item.maxPhotobook || 1)) * 100)}%`,
+                                  width: `${Math.min(
+                                    100,
+                                    (item.photobookCount / (item.maxPhotobook || 1)) * 100
+                                  )}%`,
                                 }}
                               />
                             </div>
@@ -1150,14 +1165,16 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                         </div>
 
                         {item.notesCount > 0 && (
-                          <div className="text-[11px] text-stone-600 bg-amber-50/80 border border-amber-200/80 p-2 rounded-lg flex items-center gap-1.5">
-                            <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            <span>Có <strong>{item.notesCount}</strong> ảnh kèm ghi chú chỉnh sửa của dâu rể</span>
+                          <div className="text-[11px] text-[#6B4F2C] bg-[#FAF6EF] border border-[#E7DAC6] px-2.5 py-1.5 rounded-lg flex items-center gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5 text-[#A68256] shrink-0" />
+                            <span>
+                              <strong>{item.notesCount}</strong> ảnh có ghi chú chỉnh sửa
+                            </span>
                           </div>
                         )}
 
                         {item.clientNote && (
-                          <p className="text-[11px] text-stone-500 italic bg-stone-50 p-2 rounded-lg line-clamp-2 border border-stone-200/60">
+                          <p className="text-[11px] text-[#78716C] italic line-clamp-1">
                             &ldquo;{item.clientNote}&rdquo;
                           </p>
                         )}
@@ -1166,131 +1183,134 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                   </div>
                 </div>
 
-                {/* CARD FOOTER ACTIONS */}
-                <div className="p-4 pt-0 space-y-2">
+                {/* STREAMLINED 2-ROW CARD FOOTER */}
+                <div className="px-4 pb-3.5 pt-1 space-y-2.5">
+                  {/* Row 1: 2 Primary Actions */}
                   <div className="grid grid-cols-2 gap-2">
-                    {/* Copy Link + PIN Button */}
                     <button
                       type="button"
                       onClick={() => handleCopyZaloMessage(item)}
-                      className="py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors border border-amber-300 cursor-pointer"
+                      className="py-2 px-3 rounded-xl bg-[#F7F1E7] hover:bg-[#EFE5D5] text-[#6B4F2C] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border border-[#E2D3BC] cursor-pointer"
                       title="Sao chép tin nhắn Zalo kèm Link & PIN"
                     >
                       {copiedId === item.id ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span className="text-emerald-800 font-bold">Đã Chép!</span>
+                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                          <span className="text-emerald-800 font-semibold">Đã chép</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-amber-700" />
+                          <Copy className="w-3.5 h-3.5 text-[#8E6D45]" />
                           <span>Gửi Zalo</span>
                         </>
                       )}
                     </button>
 
-                    {/* View Details Modal Button */}
                     <button
                       type="button"
                       onClick={() => handleOpenDetails(item.id)}
-                      className="py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      className="py-2 px-3 rounded-xl bg-[#1C1917] hover:bg-[#35302C] text-[#FAF7F2] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <Eye className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{isPostEdit ? 'Xem Bộ Ảnh' : 'Xem Lựa Chọn'}</span>
+                      <Eye className="w-3.5 h-3.5 text-[#D4B996]" />
+                      <span>{isPostEdit ? 'Xem bộ ảnh' : 'Xem lựa chọn'}</span>
                     </button>
                   </div>
 
-                  {isPostEdit ? (
-                    <>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Link
-                          href={
-                            syncedFolderSlug
-                              ? `/admin/media?folder=${encodeURIComponent(syncedFolderSlug)}`
-                              : '/admin/media'
-                          }
-                          className="py-2 px-2.5 rounded-xl bg-[#FDFBF7] hover:bg-[#F3EDE4] text-[#8E6D45] text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors border border-[#A68256]/35"
-                        >
-                          <FolderOpen className="w-3.5 h-3.5" />
-                          <span>Mở Kho Media</span>
-                        </Link>
-                        <Link
-                          href="/admin/albums?action=create"
-                          className="py-2 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors border border-emerald-200"
-                        >
-                          <ImageIcon className="w-3.5 h-3.5 text-emerald-700" />
-                          <span>Tạo Album</span>
-                        </Link>
-                      </div>
+                  {/* Row 2: Compact Secondary Utility Bar */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0EAE0] text-[11px] text-[#57534E]">
+                    <div className="flex items-center gap-1 flex-wrap min-w-0">
+                      {isPostEdit ? (
+                        <>
+                          <Link
+                            href={
+                              syncedFolderSlug
+                                ? `/admin/media?folder=${encodeURIComponent(syncedFolderSlug)}`
+                                : '/admin/media'
+                            }
+                            className="px-2 py-1 rounded-lg hover:bg-[#F5F0E8] hover:text-[#1C1917] inline-flex items-center gap-1 transition-colors"
+                            title="Mở thư mục trong Kho Media"
+                          >
+                            <FolderOpen className="w-3 h-3 text-[#A68256]" />
+                            <span>Kho Media</span>
+                          </Link>
 
-                      <button
-                        type="button"
-                        disabled={syncingMediaId === item.id || item.mediaSyncStatus === 'SYNCING'}
-                        onClick={() => handleSyncMediaForPostEdit(item)}
-                        className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border border-stone-200 cursor-pointer disabled:opacity-60"
-                      >
-                        {syncingMediaId === item.id || item.mediaSyncStatus === 'SYNCING' ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A68256]" />
-                            <span>Đang đồng bộ Kho Media &amp; AI Chunks...</span>
-                          </>
-                        ) : (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 text-[#A68256]" />
-                            <span>Đồng Bộ Lại Kho Media &amp; AI Chunks</span>
-                          </>
-                        )}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      {(isSubmitted || isCompleted) && (
-                        <button
-                          type="button"
-                          onClick={() => handleReopenForClient(item)}
-                          className="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors border border-emerald-300 cursor-pointer"
-                        >
-                          <Unlock className="w-3.5 h-3.5 text-emerald-700" />
-                          <span>Mở Khóa Cho Khách Chọn Lại</span>
-                        </button>
+                          <Link
+                            href="/admin/albums?action=create"
+                            className="px-2 py-1 rounded-lg hover:bg-[#F5F0E8] hover:text-[#1C1917] inline-flex items-center gap-1 transition-colors"
+                            title="Tạo Album từ bộ ảnh hoàn thiện"
+                          >
+                            <ImageIcon className="w-3 h-3 text-emerald-700" />
+                            <span>Album</span>
+                          </Link>
+
+                          <button
+                            type="button"
+                            disabled={syncingMediaId === item.id || item.mediaSyncStatus === 'SYNCING'}
+                            onClick={() => handleSyncMediaForPostEdit(item)}
+                            className="px-2 py-1 rounded-lg hover:bg-[#F5F0E8] hover:text-[#1C1917] inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Đồng bộ lại Kho Media & AI Chunks"
+                          >
+                            <RefreshCw
+                              className={`w-3 h-3 text-[#A68256] ${
+                                syncingMediaId === item.id || item.mediaSyncStatus === 'SYNCING'
+                                  ? 'animate-spin'
+                                  : ''
+                              }`}
+                            />
+                            <span>Đồng bộ</span>
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickExportFilenames(item)}
+                            className="px-2 py-1 rounded-lg hover:bg-[#F5F0E8] hover:text-[#1C1917] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Xuất danh sách tên file khách đã chọn cho Lightroom"
+                          >
+                            <FileText className="w-3 h-3 text-[#A68256]" />
+                            <span>Xuất file</span>
+                          </button>
+
+                          {(isSubmitted || isCompleted) && (
+                            <button
+                              type="button"
+                              onClick={() => handleReopenForClient(item)}
+                              className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer font-medium"
+                              title="Mở khóa cho khách chọn lại (giữ nguyên lựa chọn cũ)"
+                            >
+                              <Unlock className="w-3 h-3" />
+                              <span>Mở khóa</span>
+                            </button>
+                          )}
+                        </>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => handleQuickExportFilenames(item)}
-                        className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border border-stone-200 cursor-pointer"
+                      <Link
+                        href={`/tra-anh/${item.code}`}
+                        target="_blank"
+                        className="px-2 py-1 rounded-lg hover:bg-[#F5F0E8] hover:text-[#1C1917] inline-flex items-center gap-1 transition-colors"
+                        title="Mở link giao diện khách hàng"
                       >
-                        <FileText className="w-3.5 h-3.5 text-[#A68256]" />
-                        <span>Xuất Danh Sách Tên File Khách Đã Chọn</span>
-                      </button>
-                    </>
-                  )}
+                        <ExternalLink className="w-3 h-3 text-[#78716C]" />
+                        <span>Link</span>
+                      </Link>
+                    </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-stone-100 text-[11px] text-stone-500">
-                    <Link
-                      href={`/tra-anh/${item.code}`}
-                      target="_blank"
-                      className="hover:text-charcoal-900 transition-colors inline-flex items-center gap-1"
-                    >
-                      <span>Mở link khách</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
-
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-0.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(item)}
-                        className="text-stone-600 hover:text-[#8C6D46] hover:bg-amber-50/70 transition-colors px-2 py-1 rounded-lg inline-flex items-center gap-1 font-medium cursor-pointer"
-                        title="Chỉnh sửa thông tin dự án trả ảnh"
+                        className="p-1.5 rounded-lg text-[#78716C] hover:text-[#1C1917] hover:bg-[#F5F0E8] transition-colors cursor-pointer"
+                        title="Chỉnh sửa dự án"
                       >
-                        <Pencil className="w-3 h-3" />
-                        <span>Chỉnh sửa</span>
+                        <Pencil className="w-3.5 h-3.5" />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleDeleteGallery(item.id, item.coupleName)}
-                        className="text-stone-400 hover:text-red-600 transition-colors p-1 cursor-pointer"
+                        className="p-1.5 rounded-lg text-[#A8A29E] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                         title="Xóa dự án trả ảnh"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

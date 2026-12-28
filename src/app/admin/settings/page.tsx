@@ -1009,7 +1009,7 @@ export default function AdminSettingsPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="p-5 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
         <div className="fixed top-20 right-8 z-50 flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-stone-900 text-white text-xs shadow-2xl border border-stone-700 animate-fade-in font-medium">
