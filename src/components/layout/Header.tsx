@@ -47,6 +47,10 @@ export function Header(props: HeaderProps) {
   const studioAddress = contact.address || DEFAULT_STUDIO_ADDRESS;
 
   const { data: authSession } = useSession();
+  const [customerSessionUser, setCustomerSessionUser] = useState<{
+    name: string;
+    email: string;
+  } | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isConsultModalOpen, setIsConsultModalOpen] = useState(false);
@@ -57,6 +61,59 @@ export function Header(props: HeaderProps) {
   const isHomePage = pathname === '/' || pathname === '';
   const isInvitationGuestPage =
     /^\/thiep-cuoi\/[^\/]+$/.test(pathname || '') && pathname !== '/thiep-cuoi/tao-moi';
+
+  // Sync Email/Password customer session with Header so both OAuth & Email logins display account menu
+  useEffect(() => {
+    if (authSession?.user) {
+      setCustomerSessionUser(null);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/customer/me', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          if (data?.authenticated && data.customer) {
+            setCustomerSessionUser({
+              name: data.customer.fullName || data.customer.email,
+              email: data.customer.email || '',
+            });
+          } else {
+            setCustomerSessionUser(null);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authSession?.user, pathname]);
+
+  const activeAccount = authSession?.user
+    ? {
+        name: authSession.user.name || authSession.user.email?.split('@')[0] || 'Tài khoản',
+        email: authSession.user.email || '',
+        image: authSession.user.image || null,
+      }
+    : customerSessionUser
+      ? {
+          name: customerSessionUser.name,
+          email: customerSessionUser.email,
+          image: null,
+        }
+      : null;
+
+  const handleUnifiedSignOut = async () => {
+    setUserMenuOpen(false);
+    setMobileMenuOpen(false);
+    await fetch('/api/customer/logout', { method: 'POST' }).catch(() => {});
+    setCustomerSessionUser(null);
+    if (authSession?.user) {
+      await signOut({ callbackUrl: '/' });
+    } else if (pathname === '/tai-khoan' || pathname === '/login') {
+      window.location.href = '/';
+    }
+  };
 
   // Theo dõi mốc 24px qua IntersectionObserver (không gây Forced Reflow) + fallback passive scroll
   useEffect(() => {
@@ -223,7 +280,7 @@ export function Header(props: HeaderProps) {
               </Link>
 
               {/* Tài khoản / Đăng nhập */}
-              {authSession?.user ? (
+              {activeAccount ? (
                 <div className="relative shrink-0" ref={userMenuRef}>
                   <button
                     type="button"
@@ -236,24 +293,22 @@ export function Header(props: HeaderProps) {
                         : 'text-[#1C1917] border-[#1C1917]/20 bg-white/80 hover:border-[#9A7B4F] hover:text-[#9A7B4F]'
                     }`}
                   >
-                    {authSession.user.image ? (
+                    {activeAccount.image ? (
                       <img
-                        src={authSession.user.image}
-                        alt={authSession.user.name || 'Avatar'}
+                        src={activeAccount.image}
+                        alt={activeAccount.name}
                         referrerPolicy="no-referrer"
                         className="w-5 h-5 xl:w-6 xl:h-6 rounded-full object-cover shrink-0"
                       />
                     ) : (
                       <span className="w-5 h-5 xl:w-6 xl:h-6 rounded-full bg-[#A68256] text-white text-[10px] xl:text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
-                        {(authSession.user.name || authSession.user.email || 'U')
+                        {(activeAccount.name || activeAccount.email || 'U')
                           .charAt(0)
                           .toUpperCase()}
                       </span>
                     )}
                     <span className="hidden 2xl:inline text-xs font-medium max-w-[92px] truncate">
-                      {authSession.user.name ||
-                        authSession.user.email?.split('@')[0] ||
-                        'Tài khoản'}
+                      {activeAccount.name}
                     </span>
                     <ChevronDown className="w-3 h-3 xl:w-3.5 xl:h-3.5 opacity-80 shrink-0" aria-hidden="true" />
                   </button>
@@ -265,10 +320,10 @@ export function Header(props: HeaderProps) {
                     >
                       <div className="px-3.5 py-2 border-b border-[#A68256]/15">
                         <p className="text-xs font-medium truncate">
-                          {authSession.user.name || 'Người dùng'}
+                          {activeAccount.name}
                         </p>
                         <p className="text-[11px] text-[#78716C] truncate">
-                          {authSession.user.email}
+                          {activeAccount.email}
                         </p>
                       </div>
                       <Link
@@ -282,10 +337,7 @@ export function Header(props: HeaderProps) {
                       <button
                         type="button"
                         role="menuitem"
-                        onClick={() => {
-                          setUserMenuOpen(false);
-                          signOut({ callbackUrl: '/' });
-                        }}
+                        onClick={handleUnifiedSignOut}
                         className="w-full text-left px-3.5 py-2 text-xs text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
                       >
                         Đăng xuất
@@ -514,30 +566,30 @@ export function Header(props: HeaderProps) {
             <div className="shrink-0 px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] border-t border-[#E6DFD3] bg-[#F3EDE4]/70 space-y-4">
               {/* Mobile Auth Account Row */}
               <div className="pb-3 border-b border-[#E6DFD3]">
-                {authSession?.user ? (
+                {activeAccount ? (
                   <div className="flex items-center justify-between gap-3">
                     <Link
                       href="/tai-khoan"
                       onClick={() => setMobileMenuOpen(false)}
                       className="flex items-center gap-2.5 min-w-0"
                     >
-                      {authSession.user.image ? (
+                      {activeAccount.image ? (
                         <img
-                          src={authSession.user.image}
-                          alt={authSession.user.name || 'Avatar'}
+                          src={activeAccount.image}
+                          alt={activeAccount.name}
                           referrerPolicy="no-referrer"
                           className="w-8 h-8 rounded-full object-cover border border-[#9A7B4F]/30 shrink-0"
                         />
                       ) : (
                         <span className="w-8 h-8 rounded-full bg-[#1C1917] text-white text-xs font-medium inline-flex items-center justify-center shrink-0">
-                          {(authSession.user.name || authSession.user.email || 'U')
+                          {(activeAccount.name || activeAccount.email || 'U')
                             .charAt(0)
                             .toUpperCase()}
                         </span>
                       )}
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-[#1C1917] truncate">
-                          {authSession.user.name || 'Tài khoản'}
+                          {activeAccount.name}
                         </p>
                         <p className="text-[11px] text-[#78716C] truncate">
                           Thông tin cá nhân
@@ -546,10 +598,7 @@ export function Header(props: HeaderProps) {
                     </Link>
                     <button
                       type="button"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        signOut({ callbackUrl: '/' });
-                      }}
+                      onClick={handleUnifiedSignOut}
                       className="px-3 py-1.5 rounded-full border border-red-200 text-red-700 text-[11px] font-medium shrink-0 cursor-pointer"
                     >
                       Đăng xuất

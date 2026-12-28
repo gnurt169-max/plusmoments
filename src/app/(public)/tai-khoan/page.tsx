@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { DELIVERY_STATUS_STEPS } from '@/lib/shipping';
 import { useWishlist } from '@/context/WishlistContext';
+import { signOut as nextAuthSignOut } from 'next-auth/react';
 import HumanVerification, {
   type HumanVerificationPayload,
 } from '@/components/auth/HumanVerification';
@@ -197,7 +198,8 @@ export default function CustomerAccountPage() {
   };
 
   const handleLogout = async () => {
-    await fetch('/api/customer/logout', { method: 'POST' });
+    await fetch('/api/customer/logout', { method: 'POST' }).catch(() => {});
+    await nextAuthSignOut({ redirect: false }).catch(() => {});
     setCustomer(null);
     setOrders([]);
   };

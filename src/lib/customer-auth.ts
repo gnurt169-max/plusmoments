@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
 import { prisma } from './prisma';
 import { resolveAppSecret } from './security';
+import { getServerAuthSession, syncOAuthUserToCustomer } from './next-auth';
 
 const CUSTOMER_COOKIE_NAME = 'pm_customer_session';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
@@ -91,21 +92,38 @@ export async function getCustomerSession(): Promise<CustomerSessionPayload | nul
 }
 
 export async function getAuthenticatedCustomer() {
+  // 1. Check Email/Password Customer session cookie first
   const session = await getCustomerSession();
-  if (!session) return null;
+  if (session) {
+    const customer = await prisma.customer.findUnique({
+      where: { id: session.customerId },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        weddingDate: true,
+        address: true,
+        createdAt: true,
+      },
+    });
+    if (customer) return customer;
+  }
 
-  const customer = await prisma.customer.findUnique({
-    where: { id: session.customerId },
-    select: {
-      id: true,
-      fullName: true,
-      email: true,
-      phone: true,
-      weddingDate: true,
-      address: true,
-      createdAt: true,
-    },
-  });
+  // 2. Seamless Bridge: if logged in via Google / Facebook OAuth (NextAuth),
+  // automatically resolve & return the synchronized Customer profile
+  try {
+    const oauthSession = await getServerAuthSession();
+    const oauthEmail = oauthSession?.user?.email?.trim().toLowerCase();
+    if (oauthEmail) {
+      return await syncOAuthUserToCustomer({
+        email: oauthEmail,
+        name: oauthSession?.user?.name || null,
+      });
+    }
+  } catch {
+    // Non-fatal if OAuth session cannot be read
+  }
 
-  return customer;
+  return null;
 }

@@ -10,6 +10,7 @@ import { AdminRole } from '@prisma/client';
 import { resolveGoogleMapsUrl } from '@/lib/maps-converter';
 import { resolveGoogleIndexingCredentials } from '@/lib/google-indexing';
 import { parseGeminiApiKeys, resetApiKeyPool } from '@/lib/gemini-config';
+import { resetOAuthConfigCache } from '@/lib/next-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +42,8 @@ export async function GET() {
       if (settings.googleDriveApiKey) settings.googleDriveApiKey = '••••••••••••••••';
       if (settings.pineconeApiKey) settings.pineconeApiKey = '••••••••••••••••';
       if (settings.turnstileSecretKey) settings.turnstileSecretKey = '••••••••••••••••';
+      if (settings.googleOAuthClientSecret) settings.googleOAuthClientSecret = '••••••••••••••••';
+      if (settings.facebookAppSecret) settings.facebookAppSecret = '••••••••••••••••';
       if (settings.paymentWebhookKey) settings.paymentWebhookKey = '••••••••••••••••';
       if (settings.sepayApiKey) settings.sepayApiKey = '••••••••••••••••';
       if (settings.cassoSecureToken) settings.cassoSecureToken = '••••••••••••••••';
@@ -195,6 +198,10 @@ export async function PUT(request: Request) {
       'footerPolicyLinks',
       'turnstileSiteKey',
       'turnstileSecretKey',
+      'googleOAuthClientId',
+      'googleOAuthClientSecret',
+      'facebookAppId',
+      'facebookAppSecret',
       'zaloUrl',
     ];
 
@@ -290,6 +297,10 @@ export async function PUT(request: Request) {
       'maintenanceNotice',
       'turnstileSiteKey',
       'turnstileSecretKey',
+      'googleOAuthClientId',
+      'googleOAuthClientSecret',
+      'facebookAppId',
+      'facebookAppSecret',
     ];
 
     if (authCheck.session.role !== AdminRole.SUPER_ADMIN) {
@@ -308,6 +319,19 @@ export async function PUT(request: Request) {
       if (typeof updateData.turnstileSecretKey === 'string') {
         updateData.turnstileSecretKey = updateData.turnstileSecretKey.trim();
       }
+      if (typeof updateData.googleOAuthClientId === 'string') {
+        updateData.googleOAuthClientId = updateData.googleOAuthClientId.trim();
+      }
+      if (typeof updateData.googleOAuthClientSecret === 'string') {
+        updateData.googleOAuthClientSecret = updateData.googleOAuthClientSecret.trim();
+      }
+      if (typeof updateData.facebookAppId === 'string') {
+        updateData.facebookAppId = updateData.facebookAppId.trim();
+      }
+      if (typeof updateData.facebookAppSecret === 'string') {
+        updateData.facebookAppSecret = updateData.facebookAppSecret.trim();
+      }
+      resetOAuthConfigCache();
     }
 
     const updated = await prisma.systemSetting.upsert({

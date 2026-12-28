@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import type { NextAuthOptions } from 'next-auth';
 import { getServerSession } from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
@@ -5,54 +7,205 @@ import FacebookProvider from 'next-auth/providers/facebook';
 import { PrismaAdapter } from '@next-auth/prisma-adapter';
 import type { UserRole } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { resolveAppSecret } from '@/lib/security';
 
-interface RequiredOAuthEnv {
+export interface ResolvedOAuthConfig {
   secret: string;
   googleClientId: string;
   googleClientSecret: string;
   facebookClientId: string;
   facebookClientSecret: string;
+  googleEnabled: boolean;
+  facebookEnabled: boolean;
+  canonicalBaseUrl: string;
+}
+
+const globalForOAuth = globalThis as unknown as {
+  __pmOAuthCache?: { expiresAt: number; data: ResolvedOAuthConfig };
+};
+
+export function resetOAuthConfigCache(): void {
+  globalForOAuth.__pmOAuthCache = undefined;
 }
 
 /**
- * Strictly validates all required OAuth & Auth secret environment variables.
- * Never falls back to fake or hardcoded default values.
+ * Resolves Google & Facebook OAuth credentials independently from environment variables
+ * OR Super-Admin SystemSetting (DB fallback). Never crashes Google if Facebook is unconfigured,
+ * and never crashes Facebook if Google is unconfigured.
  */
-export function validateOAuthEnv(): RequiredOAuthEnv {
-  const secret = (process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || '').trim();
-  const googleClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
-  const googleClientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
-  const facebookClientId = (process.env.FACEBOOK_CLIENT_ID || '').trim();
-  const facebookClientSecret = (process.env.FACEBOOK_CLIENT_SECRET || '').trim();
-
-  const missing: string[] = [];
-  if (!secret) missing.push('AUTH_SECRET (hoặc NEXTAUTH_SECRET)');
-  if (!googleClientId) missing.push('GOOGLE_CLIENT_ID');
-  if (!googleClientSecret) missing.push('GOOGLE_CLIENT_SECRET');
-  if (!facebookClientId) missing.push('FACEBOOK_CLIENT_ID');
-  if (!facebookClientSecret) missing.push('FACEBOOK_CLIENT_SECRET');
-
-  if (missing.length > 0) {
-    const message = `[AUTH_CONFIG_ERROR] Thiếu biến môi trường OAuth bắt buộc: ${missing.join(', ')}`;
-    console.error(message);
-    throw new Error(message);
+export async function resolveOAuthConfig(): Promise<ResolvedOAuthConfig> {
+  const now = Date.now();
+  if (globalForOAuth.__pmOAuthCache && globalForOAuth.__pmOAuthCache.expiresAt > now) {
+    return globalForOAuth.__pmOAuthCache.data;
   }
 
-  return {
+  let dbSetting: {
+    googleOAuthClientId?: string | null;
+    googleOAuthClientSecret?: string | null;
+    facebookAppId?: string | null;
+    facebookAppSecret?: string | null;
+    canonicalBaseUrl?: string | null;
+  } | null = null;
+
+  try {
+    dbSetting = await prisma.systemSetting.findUnique({
+      where: { id: 'default' },
+      select: {
+        googleOAuthClientId: true,
+        googleOAuthClientSecret: true,
+        facebookAppId: true,
+        facebookAppSecret: true,
+        canonicalBaseUrl: true,
+      },
+    });
+  } catch {
+    // Non-fatal during build or cold bootstrap
+  }
+
+  const secret = (
+    process.env.AUTH_SECRET ||
+    process.env.NEXTAUTH_SECRET ||
+    resolveAppSecret('AUTH_SECRET', 'nextauth-oauth-jwt', 'plusmoments-nextauth-dev-only')
+  ).trim();
+
+  const googleClientId = (
+    process.env.GOOGLE_CLIENT_ID ||
+    dbSetting?.googleOAuthClientId ||
+    ''
+  ).trim();
+  const googleClientSecret = (
+    process.env.GOOGLE_CLIENT_SECRET ||
+    dbSetting?.googleOAuthClientSecret ||
+    ''
+  ).trim();
+
+  const facebookClientId = (
+    process.env.FACEBOOK_CLIENT_ID ||
+    process.env.FACEBOOK_APP_ID ||
+    dbSetting?.facebookAppId ||
+    ''
+  ).trim();
+  const facebookClientSecret = (
+    process.env.FACEBOOK_CLIENT_SECRET ||
+    process.env.FACEBOOK_APP_SECRET ||
+    dbSetting?.facebookAppSecret ||
+    ''
+  ).trim();
+
+  const canonicalBaseUrl = (
+    process.env.NEXTAUTH_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    dbSetting?.canonicalBaseUrl ||
+    'https://plusmoments.vn'
+  )
+    .trim()
+    .replace(/\/+$/, '');
+
+  const data: ResolvedOAuthConfig = {
     secret,
     googleClientId,
     googleClientSecret,
     facebookClientId,
     facebookClientSecret,
+    googleEnabled: Boolean(googleClientId && googleClientSecret),
+    facebookEnabled: Boolean(facebookClientId && facebookClientSecret),
+    canonicalBaseUrl,
   };
+
+  globalForOAuth.__pmOAuthCache = {
+    expiresAt: now + 30_000,
+    data,
+  };
+
+  return data;
 }
 
 /**
- * Builds NextAuthOptions with strict runtime env validation, PrismaAdapter,
- * Google & Facebook OAuth 2.0 providers, and RBAC callbacks.
+ * Ensures every Google/Facebook OAuth user automatically has a synchronized Customer record
+ * in PostgreSQL so /tai-khoan, order tracking, wishlist, and checkout work seamlessly with 0 extra login.
  */
-export function getAuthOptions(): NextAuthOptions {
-  const env = validateOAuthEnv();
+export async function syncOAuthUserToCustomer(params: {
+  email: string;
+  name?: string | null;
+}) {
+  const cleanEmail = params.email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+
+  const existing = await prisma.customer.findUnique({
+    where: { email: cleanEmail },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      phone: true,
+      weddingDate: true,
+      address: true,
+      createdAt: true,
+    },
+  });
+  if (existing) return existing;
+
+  const fallbackName =
+    (params.name || '').trim() || cleanEmail.split('@')[0] || 'Khách hàng PlusMoments';
+  // Unusable random password hash for OAuth-created Customer profiles
+  const unusableHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+
+  return prisma.customer.create({
+    data: {
+      email: cleanEmail,
+      fullName: fallbackName.slice(0, 120),
+      phone: '',
+      passwordHash: unusableHash,
+    },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      phone: true,
+      weddingDate: true,
+      address: true,
+      createdAt: true,
+    },
+  });
+}
+
+/**
+ * Builds NextAuthOptions dynamically with independent Google & Facebook OAuth 2.0 providers,
+ * PrismaAdapter, automatic Customer profile syncing, and RBAC callbacks.
+ */
+export async function getAuthOptions(): Promise<NextAuthOptions> {
+  const env = await resolveOAuthConfig();
+  const providers: NextAuthOptions['providers'] = [];
+
+  if (env.googleEnabled) {
+    providers.push(
+      GoogleProvider({
+        clientId: env.googleClientId,
+        clientSecret: env.googleClientSecret,
+        allowDangerousEmailAccountLinking: true,
+        authorization: {
+          params: {
+            prompt: 'select_account',
+          },
+        },
+      })
+    );
+  }
+
+  if (env.facebookEnabled) {
+    providers.push(
+      FacebookProvider({
+        clientId: env.facebookClientId,
+        clientSecret: env.facebookClientSecret,
+        allowDangerousEmailAccountLinking: true,
+        authorization: {
+          params: {
+            scope: 'email public_profile',
+          },
+        },
+      })
+    );
+  }
 
   return {
     adapter: PrismaAdapter(prisma),
@@ -65,26 +218,7 @@ export function getAuthOptions(): NextAuthOptions {
       signIn: '/login',
       error: '/login',
     },
-    providers: [
-      GoogleProvider({
-        clientId: env.googleClientId,
-        clientSecret: env.googleClientSecret,
-        authorization: {
-          params: {
-            prompt: 'select_account',
-          },
-        },
-      }),
-      FacebookProvider({
-        clientId: env.facebookClientId,
-        clientSecret: env.facebookClientSecret,
-        authorization: {
-          params: {
-            scope: 'email public_profile',
-          },
-        },
-      }),
-    ],
+    providers,
     callbacks: {
       async signIn({ user, account, profile }) {
         const rawEmail =
@@ -94,7 +228,7 @@ export function getAuthOptions(): NextAuthOptions {
             : '');
         const cleanEmail = rawEmail.trim().toLowerCase();
 
-        // Reject login if provider (e.g. Facebook) did not return an email — never fabricate a fake email
+        // Reject login if provider (e.g. Facebook phone-only account) did not return an email
         if (!cleanEmail) {
           console.warn(
             `[AUTH_SIGNIN_REJECTED] Provider "${account?.provider || 'unknown'}" did not provide an email address.`
@@ -102,7 +236,7 @@ export function getAuthOptions(): NextAuthOptions {
           return '/login?error=MissingEmail';
         }
 
-        // Check existing user status in PostgreSQL
+        // Check existing OAuth user status in PostgreSQL
         const existingUser = await prisma.user.findUnique({
           where: { email: cleanEmail },
           select: { id: true, isActive: true },
@@ -114,6 +248,14 @@ export function getAuthOptions(): NextAuthOptions {
           );
           return '/login?error=AccountDisabled';
         }
+
+        // Auto-sync matching Customer profile for unified /tai-khoan portal
+        await syncOAuthUserToCustomer({
+          email: cleanEmail,
+          name: user?.name || (profile as any)?.name || null,
+        }).catch((err) => {
+          console.warn('[AUTH_CUSTOMER_SYNC_WARN]:', err?.message || err);
+        });
 
         return true;
       },
@@ -135,7 +277,6 @@ export function getAuthOptions(): NextAuthOptions {
             token.isActive = user.isActive ?? true;
           }
         } else if (token.id) {
-          // Keep role & active status synchronized with DB
           const dbUser = await prisma.user.findUnique({
             where: { id: token.id },
             select: { role: true, isActive: true },
@@ -162,5 +303,6 @@ export function getAuthOptions(): NextAuthOptions {
 }
 
 export async function getServerAuthSession() {
-  return getServerSession(getAuthOptions());
+  const options = await getAuthOptions();
+  return getServerSession(options);
 }

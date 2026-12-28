@@ -304,6 +304,12 @@ export default function AdminSettingsPage() {
     turnstileSiteKey: '',
     turnstileSecretKey: '',
 
+    // Customer OAuth Login (Google & Facebook)
+    googleOAuthClientId: '',
+    googleOAuthClientSecret: '',
+    facebookAppId: '',
+    facebookAppSecret: '',
+
     // Maintenance Mode (Super Admin Only)
     isMaintenanceMode: false,
     maintenanceNotice: 'PlusMoments đang tiến hành nâng cấp hệ thống định kỳ. Chúng tôi sẽ trở lại trong ít phút.',
@@ -478,6 +484,11 @@ export default function AdminSettingsPage() {
 
             turnstileSiteKey: s.turnstileSiteKey || '',
             turnstileSecretKey: s.turnstileSecretKey || '',
+
+            googleOAuthClientId: s.googleOAuthClientId || '',
+            googleOAuthClientSecret: s.googleOAuthClientSecret || '',
+            facebookAppId: s.facebookAppId || '',
+            facebookAppSecret: s.facebookAppSecret || '',
 
             isMaintenanceMode: Boolean(s.isMaintenanceMode),
             maintenanceNotice:
@@ -4459,6 +4470,185 @@ export default function AdminSettingsPage() {
           <div className="space-y-6">
             {/* SUPER-ADMIN EXCLUSIVE: DATA SNAPSHOT SYNC (PRODUCTION <-> LOCALHOST) */}
             {currentUserRole === 'SUPER_ADMIN' && <DatabaseSnapshotSyncCard />}
+
+            {/* SUPER-ADMIN EXCLUSIVE: GOOGLE & FACEBOOK OAUTH LOGIN SETTINGS */}
+            {currentUserRole === 'SUPER_ADMIN' && (
+              <div className="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 shadow-xs space-y-6">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="p-2 rounded-xl bg-[#FAF7F2] text-[#A68256] border border-[#E6DFD5]">
+                        <ShieldCheck className="w-5 h-5" />
+                      </span>
+                      <h2 className="text-lg font-serif font-medium text-stone-900">
+                        Đăng Nhập Khách Hàng — Google &amp; Facebook OAuth
+                      </h2>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full border ${
+                          formData.googleOAuthClientId && formData.googleOAuthClientSecret
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-stone-100 text-stone-500 border-stone-200'
+                        }`}
+                      >
+                        Google: {formData.googleOAuthClientId && formData.googleOAuthClientSecret ? 'Đã cấu hình' : 'Chưa bật'}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full border ${
+                          formData.facebookAppId && formData.facebookAppSecret
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-stone-100 text-stone-500 border-stone-200'
+                        }`}
+                      >
+                        Facebook: {formData.facebookAppId && formData.facebookAppSecret ? 'Đã cấu hình' : 'Chưa bật'}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-stone-500 font-light leading-relaxed">
+                    Dán Client ID &amp; Secret cho từng nhà cung cấp bên dưới rồi bấm <strong>Lưu Toàn Bộ Cài Đặt</strong> (có thể kích hoạt độc lập từng bên, không bắt buộc nhập cả hai cùng lúc). Hệ thống vẫn ưu tiên biến môi trường trong <code className="font-mono">.env</code> nếu đã khai báo.
+                  </p>
+                </div>
+
+                {/* Google OAuth 2.0 */}
+                <div className="p-4 rounded-xl bg-[#FAF8F5] border border-stone-200/80 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-800">
+                      1. Google OAuth 2.0 (Google Cloud Console)
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopy(
+                          `${(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/google`,
+                          'oauth-google-cb'
+                        )
+                      }
+                      className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:border-[#A68256] text-stone-700 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedKey === 'oauth-google-cb' ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3 h-3 text-[#A68256]" />
+                      )}
+                      <span>
+                        Redirect URI: {(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/google
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                        GOOGLE_CLIENT_ID
+                      </label>
+                      <input
+                        type="text"
+                        name="pm_google_oauth_client_id"
+                        autoComplete="off"
+                        value={formData.googleOAuthClientId}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            googleOAuthClientId: e.target.value,
+                          }))
+                        }
+                        placeholder="xxxx.apps.googleusercontent.com"
+                        className="w-full px-3.5 py-2.5 text-xs font-mono bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                        GOOGLE_CLIENT_SECRET
+                      </label>
+                      <input
+                        type="password"
+                        name="pm_google_oauth_client_secret"
+                        autoComplete="new-password"
+                        value={formData.googleOAuthClientSecret}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            googleOAuthClientSecret: e.target.value,
+                          }))
+                        }
+                        placeholder="GOCSPX-..."
+                        className="w-full px-3.5 py-2.5 text-xs font-mono bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Facebook OAuth */}
+                <div className="p-4 rounded-xl bg-[#FAF8F5] border border-stone-200/80 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-800">
+                      2. Facebook Login (Meta for Developers)
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopy(
+                          `${(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/facebook`,
+                          'oauth-fb-cb'
+                        )
+                      }
+                      className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:border-[#A68256] text-stone-700 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedKey === 'oauth-fb-cb' ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3 h-3 text-[#A68256]" />
+                      )}
+                      <span>
+                        Redirect URI: {(formData.canonicalBaseUrl || 'https://plusmoments.vn').replace(/\/+$/, '')}/api/auth/callback/facebook
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                        FACEBOOK_CLIENT_ID (App ID)
+                      </label>
+                      <input
+                        type="text"
+                        name="pm_facebook_app_id"
+                        autoComplete="off"
+                        value={formData.facebookAppId}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            facebookAppId: e.target.value,
+                          }))
+                        }
+                        placeholder="123456789012345"
+                        className="w-full px-3.5 py-2.5 text-xs font-mono bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                        FACEBOOK_CLIENT_SECRET (App Secret)
+                      </label>
+                      <input
+                        type="password"
+                        name="pm_facebook_app_secret"
+                        autoComplete="new-password"
+                        value={formData.facebookAppSecret}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            facebookAppSecret: e.target.value,
+                          }))
+                        }
+                        placeholder="••••••••••••••••"
+                        className="w-full px-3.5 py-2.5 text-xs font-mono bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#A68256]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {currentUserRole === 'SUPER_ADMIN' && (
               <div className="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 shadow-xs space-y-5">

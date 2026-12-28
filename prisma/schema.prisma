@@ -234,6 +234,12 @@ model SystemSetting {
   turnstileSiteKey        String?  @default("")
   turnstileSecretKey      String?  @default("")
 
+  // Customer OAuth Login (Google & Facebook — optional DB fallback alongside .env)
+  googleOAuthClientId     String?  @default("")
+  googleOAuthClientSecret String?  @default("")
+  facebookAppId           String?  @default("")
+  facebookAppSecret       String?  @default("")
+
   updatedAt               DateTime @updatedAt
   createdAt               DateTime @default(now())
 }

@@ -73,7 +73,7 @@ export async function middleware(request: NextRequest) {
     frame-src 'self' https://www.googletagmanager.com https://td.doubleclick.net https://bid.g.doubleclick.net https://docs.google.com https://drive.google.com https://www.google.com https://maps.google.com https://www.youtube.com https://www.facebook.com https://web.facebook.com;
     object-src 'none';
     base-uri 'self';
-    form-action 'self';
+    form-action 'self' https://accounts.google.com https://www.facebook.com https://*.facebook.com;
     frame-ancestors 'self';
     ${upgradeInsecureRequests}
   `.replace(/\s{2,}/g, ' ').trim();
@@ -84,7 +84,8 @@ export async function middleware(request: NextRequest) {
   requestHeaders.set('Content-Security-Policy', cspHeader);
 
   const isAdminRoute = pathname.startsWith('/admin');
-  const coopValue = isAdminRoute ? 'same-origin-allow-popups' : 'same-origin';
+  const isOAuthFlowRoute = pathname === '/login' || pathname.startsWith('/tai-khoan');
+  const coopValue = isAdminRoute || isOAuthFlowRoute ? 'same-origin-allow-popups' : 'same-origin';
 
   // Helper to attach CSP and Security headers to response
   const applyCspToResponse = (response: NextResponse) => {
@@ -130,7 +131,12 @@ export async function middleware(request: NextRequest) {
     if (!session) {
       // If authenticated as an OAuth User (default role USER) without SUPER_ADMIN privilege,
       // explicitly return 403 Forbidden rather than granting access.
-      const nextAuthSecret = (process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || '').trim();
+      const nextAuthSecret = (
+        process.env.AUTH_SECRET ||
+        process.env.NEXTAUTH_SECRET ||
+        process.env.SESSION_SECRET ||
+        ''
+      ).trim();
       if (nextAuthSecret) {
         try {
           const oauthToken = await getToken({ req: request, secret: nextAuthSecret });
