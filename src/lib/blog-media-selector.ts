@@ -4,13 +4,15 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { loadClusterVisionParts } from '@/lib/facebook-editorial-engine';
 import { getHardExcludedMedia } from '@/lib/media-usage-guard';
-import { curateSingleAlbumMedia } from '@/lib/media-curator';
+import { curateSingleAlbumMedia, normalizeVietnameseText } from '@/lib/media-curator';
+import { callGeminiPartsWithFallback, extractGeminiJson } from '@/lib/gemini-config';
 
 export interface StudioImageCandidate {
   url: string;
   alt: string;
   caption: string;
   visualSummary?: string;
+  lightingNote?: string;
   recommendedTopic?: string;
   albumId: string | null;
   albumTitle: string;
@@ -401,14 +403,23 @@ export async function buildRealStudioImagePool(
   return candidates;
 }
 
+function extractFolderSlugFromUrl(url: string | null | undefined): string {
+  if (!url) return '';
+  const m = String(url).match(/\/uploads\/folders\/([^/?#]+)\//i);
+  return m && m[1] ? m[1].trim().toLowerCase() : '';
+}
+
 /**
- * Audits ALL existing BlogPost records to compute exact usage counts per URL
- * and the set of images appearing in the 15 most recent posts.
+ * Audits ALL existing BlogPost records to compute exact usage counts per URL,
+ * the set of images appearing in the 15 most recent posts,
+ * AND the folder slugs / album IDs used in the 5 most recent posts (to force fresh album rotation!).
  */
 export async function auditExistingBlogImageUsage(): Promise<{
   coverUsageMap: Map<string, number>;
   totalUsageMap: Map<string, number>;
   recent15ImageSet: Set<string>;
+  recentFolderSlugs: Set<string>;
+  recentAlbumIds: Set<string>;
 }> {
   const [allPosts, hardExcluded] = await Promise.all([
     prisma.blogPost.findMany({
@@ -418,6 +429,7 @@ export async function auditExistingBlogImageUsage(): Promise<{
         coverImage: true,
         content: true,
         galleryImages: true,
+        relatedAlbumIds: true,
         images: {
           select: { url: true },
         },
@@ -429,6 +441,8 @@ export async function auditExistingBlogImageUsage(): Promise<{
   const coverUsageMap = new Map<string, number>();
   const totalUsageMap = new Map<string, number>();
   const recent15ImageSet = new Set<string>(hardExcluded.hardExcludedUrls);
+  const recentFolderSlugs = new Set<string>();
+  const recentAlbumIds = new Set<string>();
 
   const inc = (map: Map<string, number>, url: string) => {
     if (!url) return;
@@ -437,12 +451,23 @@ export async function auditExistingBlogImageUsage(): Promise<{
 
   allPosts.forEach((post, index) => {
     const isRecent15 = index < 15;
+    const isRecent5 = index < 5;
     const postUrls = new Set<string>();
 
     const cover = normalizeMediaUrl(post.coverImage);
     if (cover) {
       inc(coverUsageMap, cover);
       postUrls.add(cover);
+      if (isRecent5) {
+        const folderSlug = extractFolderSlugFromUrl(cover);
+        if (folderSlug) recentFolderSlugs.add(folderSlug);
+      }
+    }
+
+    if (isRecent5 && Array.isArray(post.relatedAlbumIds)) {
+      for (const aid of post.relatedAlbumIds) {
+        if (aid) recentAlbumIds.add(String(aid));
+      }
     }
 
     if (Array.isArray(post.images)) {
@@ -472,20 +497,27 @@ export async function auditExistingBlogImageUsage(): Promise<{
     }
   });
 
-  return { coverUsageMap, totalUsageMap, recent15ImageSet };
+  return {
+    coverUsageMap,
+    totalUsageMap,
+    recent15ImageSet,
+    recentFolderSlugs,
+    recentAlbumIds,
+  };
 }
 
 /**
- * Selects 1 unique Cover Image + N unique Inline Content Images following
- * the blog-unique-media-selector skill rules:
- *  - Priority 1: usageCount === 0 (topic-matched + landscape preferred for cover)
- *  - Priority 2: least-used overall, strictly excluding the 15 most recent BlogPosts
+ * Selects 1 unique Cover Image + N unique Inline Content Images (default 6 -> 7 photos total)
+ * following the blog-unique-media-selector + anti-repetition rules:
+ *  - Rotates away from folders/albums used in the latest 5 BlogPosts (zero consecutive same-couple covers!)
+ *  - Maps selected MediaFolder photos back to real published Album metadata (relatedAlbumIds & featuredAlbum)
+ *  - Supplements cleanly from topic-matched published Albums if primary album has fewer than N+1 unused shots
  *  - Cover and inline images never duplicate each other.
  */
 export async function selectUniqueBlogMedia(
   options: SelectUniqueBlogMediaOptions = {}
 ): Promise<SelectedUniqueBlogMedia> {
-  const inlineCount = Math.max(1, Math.min(4, options.inlineCount ?? 3));
+  const inlineCount = Math.max(3, Math.min(8, options.inlineCount ?? 6));
   const primaryKeyword = options.keywords?.[0] || 'chụp ảnh cưới cao cấp';
   const queryText = [
     options.title || '',
@@ -493,50 +525,162 @@ export async function selectUniqueBlogMedia(
     ...(options.keywords || []),
   ].join(' ');
 
-  // Priority 0: Unified Same-Album Lock via `curateSingleAlbumMedia` (14-day cooldown + anti-burst)
-  const usage = await auditExistingBlogImageUsage();
-  const singleAlbum = await curateSingleAlbumMedia({
+  const [usage, publishedAlbums] = await Promise.all([
+    auditExistingBlogImageUsage(),
+    prisma.album.findMany({
+      where: { published: true },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        coupleNames: true,
+        concept: true,
+        location: true,
+        coverImage: true,
+        media: { select: { url: true }, take: 200 },
+      },
+    }),
+  ]);
+
+  // Build lookup map from normalized image URL & folder slug -> real published Album
+  const urlToAlbum = new Map<string, (typeof publishedAlbums)[number]>();
+  const folderSlugToAlbum = new Map<string, (typeof publishedAlbums)[number]>();
+  for (const album of publishedAlbums) {
+    const coverNorm = normalizeMediaUrl(album.coverImage);
+    if (coverNorm) {
+      urlToAlbum.set(coverNorm, album);
+      const fsSlug = extractFolderSlugFromUrl(coverNorm);
+      if (fsSlug && !folderSlugToAlbum.has(fsSlug)) folderSlugToAlbum.set(fsSlug, album);
+    }
+    for (const m of album.media || []) {
+      const mNorm = normalizeMediaUrl(m.url);
+      if (mNorm) {
+        urlToAlbum.set(mNorm, album);
+        const fsSlug = extractFolderSlugFromUrl(mNorm);
+        if (fsSlug && !folderSlugToAlbum.has(fsSlug)) folderSlugToAlbum.set(fsSlug, album);
+      }
+    }
+  }
+
+  const resolveAlbumForPhoto = (url: string, fallbackName: string) => {
+    const norm = normalizeMediaUrl(url);
+    const byUrl = urlToAlbum.get(norm);
+    if (byUrl) return byUrl;
+    const fSlug = extractFolderSlugFromUrl(norm);
+    if (fSlug && folderSlugToAlbum.has(fSlug)) return folderSlugToAlbum.get(fSlug)!;
+    const normName = normalizeVietnameseText(fallbackName);
+    if (normName.length >= 3) {
+      const byName = publishedAlbums.find(
+        (a) =>
+          normalizeVietnameseText(a.coupleNames).includes(normName) ||
+          normalizeVietnameseText(a.title).includes(normName)
+      );
+      if (byName) return byName;
+    }
+    return null;
+  };
+
+  // Priority 0: Fresh Single-Album Lock rotating strictly AWAY from the latest 5 posts' folders
+  const excludeAlbumKeys = Array.from(usage.recentFolderSlugs);
+  let singleAlbum = await curateSingleAlbumMedia({
     queryText,
-    minPhotos: inlineCount + 1,
+    minPhotos: Math.min(4, inlineCount + 1),
     maxPhotos: inlineCount + 1,
     requireAdWorthy: false,
     enforceFourRoles: false,
     excludeUrls: Array.from(usage.recent15ImageSet),
+    excludeAlbumKeys,
   });
 
-  if (singleAlbum.ok && singleAlbum.photos.length >= inlineCount + 1) {
-    // Pick best landscape photo from this single album as cover, rest as inline
+  // If excluding all 5 recent folders leaves no bucket with >= 4 shots, relax to excluding only latest 2 folders
+  if (!singleAlbum.ok && excludeAlbumKeys.length > 2) {
+    singleAlbum = await curateSingleAlbumMedia({
+      queryText,
+      minPhotos: Math.min(4, inlineCount + 1),
+      maxPhotos: inlineCount + 1,
+      requireAdWorthy: false,
+      enforceFourRoles: false,
+      excludeUrls: Array.from(usage.recent15ImageSet),
+      excludeAlbumKeys: excludeAlbumKeys.slice(0, 2),
+    });
+  }
+
+  if (singleAlbum.ok && singleAlbum.photos.length >= 4) {
+    // Pick best landscape photo from this album as cover, rest as inline
     const sortedForCover = [...singleAlbum.photos].sort((a, b) => {
       const ratioA = a.width && a.height ? a.width / a.height : 1;
       const ratioB = b.width && b.height ? b.width / b.height : 1;
-      const scoreA = (ratioA >= 1.2 && ratioA <= 1.95 ? 30 : 0) + a.aestheticScore;
-      const scoreB = (ratioB >= 1.2 && ratioB <= 1.95 ? 30 : 0) + b.aestheticScore;
+      const scoreA = (ratioA >= 1.2 && ratioA <= 1.95 ? 35 : ratioA >= 1.0 ? 15 : -10) + a.aestheticScore;
+      const scoreB = (ratioB >= 1.2 && ratioB <= 1.95 ? 35 : ratioB >= 1.0 ? 15 : -10) + b.aestheticScore;
       return scoreB - scoreA;
     });
-    const toCandidate = (p: (typeof singleAlbum.photos)[number]): StudioImageCandidate => ({
-      url: normalizeMediaUrl(p.url),
-      alt: `${p.chunkTitle} - ${p.albumName}`,
-      caption: sanitizeEditorialCaption(p.exactDescription, p.albumName),
-      visualSummary: p.exactDescription,
-      recommendedTopic: p.contextCategory || p.chunkTitle,
-      albumId: null,
-      albumTitle: p.albumName,
-      albumSlug: '',
-      coupleNames: p.albumName,
-      concept: p.chunkTitle,
-      location: 'TP. Hồ Chí Minh',
-      width: p.width,
-      height: p.height,
-      source: 'media',
-    });
+
+    const toCandidate = (p: (typeof singleAlbum.photos)[number]): StudioImageCandidate => {
+      const normUrl = normalizeMediaUrl(p.url);
+      const matchedAlbum = resolveAlbumForPhoto(normUrl, p.albumName);
+      const displayAlbumTitle = matchedAlbum?.title || p.albumName;
+      return {
+        url: normUrl,
+        alt: `${p.chunkTitle} - ${displayAlbumTitle}`,
+        caption: sanitizeEditorialCaption(p.exactDescription, displayAlbumTitle),
+        visualSummary: p.exactDescription,
+        recommendedTopic: p.contextCategory || p.chunkTitle,
+        albumId: matchedAlbum?.id || null,
+        albumTitle: displayAlbumTitle,
+        albumSlug: matchedAlbum?.slug || '',
+        coupleNames: matchedAlbum?.coupleNames || p.albumName,
+        concept: matchedAlbum?.concept || p.chunkTitle,
+        location: matchedAlbum?.location || 'TP. Hồ Chí Minh',
+        width: p.width,
+        height: p.height,
+        source: matchedAlbum ? 'album' : 'media',
+      };
+    };
 
     const coverPhoto = toCandidate(sortedForCover[0]);
     const inlinePhotos = sortedForCover.slice(1, inlineCount + 1).map(toCandidate);
+    const chosenSet = new Set<string>([coverPhoto.url, ...inlinePhotos.map((p) => p.url)]);
+
+    // Top up to full `inlineCount` (6 photos) from a second topic-matched album if primary had fewer unused shots
+    if (inlinePhotos.length < inlineCount) {
+      const fullPool = await buildRealStudioImagePool(primaryKeyword);
+      const supplemental = fullPool
+        .filter((c) => !chosenSet.has(c.url) && !usage.recent15ImageSet.has(c.url))
+        .map((c) => ({
+          candidate: c,
+          score:
+            computeTopicScore(c, queryText) +
+            Math.round(computeCoverAspectScore(c) * 0.4) -
+            (usage.totalUsageMap.get(c.url) || 0) * 25 -
+            (usage.recentFolderSlugs.has(extractFolderSlugFromUrl(c.url)) ? 45 : 0),
+        }))
+        .sort((a, b) => b.score - a.score);
+
+      for (const item of supplemental) {
+        if (inlinePhotos.length >= inlineCount) break;
+        if (chosenSet.has(item.candidate.url)) continue;
+        chosenSet.add(item.candidate.url);
+        inlinePhotos.push(item.candidate);
+      }
+    }
+
+    const relatedAlbumIds = Array.from(
+      new Set(
+        [coverPhoto, ...inlinePhotos]
+          .map((p) => p.albumId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    const featuredSource = [coverPhoto, ...inlinePhotos].find((p) => p.albumSlug);
+    const featuredAlbum = featuredSource
+      ? { title: featuredSource.albumTitle, slug: featuredSource.albumSlug }
+      : null;
+
     return {
       coverPhoto,
       inlinePhotos,
-      relatedAlbumIds: [],
-      featuredAlbum: null,
+      relatedAlbumIds,
+      featuredAlbum,
       stats: {
         totalPoolSize: singleAlbum.totalChunkedPool,
         unusedPoolSize: singleAlbum.allAlbumCandidates.length,
@@ -592,13 +736,22 @@ export async function selectUniqueBlogMedia(
     coverPool = roundRobinBase.filter((c) => (totalUsageMap.get(c.url) || 0) <= minUsage + 1);
   }
 
-  const scoredCovers = coverPool.map((candidate) => ({
-    candidate,
-    score:
-      computeTopicScore(candidate, queryText) +
-      computeCoverAspectScore(candidate) -
-      (totalUsageMap.get(candidate.url) || 0) * 20,
-  }));
+  const scoredCovers = coverPool.map((candidate) => {
+    const fSlug = extractFolderSlugFromUrl(candidate.url);
+    const recentFolderPenalty =
+      (fSlug && usage.recentFolderSlugs.has(fSlug)) ||
+      (candidate.albumId && usage.recentAlbumIds.has(candidate.albumId))
+        ? 60
+        : 0;
+    return {
+      candidate,
+      score:
+        computeTopicScore(candidate, queryText) +
+        computeCoverAspectScore(candidate) -
+        (totalUsageMap.get(candidate.url) || 0) * 20 -
+        recentFolderPenalty,
+    };
+  });
 
   const pickedCover = pickWeightedFromTop(scoredCovers, 8)?.candidate || coverPool[0];
 
@@ -607,7 +760,7 @@ export async function selectUniqueBlogMedia(
   coverUsageMap.set(pickedCover.url, (coverUsageMap.get(pickedCover.url) || 0) + 1);
   totalUsageMap.set(pickedCover.url, (totalUsageMap.get(pickedCover.url) || 0) + 1);
 
-  // Pick N unique inline images (preferring completely unused & topic-matched)
+  // Pick N unique inline images (preferring same album for cohesion, then topic-matched diverse shots)
   const inlinePhotos: StudioImageCandidate[] = [];
   for (let i = 0; i < inlineCount; i++) {
     const remaining = pool.filter((c) => !chosenUrls.has(c.url));
@@ -624,14 +777,18 @@ export async function selectUniqueBlogMedia(
       inlinePool = base.filter((c) => (totalUsageMap.get(c.url) || 0) <= minUse + 1);
     }
 
-    const scoredInline = inlinePool.map((candidate) => ({
-      candidate,
-      score:
-        computeTopicScore(candidate, queryText) +
-        Math.round(computeCoverAspectScore(candidate) * 0.45) +
-        (candidate.albumId && candidate.albumId === pickedCover.albumId ? 8 : 0) -
-        (totalUsageMap.get(candidate.url) || 0) * 20,
-    }));
+    const scoredInline = inlinePool.map((candidate) => {
+      const sameAlbumBonus =
+        candidate.albumId && candidate.albumId === pickedCover.albumId ? 22 : 0;
+      return {
+        candidate,
+        score:
+          computeTopicScore(candidate, queryText) +
+          Math.round(computeCoverAspectScore(candidate) * 0.45) +
+          sameAlbumBonus -
+          (totalUsageMap.get(candidate.url) || 0) * 20,
+      };
+    });
 
     const picked = pickWeightedFromTop(scoredInline, 8)?.candidate || inlinePool[0];
     if (!picked) break;
@@ -790,109 +947,141 @@ export async function ensureBlogCoversDeduplicatedOnce(): Promise<void> {
 }
 
 /**
- * Analyzes each selected inline photo with Gemini Multimodal Vision so the article writer
- * knows the EXACT real subjects, attire, lighting, framing, and emotion in every frame,
- * and generates a bespoke 15–28 word magazine caption for each photo.
+ * Analyzes selected inline photos with Gemini Multimodal Vision THROUGH THE UNIFIED MULTI-KEY POOL
+ * (`callGeminiPartsWithFallback`) in compact batches of 3 photos per call.
+ *
+ * This replaces the legacy single-key raw fetch (which broke when 10 newline-separated keys were stored)
+ * and ensures every single photo gets a distinct, pixel-accurate photographer caption & lighting note
+ * that never duplicates sibling photos in the same article.
  */
 export async function analyzeInlinePhotosWithGeminiVision(
   photos: StudioImageCandidate[],
-  options: { apiKey?: string | null; preferredModel?: string | null } = {}
+  options: {
+    apiKey?: string | null;
+    preferredModel?: string | null;
+    articleContext?: string;
+    executionMode?: 'interactive' | 'background';
+  } = {}
 ): Promise<StudioImageCandidate[]> {
   if (!photos || photos.length === 0) return [];
-  const apiKey = options.apiKey?.trim() || process.env.GEMINI_API_KEY || '';
-  if (!apiKey) {
-    return photos.map((p) => ({
-      ...p,
-      caption: sanitizeEditorialCaption(p.caption, p.albumTitle),
-    }));
-  }
 
-  const preferredModel = (options.preferredModel || 'gemini-3.1-flash-lite')
-    .replace(/^models\//, '')
-    .trim();
-  const candidateModels = [
-    preferredModel,
-    'gemini-3.1-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3.8-flash',
-  ].filter(
-    (m, idx, arr) =>
-      m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx
-  );
+  const resultMap = new Map<string, StudioImageCandidate>();
+  const batchSize = 3;
+  const executionMode = options.executionMode || 'background';
 
-  const analyzed = await Promise.all(
-    photos.map(async (photo): Promise<StudioImageCandidate> => {
+  for (let start = 0; start < photos.length; start += batchSize) {
+    const batch = photos.slice(start, start + batchSize);
+    const loadedItems: Array<{ photo: StudioImageCandidate; parts: any[] }> = [];
+
+    for (const photo of batch) {
       try {
         const visionParts = await loadClusterVisionParts([photo.url], 1);
-        if (visionParts.length === 0) {
-          return {
+        if (visionParts.length > 0) {
+          loadedItems.push({ photo, parts: visionParts });
+        } else {
+          resultMap.set(photo.url, {
             ...photo,
             caption: sanitizeEditorialCaption(photo.caption, photo.albumTitle),
-          };
+          });
         }
-
-        const prompt = `Bạn là Nhiếp ảnh gia trưởng của PlusMoments Wedding Studio. Hãy quan sát thật kỹ bức ảnh cưới đính kèm (thuộc bộ sưu tập "${photo.albumTitle}" — cặp đôi: ${photo.coupleNames}, bối cảnh: ${photo.location}) và trả về JSON thuần:
-{
-  "visualSummary": "Mô tả chính xác 1–2 câu những gì ĐANG THỰC SỰ CÓ TRONG ẢNH: ai xuất hiện (chỉ cô dâu / chỉ chú rể / cặp đôi / gia đình hai họ / hội bạn), trang phục gì (áo dài / váy cưới / suit / khăn voan), góc chụp (cận / trung / toàn), ánh sáng và cảm xúc thật.",
-  "recommendedTopic": "Gợi ý chủ đề mục H2 / đoạn văn phù hợp nhất để chèn ảnh này (VD: nghệ thuật ánh sáng tôn làn da cô dâu, khoảnh khắc nắm tay tự nhiên trong lễ cưới, nghi thức lễ gia tiên...).",
-  "editorialCaption": "Đúng 1 câu chú thích ảnh tạp chí tinh tế (15–28 từ) miêu tả đúng khoảnh khắc + chất liệu ánh sáng trong ảnh, kết thúc bằng (${photo.albumTitle}). CẤM tuyệt đối tiền tố máy móc như 'Chú thích ánh sáng & cảm xúc —', 'Hình ảnh minh họa cho...', 'Ảnh trích từ...'.",
-  "seoAlt": "Thẻ alt tiếng Việt mô tả chính xác ảnh (8–15 từ)."
-}
-Chỉ trả về JSON hợp lệ.`;
-
-        for (const modelName of candidateModels) {
-          try {
-            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-              modelName
-            )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-            const res = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [...visionParts, { text: prompt }] }],
-                generationConfig: {
-                  temperature: 0.45,
-                  maxOutputTokens: 512,
-                  responseMimeType: 'application/json',
-                },
-              }),
-              signal: AbortSignal.timeout(25000),
-            });
-
-            const raw = await res.json().catch(() => null);
-            const textOut = raw?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-            if (res.ok && textOut) {
-              const cleanedJson = textOut
-                .replace(/^```(?:json)?\s*/i, '')
-                .replace(/\s*```$/i, '')
-                .trim();
-              const parsed = JSON.parse(cleanedJson);
-              if (parsed && typeof parsed.editorialCaption === 'string') {
-                return {
-                  ...photo,
-                  visualSummary: String(parsed.visualSummary || '').trim() || undefined,
-                  recommendedTopic: String(parsed.recommendedTopic || '').trim() || undefined,
-                  caption: sanitizeEditorialCaption(parsed.editorialCaption, photo.albumTitle),
-                  alt: String(parsed.seoAlt || photo.alt).trim(),
-                };
-              }
-            }
-          } catch {
-            // Try next model
-          }
-        }
-      } catch (err) {
-        console.warn('[BLOG_VISION_ANALYZE_WARN]:', photo.url, err);
+      } catch {
+        resultMap.set(photo.url, {
+          ...photo,
+          caption: sanitizeEditorialCaption(photo.caption, photo.albumTitle),
+        });
       }
+    }
 
-      return {
-        ...photo,
-        caption: sanitizeEditorialCaption(photo.caption, photo.albumTitle),
-      };
-    })
+    if (loadedItems.length === 0) continue;
+
+    const multimodalParts: any[] = [];
+    loadedItems.forEach((item, idx) => {
+      multimodalParts.push({
+        text: `[ẢNH #${idx + 1} — Album: "${item.photo.albumTitle}" | Cặp đôi: ${item.photo.coupleNames} | Bối cảnh: ${item.photo.location}]`,
+      });
+      multimodalParts.push(...item.parts);
+    });
+
+    const batchPrompt = `Bạn là Nhiếp ảnh gia trưởng kiêm Biên tập viên hình ảnh của tạp chí cưới PlusMoments.
+Hãy quan sát thật kỹ từng bức ảnh cưới đính kèm ở trên (theo đúng thứ tự ẢNH #1 đến ẢNH #${loadedItems.length})${
+      options.articleContext ? ` phục vụ bài viết chủ đề: "${options.articleContext}"` : ''
+    }.
+
+YÊU CẦU BẮT BUỘC:
+- Mô tả CHÍNH XÁC 100% những gì thực sự nhìn thấy trong từng khung hình (ai xuất hiện, trang phục, ánh sáng, bố cục, cảm xúc thật).
+- Chú thích tạp chí (\`editorialCaption\`) cho từng ảnh phải KHÁC BIỆT HOÀN TOÀN về cấu trúc câu (không lặp mở đầu giống nhau giữa các ảnh), đúng 1 câu súc tích **15–28 từ**, giọng nhiếp ảnh gia tinh tế, miêu tả khoảnh khắc + chất liệu ánh sáng, kết thúc bằng \`(Tên Album)\`.
+- CẤM tuyệt đối tiền tố máy móc: "Chú thích ánh sáng & cảm xúc —", "Hình ảnh minh họa cho...", "Ảnh trích từ...", "Chú thích ảnh:".
+
+Trả về JSON thuần theo đúng cấu trúc:
+{
+  "photos": [
+    {
+      "index": 1,
+      "visualSummary": "Mô tả chính xác 1–2 câu nhân vật, trang phục, hành động và không gian thực tế trong ảnh.",
+      "lightingNote": "Nhận xét kỹ thuật ánh sáng & góc máy ngắn gọn (VD: nắng xiên giờ vàng, đèn ấm sảnh tiệc, ánh sáng cửa sổ khuếch tán).",
+      "recommendedTopic": "Chủ đề mục H2 / đoạn văn phù hợp nhất để đặt ảnh này.",
+      "editorialCaption": "1 câu chú thích tạp chí 15–28 từ kết thúc bằng (Tên Album).",
+      "seoAlt": "Thẻ alt tiếng Việt giàu ngữ cảnh Google Image SEO (10–18 từ)."
+    }
+  ]
+}`;
+
+    multimodalParts.push({ text: batchPrompt });
+
+    try {
+      const aiRes = await callGeminiPartsWithFallback({
+        parts: multimodalParts,
+        temperature: 0.45,
+        maxOutputTokens: 2048,
+        responseMimeType: 'application/json',
+        timeoutMs: 45000,
+        priority: executionMode === 'interactive' ? 'high' : 'normal',
+        executionMode,
+      });
+
+      const parsed = extractGeminiJson(aiRes.text);
+      const parsedPhotos: any[] = Array.isArray(parsed?.photos)
+        ? parsed.photos
+        : Array.isArray(parsed)
+          ? parsed
+          : [];
+
+      loadedItems.forEach((item, idx) => {
+        const matched =
+          parsedPhotos.find((p) => Number(p?.index) === idx + 1) || parsedPhotos[idx];
+        if (matched && typeof matched.editorialCaption === 'string') {
+          resultMap.set(item.photo.url, {
+            ...item.photo,
+            visualSummary: String(matched.visualSummary || item.photo.visualSummary || '').trim() || undefined,
+            lightingNote: String(matched.lightingNote || '').trim() || undefined,
+            recommendedTopic:
+              String(matched.recommendedTopic || item.photo.recommendedTopic || '').trim() || undefined,
+            caption: sanitizeEditorialCaption(matched.editorialCaption, item.photo.albumTitle),
+            alt: String(matched.seoAlt || item.photo.alt).trim(),
+          });
+        } else {
+          resultMap.set(item.photo.url, {
+            ...item.photo,
+            caption: sanitizeEditorialCaption(item.photo.caption, item.photo.albumTitle),
+          });
+        }
+      });
+    } catch (err) {
+      console.warn('[BLOG_VISION_BATCH_WARN]:', err instanceof Error ? err.message : err);
+      for (const item of loadedItems) {
+        resultMap.set(item.photo.url, {
+          ...item.photo,
+          caption: sanitizeEditorialCaption(item.photo.caption, item.photo.albumTitle),
+        });
+      }
+    }
+  }
+
+  return photos.map(
+    (p) =>
+      resultMap.get(p.url) || {
+        ...p,
+        caption: sanitizeEditorialCaption(p.caption, p.albumTitle),
+      }
   );
-
-  return analyzed;
 }

@@ -49,10 +49,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = post.metaDescription || post.summary;
 
   const coverImageUrl = toAbsoluteUrl(post.coverImage, baseUrl);
+  const postKeywords: string[] = Array.isArray((post as any).keywords)
+    ? (post as any).keywords.filter(Boolean)
+    : [];
+  const ogImages = [
+    { url: coverImageUrl, width: 1200, height: 630, alt: post.title },
+    ...(post.images || [])
+      .map((img) => ({
+        url: toAbsoluteUrl(img.url, baseUrl),
+        alt: img.alt || post.title,
+      }))
+      .filter((img) => img.url && img.url !== coverImageUrl)
+      .slice(0, 3),
+  ];
 
   return {
     title,
     description,
+    ...(postKeywords.length > 0 ? { keywords: postKeywords } : {}),
     alternates: {
       canonical: postUrl,
     },
@@ -71,9 +85,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title,
       description,
       url: postUrl,
-      images: [{ url: coverImageUrl, width: 1200, height: 630 }],
+      images: ogImages,
       type: 'article',
       publishedTime: new Date(post.publishedAt).toISOString(),
+      modifiedTime: new Date(post.updatedAt).toISOString(),
+      section: post.category,
+      ...(postKeywords.length > 0 ? { tags: postKeywords } : {}),
       authors: [post.author],
     },
     twitter: {
@@ -375,22 +392,30 @@ function renderContentWithImages(
   // Match [image:N] OR ![alt](url) optionally followed on the next line by an italic *caption*
   const pattern = /(?:\[image:(\d+)\])|(?:!\[(.*?)\]\((.*?)\)(?:\s*\n\s*\*([^*\n]+)\*)?)/g;
 
-  const parts: React.ReactNode[] = [];
+  type InlineToken =
+    | { type: 'text'; key: string; html: string }
+    | {
+        type: 'image';
+        key: string;
+        url: string;
+        alt: string;
+        caption: string;
+        orientation: 'landscape' | 'portrait';
+        sourceAlbum?: { title: string; slug: string };
+      };
+
+  const tokens: InlineToken[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
   while ((match = pattern.exec(content)) !== null) {
     const textBefore = content.substring(lastIndex, match.index);
     if (textBefore.trim()) {
-      parts.push(
-        <div
-          key={`text-${lastIndex}`}
-          className="prose prose-stone max-w-none text-charcoal-800 leading-relaxed font-light"
-          dangerouslySetInnerHTML={{
-            __html: DOMPurify.sanitize(formatHtmlOrMarkdown(textBefore, headingCounter)),
-          }}
-        />
-      );
+      tokens.push({
+        type: 'text',
+        key: `text-${lastIndex}`,
+        html: DOMPurify.sanitize(formatHtmlOrMarkdown(textBefore, headingCounter)),
+      });
     }
 
     if (match[1] !== undefined) {
@@ -400,35 +425,16 @@ function renderContentWithImages(
 
       if (targetImg) {
         usedIndices.add(imgIdx);
-        const isPortrait = targetImg.orientation === 'portrait';
-        const cleanCaption = sanitizeEditorialCaption(targetImg.caption);
-        parts.push(
-          <figure
-            key={`sc-img-${match.index}`}
-            className="not-prose my-9 flex flex-col items-center w-full break-inside-avoid"
-          >
-            <div className={`w-full overflow-hidden rounded-xl border border-[#A68256]/22 bg-[#F3EDE4]/60 ${isPortrait ? 'max-w-lg max-h-[560px]' : 'max-w-3xl max-h-[560px]'}`}>
-              <ProgressiveImage
-                src={targetImg.url}
-                alt={targetImg.alt || postTitle}
-                orientation={targetImg.orientation}
-                objectPosition="object-[50%_18%]"
-                aspectRatio={isPortrait ? '3/4' : '3/2'}
-                aspectClassName={isPortrait ? 'aspect-[3/4] max-h-[560px]' : 'aspect-[3/2] max-h-[560px]'}
-                priority={false}
-                watermark
-                watermarkText="PlusMoments Photography"
-                className="w-full h-full max-h-[560px] rounded-xl"
-                imageClassName="w-full h-full max-h-[560px] mx-auto object-cover object-[50%_18%] rounded-xl block"
-              />
-            </div>
-            {cleanCaption && (
-              <figcaption className="mt-3 text-center text-sm text-[#78716C] italic font-serif max-w-2xl px-4 leading-relaxed">
-                {cleanCaption}
-              </figcaption>
-            )}
-          </figure>
-        );
+        const sourceAlbum = photoAlbumCreditMap?.get(targetImg.url);
+        tokens.push({
+          type: 'image',
+          key: `sc-img-${match.index}`,
+          url: targetImg.url,
+          alt: targetImg.alt || postTitle,
+          caption: sanitizeEditorialCaption(targetImg.caption, sourceAlbum?.title),
+          orientation: targetImg.orientation || 'landscape',
+          sourceAlbum,
+        });
       }
     } else if (match[2] !== undefined && match[3] !== undefined) {
       const mdAlt = match[2];
@@ -437,50 +443,21 @@ function renderContentWithImages(
       const matchedIdx = images.findIndex((im) => im.url === mdUrl);
       if (matchedIdx >= 0) usedIndices.add(matchedIdx);
       const matchedImg = matchedIdx >= 0 ? images[matchedIdx] : null;
-      const isPortrait = matchedImg?.orientation === 'portrait';
       const sourceAlbum = photoAlbumCreditMap?.get(mdUrl);
       const displayCaption = sanitizeEditorialCaption(
         italicCaption || matchedImg?.caption || mdAlt,
         sourceAlbum?.title
       );
 
-      parts.push(
-        <figure
-          key={`md-img-${match.index}`}
-          className="not-prose my-9 flex flex-col items-center w-full break-inside-avoid"
-        >
-          <div className={`w-full overflow-hidden rounded-xl border border-[#A68256]/22 bg-[#F3EDE4]/60 ${isPortrait ? 'max-w-lg max-h-[560px]' : 'max-w-3xl max-h-[560px]'}`}>
-            <ProgressiveImage
-              src={mdUrl}
-              alt={mdAlt || matchedImg?.alt || postTitle}
-              orientation={matchedImg?.orientation || 'landscape'}
-              objectPosition="object-[50%_18%]"
-              aspectRatio={isPortrait ? '3/4' : '3/2'}
-              aspectClassName={isPortrait ? 'aspect-[3/4] max-h-[560px]' : 'aspect-[3/2] max-h-[560px]'}
-              priority={false}
-              watermark
-              watermarkText="PlusMoments Photography"
-              className="w-full h-full max-h-[560px] rounded-xl"
-              imageClassName="w-full h-full max-h-[560px] mx-auto object-cover object-[50%_18%] rounded-xl block"
-            />
-          </div>
-          {displayCaption && (
-            <figcaption className="mt-3 text-center text-sm text-[#78716C] italic font-serif max-w-2xl px-4 leading-relaxed">
-              {displayCaption}
-            </figcaption>
-          )}
-          {sourceAlbum && (
-            <Link
-              href={`/bo-suu-tap/${sourceAlbum.slug}`}
-              className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-luxury-700 hover:text-luxury-900 bg-champagne/50 hover:bg-champagne px-2.5 py-0.5 rounded-full border border-champagne-dark/30 transition-colors"
-            >
-              <Images className="w-3 h-3" />
-              <span>Xem bộ sưu tập: {sourceAlbum.title}</span>
-              <ArrowRight className="w-2.5 h-2.5" />
-            </Link>
-          )}
-        </figure>
-      );
+      tokens.push({
+        type: 'image',
+        key: `md-img-${match.index}`,
+        url: mdUrl,
+        alt: mdAlt || matchedImg?.alt || postTitle,
+        caption: displayCaption,
+        orientation: matchedImg?.orientation || 'landscape',
+        sourceAlbum,
+      });
     }
 
     lastIndex = pattern.lastIndex;
@@ -488,14 +465,126 @@ function renderContentWithImages(
 
   const remainingText = content.substring(lastIndex);
   if (remainingText.trim()) {
+    tokens.push({
+      type: 'text',
+      key: `text-${lastIndex}`,
+      html: DOMPurify.sanitize(formatHtmlOrMarkdown(remainingText, headingCounter)),
+    });
+  }
+
+  // Group immediately consecutive images into a 2-column Haute Couture Editorial Diptych
+  const parts: React.ReactNode[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type === 'text') {
+      parts.push(
+        <div
+          key={token.key}
+          className="prose prose-stone max-w-none text-charcoal-800 leading-relaxed font-light"
+          dangerouslySetInnerHTML={{ __html: token.html }}
+        />
+      );
+      continue;
+    }
+
+    const nextToken = tokens[i + 1];
+    if (nextToken && nextToken.type === 'image') {
+      const pair = [token, nextToken];
+      const bothLandscape = pair[0].orientation === 'landscape' && pair[1].orientation === 'landscape';
+      const diptychAspect = bothLandscape ? 'aspect-[4/3]' : 'aspect-[4/5] sm:aspect-[3/4]';
+      const diptychRatio = bothLandscape ? '4/3' : '3/4';
+
+      parts.push(
+        <div
+          key={`diptych-${pair[0].key}-${pair[1].key}`}
+          className="not-prose my-10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 items-start"
+        >
+          {pair.map((img) => (
+            <figure
+              key={img.key}
+              className="flex flex-col items-center w-full break-inside-avoid"
+            >
+              <div
+                className={`w-full overflow-hidden rounded-xl border border-[#A68256]/22 bg-[#F3EDE4]/60 ${diptychAspect} max-h-[500px]`}
+              >
+                <ProgressiveImage
+                  src={img.url}
+                  alt={img.alt}
+                  orientation={img.orientation}
+                  objectPosition="object-[50%_18%]"
+                  aspectRatio={diptychRatio}
+                  aspectClassName={`${diptychAspect} max-h-[500px]`}
+                  priority={false}
+                  watermark
+                  watermarkText="PlusMoments Photography"
+                  className="w-full h-full max-h-[500px] rounded-xl"
+                  imageClassName="w-full h-full max-h-[500px] mx-auto object-cover object-[50%_18%] rounded-xl block"
+                />
+              </div>
+              {img.caption && (
+                <figcaption className="mt-2.5 text-center text-xs sm:text-[13px] text-[#78716C] italic font-serif px-2 leading-relaxed">
+                  {img.caption}
+                </figcaption>
+              )}
+              {img.sourceAlbum && (
+                <Link
+                  href={`/bo-suu-tap/${img.sourceAlbum.slug}`}
+                  className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-luxury-700 hover:text-luxury-900 bg-champagne/50 hover:bg-champagne px-2.5 py-0.5 rounded-full border border-champagne-dark/30 transition-colors"
+                >
+                  <Images className="w-2.5 h-2.5" />
+                  <span>{img.sourceAlbum.title}</span>
+                  <ArrowRight className="w-2.5 h-2.5" />
+                </Link>
+              )}
+            </figure>
+          ))}
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    const isPortrait = token.orientation === 'portrait';
     parts.push(
-      <div
-        key={`text-${lastIndex}`}
-        className="prose prose-stone max-w-none text-charcoal-800 leading-relaxed font-light"
-        dangerouslySetInnerHTML={{
-          __html: DOMPurify.sanitize(formatHtmlOrMarkdown(remainingText, headingCounter)),
-        }}
-      />
+      <figure
+        key={token.key}
+        className="not-prose my-9 flex flex-col items-center w-full break-inside-avoid"
+      >
+        <div
+          className={`w-full overflow-hidden rounded-xl border border-[#A68256]/22 bg-[#F3EDE4]/60 ${
+            isPortrait ? 'max-w-lg max-h-[540px]' : 'max-w-3xl max-h-[540px]'
+          }`}
+        >
+          <ProgressiveImage
+            src={token.url}
+            alt={token.alt}
+            orientation={token.orientation}
+            objectPosition="object-[50%_18%]"
+            aspectRatio={isPortrait ? '3/4' : '3/2'}
+            aspectClassName={isPortrait ? 'aspect-[3/4] max-h-[540px]' : 'aspect-[3/2] max-h-[540px]'}
+            priority={false}
+            watermark
+            watermarkText="PlusMoments Photography"
+            className="w-full h-full max-h-[540px] rounded-xl"
+            imageClassName="w-full h-full max-h-[540px] mx-auto object-cover object-[50%_18%] rounded-xl block"
+          />
+        </div>
+        {token.caption && (
+          <figcaption className="mt-3 text-center text-xs sm:text-sm text-[#78716C] italic font-serif max-w-2xl px-4 leading-relaxed">
+            {token.caption}
+          </figcaption>
+        )}
+        {token.sourceAlbum && (
+          <Link
+            href={`/bo-suu-tap/${token.sourceAlbum.slug}`}
+            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-luxury-700 hover:text-luxury-900 bg-champagne/50 hover:bg-champagne px-2.5 py-0.5 rounded-full border border-champagne-dark/30 transition-colors"
+          >
+            <Images className="w-3 h-3" />
+            <span>Xem bộ sưu tập: {token.sourceAlbum.title}</span>
+            <ArrowRight className="w-2.5 h-2.5" />
+          </Link>
+        )}
+      </figure>
     );
   }
 
@@ -764,15 +853,44 @@ export default async function BlogPostPage({ params }: Props) {
         }
       : null;
 
+  // Build multi-image ImageObject[] array (cover + all inline photos) for Google Image SEO & Rich Results
+  const schemaImages: Array<{ '@type': 'ImageObject'; url: string; caption?: string; name?: string }> = [];
+  const seenSchemaImgUrls = new Set<string>();
+  if (absoluteCoverImage) {
+    seenSchemaImgUrls.add(absoluteCoverImage);
+    schemaImages.push({
+      '@type': 'ImageObject',
+      url: absoluteCoverImage,
+      name: post.title,
+      caption: post.summary,
+    });
+  }
+  for (const img of resolvedImages) {
+    const absUrl = toAbsoluteUrl(img.url, baseUrl);
+    if (!absUrl || seenSchemaImgUrls.has(absUrl)) continue;
+    seenSchemaImgUrls.add(absUrl);
+    schemaImages.push({
+      '@type': 'ImageObject',
+      url: absUrl,
+      name: img.alt || post.title,
+      ...(img.caption ? { caption: sanitizeEditorialCaption(img.caption) } : {}),
+    });
+  }
+
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
     headline: post.title,
     description: post.metaDescription || post.summary,
-    image: absoluteCoverImage,
+    image: schemaImages.length > 0 ? schemaImages : absoluteCoverImage,
     datePublished: new Date(post.publishedAt).toISOString(),
     dateModified: new Date(post.updatedAt).toISOString(),
     articleSection: post.category,
+    about: {
+      '@type': 'Thing',
+      name: post.category,
+    },
+    isAccessibleForFree: true,
     wordCount,
     ...(postKeywords.length > 0 ? { keywords: postKeywords.join(', ') } : {}),
     inLanguage: 'vi-VN',

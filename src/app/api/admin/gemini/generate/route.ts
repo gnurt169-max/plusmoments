@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
+import {
+  callGeminiPartsWithFallback,
+  extractGeminiJson,
+  getApiKeyPoolSnapshot,
+} from '@/lib/gemini-config';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,13 +39,15 @@ function extractJsonFromText(text: string): any {
 
 export async function POST(request: Request) {
   try {
+    const originCheck = verifySameOrigin(request);
+    if (!originCheck.ok) return originCheck.response;
     const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
     const body = await request.json();
-    const { taskType, promptOverride, model: customModel, temperature: customTemp, tone: customTone } = body;
+    const { taskType, promptOverride, temperature: customTemp, tone: customTone } = body;
     const inputContext = { ...body, ...(body.inputContext || {}) };
 
     if (!taskType) {
@@ -49,13 +57,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Fetch system settings
-    const setting = await prisma.systemSetting.findUnique({
-      where: { id: 'default' },
-    });
+    // 1. Fetch system settings & validate Multi-Key Pool
+    const [setting, poolSnapshot] = await Promise.all([
+      prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+      getApiKeyPoolSnapshot(),
+    ]);
 
-    const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
-    if (!apiKey) {
+    if (poolSnapshot.length === 0) {
       return NextResponse.json(
         {
           success: false,
@@ -65,18 +73,6 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-    const preferredModel = (customModel || setting?.geminiModel || 'gemini-3.1-flash-lite').replace(/^models\//, '').trim();
-    const candidateModels = [
-      preferredModel,
-      'gemini-3.1-flash-lite',
-      'gemini-3.5-flash-lite',
-      'gemini-flash-lite-latest',
-      'gemini-3-flash-preview',
-      'gemini-3.8-flash',
-    ].filter((m, idx, arr) => m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx);
-
-    let cleanModel = candidateModels[0] || 'gemini-3.1-flash-lite';
 
     const temperature = customTemp !== undefined ? Number(customTemp) : (setting?.geminiTemperature ?? 0.7);
     const selectedTone = customTone || setting?.geminiTone || 'LUXURY_CINEMATIC';
@@ -130,24 +126,23 @@ export async function POST(request: Request) {
       case 'BLOG_POST': {
         const { title, category, keywords } = inputContext;
         expectJson = true;
-        userPrompt = `Hãy viết một bài viết cẩm nang cưới hoàn chỉnh, chuẩn SEO và giàu cảm xúc cho PlusMoments Studio.
+        userPrompt = `Hãy viết một bài viết Cẩm Nang Cưới chuyên sâu chuẩn chuyên gia E-E-A-T & SEO cho PlusMoments Studio.
 Thông tin đầu vào:
 - Tiêu đề bài viết: "${title || 'Bí quyết chụp ảnh cưới đẹp'}"
 - Chuyên mục: "${category || 'Cẩm nang cưới'}"
 ${keywords ? `- Từ khóa chính: ${keywords}` : ''}
 
 Yêu cầu nội dung:
-1. Độ dài khoảng 600 - 1000 từ, định dạng Markdown rõ ràng (sử dụng ##, ###, gạch đầu dòng).
-2. Mở đầu chạm đến tâm lý và cảm xúc của cặp đôi đang chuẩn bị đám cưới.
-3. Các phần thân bài chia mạch lạc, đưa ra lời khuyên thực tế, hữu ích, tinh tế từ góc nhìn nhiếp ảnh gia chuyên nghiệp của PlusMoments.
-4. Chèn tự nhiên các placeholder ảnh: [image:1], [image:2], [image:3] tại những điểm nhấn đắt giá để người biên tập chèn ảnh portfolio cưới.
-5. Kết bài ấm áp, truyền cảm hứng và khéo léo mời dâu rể liên hệ PlusMoments để được tư vấn concept riêng.
-6. Trả về định dạng JSON thuần túy theo cấu trúc sau (không kèm văn bản ngoài JSON):
+1. Độ dài **1.800 – 2.400 từ**, định dạng Markdown rõ ràng (5–6 thẻ ## H2, 8–10 thẻ ### H3, ít nhất 1 Bảng đối chiếu/lịch trình Markdown, 2 blockquote lời khuyên nhiếp ảnh gia, mục ## Câu Hỏi Thường Gặp gồm 4 câu hỏi ###).
+2. Mở đầu 130–160 từ bằng bối cảnh thực tế giàu cảm giác (CẤM mở đầu "Trong cuộc sống hiện đại", "Ngày nay", "Nhiều cặp đôi").
+3. Chèn tự nhiên các placeholder ảnh: [image:1], [image:2], [image:3], [image:4], [image:5], [image:6] tại những điểm nhấn đắt giá (có thể đặt [image:3] và [image:4] liên tiếp nhau để tạo cặp ảnh đôi Diptych).
+4. Lồng ghép tự nhiên các liên kết nội bộ tới /bo-suu-tap, /bang-gia, /lich-cuoi, /thiep-cuoi. TUYỆT ĐỐI KHÔNG nêu giá tiền số (VNĐ, triệu đồng, %).
+5. Trả về định dạng JSON thuần túy theo cấu trúc sau (không kèm văn bản ngoài JSON):
 {
-  "content": "...nội dung bài viết markdown...",
-  "summary": "...đoạn tóm tắt bài viết khoảng 150-200 ký tự...",
-  "metaTitle": "...tiêu đề SEO tối ưu dưới 65 ký tự...",
-  "metaDescription": "...mô tả SEO tối ưu dưới 160 ký tự..."
+  "content": "...nội dung bài viết markdown 1.800–2.400 từ...",
+  "summary": "...đoạn sapo tạp chí khoảng 150-200 ký tự...",
+  "metaTitle": "...tiêu đề SEO tối ưu 52–62 ký tự...",
+  "metaDescription": "...mô tả SEO tối ưu 142–158 ký tự..."
 }`;
         break;
       }
@@ -418,69 +413,31 @@ Chỉ trả về toàn bộ nội dung bài đăng Facebook hoàn chỉnh, sẵn
       userPrompt = `${userPrompt}\n\nLưu ý bổ sung từ biên tập viên: ${promptOverride}`;
     }
 
-    // 3. Call Google Gemini API
-    const googleEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    // 3. Call Google Gemini via unified 10-Key Multi-Key Pool
+    const aiRes = await callGeminiPartsWithFallback({
+      parts: [{ text: userPrompt }],
+      systemInstruction,
+      temperature,
+      maxOutputTokens: taskType === 'BLOG_POST' ? 10240 : 4096,
+      responseMimeType: expectJson ? 'application/json' : undefined,
+      timeoutMs: taskType === 'BLOG_POST' ? 95000 : 45000,
+      priority: 'high',
+      executionMode: 'interactive',
+    });
 
-    const payload = {
-      system_instruction: {
-        parts: [{ text: systemInstruction }],
-      },
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: userPrompt }],
-        },
-      ],
-      generationConfig: {
-        temperature,
-      },
-    };
-
-    let rawText = '';
-    let usedModel = cleanModel;
-    let lastErrorMsg = '';
-
-    for (const modelName of candidateModels) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(15000),
-        });
-
-        const data = await res.json().catch(() => null);
-
-        if (!res.ok || !data) {
-          lastErrorMsg = data?.error?.message || `Google Gemini API gặp lỗi (Mã: ${res.status})`;
-          console.warn(`[GEMINI_GEN_WARN] Model ${modelName} returned error: ${lastErrorMsg}. Trying fallback...`);
-          continue;
-        }
-
-        const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        if (candidateText) {
-          rawText = candidateText;
-          usedModel = modelName;
-          break;
-        }
-      } catch (err: any) {
-        lastErrorMsg = err.message || 'Timeout / Network error';
-        console.warn(`[GEMINI_GEN_WARN] Model ${modelName} failed: ${lastErrorMsg}. Trying fallback...`);
-      }
-    }
+    const rawText = aiRes.text || '';
+    const usedModel = aiRes.modelUsed || 'gemini-3.5-flash-lite';
 
     if (!rawText) {
-      let errMsg = lastErrorMsg || 'Google Gemini không trả về kết quả nào cho yêu cầu này.';
-      if (lastErrorMsg.includes('Quota exceeded') || lastErrorMsg.includes('limit: 0') || lastErrorMsg.includes('RESOURCE_EXHAUSTED')) {
-        errMsg = `Tài khoản Google AI của bạn đã hết hạn ngạch gọi miễn phí trong ngày (Quota Limit 0). Vui lòng chọn dòng model Flash hoặc kích hoạt Pay-as-you-go trên Google AI Studio.`;
-      }
-      return NextResponse.json({ success: false, error: errMsg }, { status: 500 });
+      return NextResponse.json(
+        { success: false, error: 'Google Gemini không trả về kết quả nào cho yêu cầu này.' },
+        { status: 500 }
+      );
     }
 
     let parsedData = null;
     if (expectJson) {
-      parsedData = extractJsonFromText(rawText);
+      parsedData = extractGeminiJson(rawText) || extractJsonFromText(rawText);
     }
 
     return NextResponse.json({

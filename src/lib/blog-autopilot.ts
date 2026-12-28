@@ -44,6 +44,11 @@ import {
   normalizeBlogCategory,
 } from '@/lib/blog-categories';
 import { sanitizeBlogMarkdownContent } from '@/lib/blog-markdown';
+import {
+  buildPhotographerPersonaPrompt,
+  detectClicheViolation,
+  PHOTOGRAPHER_CLICHE_BLACKLIST,
+} from '@/lib/ai-persona';
 
 export const DEFAULT_BLOG_TARGET_KEYWORDS = [
   'chụp ảnh cưới',
@@ -57,7 +62,10 @@ export const DEFAULT_BLOG_TARGET_KEYWORDS = [
 const EDITORIAL_CLICHE_BLACKLIST = Array.from(
   new Set([
     ...AI_CLICHE_BLACKLIST,
+    ...PHOTOGRAPHER_CLICHE_BLACKLIST,
     'Trong cuộc sống hiện đại ngày nay',
+    'Ngày nay,',
+    'ngày nay',
     'Hãy cùng chúng tôi tìm hiểu qua bài viết dưới đây',
     'Trong bài viết này, chúng ta sẽ cùng khám phá',
     'Tóm lại',
@@ -65,8 +73,68 @@ const EDITORIAL_CLICHE_BLACKLIST = Array.from(
     'Nhìn chung',
     'Không thể phủ nhận rằng',
     'Một trong những yếu tố quan trọng nhất không thể không nhắc đến',
+    'Lưu giữ thanh xuân',
+    'Bắt trọn khoảnh khắc',
+    'Tuyệt vời nhất',
+    'Đẳng cấp vượt trội',
+    'Khi những bước chân đầu tiên',
   ])
 );
+
+const HEADLINE_BLUEPRINTS = [
+  {
+    id: 'CRAFT_INSIDER',
+    label: 'Góc nhìn kỹ thuật từ sau ống kính',
+    guidance:
+      'Đặt tiêu đề như một bài viết chuyên sâu trên Vogue Weddings / Kinfolk: nêu thẳng 1 bí mật ánh sáng, góc máy hoặc chất liệu vải. VD: "Ánh Sáng Lễ Gia Tiên Nhà Phố Sài Gòn: 5 Chi Tiết Quyết Định Nước Ảnh Trong Trẻo". CẤM mở đầu kiểu "Chụp Ảnh Cưới TPHCM: ..." hay nhồi cụm "Từ Studio Chụp Ảnh Cưới Đẹp".',
+  },
+  {
+    id: 'TIME_CHECKLIST',
+    label: 'Kịch bản & Lịch trình thực chiến có con số',
+    guidance:
+      'Đặt tiêu đề dạng lịch trình hoặc số lượng cụ thể giàu tính ứng dụng. VD: "Lịch Trình 6 Giờ Lễ Gia Tiên Không Vội Vã: Cách Chia Nhịp Để Trọn Cảm Xúc". CẤM nhồi từ khóa cứng nhắc ở đầu tiêu đề.',
+  },
+  {
+    id: 'DEEP_COMPARISON',
+    label: 'So sánh chuyên sâu giúp dâu rể ra quyết định',
+    guidance:
+      'Đặt tiêu đề kiểu đối chiếu thông minh giữa 2 lựa chọn khiến cô dâu chú rể phân vân nhất. VD: "Phóng Sự Cưới Hay Chụp Truyền Thống? Cách Phối Hai Góc Máy Cho Đám Cưới Việt".',
+  },
+  {
+    id: 'MISTAKES_FIX',
+    label: 'Chỉ ra sai lầm tốn kém & cách xử lý ngay',
+    guidance:
+      'Đặt tiêu đề đánh trúng nỗi lo có thật của dâu rể bằng con số sai lầm cụ thể. VD: "7 Lỗi Ánh Sáng Và Trang Phục Khiến Ảnh Tiệc Cưới Tối Bị Ám Màu".',
+  },
+  {
+    id: 'QUIET_LUXURY_WHY',
+    label: 'Câu hỏi "Vì sao" khơi tò mò thẩm mỹ',
+    guidance:
+      'Đặt tiêu đề dạng câu hỏi chuyên môn khơi gợi trí tò mò. VD: "Vì Sao Váy Cưới Satin Tối Giản Lại Bắt Sáng Khó Hơn Ren Dưới Nắng Chiều?".',
+  },
+  {
+    id: 'EMOTIONAL_GUIDE',
+    label: 'Thấu cảm tâm lý cặp đôi thực tế',
+    guidance:
+      'Đặt tiêu đề trực diện vào trải nghiệm tâm lý của cô dâu chú rể. VD: "Dẫn Dắt Cặp Đôi Ngại Ống Kính: Cách Tạo Chuyển Động Tự Nhiên Trong 15 Phút Đầu".',
+  },
+];
+
+export interface BlogSeoQualityReport {
+  score: number;
+  wordCount: number;
+  h2Count: number;
+  h3Count: number;
+  inlineImagesCount: number;
+  hasDiptych: boolean;
+  hasTable: boolean;
+  blockquoteCount: number;
+  faqCount: number;
+  internalLinksCount: number;
+  blogClusterLinksCount: number;
+  clicheViolations: string[];
+  stagesExecuted: number;
+}
 
 const EDITORIAL_ANGLE_TEMPLATES = [
   // 1. Nghệ Thuật Phóng Sự Cưới (6 góc nhìn)
@@ -350,15 +418,122 @@ export function getNextBlogScheduleSummary(params: {
 
 export function slugifyVietnamese(input: string): string {
   return (input || '')
+    .replace(/[đĐ]/g, 'd')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
     .slice(0, 90);
+}
+
+/**
+ * Guards against corrupted vowel-stripped slugs (e.g. "ngh-thut-phi-mu-...")
+ * by verifying vowel density and falling back to slugifyVietnamese(title).
+ */
+export function resolveSafeVietnameseSlug(
+  candidateSlug: string | undefined,
+  fallbackTitle: string,
+  dateStr: string
+): string {
+  const fromCandidate = slugifyVietnamese(candidateSlug || '');
+  const fromTitle = slugifyVietnamese(fallbackTitle || '');
+
+  const isHealthySlug = (s: string) => {
+    if (!s || s.length < 12) return false;
+    const letters = s.replace(/[^a-z]/g, '');
+    if (letters.length < 10) return false;
+    const vowels = (letters.match(/[aeiouy]/g) || []).length;
+    // Healthy Vietnamese latinized slugs normally have 35%-55% vowels
+    return vowels / letters.length >= 0.28;
+  };
+
+  if (isHealthySlug(fromCandidate)) return fromCandidate;
+  if (isHealthySlug(fromTitle)) return fromTitle;
+  return fromTitle || fromCandidate || `cam-nang-cuoi-${dateStr}`;
+}
+
+export function countInlineImagesInContent(content: string | null | undefined): number {
+  if (!content) return 0;
+  const mdMatches = content.match(/!\[[^\]]*\]\([^)\s]+\)/g) || [];
+  const htmlMatches = content.match(/<img\b[^>]*src=["'][^"']+["']/gi) || [];
+  const scMatches = content.match(/\[image:\d+\]/g) || [];
+  return mdMatches.length + htmlMatches.length + scMatches.length;
+}
+
+export function evaluateBlogSeoQuality(params: {
+  content: string;
+  inlinePhotos: Array<{ url: string }>;
+  metaTitle: string;
+  metaDescription: string;
+  keywords: string[];
+  stagesExecuted?: number;
+}): BlogSeoQualityReport {
+  const md = params.content || '';
+  const plain = md
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[#>*|`_-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const wordCount = plain ? plain.split(' ').length : 0;
+  const h2Count = (md.match(/^##\s+/gm) || []).length;
+  const h3Count = (md.match(/^###\s+/gm) || []).length;
+  const inlineImagesCount = countInlineImagesInContent(md);
+  const hasDiptych =
+    /!\[[^\]]*\]\([^)\s]+\)(?:\s*\n\s*\*[^*\n]+\*)?\s*\n\s*\n?\s*!\[[^\]]*\]\([^)\s]+\)/.test(md);
+  const hasTable = /^\s*\|.*\|\s*\n\s*\|(?:\s*:?-{3,}:?\s*\|)+/m.test(md);
+  const blockquoteCount = (md.match(/^>\s+/gm) || []).length;
+
+  // Count FAQs inside Câu Hỏi Thường Gặp section
+  const faqSectionMatch = md.match(/^##\s+[^\n]*(?:câu hỏi thường gặp|faq|giải đáp)[\s\S]*$/im);
+  const faqCount = faqSectionMatch ? (faqSectionMatch[0].match(/^###\s+/gm) || []).length : 0;
+
+  const internalLinkMatches = md.match(/\]\(\/(?:bo-suu-tap|bang-gia|lich-cuoi|thiep-cuoi|lien-he|blog)[^)]*\)/g) || [];
+  const internalLinksCount = internalLinkMatches.length;
+  const blogClusterLinksCount = (md.match(/\]\(\/blog\/[^)]+\)/g) || []).length;
+
+  const lower = md.toLowerCase();
+  const clichéCheck = detectClicheViolation(plain);
+  const extraCliches = EDITORIAL_CLICHE_BLACKLIST.filter(
+    (phrase) => phrase.length >= 6 && lower.includes(phrase.toLowerCase())
+  );
+  const clicheViolations = Array.from(new Set([...clichéCheck.reasons, ...extraCliches]));
+
+  // Weighted 0–100 Editorial & Technical SEO score
+  let score = 0;
+  score += wordCount >= 1800 ? 22 : wordCount >= 1500 ? 16 : wordCount >= 1100 ? 10 : 4;
+  score += inlineImagesCount >= 6 ? 18 : inlineImagesCount >= 4 ? 13 : inlineImagesCount >= 2 ? 7 : 0;
+  score += h2Count >= 5 ? 10 : h2Count >= 3 ? 6 : 2;
+  score += h3Count >= 8 ? 8 : h3Count >= 5 ? 5 : 2;
+  score += hasTable ? 8 : 0;
+  score += blockquoteCount >= 2 ? 7 : blockquoteCount >= 1 ? 4 : 0;
+  score += faqCount >= 4 ? 8 : faqCount >= 3 ? 6 : 0;
+  score += internalLinksCount >= 4 ? 7 : internalLinksCount >= 2 ? 4 : 0;
+  score += blogClusterLinksCount >= 1 ? 4 : 0;
+  score += params.metaTitle.length >= 45 && params.metaTitle.length <= 65 ? 4 : 2;
+  score += params.metaDescription.length >= 130 && params.metaDescription.length <= 162 ? 4 : 2;
+  score -= Math.min(18, clicheViolations.length * 4);
+  score = Math.max(0, Math.min(100, score));
+
+  return {
+    score,
+    wordCount,
+    h2Count,
+    h3Count,
+    inlineImagesCount,
+    hasDiptych,
+    hasTable,
+    blockquoteCount,
+    faqCount,
+    internalLinksCount,
+    blogClusterLinksCount,
+    clicheViolations,
+    stagesExecuted: params.stagesExecuted ?? 4,
+  };
 }
 
 export async function getOrCreateBlogAutoConfig() {
@@ -386,6 +561,7 @@ interface InlinePhotoCandidate {
   alt: string;
   caption: string;
   visualSummary?: string;
+  lightingNote?: string;
   recommendedTopic?: string;
   albumTitle: string;
   albumSlug: string;
@@ -408,19 +584,33 @@ function pickRandomDistinct<T>(items: T[], count: number): T[] {
 function ensureInlineImagesAndInternalLinks(
   markdown: string,
   inlinePhotos: InlinePhotoCandidate[],
-  featuredAlbum: { title: string; slug: string } | null
+  featuredAlbum: { title: string; slug: string } | null,
+  relatedBlogCluster: Array<{ title: string; slug: string; category: string }> = []
 ): string {
   let out = (markdown || '').trim();
 
-  // 1. Ensure each inline photo URL appears cleanly in the article body
+  // 1. Ensure EVERY selected inline photo URL (up to 6) appears rhythmically across H2 sections
+  //    (Never piles all missing photos at the bottom; distributes evenly & pairs a clean Diptych when >= 2 remain)
   const missingPhotos = inlinePhotos.filter((p) => !out.includes(p.url));
   if (missingPhotos.length > 0) {
     const sections = out.split(/\n(?=##\s+)/);
-    if (sections.length >= 2) {
+    // Avoid injecting photos inside the FAQ section (usually the last H2)
+    const faqSectionIdx = sections.findIndex((s) =>
+      /^##\s+[^\n]*(?:câu hỏi thường gặp|faq|giải đáp)/i.test(s.trim())
+    );
+    const eligibleIndices: number[] = [];
+    for (let i = 1; i < sections.length; i++) {
+      if (faqSectionIdx >= 0 && i >= faqSectionIdx) continue;
+      eligibleIndices.push(i);
+    }
+
+    if (eligibleIndices.length > 0) {
+      // Spread missing photos cleanly across eligible H2 sections; if more missing photos than sections,
+      // pair two consecutive images into an Editorial Diptych in the visual climax section!
       missingPhotos.forEach((photo, idx) => {
-        const targetIdx = Math.min(sections.length - 1, idx + 1);
+        const targetSectionIdx = eligibleIndices[idx % eligibleIndices.length];
         const figureBlock = `\n\n![${photo.alt}](${photo.url})\n*${photo.caption}*`;
-        sections[targetIdx] = `${sections[targetIdx].trimEnd()}${figureBlock}`;
+        sections[targetSectionIdx] = `${sections[targetSectionIdx].trimEnd()}${figureBlock}`;
       });
       out = sections.join('\n\n');
     } else {
@@ -431,7 +621,7 @@ function ensureInlineImagesAndInternalLinks(
     }
   }
 
-  // 2. Ensure required natural internal links exist (contextual links to key conversion routes)
+  // 2. Ensure required natural internal links exist (key conversion routes + Blog-to-Blog SEO cluster)
   const missingLinks: string[] = [];
   if (!out.includes('](/bo-suu-tap')) {
     missingLinks.push(
@@ -441,17 +631,26 @@ function ensureInlineImagesAndInternalLinks(
     );
   }
   if (!out.includes('](/bang-gia')) {
-    missingLinks.push(`[Các gói dịch vụ chụp ảnh cưới Bespoke](/bang-gia)`);
+    missingLinks.push(`[các gói dịch vụ chụp ảnh cưới Bespoke](/bang-gia)`);
   }
   if (!out.includes('](/lich-cuoi')) {
-    missingLinks.push(`[Tra cứu Lịch Đỏ – Lịch Xanh ngày cưới đẹp](/lich-cuoi)`);
+    missingLinks.push(`[công cụ tra cứu Lịch Đỏ – Lịch Xanh ngày cưới đẹp](/lich-cuoi)`);
   }
   if (!out.includes('](/thiep-cuoi')) {
-    missingLinks.push(`[Thiệp cưới Online cao cấp](/thiep-cuoi)`);
+    missingLinks.push(`[bộ sưu tập Thiệp cưới Online cao cấp](/thiep-cuoi)`);
+  }
+
+  // Add 1–2 Blog-to-Blog cluster links if missing
+  if (!out.includes('](/blog/') && relatedBlogCluster.length > 0) {
+    const clusterLinks = relatedBlogCluster
+      .slice(0, 2)
+      .map((b) => `[${b.title}](/blog/${b.slug})`)
+      .join(' và ');
+    missingLinks.push(`bài viết liên quan như ${clusterLinks}`);
   }
 
   if (missingLinks.length > 0) {
-    out += `\n\n---\n\n> **Gợi ý từ đội ngũ biên tập PlusMoments:** Để chuẩn bị trọn vẹn cho ngày trọng đại, hai bạn có thể tham khảo thêm ${missingLinks.join(', ')} hoặc [đặt lịch tư vấn concept riêng](/lien-he) cùng nhiếp ảnh gia của chúng tôi.`;
+    out += `\n\n---\n\n> **Góc đọc thêm từ PlusMoments:** Nếu hai bạn đang chuẩn bị lịch trình ngày cưới, có thể tham khảo thêm ${missingLinks.join(', ')} hoặc [đặt lịch trao đổi trực tiếp cùng nhiếp ảnh gia](/lien-he).`;
   }
 
   return out;
@@ -480,9 +679,554 @@ function extractJsonObject(raw: string): Record<string, any> | null {
   }
 }
 
+export interface FourStageBlogEngineInput {
+  mode: 'create' | 'upgrade';
+  primaryKeyword: string;
+  secondaryKeywords: string[];
+  category: string;
+  editorialAngle: string;
+  forbiddenTitles: string[];
+  relatedBlogCluster: Array<{ title: string; slug: string; category: string }>;
+  sampledChunks: string[];
+  featuredAlbum: { title: string; slug: string } | null;
+  effectiveAddress: string;
+  effectiveHotline: string;
+  executionMode: 'interactive' | 'background';
+  existingPost?: {
+    title: string;
+    summary: string;
+    content: string;
+    slug: string;
+  };
+  /**
+   * Callback executed between Stage 1 (SEO Blueprint) and Stage 3 (Long-Form Draft)
+   * so Stage 2 selects & runs Gemini Vision on 6 inline photos matched directly
+   * to the finalized Stage 1 title & semantic keywords.
+   */
+  resolveStage2Media: (blueprint: {
+    title: string;
+    semanticKeywords: string[];
+    category: string;
+  }) => Promise<{
+    coverPhoto: InlinePhotoCandidate;
+    inlinePhotos: InlinePhotoCandidate[];
+    featuredAlbum: { title: string; slug: string } | null;
+    relatedAlbumIds: string[];
+  }>;
+}
+
+export interface FourStageBlogEngineOutput {
+  title: string;
+  slug: string;
+  summary: string;
+  content: string;
+  metaTitle: string;
+  metaDescription: string;
+  category: string;
+  keywords: string[];
+  readingMinutes: number;
+  coverPhoto: InlinePhotoCandidate;
+  inlinePhotos: InlinePhotoCandidate[];
+  featuredAlbum: { title: string; slug: string } | null;
+  relatedAlbumIds: string[];
+  seoQualityReport: BlogSeoQualityReport;
+}
+
+/**
+ * 4-STAGE EDITORIAL NEWSROOM PIPELINE (10-Key Multi-Key Pool):
+ * - Stage 1: SEO Strategist & Storyboard Architect (High-CTR title, semantic LSI keywords,
+ *            concrete Saigon opening scene, 6 H2 / 10–12 H3 craft blueprint, table & 4–5 PAA FAQs)
+ * - Stage 2: Album-Diverse 6+1 Photo Selection + Real Multimodal Gemini Vision (batches of 3)
+ * - Stage 3: Long-Form Photographer-Editor Draft (2.000–2.600 words, Diptych spread, 6 Vision photos,
+ *            Blog-to-Blog cluster links, comparison table, 2–3 expert blockquotes, 4–5 FAQs)
+ * - Stage 4: Editor-in-Chief Critic & SEO Polish Pass (cliché purge, depth upgrade, meta/caption QA,
+ *            guarded by evaluateBlogSeoQuality so polish can never degrade quality)
+ */
+async function runFourStageBlogEditorialEngine(
+  input: FourStageBlogEngineInput
+): Promise<FourStageBlogEngineOutput> {
+  const priority = input.executionMode === 'interactive' ? 'high' : 'normal';
+  const headlineBlueprint =
+    HEADLINE_BLUEPRINTS[Math.floor(Math.random() * HEADLINE_BLUEPRINTS.length)];
+  const clicheListStr = EDITORIAL_CLICHE_BLACKLIST.map((x) => `"${x}"`).join(', ');
+  const photographerPersona = buildPhotographerPersonaPrompt({ channel: 'BLOG' });
+
+  const clusterListText =
+    input.relatedBlogCluster.length > 0
+      ? input.relatedBlogCluster
+          .slice(0, 10)
+          .map((b, i) => `${i + 1}. "${b.title}" -> /blog/${b.slug} [${b.category}]`)
+          .join('\n')
+      : '(Chưa có bài viết cùng chuyên mục)';
+
+  // =========================================================================
+  // STAGE 1: SEO STRATEGIST & STORYBOARD ARCHITECT
+  // =========================================================================
+  const stage1System = `Bạn là Giám Đốc Chiến Lược SEO & Thư Ký Tòa Soạn của tạp chí cưới cao cấp PlusMoments (${input.effectiveAddress}).
+Nhiệm vụ của bạn ở Bước 1 là thiết kế BẢN THIẾT KẾ NỘI DUNG & CHIẾN LƯỢC SEO (Editorial SEO Blueprint) vượt xa các bài viết AI đại trà:
+- Tiêu đề phải cuốn hút tự nhiên như tạp chí Vogue Weddings / Kinfolk Việt Nam (52–64 ký tự), tuân thủ khung tiêu đề được giao. TUYỆT ĐỐI KHÔNG nhồi từ khóa thô kiểu "Chụp Ảnh Cưới TPHCM: ..." hay "Từ Studio Chụp Ảnh Cưới Đẹp".
+- Chọn 6–8 từ khóa ngữ nghĩa liên quan (Semantic LSI Keywords) mà dâu rể TP.HCM thực sự tìm trên Google.
+- Nghĩ ra 1 CẢNH MỞ ĐẦU CỤ THỂ ĐẦY CẢM GIÁC (concrete sensory scene hook tại Sài Gòn — ví dụ ánh nắng 6h30 rọi qua khung cửa gỗ Lễ Gia Tiên, hay khoảnh khắc cô dâu đứng trước gương lúc 5h sáng) để bài viết cuốn ngay từ câu đầu tiên.
+- Thiết kế đúng 6 mục H2 lớn kèm 10–12 tiểu mục H3 giàu thông số nghề thực chiến (khung giờ nắng, chất liệu vải, ống kính/ánh sáng, timeline phút-by-phút, cách xử lý rủi ro).
+- Thiết kế 1 bảng đối chiếu / lịch trình hữu ích thực tế và 4–5 câu hỏi People Also Ask (PAA) đúng điều dâu rể hay tra Google.
+- KHÔNG nêu giá tiền số (VNĐ, triệu đồng, %). CẤM tuyệt đối sáo ngữ: ${clicheListStr}.
+- CHỈ trả về JSON hợp lệ.`;
+
+  const stage1User =
+    input.mode === 'upgrade' && input.existingPost
+      ? `Hãy lập BẢN THIẾT KẾ NÂNG CẤP CHUYÊN SÂU (Stage 1) cho bài Blog hiện có sau (giữ sát chủ đề cốt lõi để tương thích tuyệt đối với URL cũ /blog/${input.existingPost.slug}):
+- Tiêu đề hiện tại: "${input.existingPost.title}"
+- Chuyên mục: "${input.category}"
+- Từ khóa chính: "${input.primaryKeyword}"
+- Khung tiêu đề tham khảo: ${headlineBlueprint.label} — ${headlineBlueprint.guidance}
+- Sapo cũ: "${input.existingPost.summary}"
+- Nội dung cũ trích đoạn:
+${input.existingPost.content.slice(0, 2200)}
+
+=== BÀI VIẾT LIÊN QUAN HIỆN CÓ TRÊN PLUSMOMENTS (CHỌN 2 BÀI PHÙ HỢP NHẤT ĐỂ INTERNAL LINK) ===
+${clusterListText}
+
+=== CHẤT LIỆU THỰC TẾ TỪ STUDIO ===
+${input.sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') || '• Kinh nghiệm thực chiến từ ekip PlusMoments tại TP.HCM.'}
+
+TRẢ VỀ JSON CHUẨN:
+{
+  "title": "Tiêu đề tạp chí chuẩn SEO 52–64 ký tự (không nhồi từ khóa thô)",
+  "slug": "${input.existingPost.slug}",
+  "primaryKeyword": "${input.primaryKeyword}",
+  "semanticKeywords": ["từ khóa chính", "LSI 2", "LSI 3", "LSI 4", "LSI 5", "LSI 6"],
+  "openingSceneHook": "Mô tả 1 cảnh mở bài thực tế đầy hình ảnh và cảm xúc tại TP.HCM (2–3 câu)",
+  "quickTakeaways": ["Đúc kết giá trị 1 (1 câu sắc gọn)", "Đúc kết 2", "Đúc kết 3", "Đúc kết 4"],
+  "h2Plan": [
+    { "h2": "Tiêu đề H2 cụ thể", "h3s": ["Tiêu đề H3 chi tiết 1", "Tiêu đề H3 chi tiết 2"], "practicalFocus": "Thông số thực chiến cần đưa vào" }
+  ],
+  "tableBlueprint": "Tên bảng + 3–4 cột dữ liệu thực chiến cần lập",
+  "faqQuestions": ["Câu hỏi PAA 1?", "Câu hỏi PAA 2?", "Câu hỏi PAA 3?", "Câu hỏi PAA 4?"],
+  "selectedBlogLinks": ["/blog/slug-1", "/blog/slug-2"]
+}`
+      : `Hãy lập BẢN THIẾT KẾ CHIẾN LƯỢC SEO & DÀN Ý BÀI BÁO (Stage 1) cho 1 bài Cẩm Nang Cưới hoàn toàn mới:
+- Từ khóa chính: "${input.primaryKeyword}"
+- Từ khóa bổ trợ: ${input.secondaryKeywords.map((k) => `"${k}"`).join(', ')}
+- Chuyên mục: "${input.category}"
+- Góc tiếp cận chuyên gia: ${input.editorialAngle}
+- KHUNG TIÊU ĐỀ BẮT BUỘC: ${headlineBlueprint.label} — ${headlineBlueprint.guidance}
+
+=== 30 BÀI VIẾT ĐÃ CÓ (TUYỆT ĐỐI KHÔNG TRÙNG Ý TƯỞNG HAY CẤU TRÚC TIÊU ĐỀ) ===
+${input.forbiddenTitles.length > 0 ? input.forbiddenTitles.map((t, i) => `${i + 1}. ${t}`).join('\n') : '(Chưa có bài viết trước đó)'}
+
+=== BÀI VIẾT LIÊN QUAN HIỆN CÓ TRÊN PLUSMOMENTS (CHỌN 2 BÀI PHÙ HỢP NHẤT ĐỂ INTERNAL LINK) ===
+${clusterListText}
+
+=== CHẤT LIỆU THỰC TẾ TỪ STUDIO ===
+${input.sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') || '• Kinh nghiệm thực chiến từ ekip PlusMoments tại TP.HCM.'}
+
+TRẢ VỀ JSON CHUẨN:
+{
+  "title": "Tiêu đề tạp chí chuẩn SEO 52–64 ký tự, khác biệt hoàn toàn 30 bài cũ, không nhồi từ khóa thô",
+  "slug": "slug-tieng-viet-khong-dau-sach-se",
+  "primaryKeyword": "${input.primaryKeyword}",
+  "semanticKeywords": ["từ khóa chính", "LSI 2", "LSI 3", "LSI 4", "LSI 5", "LSI 6", "LSI 7"],
+  "openingSceneHook": "Mô tả 1 cảnh mở bài thực tế đầy hình ảnh và cảm xúc tại TP.HCM (2–3 câu)",
+  "quickTakeaways": ["Đúc kết giá trị 1", "Đúc kết 2", "Đúc kết 3", "Đúc kết 4"],
+  "h2Plan": [
+    { "h2": "Tiêu đề H2 cụ thể", "h3s": ["Tiêu đề H3 chi tiết 1", "Tiêu đề H3 chi tiết 2"], "practicalFocus": "Thông số thực chiến cần đưa vào" }
+  ],
+  "tableBlueprint": "Tên bảng + 3–4 cột dữ liệu thực chiến cần lập",
+  "faqQuestions": ["Câu hỏi PAA 1?", "Câu hỏi PAA 2?", "Câu hỏi PAA 3?", "Câu hỏi PAA 4?", "Câu hỏi PAA 5?"],
+  "selectedBlogLinks": ["/blog/slug-1", "/blog/slug-2"]
+}`;
+
+  let stage1Blueprint: Record<string, any> = {};
+  let stagesExecuted = 0;
+
+  try {
+    const s1Res = await callGeminiPartsWithFallback({
+      parts: [{ text: stage1User }],
+      systemInstruction: stage1System,
+      temperature: 0.72,
+      maxOutputTokens: 3072,
+      responseMimeType: 'application/json',
+      timeoutMs: 60000,
+      priority,
+      executionMode: input.executionMode,
+    });
+    const parsedS1 = extractGeminiJson(s1Res.text) || extractJsonObject(s1Res.text);
+    if (parsedS1 && typeof parsedS1 === 'object') {
+      stage1Blueprint = parsedS1;
+      stagesExecuted += 1;
+    }
+  } catch (err: any) {
+    if (isGeminiQuotaExceededErrorInstance(err)) {
+      throw err;
+    }
+    console.warn('[BLOG_STAGE1_WARN] Proceeding with direct blueprint fallback:', err?.message || err);
+  }
+
+  const plannedTitle =
+    String(stage1Blueprint.title || input.existingPost?.title || '').trim() ||
+    `Cẩm Nang ${input.category}: ${input.primaryKeyword}`;
+  const plannedKeywords: string[] = Array.from(
+    new Set(
+      [
+        input.primaryKeyword,
+        ...input.secondaryKeywords,
+        ...(Array.isArray(stage1Blueprint.semanticKeywords)
+          ? stage1Blueprint.semanticKeywords.map((k: any) => String(k || '').trim())
+          : []),
+      ].filter(Boolean)
+    )
+  ).slice(0, 8);
+
+  // =========================================================================
+  // STAGE 2: ALBUM-DIVERSE 6+1 PHOTOS + MULTIMODAL GEMINI VISION (10-KEY POOL)
+  // =========================================================================
+  const stage2Media = await input.resolveStage2Media({
+    title: plannedTitle,
+    semanticKeywords: plannedKeywords,
+    category: input.category,
+  });
+  stagesExecuted += 1;
+
+  const { coverPhoto, inlinePhotos, relatedAlbumIds } = stage2Media;
+  const featuredAlbum = stage2Media.featuredAlbum || input.featuredAlbum;
+
+  // Build Vision Photo Dossier for Stage 3 (supporting up to 6 unique studio photos + 1 Editorial Diptych)
+  const photoDossierText = inlinePhotos
+    .map((p, idx) => {
+      const slotHint =
+        inlinePhotos.length >= 5 && (idx === 2 || idx === 3)
+          ? 'CHÈN THÀNH CẶP ẢNH ĐÔI (DIPTYCH) — đặt Ảnh #3 và Ảnh #4 liên tiếp nhau (chỉ cách nhau 1 dòng trống, không chèn chữ xen giữa) để trang tự dàn 2 cột song song cực đẹp!'
+          : 'Ảnh đơn khổ lớn đặt cuối đoạn văn khớp chủ đề';
+      return `${idx + 1}. [ẢNH #${idx + 1}] URL: ${p.url}
+   - Vai trò dàn trang: ${slotHint}
+   - Bộ sưu tập: "${p.albumTitle}" (Cặp đôi: ${p.coupleNames} | Concept: ${p.concept} | Bối cảnh: ${p.location})
+   - Gemini Vision nhìn thấy thực tế: ${p.visualSummary || p.alt}
+   - Kỹ thuật ánh sáng/góc máy: ${p.lightingNote || 'Ánh sáng tự nhiên giữ sắc độ da trung thực'}
+   - Mục H2 phù hợp nhất: ${p.recommendedTopic || p.concept}
+   - Gợi ý Alt SEO: "${p.alt}"
+   - Chú thích tạp chí đề xuất (15–28 từ, kết thúc bằng (${p.albumTitle})): "${p.caption}"`;
+    })
+    .join('\n\n');
+
+  const h2PlanText = Array.isArray(stage1Blueprint.h2Plan) && stage1Blueprint.h2Plan.length > 0
+    ? stage1Blueprint.h2Plan
+        .map((item: any, idx: number) => {
+          const h3List = Array.isArray(item.h3s) ? item.h3s.map((h: string) => `   + H3: ${h}`).join('\n') : '';
+          return `${idx + 1}. H2: ${item.h2}\n${h3List}${item.practicalFocus ? `\n   * Trọng tâm thực chiến: ${item.practicalFocus}` : ''}`;
+        })
+        .join('\n')
+    : 'Xây dựng 6 mục H2 & 10–12 tiểu mục H3 theo mạch: Tư duy thẩm mỹ -> Ánh sáng & Bối cảnh -> Chất liệu & Phối hợp -> Kinh nghiệm thực chiến ekip -> Sai lầm phổ biến & Bảng đối chiếu -> Câu Hỏi Thường Gặp.';
+
+  const chosenClusterBlogs = input.relatedBlogCluster.slice(0, 6);
+
+  // =========================================================================
+  // STAGE 3: LONG-FORM PHOTOGRAPHER-EDITOR DRAFT (2.000 – 2.600 WORDS)
+  // =========================================================================
+  const stage3System = `${photographerPersona}
+
+BẠN LÀ TỔNG BIÊN TẬP TẠP CHÍ CƯỚI CAO CẤP (Vogue Weddings / Kinfolk Việt Nam) kiêm Nhiếp ảnh gia trưởng của PlusMoments Wedding Studio (${input.effectiveAddress} — Hotline/Zalo: ${input.effectiveHotline}).
+Nhiệm vụ của bạn ở Bước 3 là viết bản thảo hoàn chỉnh đạt **2.000 – 2.600 từ** bằng tiếng Việt giàu chất văn học, sâu sắc, chân thật và cực kỳ hữu ích về mặt thực chiến — đọc lên phải cảm nhận được mùi nắng sớm Sài Gòn, tiếng chạm ly sảnh tiệc, chất vải lụa trên tay và kinh nghiệm cầm máy thật nhiều năm của người trong nghề.
+
+QUY CHUẨN KỸ THUẬT & SEO BẮT BUỘC:
+1. **ĐỘ DÀI & CHIỀU SÂU (2.000 – 2.600 TỪ):**
+   - Mỗi tiểu mục \`###\` (H3) phải dài **120–180 từ** chứa chi tiết thực chiến cụ thể (giờ nắng 06h00–07h45 & 16h15–17h30 tại Quận 1/Thảo Điền/Thủ Thiêm, độ phản sáng của lụa tơ tằm/satin/mikado/ren Pháp, cách phối ánh sáng đèn Tungsten và đèn sân khấu, khoảng đệm 15–20 phút trong timeline gia tiên, lỗi hay gặp và cách xử lý cụ thể).
+   - TUYỆT ĐỐI KHÔNG viết gạch đầu dòng sơ sài kiểu liệt kê AI. Viết thành đoạn văn có nhịp thở, câu ngắn dài đan xen, giàu hình ảnh.
+2. **CẤU TRÚC TẠP CHÍ 7 TẦNG (MARKDOWN CHUẨN):**
+   - **Mở bài (140–170 từ):** Mở thẳng bằng cảnh thực tế đầy cảm giác (KHÔNG mở kiểu "Trong cuộc sống...", "Khi những bước chân đầu tiên...", "Nhiều cặp đôi..."). Lồng ghép tự nhiên từ khóa chính "${input.primaryKeyword}" trong 90 chữ đầu tiên.
+   - **Hộp Đúc Kết Nhanh (Quick Takeaways):** Ngay sau đoạn mở bài, đặt 1 blockquote tóm tắt 3–4 điểm cốt lõi (\`> **Tóm lược nhanh từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`) giúp người đọc bận rộn nắm ngay giá trị & tối ưu Google Featured Snippet.
+   - **6 thẻ \`##\` (H2) và 10–12 thẻ \`###\` (H3)** bám sát Dàn Ý Chiến Lược Bước 1.
+   - **CHÈN ĐẦY ĐỦ TẤT CẢ ${inlinePhotos.length} ẢNH THỰC TẾ ĐƯỢC CUNG CẤP** (không bỏ sót bất kỳ ảnh nào!), đặt đúng vào các mục H2 khớp 100% nội dung thị giác mà Gemini Vision đã quan sát:
+     * Cú pháp bắt buộc:
+       \`![Alt SEO mô tả chính xác ảnh](URL_CHINH_XAC)\`
+       \`*Chú thích tạp chí 1 câu 15–28 từ, giọng nhiếp ảnh gia, kết thúc bằng (Tên Album)*\`
+     * **BỐ CỤC TẠP CHÍ DIPTYCH (ẢNH ĐÔI SONG SONG):** Nếu có từ 5 ảnh trở lên, hãy đặt **ẢNH #3 và ẢNH #4 liền kề nhau** (chỉ cách nhau 1 dòng trống, không chèn chữ xen giữa) trong mục cao trào thị giác — trang web sẽ tự động dàn 2 ảnh thành cặp ảnh đôi tạp chí cực sang trọng!
+     * **CẤM TUYỆT ĐỐI** lặp cấu trúc chú thích giữa các ảnh và cấm các tiền tố máy móc ("Chú thích ánh sáng & cảm xúc —", "Hình ảnh minh họa cho...", "Ảnh trích từ...").
+   - **Ít nhất 1 Bảng Đối Chiếu / Lịch Trình Thực Chiến** (Markdown Table \`| ... | ... |\`, 3–4 cột, 5–7 dòng giàu thông số cụ thể).
+   - **Ít nhất 2–3 Hộp Lời Khuyên Chuyên Gia** (Markdown Blockquote \`> **Góc nhìn từ sau ống kính PlusMoments:** ...\`).
+   - **Mục \`## Câu Hỏi Thường Gặp Về ...\`** gồm **4–5 câu hỏi \`###\`** (mỗi câu hỏi trên 1 dòng riêng có dòng trống trước và sau, KHÔNG gộp chung đoạn văn), câu trả lời trực diện 3–4 câu tối ưu Featured Snippets & FAQPage JSON-LD.
+   - **5–6 LIÊN KẾT NỘI BỘ TỰ NHIÊN (INTERNAL LINKING)** trải đều trong mạch văn:
+     * Trỏ tới **2 bài Blog liên quan** trong danh sách \`/blog/[slug]\` được cung cấp (tạo Topic Cluster cực mạnh cho Google SEO).
+     * Trỏ tới [Bộ sưu tập ảnh cưới PlusMoments](/bo-suu-tap)${featuredAlbum ? ` và [${featuredAlbum.title}](/bo-suu-tap/${featuredAlbum.slug})` : ''}.
+     * Trỏ tới [các gói dịch vụ chụp ảnh cưới Bespoke](/bang-gia), [Lịch Đỏ – Lịch Xanh ngày cưới đẹp](/lich-cuoi), [Thiệp cưới Online cao cấp](/thiep-cuoi) hoặc [đặt lịch tư vấn riêng](/lien-he).
+3. **KỶ LUẬT TỐI THƯỢNG:**
+   - TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (cấm VNĐ, triệu đồng, % giảm giá).
+   - TUYỆT ĐỐI KHÔNG DÙNG bất kỳ từ nào trong danh sách cấm: ${clicheListStr}.
+   - CHỈ TRẢ VỀ JSON HỢP LỆ.`;
+
+  const stage3User = `Hãy viết hoàn chỉnh bài Cẩm Nang Cưới chuyên sâu **2.000 – 2.600 từ** theo đúng Bản Thiết Kế Bước 1 và Bộ Ảnh Đã Phân Tích Thị Giác Bước 2:
+
+=== THÔNG TIN & DÀN Ý BƯỚC 1 ===
+- Tiêu đề mục tiêu: "${plannedTitle}"
+- Chuyên mục: "${input.category}"
+- Từ khóa chính: "${input.primaryKeyword}"
+- Bộ từ khóa ngữ nghĩa (Semantic LSI): ${plannedKeywords.map((k) => `"${k}"`).join(', ')}
+- Cảnh mở bài đề xuất: ${stage1Blueprint.openingSceneHook || input.editorialAngle}
+- Điểm đúc kết nhanh: ${Array.isArray(stage1Blueprint.quickTakeaways) ? stage1Blueprint.quickTakeaways.join(' | ') : 'Đúc kết 3–4 kinh nghiệm thực chiến sắc gọn'}
+- Dàn ý 6 H2 & H3:
+${h2PlanText}
+- Thiết kế bảng đối chiếu/lịch trình: ${stage1Blueprint.tableBlueprint || 'Bảng phân bổ khung giờ ánh sáng / so sánh chi tiết 4 cột x 6 hàng'}
+- Danh sách câu hỏi FAQ cần giải đáp: ${Array.isArray(stage1Blueprint.faqQuestions) ? stage1Blueprint.faqQuestions.join(' | ') : '4–5 câu hỏi thực tế dâu rể hay tìm trên Google'}
+
+=== BÀI VIẾT LIÊN QUAN TRÊN PLUSMOMENTS ĐỂ GẮN LINK NỘI BỘ (CHỌN 2 BÀI PHÙ HỢP NHẤT) ===
+${chosenClusterBlogs.length > 0 ? chosenClusterBlogs.map((b, i) => `${i + 1}. [${b.title}](/blog/${b.slug}) — chuyên mục ${b.category}`).join('\n') : '(Chưa có bài blog liên quan)'}
+
+=== CHẤT LIỆU THỰC TẾ TỪ KNOWLEDGE CHUNKS ===
+${input.sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') || '• Kinh nghiệm thực chiến từ ekip PlusMoments tại TP.HCM.'}
+
+=== ${inlinePhotos.length} ẢNH THẬT ĐÃ PHÂN TÍCH BẰNG GEMINI VISION (BẮT BUỘC CHÈN ĐỦ CẢ ${inlinePhotos.length} ẢNH, KHỚP 100% NGỮ CẢNH) ===
+${photoDossierText}
+
+=== ĐỊNH DẠNG JSON ĐẦU RA BẮT BUỘC ===
+{
+  "title": "${plannedTitle}",
+  "slug": "${input.mode === 'upgrade' && input.existingPost ? input.existingPost.slug : stage1Blueprint.slug || ''}",
+  "summary": "Sapo tạp chí tinh tế 2–3 câu giàu sức gợi (150–210 ký tự)",
+  "metaTitle": "Meta Title chuẩn Google SEO 52–60 ký tự, hấp dẫn click, chứa từ khóa chính tự nhiên",
+  "metaDescription": "Meta Description chuẩn Google SEO 142–158 ký tự, giàu cảm xúc và kích thích đọc ngay",
+  "category": "${input.category}",
+  "keywords": ${JSON.stringify(plannedKeywords)},
+  "readingMinutes": 11,
+  "content": "Bài viết Markdown hoàn chỉnh 2.000 – 2.600 từ gồm: mở bài 140–170 từ, blockquote đúc kết nhanh, 6 thẻ ## H2, 10–12 thẻ ### H3 sâu sắc, đủ cả ${inlinePhotos.length} ảnh thật (trong đó Ảnh #3 và Ảnh #4 đặt kề nhau thành cặp Diptych), 1 bảng Markdown 5–7 dòng, 2–3 blockquote nhiếp ảnh gia, mục ## Câu Hỏi Thường Gặp với 4–5 câu hỏi ### và 5–6 liên kết nội bộ tự nhiên."
+}`;
+
+  let stage3Parsed: Record<string, any> | null = null;
+  try {
+    const s3Res = await callGeminiPartsWithFallback({
+      parts: [{ text: stage3User }],
+      systemInstruction: stage3System,
+      temperature: 0.78,
+      maxOutputTokens: 12288,
+      responseMimeType: 'application/json',
+      timeoutMs: 110000,
+      priority,
+      executionMode: input.executionMode,
+    });
+    const obj = extractGeminiJson(s3Res.text) || extractJsonObject(s3Res.text);
+    if (obj && typeof obj.content === 'string' && obj.content.length > 1000) {
+      stage3Parsed = obj;
+      stagesExecuted += 1;
+    }
+  } catch (err: any) {
+    if (isGeminiQuotaExceededErrorInstance(err)) {
+      throw err;
+    }
+    throw new Error(
+      `Không thể hoàn tất Bước 3 (viết bài Blog chuyên sâu) cho "${input.primaryKeyword}": ${err?.message || err}`
+    );
+  }
+
+  if (!stage3Parsed) {
+    throw new Error(
+      `AI trả về bản thảo Bước 3 chưa đủ độ dài hoặc sai JSON cho "${input.primaryKeyword}" (từ chối dùng văn mẫu tĩnh).`
+    );
+  }
+
+  // Normalize & score Stage 3 draft
+  const buildCandidatePayload = (raw: Record<string, any>, stages: number) => {
+    const title = String(raw.title || plannedTitle).trim().slice(0, 120);
+    const metaTitle = String(raw.metaTitle || title).trim().slice(0, 70);
+    const summary = String(raw.summary || title).trim();
+    const metaDescription = String(raw.metaDescription || summary).trim().slice(0, 165);
+    const keywords: string[] = Array.isArray(raw.keywords)
+      ? Array.from(
+          new Set(
+            [...raw.keywords, ...plannedKeywords]
+              .map((k: any) => String(k || '').trim())
+              .filter(Boolean)
+          )
+        ).slice(0, 8)
+      : plannedKeywords;
+
+    const cleanedContent = sanitizeBlogMarkdownContent(
+      sanitizeRoboticCaptionsInMarkdown(
+        ensureInlineImagesAndInternalLinks(
+          String(raw.content || ''),
+          inlinePhotos,
+          featuredAlbum,
+          chosenClusterBlogs
+        )
+      )
+    );
+
+    const report = evaluateBlogSeoQuality({
+      content: cleanedContent,
+      inlinePhotos,
+      metaTitle,
+      metaDescription,
+      keywords,
+      stagesExecuted: stages,
+    });
+
+    return {
+      title,
+      slug: String(raw.slug || stage1Blueprint.slug || '').trim(),
+      summary,
+      content: cleanedContent,
+      metaTitle,
+      metaDescription,
+      category: normalizeBlogCategory(raw.category || input.category, title),
+      keywords,
+      readingMinutes: Math.max(
+        6,
+        Math.min(16, Number(raw.readingMinutes) || Math.round(report.wordCount / 185))
+      ),
+      report,
+    };
+  };
+
+  let bestDraft = buildCandidatePayload(stage3Parsed, stagesExecuted);
+
+  // =========================================================================
+  // STAGE 4: EDITOR-IN-CHIEF CRITIC & SEO POLISH PASS
+  // =========================================================================
+  const auditIssues: string[] = [];
+  if (bestDraft.report.wordCount < 1950) {
+    auditIssues.push(
+      `Độ dài hiện tại mới đạt ${bestDraft.report.wordCount} từ — hãy đào sâu thêm ví dụ thực chiến, kỹ thuật ánh sáng và kinh nghiệm xử lý hiện trường để đạt 2.100–2.500 từ (không viết lan man).`
+    );
+  }
+  if (bestDraft.report.clicheViolations.length > 0) {
+    auditIssues.push(
+      `Phát hiện từ/cụm sáo ngữ cần viết lại hoàn toàn tự nhiên: ${bestDraft.report.clicheViolations.join(', ')}.`
+    );
+  }
+  if (bestDraft.report.inlineImagesCount < inlinePhotos.length) {
+    auditIssues.push(
+      `Bài viết cần giữ đủ tất cả ${inlinePhotos.length} URL ảnh thật kèm chú thích tạp chí độc bản 15–28 từ (không lặp cấu trúc chú thích).`
+    );
+  }
+  if (!bestDraft.report.hasDiptych && inlinePhotos.length >= 5) {
+    auditIssues.push(
+      `Hãy đặt 2 ảnh liên tiếp nhau (chỉ cách 1 dòng trống, không chữ xen giữa) ở phần cao trào thị giác để tạo bố cục cặp ảnh đôi Diptych tạp chí.`
+    );
+  }
+  if (bestDraft.report.blogClusterLinksCount < 1 && chosenClusterBlogs.length > 0) {
+    auditIssues.push(
+      `Cần lồng ghép tự nhiên 2 liên kết Blog-to-Blog tới: ${chosenClusterBlogs.slice(0, 2).map((b) => `[${b.title}](/blog/${b.slug})`).join(' và ')}.`
+    );
+  }
+  if (bestDraft.metaTitle.length < 48 || bestDraft.metaTitle.length > 62) {
+    auditIssues.push(
+      `Chỉnh lại metaTitle (hiện ${bestDraft.metaTitle.length} ký tự) về đúng chuẩn 52–60 ký tự, giàu sức hút click.`
+    );
+  }
+  if (bestDraft.metaDescription.length < 138 || bestDraft.metaDescription.length > 160) {
+    auditIssues.push(
+      `Chỉnh lại metaDescription (hiện ${bestDraft.metaDescription.length} ký tự) về đúng chuẩn 142–158 ký tự.`
+    );
+  }
+  if (bestDraft.report.faqCount < 4) {
+    auditIssues.push(
+      `Bổ sung đủ 4–5 câu hỏi thực tế dạng ### trong mục ## Câu Hỏi Thường Gặp.`
+    );
+  }
+
+  const stage4System = `Bạn là Tổng Biên Tập (Editor-in-Chief) khó tính của tạp chí cưới Vogue Weddings / Kinfolk Việt Nam kiêm Chuyên gia Kiểm Duyệt SEO Technical.
+Nhiệm vụ của bạn ở Bước 4 là ĐỌC DUYỆT & NÂNG TẦM CHẤT LƯỢNG VĂN CHƯƠNG + SEO cho bản thảo Bước 3:
+1. Nâng cấp câu chữ: sửa những đoạn còn mang hơi hướng AI cứng nhắc thành giọng văn trầm ấm, có nhịp điệu, giàu hình ảnh giác quan của nhiếp ảnh gia thực chiến Sài Gòn.
+2. Xử lý triệt để toàn bộ các lỗi kiểm duyệt được liệt kê bên dưới.
+3. BẢO TOÀN 100% độ dài (KHÔNG ĐƯỢC cắt ngắn bài; nếu dưới 2.000 từ phải mở rộng thêm chiều sâu chuyên môn) và BẢO TOÀN 100% toàn bộ ${inlinePhotos.length} URL ảnh \`![alt](url)\` kèm chú thích 15–28 từ khác biệt nhau hoàn toàn.
+4. TUYỆT ĐỐI KHÔNG thêm giá tiền số (VNĐ, triệu đồng, %) và KHÔNG để sót sáo ngữ AI.
+5. CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc.`;
+
+  const stage4User = `Hãy biên tập hoàn thiện bản thảo sau (điểm kiểm định Bước 3: ${bestDraft.report.score}/100, ${bestDraft.report.wordCount} từ, ${bestDraft.report.inlineImagesCount} ảnh):
+
+=== DANH SÁCH HẠNG MỤC CẦN NÂNG TẦM & SỬA TRIỆT ĐỂ ===
+${auditIssues.length > 0 ? auditIssues.map((it, i) => `${i + 1}. ${it}`).join('\n') : '1. Chuốt lại nhịp văn đầu bài và từng đoạn chuyển tiếp cho thật tinh tế, sang trọng, sắc nét và chuẩn cảm xúc nhiếp ảnh gia PlusMoments.\n2. Rà soát lại từng chú thích ảnh đảm bảo không có 2 chú thích nào mở đầu giống nhau.\n3. Tối ưu metaTitle (52–60 ký tự) và metaDescription (142–158 ký tự) đạt CTR cao nhất trên Google.'}
+
+=== BẢN THẢO BƯỚC 3 ===
+Tiêu đề: ${bestDraft.title}
+Meta Title: ${bestDraft.metaTitle}
+Meta Description: ${bestDraft.metaDescription}
+Sapo: ${bestDraft.summary}
+Nội dung Markdown:
+${bestDraft.content}
+
+=== ĐỊNH DẠNG JSON TRẢ VỀ (ĐẦY ĐỦ TOÀN BÀI, KHÔNG RÚT GỌN) ===
+{
+  "title": "Tiêu đề đã chuốt (52–64 ký tự)",
+  "slug": "${input.mode === 'upgrade' && input.existingPost ? input.existingPost.slug : bestDraft.slug}",
+  "summary": "Sapo tạp chí đã chuốt tinh tế (150–210 ký tự)",
+  "metaTitle": "Meta Title chuẩn SEO 52–60 ký tự",
+  "metaDescription": "Meta Description chuẩn SEO 142–158 ký tự",
+  "category": "${bestDraft.category}",
+  "keywords": ${JSON.stringify(bestDraft.keywords)},
+  "readingMinutes": ${bestDraft.readingMinutes},
+  "content": "Toàn văn bài viết Markdown sau khi Tổng Biên Tập chuốt lại (đạt 2.000–2.600 từ, giữ nguyên đủ ${inlinePhotos.length} URL ảnh thật kèm chú thích độc bản, bảng Markdown, blockquotes, 4–5 FAQ và 5–6 internal links)."
+}`;
+
+  try {
+    const s4Res = await callGeminiPartsWithFallback({
+      parts: [{ text: stage4User }],
+      systemInstruction: stage4System,
+      temperature: 0.55,
+      maxOutputTokens: 12288,
+      responseMimeType: 'application/json',
+      timeoutMs: 110000,
+      priority,
+      executionMode: input.executionMode,
+    });
+    const parsedS4 = extractGeminiJson(s4Res.text) || extractJsonObject(s4Res.text);
+    if (parsedS4 && typeof parsedS4.content === 'string' && parsedS4.content.length > 1000) {
+      const candidateS4 = buildCandidatePayload(parsedS4, stagesExecuted + 1);
+      // Safety guard: only adopt Stage 4 content if it does NOT truncate Stage 3 and improves/matches quality
+      const preservedLength = candidateS4.report.wordCount >= Math.floor(bestDraft.report.wordCount * 0.9);
+      const improvedQuality =
+        candidateS4.report.score >= bestDraft.report.score ||
+        candidateS4.report.clicheViolations.length < bestDraft.report.clicheViolations.length;
+      if (preservedLength && improvedQuality) {
+        bestDraft = candidateS4;
+      } else {
+        // Still adopt polished metadata if valid while keeping longer Stage 3 content
+        bestDraft = {
+          ...bestDraft,
+          metaTitle:
+            candidateS4.metaTitle.length >= 45 && candidateS4.metaTitle.length <= 65
+              ? candidateS4.metaTitle
+              : bestDraft.metaTitle,
+          metaDescription:
+            candidateS4.metaDescription.length >= 130 && candidateS4.metaDescription.length <= 162
+              ? candidateS4.metaDescription
+              : bestDraft.metaDescription,
+          summary: candidateS4.summary.length >= 80 ? candidateS4.summary : bestDraft.summary,
+          report: { ...bestDraft.report, stagesExecuted: stagesExecuted + 1 },
+        };
+      }
+    }
+  } catch (err: any) {
+    if (isGeminiQuotaExceededErrorInstance(err)) {
+      console.warn('[BLOG_STAGE4_QUOTA_WARN] Keeping verified Stage 3 draft due to quota:', err.message);
+    } else {
+      console.warn('[BLOG_STAGE4_WARN] Keeping verified Stage 3 draft:', err?.message || err);
+    }
+  }
+
+  console.log(
+    `[BLOG_4STAGE_COMPLETE] "${bestDraft.title}" | Score=${bestDraft.report.score}/100 | Words=${bestDraft.report.wordCount} | Images=${bestDraft.report.inlineImagesCount} (Diptych=${bestDraft.report.hasDiptych}) | FAQs=${bestDraft.report.faqCount} | ClusterLinks=${bestDraft.report.blogClusterLinksCount} | Cliches=${bestDraft.report.clicheViolations.length}`
+  );
+
+  return {
+    title: bestDraft.title,
+    slug: bestDraft.slug,
+    summary: bestDraft.summary,
+    content: bestDraft.content,
+    metaTitle: bestDraft.metaTitle,
+    metaDescription: bestDraft.metaDescription,
+    category: bestDraft.category,
+    keywords: bestDraft.keywords,
+    readingMinutes: bestDraft.readingMinutes,
+    coverPhoto,
+    inlinePhotos,
+    featuredAlbum,
+    relatedAlbumIds,
+    seoQualityReport: bestDraft.report,
+  };
+}
+
 export interface GenerateDailyBlogOptions {
   autoPublishOverride?: boolean;
   customKeyword?: string;
+  executionMode?: 'interactive' | 'background';
 }
 
 export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) {
@@ -599,64 +1343,18 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
         : EDITORIAL_ANGLE_TEMPLATES;
 
   const chosenAngle = anglePool[Math.floor(Math.random() * anglePool.length)];
+  const executionMode = options?.executionMode || 'background';
 
-  // 2. Zero-Duplicate Image Selection across ALL published Album images + Studio Media Library
-  const uniqueMedia = await selectUniqueBlogMedia({
-    category: chosenAngle.category,
-    keywords: selectedKeywords,
-    inlineCount: 3,
-  });
-
-  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
-  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
-    .replace(/^models\//, '')
-    .trim();
-
-  // 2.5. Analyze each selected inline photo with Gemini Multimodal Vision
-  // so paragraph context and editorial captions match 100% with what is actually in each frame
-  const visionAnalyzedInline = await analyzeInlinePhotosWithGeminiVision(
-    uniqueMedia.inlinePhotos.slice(0, 3),
-    { apiKey, preferredModel }
-  );
-
-  const coverPhoto: InlinePhotoCandidate = uniqueMedia.coverPhoto;
-  const inlinePhotos: InlinePhotoCandidate[] = visionAnalyzedInline;
-
-  const chosenAlbums =
-    uniqueMedia.relatedAlbumIds.length > 0
-      ? publishedAlbums.filter((a) => uniqueMedia.relatedAlbumIds.includes(a.id))
-      : pickRandomDistinct(publishedAlbums, Math.min(2, publishedAlbums.length));
-
-  const selectedPhotoUrls = Array.from(
-    new Set([coverPhoto.url, ...inlinePhotos.map((p) => p.url)])
-  );
-  const mediaMetaList =
-    selectedPhotoUrls.length > 0
-      ? await prisma.mediaFile.findMany({
-          where: { url: { in: selectedPhotoUrls } },
-          select: {
-            url: true,
-            width: true,
-            height: true,
-            chunkTitle: true,
-            aiContext: true,
-          },
-        })
-      : [];
-
-  // 3. Synthesize 4–6 Knowledge Chunks (weighted random sampling)
+  // Build baseline Knowledge Chunks (brand bio, testimonials, album stories, studio media chunks)
   const chunkPool: WeightedChunkItem[] = [];
-  mediaMetaList.forEach((m) => {
-    const txt = [m.chunkTitle, m.aiContext].filter(Boolean).join(' — ').trim();
-    if (txt) chunkPool.push({ text: txt.slice(0, 240), weight: 9 });
-  });
-  chosenAlbums.forEach((a) => {
+  const sampleAlbumsForContext = pickRandomDistinct(publishedAlbums, Math.min(3, publishedAlbums.length));
+  sampleAlbumsForContext.forEach((a) => {
     if (a.seoArticle) {
       a.seoArticle
         .split(/\n+/)
         .map((p) => p.replace(/^#+\s*/, '').trim())
         .filter((p) => p.length > 50)
-        .slice(0, 4)
+        .slice(0, 3)
         .forEach((p) => chunkPool.push({ text: p.slice(0, 240), weight: 6 }));
     }
     if (a.description) {
@@ -679,15 +1377,11 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
   });
   dbMediaChunks.forEach((gc) => {
     const txt = [gc.chunkTitle || gc.chunkGroup, gc.aiContext].filter(Boolean).join(' — ').trim();
-    if (txt) chunkPool.push({ text: txt.slice(0, 220), weight: 3 });
+    if (txt) chunkPool.push({ text: txt.slice(0, 220), weight: 4 });
   });
 
-  const sampledChunks = weightedSampleChunks(chunkPool, 4, 6);
-  const featuredAlbum =
-    uniqueMedia.featuredAlbum ||
-    (chosenAlbums[0] ? { title: chosenAlbums[0].title, slug: chosenAlbums[0].slug } : null);
+  const sampledChunks = weightedSampleChunks(chunkPool, 5, 8);
   const linkedPackage = packages.length > 0 ? packages[Math.floor(Math.random() * packages.length)] : null;
-
   const effectiveAddress =
     setting?.studioAddress?.trim() || setting?.address?.trim() || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
   const effectiveHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901577993';
@@ -703,100 +1397,64 @@ export async function generateDailyBlogPost(options?: GenerateDailyBlogOptions) 
     })
     .filter(Boolean);
 
-  // 4. Call Gemini 3.x for 1,600–2,200 word Long-Form Expert E-E-A-T Wedding SEO Article
-  const systemInstruction = `Bạn là Tổng Biên Tập tạp chí cưới cao cấp (Vogue Weddings / Kinfolk Việt Nam) đồng thời là Giám đốc Sáng tạo & Nhiếp ảnh gia trưởng của PlusMoments Wedding Studio (${effectiveAddress} — Hotline/Zalo: ${effectiveHotline}).
-Nhiệm vụ của bạn là biên tập một bài Cẩm Nang Cưới chuyên sâu chuẩn chuyên gia E-E-A-T & Long-Form SEO đạt **1.600 – 2.200 từ** bằng tiếng Việt tinh tế, trầm ấm, giàu kinh nghiệm thực chiến từ phim trường & lễ cưới thật tại TP.HCM và Việt Nam.
+  // Existing published blogs for Blog-to-Blog SEO Topic Cluster linking
+  const relatedBlogCluster = recentBlogs
+    .filter((b) => Boolean(b.slug && b.title))
+    .slice(0, 12)
+    .map((b) => ({
+      title: b.title,
+      slug: b.slug,
+      category: b.category || 'Cẩm Nang Cưới',
+    }));
 
-TIÊU CHUẨN BẮT BUỘC (EXPERT WEDDING SEO EDITORIAL — CẤU TRÚC 7 TẦNG):
-1. KHÔNG TRÙNG LẶP CHỦ ĐỀ với danh sách 30 bài Blog đã đăng gần đây.
-2. ĐỘ DÀI CHUYÊN SÂU (1.600 – 2.200 TỪ):
-   - Không viết hời hợt hay kéo dài bằng lời sáo rỗng; mỗi phần phải có thông số thực chiến (khung giờ nắng vàng 06h00–08h00 & 16h00–17h30 tại TP.HCM, chất liệu vải ăn ảnh như lụa tơ tằm/satin/mikado/organza, cách xử lý mùa mưa/nắng gắt, phối màu trang phục hai họ, checklist chuẩn bị cụ thể).
-3. CẤU TRÚC NGỮ NGHĨA 7 TẦNG TRONG TRƯỜNG "content" (Định dạng Markdown chuẩn):
-   - **Mở bài (120–150 từ):** Mở trực tiếp bằng một bối cảnh/trăn trở chân thật của cặp đôi, định vị góc nhìn nghệ thuật của PlusMoments và lồng ghép tự nhiên từ khóa chính "${primaryKeyword}" trong 100 chữ đầu tiên.
-   - **Tối thiểu 5–6 thẻ \`##\` (H2) lớn và 8–10 thẻ \`###\` (H3) chi tiết**, đi theo mạch:
-     1) Tư duy thẩm mỹ & bối cảnh thực tế
-     2) Phân tích chuyên môn sâu từng khía cạnh (ánh sáng, bối cảnh, trang phục, tâm lý)
-     3) Kinh nghiệm thực chiến từ ekip PlusMoments tại TP.HCM
-     4) Những sai lầm phổ biến dâu rể hay gặp & cách khắc phục
-     5) Bảng đối chiếu / lịch trình gợi ý chi tiết
-     6) Khối Câu Hỏi Thường Gặp (\`## Câu Hỏi Thường Gặp Về ...\`) gồm **3–4 câu hỏi thực tế dạng \`###\`** mỗi câu hỏi nằm trên một dòng riêng (có dòng trống trước và sau, TUYỆT ĐỐI không viết gộp chung dòng với đoạn văn và không chèn ký tự \`###\` vào bên trong thẻ HTML), với câu trả lời súc tích 2–4 câu đi thẳng vào trọng tâm (tối ưu Featured Snippets & FAQPage JSON-LD).
-   - **BẮT BUỘC CÓ ÍT NHẤT 1 BẢNG ĐỐI CHIẾU / LỊCH TRÌNH (Markdown Table \`| Cột 1 | Cột 2 | Cột 3 |\`)** rõ ràng, 4–6 dòng dữ liệu thực tế.
-   - **BẮT BUỘC CÓ ÍT NHẤT 2 HỘP LỜI KHUYÊN CHUYÊN GIA (Markdown Blockquote \`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`)**.
-   - **BẮT BUỘC CHÈN ĐẦY ĐỦ 2–3 ẢNH MINH HỌA THỰC TẾ ĐƯỢC CUNG CẤP** vào ĐÚNG MỤC \`##\` KHỚP 100% VỚI MÔ TẢ THỊ GIÁC THỰC TẾ CỦA TỪNG ẢNH (tuyệt đối không viết một đằng chèn ảnh một nẻo). Cú pháp:
-     \`![Mô tả ảnh chuẩn SEO khớp đúng khung hình](URL_CHINH_XAC)\`
-     Ngay dòng dưới mỗi ảnh viết ĐÚNG 1 câu chú thích tạp chí độc bản in nghiêng (15–28 từ, giọng nhiếp ảnh gia, mô tả khoảnh khắc + chất liệu ánh sáng thật của bức ảnh đó, kết thúc bằng \`(Tên Album)\`).
-     **CẤM TUYỆT ĐỐI** các tiền tố máy móc như "Chú thích ánh sáng & cảm xúc —", "Hình ảnh minh họa cho...", "Ảnh trích từ...".
-   - **BẮT BUỘC LỒNG GHÉP TỰ NHIÊN 3–4 LIÊN KẾT NỘI BỘ** ngay trong mạch văn (không dồn thành danh sách spam):
-     * [Bộ sưu tập ảnh cưới PlusMoments](/bo-suu-tap)${featuredAlbum ? ` (và nhắc tới [${featuredAlbum.title}](/bo-suu-tap/${featuredAlbum.slug}))` : ''}
-     * [Các gói dịch vụ chụp ảnh cưới Bespoke](/bang-gia)
-     * [Tra cứu Lịch Đỏ – Lịch Xanh ngày cưới đẹp](/lich-cuoi)
-     * [Thiệp cưới Online cao cấp](/thiep-cuoi)
-4. KỶ LUẬT BIÊN TẬP & TỪ CẤM:
-   - TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (không nhắc VNĐ, triệu đồng, % giảm giá).
-   - TUYỆT ĐỐI KHÔNG DÙNG các cụm sáo ngữ AI: ${EDITORIAL_CLICHE_BLACKLIST.map((x) => `"${x}"`).join(', ')}.
-   - \`metaTitle\`: 55–60 ký tự giàu sức hút, chứa từ khóa chính.
-   - \`metaDescription\`: 145–155 ký tự chuẩn SEO, chạm cảm xúc cặp đôi.
-5. CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng schema được yêu cầu.`;
-
-  const userPrompt = `Hãy biên tập 1 bài Blog Cẩm Nang Cưới chuyên sâu chuẩn chuyên gia E-E-A-T đạt **1.600 – 2.200 từ** dựa trên dữ liệu thực tế sau:
-
-=== TỪ KHÓA SEO MỤC TIÊU ===
-- Từ khóa chính: "${primaryKeyword}"
-- Từ khóa bổ trợ: ${selectedKeywords.map((k) => `"${k}"`).join(', ')}
-- Góc tiếp cận chuyên gia: ${chosenAngle.angle}
-- Chuyên mục: "${chosenAngle.category}"
-
-=== 30 TIÊU ĐỀ ĐÃ CÓ (TUYỆT ĐỐI KHÔNG LẶP Ý TƯỞNG) ===
-${forbiddenTitles.length > 0 ? forbiddenTitles.map((t, i) => `${i + 1}. ${t}`).join('\n') : '(Chưa có bài viết trước đó)'}
-
-=== CHẤT LIỆU CHUYÊN MÔN TỪ KNOWLEDGE CHUNKS (${sampledChunks.length} CHUNKS) ===
-${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') : '• Chia sẻ từ kinh nghiệm thực chiến chụp ảnh cưới cao cấp & phóng sự cưới của đội ngũ PlusMoments tại TP.HCM.'}
-
-=== HÌNH ẢNH THẬT KHÔNG TRÙNG LẶP ĐÃ PHÂN TÍCH THỊ GIÁC (BẮT BUỘC KHỚP 100% NGỮ CẢNH ĐOẠN VĂN VỚI TỪNG ẢNH) ===
-${inlinePhotos
-  .slice(0, 3)
-  .map(
-    (p, idx) =>
-      `${idx + 1}. URL: ${p.url}
-   - Bộ sưu tập: "${p.albumTitle}" (Cặp đôi: ${p.coupleNames} | Concept: ${p.concept} | Bối cảnh: ${p.location})
-   - Nội dung thực tế nhìn thấy trong ảnh (Gemini Vision): ${p.visualSummary || p.alt}
-   - Chủ đề H2 / đoạn văn phù hợp nhất để chèn ảnh này: ${p.recommendedTopic || p.concept}
-   - Gợi ý Alt SEO: "${p.alt}"
-   - Chú thích tạp chí đề xuất (15–28 từ, không tiền tố máy móc): "${p.caption}"`
-  )
-  .join('\n')}
-
-=== ĐỊNH DẠNG JSON TRẢ VỀ BẮT BUỘC ===
-{
-  "title": "Tiêu đề tạp chí chuẩn SEO (55–62 ký tự), chứa từ khóa chính",
-  "slug": "slug-tieng-viet-khong-dau-gan-tu-khoa",
-  "summary": "Đoạn Sapo biên tập tinh tế 2–3 câu giàu cảm xúc (120–150 từ hoặc ngắn gọn làm excerpt đầu bài)",
-  "metaTitle": "Meta Title chuẩn SEO 55–60 ký tự",
-  "metaDescription": "Meta Description chuẩn SEO 145–155 ký tự",
-  "category": "${chosenAngle.category}",
-  "keywords": ["${primaryKeyword}", "từ khóa liên quan 2", "từ khóa liên quan 3", "từ khóa liên quan 4"],
-  "readingMinutes": 9,
-  "content": "Nội dung bài Blog Markdown đầy đủ 1.600 – 2.200 từ gồm: đoạn mở đầu 120–150 từ, 5–6 thẻ ## H2, 8–10 thẻ ### H3, ít nhất 1 Bảng Markdown (|...|...|), ít nhất 2 Blockquote lời khuyên chuyên gia (> ...), 2–3 hình ảnh ![alt](url) kèm *chú thích ánh sáng*, mục ## Câu Hỏi Thường Gặp gồm 3–4 câu hỏi ### và liên kết nội bộ tự nhiên tới /bo-suu-tap, /bang-gia, /lich-cuoi, /thiep-cuoi."
-}`;
-
-  // Call unified Multi-Key Pool Gemini helper — ZERO SILENT STATIC TEMPLATE FALLBACK
-  let parsed: Record<string, any> | null = null;
+  // 2. Execute 4-Stage Editorial Newsroom Engine via the 10-Key Multi-Key Pool
+  let engineOutput: FourStageBlogEngineOutput;
   try {
-    const aiRes = await callGeminiPartsWithFallback({
-      parts: [{ text: userPrompt }],
-      systemInstruction,
-      temperature: 0.75,
-      maxOutputTokens: 8192,
-      responseMimeType: 'application/json',
-      timeoutMs: 90000,
-      priority: 'normal',
-      executionMode: 'background',
+    engineOutput = await runFourStageBlogEditorialEngine({
+      mode: 'create',
+      primaryKeyword,
+      secondaryKeywords: selectedKeywords.slice(1),
+      category: chosenAngle.category,
+      editorialAngle: chosenAngle.angle,
+      forbiddenTitles,
+      relatedBlogCluster,
+      sampledChunks,
+      featuredAlbum: null,
+      effectiveAddress,
+      effectiveHotline,
+      executionMode,
+      resolveStage2Media: async ({ title, semanticKeywords, category }) => {
+        const uniqueMedia = await selectUniqueBlogMedia({
+          title,
+          category,
+          keywords: semanticKeywords,
+          inlineCount: 6,
+        });
+        const visionAnalyzedInline = await analyzeInlinePhotosWithGeminiVision(
+          uniqueMedia.inlinePhotos.slice(0, 6),
+          {
+            articleContext: title,
+            executionMode,
+          }
+        );
+        const matchedAlbums =
+          uniqueMedia.relatedAlbumIds.length > 0
+            ? publishedAlbums.filter((a) => uniqueMedia.relatedAlbumIds.includes(a.id))
+            : pickRandomDistinct(publishedAlbums, Math.min(2, publishedAlbums.length));
+        const resolvedFeatured =
+          uniqueMedia.featuredAlbum ||
+          (matchedAlbums[0] ? { title: matchedAlbums[0].title, slug: matchedAlbums[0].slug } : null);
+        const resolvedAlbumIds = Array.from(
+          new Set([...uniqueMedia.relatedAlbumIds, ...matchedAlbums.map((a) => a.id)].filter(Boolean))
+        );
+        return {
+          coverPhoto: uniqueMedia.coverPhoto,
+          inlinePhotos: visionAnalyzedInline,
+          featuredAlbum: resolvedFeatured,
+          relatedAlbumIds: resolvedAlbumIds,
+        };
+      },
     });
-
-    const obj = extractGeminiJson(aiRes.text) || extractJsonObject(aiRes.text);
-    if (obj && typeof obj.title === 'string' && typeof obj.content === 'string' && obj.content.length > 800) {
-      parsed = obj;
-    }
     await clearResolvedQuotaJobs('BLOG_GENERATE');
   } catch (err: any) {
     if (isGeminiQuotaExceededErrorInstance(err)) {
@@ -809,46 +1467,25 @@ ${inlinePhotos
       }).catch(() => {});
       throw err;
     }
-    throw new Error(
-      `Không thể gọi AI viết bài Blog SEO cho từ khóa "${primaryKeyword}": ${err?.message || err}`
-    );
+    throw err;
   }
 
   const { dateStr } = getVietnamDayBounds();
-  if (!parsed) {
-    throw new Error(
-      `AI trả về nội dung Blog SEO chưa đủ độ dài hoặc sai cấu trúc JSON cho từ khóa "${primaryKeyword}" (từ chối dùng văn mẫu tĩnh).`
-    );
-  }
+  const { coverPhoto, inlinePhotos, relatedAlbumIds, seoQualityReport } = engineOutput;
 
-  // 5. Finalize fields, enforce inline images/links, guarantee unique slug
-  const finalTitle = String(parsed.title || '').trim().slice(0, 120);
-  const rawSlug = slugifyVietnamese(String(parsed.slug || finalTitle)) || `blog-${dateStr}`;
+  // 3. Finalize unique healthy Vietnamese slug
+  const finalTitle = engineOutput.title;
+  const rawSlug = resolveSafeVietnameseSlug(engineOutput.slug, finalTitle, dateStr);
   let finalSlug = rawSlug;
   const existingWithSlug = await prisma.blogPost.findUnique({ where: { slug: finalSlug }, select: { id: true } });
   if (existingWithSlug) {
     finalSlug = `${rawSlug}-${dateStr}-${Math.floor(100 + Math.random() * 900)}`;
   }
 
-  const finalContent = sanitizeBlogMarkdownContent(
-    sanitizeRoboticCaptionsInMarkdown(
-      ensureInlineImagesAndInternalLinks(
-        String(parsed.content || ''),
-        inlinePhotos,
-        featuredAlbum
-      )
-    )
-  );
-
-  const wordCount = finalContent.split(/\s+/).filter(Boolean).length;
-  const computedReadingMinutes = Math.max(
-    4,
-    Math.min(12, Number(parsed.readingMinutes) || Math.round(wordCount / 180))
-  );
-
-  const finalKeywords: string[] = Array.isArray(parsed.keywords)
-    ? Array.from(new Set(parsed.keywords.map((k: any) => String(k || '').trim()).filter(Boolean))).slice(0, 8)
-    : selectedKeywords;
+  const finalContent = engineOutput.content;
+  const wordCount = seoQualityReport.wordCount;
+  const computedReadingMinutes = engineOutput.readingMinutes;
+  const finalKeywords = engineOutput.keywords;
 
   const shouldPublish =
     options?.autoPublishOverride !== undefined ? Boolean(options.autoPublishOverride) : Boolean(config.autoPublish);
@@ -860,24 +1497,20 @@ ${inlinePhotos
     orderIndex: idx,
   }));
 
-  const relatedAlbumIds = Array.from(
-    new Set([...uniqueMedia.relatedAlbumIds, ...chosenAlbums.map((a) => a.id)].filter(Boolean))
-  );
-
   const created = await prisma.blogPost.create({
     data: {
       title: finalTitle,
       slug: finalSlug,
-      summary: String(parsed.summary || finalTitle).trim(),
+      summary: engineOutput.summary,
       content: finalContent,
       coverImage: coverPhoto.url,
       author: 'PlusMoments Editorial Team',
-      category: normalizeBlogCategory(parsed.category || chosenAngle.category, finalTitle),
+      category: engineOutput.category,
       readingMinutes: computedReadingMinutes,
       published: shouldPublish,
       publishedAt: new Date(),
-      metaTitle: String(parsed.metaTitle || finalTitle).trim().slice(0, 70),
-      metaDescription: String(parsed.metaDescription || parsed.summary || finalTitle).trim().slice(0, 165),
+      metaTitle: engineOutput.metaTitle,
+      metaDescription: engineOutput.metaDescription,
       keywords: finalKeywords,
       relatedAlbumIds,
       isAutoGenerated: true,
@@ -892,7 +1525,7 @@ ${inlinePhotos
     },
   });
 
-  // 6. Persist 14-day media usage tracking for Blog cover & inline images + Revalidate Next.js cache
+  // 4. Persist 14-day media usage tracking for Blog cover & all 6 inline images + Revalidate Next.js cache
   await markMediaFilesUsed([coverPhoto.url, ...inlinePhotos.map((p) => p.url)]);
   try {
     revalidateTag('blogs');
@@ -1023,6 +1656,7 @@ ${inlinePhotos
     chunksUsedCount: sampledChunks.length,
     inlineImagesCount: inlinePhotos.length,
     wordCount,
+    seoQualityReport,
   };
 }
 
@@ -1133,16 +1767,32 @@ export async function runDailyBlogAutopilotTick(options?: {
 }
 
 /**
- * Rewrites an existing short BlogPost into a 1,600–2,200 word E-E-A-T expert article
- * while STRICTLY preserving post.slug (zero broken SEO links) and ensuring unique real images.
+ * Rewrites an existing BlogPost through the 4-Stage Editorial Newsroom Pipeline
+ * into a 2,000–2,600 word E-E-A-T expert article with 6 Vision-verified studio photos
+ * while STRICTLY preserving post.slug (zero broken SEO links).
  */
 export async function upgradeExistingBlogPostToExpertSeo(postId: string) {
-  const [post, setting] = await Promise.all([
+  const [post, setting, otherBlogs, publishedAlbums, testimonials] = await Promise.all([
     prisma.blogPost.findUnique({
       where: { id: postId },
       include: { images: { orderBy: { orderIndex: 'asc' } } },
     }),
     prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+    prisma.blogPost.findMany({
+      where: { id: { not: postId }, published: true },
+      orderBy: { publishedAt: 'desc' },
+      take: 15,
+      select: { title: true, slug: true, category: true },
+    }),
+    prisma.album.findMany({
+      where: { published: true },
+      select: { id: true, title: true, slug: true, coupleNames: true, concept: true, location: true, description: true },
+    }),
+    prisma.testimonial.findMany({
+      where: { published: true },
+      select: { coupleNames: true, quote: true },
+      take: 6,
+    }),
   ]);
 
   if (!post) {
@@ -1150,10 +1800,11 @@ export async function upgradeExistingBlogPostToExpertSeo(postId: string) {
   }
 
   const oldWordCount = (post.content || '').split(/\s+/).filter(Boolean).length;
+  const oldInlineImagesCount = countInlineImagesInContent(post.content);
   const primaryKeyword =
     (Array.isArray(post.keywords) && post.keywords[0]) || post.category || 'chụp ảnh cưới cao cấp';
 
-  // Check if current coverImage is duplicated by an older post
+  // Check if current coverImage is duplicated by another post
   const duplicateCoverCount = post.coverImage
     ? await prisma.blogPost.count({
         where: {
@@ -1163,103 +1814,86 @@ export async function upgradeExistingBlogPostToExpertSeo(postId: string) {
       })
     : 1;
 
-  const uniqueMedia = await selectUniqueBlogMedia({
-    title: post.title,
-    category: post.category,
-    keywords: Array.isArray(post.keywords) ? post.keywords : [primaryKeyword],
-    inlineCount: 3,
-  });
-
-  const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
-  if (!apiKey) {
-    throw new Error('Chưa cấu hình GEMINI_API_KEY để nâng cấp bài viết bằng AI.');
-  }
-
-  const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite')
-    .replace(/^models\//, '')
-    .trim();
-
-  const finalCoverUrl =
-    !post.coverImage || duplicateCoverCount > 0 ? uniqueMedia.coverPhoto.url : post.coverImage;
-  const rawInlinePhotos = uniqueMedia.inlinePhotos
-    .filter((p) => p.url !== finalCoverUrl)
-    .slice(0, 3);
-  const inlinePhotos = await analyzeInlinePhotosWithGeminiVision(rawInlinePhotos, {
-    apiKey,
-    preferredModel,
-  });
-  const featuredAlbum = uniqueMedia.featuredAlbum;
-
   const effectiveAddress =
     setting?.studioAddress?.trim() || setting?.address?.trim() || '32/35 Cao Thắng, Bàn Cờ, TP. Hồ Chí Minh';
   const effectiveHotline = setting?.hotlineDisplay?.trim() || setting?.hotline?.trim() || '0901577993';
 
-  const systemInstruction = `Bạn là Tổng Biên Tập tạp chí cưới cao cấp & Giám đốc Sáng tạo của PlusMoments Wedding Studio (${effectiveAddress} — Hotline/Zalo: ${effectiveHotline}).
-Nhiệm vụ của bạn là NÂNG CẤP & VIẾT LẠI CHUYÊN SÂU một bài Blog Cẩm Nang Cưới hiện có thành phiên bản chuẩn chuyên gia E-E-A-T & Long-Form SEO đạt **1.600 – 2.200 từ**, giữ đúng tinh thần chủ đề gốc nhưng đào sâu chuyên môn thực chiến gấp nhiều lần.
-
-TIÊU CHUẨN BẮT BUỘC:
-1. ĐỘ DÀI: **1.600 – 2.200 từ** bằng tiếng Việt trầm ấm, tinh tế, thực chiến (ánh sáng giờ vàng TP.HCM 06h00–08h00 & 16h00–17h30, chất liệu vải áo dài/váy cưới, xử lý thời tiết, tâm lý dâu rể).
-2. CẤU TRÚC 7 TẦNG TRONG "content" (Markdown chuẩn):
-   - Đoạn mở bài 120–150 từ chạm đúng trăn trở của cặp đôi, lồng ghép tự nhiên từ khóa "${primaryKeyword}" trong 100 chữ đầu.
-   - Tối thiểu **5–6 thẻ \`##\` (H2)** và **8–10 thẻ \`###\` (H3)** chi tiết.
-   - Ít nhất **1 Bảng đối chiếu / Lịch trình gợi ý (Markdown Table \`| ... | ... |\`)** gồm 3–4 cột, 4–6 hàng.
-   - Ít nhất **2 Hộp Lời Khuyên Chuyên Gia (Blockquote \`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`)**.
-   - Chèn đầy đủ **2–3 ảnh minh họa thực tế** vào ĐÚNG MỤC \`##\` KHỚP 100% VỚI NỘI DUNG THỊ GIÁC THỰC TẾ CỦA TỪNG ẢNH theo cú pháp \`![Alt SEO khớp khung hình](URL)\` + đúng 1 câu chú thích tạp chí độc bản in nghiêng \`*...*\` (15–28 từ, giọng nhiếp ảnh gia, kết thúc bằng \`(Tên Album)\`). CẤM tuyệt đối tiền tố máy móc như "Chú thích ánh sáng & cảm xúc —", "Hình ảnh minh họa cho...", "Ảnh trích từ...".
-   - Mục \`## Câu Hỏi Thường Gặp\` gồm **3–4 câu hỏi \`###\`** mỗi câu hỏi trên 1 dòng riêng tách biệt bằng dòng trống (không viết liền dòng với đoạn văn, không lồng \`###\` bên trong thẻ HTML), trả lời súc tích 2–4 câu (tối ưu Featured Snippets & FAQPage JSON-LD).
-   - Lồng ghép tự nhiên 3 liên kết nội bộ tới: \`/bo-suu-tap\`, \`/bang-gia\`, \`/lich-cuoi\`, \`/thiep-cuoi\`.
-3. TUYỆT ĐỐI KHÔNG NÊU GIÁ SỐ (VNĐ, triệu đồng, % giảm giá) và CẤM sáo ngữ AI: ${EDITORIAL_CLICHE_BLACKLIST.map((x) => `"${x}"`).join(', ')}.
-4. CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng schema.`;
-
-  const userPrompt = `Hãy nâng cấp bài viết sau lên chuẩn chuyên gia E-E-A-T (1.600 – 2.200 từ):
-
-=== THÔNG TIN BÀI GỐC (GIỮ ĐÚNG CHỦ ĐỀ, KHÔNG ĐỔI SLUG) ===
-- Tiêu đề hiện tại: "${post.title}"
-- Chuyên mục: "${post.category}"
-- Từ khóa chính: "${primaryKeyword}"
-- Sapo hiện tại: "${post.summary}"
-- Nội dung hiện tại (${oldWordCount} từ):
-${(post.content || '').slice(0, 2500)}
-
-=== ẢNH THẬT ĐÃ PHÂN TÍCH THỊ GIÁC (BẮT BUỘC KHỚP 100% NGỮ CẢNH ĐOẠN VĂN VỚI TỪNG ẢNH) ===
-${inlinePhotos
-  .map(
-    (p, idx) =>
-      `${idx + 1}. URL: ${p.url}
-   - Bộ sưu tập: "${p.albumTitle}" (${p.coupleNames} | ${p.concept} | ${p.location})
-   - Nội dung thực tế nhìn thấy trong ảnh (Gemini Vision): ${p.visualSummary || p.alt}
-   - Chủ đề H2 / đoạn văn phù hợp nhất: ${p.recommendedTopic || p.concept}
-   - Gợi ý Alt SEO: "${p.alt}"
-   - Chú thích tạp chí đề xuất (15–28 từ): "${p.caption}"`
-  )
-  .join('\n')}
-
-=== ĐỊNH DẠNG JSON TRẢ VỀ ===
-{
-  "title": "Tiêu đề chuẩn tạp chí 55–65 ký tự (giữ sát chủ đề gốc)",
-  "summary": "Sapo biên tập tinh tế 2–3 câu giàu cảm xúc",
-  "metaTitle": "Meta Title 55–60 ký tự chuẩn SEO",
-  "metaDescription": "Meta Description 145–155 ký tự chuẩn SEO",
-  "keywords": ["${primaryKeyword}", "từ khóa 2", "từ khóa 3", "từ khóa 4"],
-  "readingMinutes": 9,
-  "content": "Nội dung Markdown chuyên sâu 1.600 – 2.200 từ đủ 5–6 H2, 8–10 H3, 1 bảng Markdown, 2 blockquote chuyên gia, 2–3 ảnh khớp 100% ngữ cảnh kèm chú thích tạp chí độc bản, mục ## Câu Hỏi Thường Gặp (3–4 H3) và liên kết nội bộ."
-}`;
-
-  let parsed: Record<string, any> | null = null;
-  try {
-    const aiRes = await callGeminiPartsWithFallback({
-      parts: [{ text: userPrompt }],
-      systemInstruction,
-      temperature: 0.72,
-      maxOutputTokens: 8192,
-      responseMimeType: 'application/json',
-      timeoutMs: 90000,
-      priority: 'high',
-      executionMode: 'interactive',
-    });
-    const obj = extractGeminiJson(aiRes.text) || extractJsonObject(aiRes.text);
-    if (obj && typeof obj.content === 'string' && obj.content.length > 900) {
-      parsed = obj;
+  const chunkPool: WeightedChunkItem[] = [];
+  if (setting?.brandBio) {
+    chunkPool.push({ text: `Triết lý thương hiệu PlusMoments: ${setting.brandBio}`, weight: 5 });
+  }
+  testimonials.forEach((t) => {
+    if (t.quote) {
+      chunkPool.push({ text: `Cảm nhận dâu rể ${t.coupleNames}: "${t.quote.trim().slice(0, 170)}"`, weight: 4 });
     }
+  });
+  pickRandomDistinct(publishedAlbums, Math.min(3, publishedAlbums.length)).forEach((a) => {
+    if (a.description) {
+      chunkPool.push({
+        text: `Album "${a.title}" (${a.coupleNames} — ${a.concept}, ${a.location}): ${a.description.slice(0, 200)}`,
+        weight: 6,
+      });
+    }
+  });
+  const sampledChunks = weightedSampleChunks(chunkPool, 4, 6);
+
+  let engineOutput: FourStageBlogEngineOutput;
+  let finalCoverUrl = post.coverImage;
+  try {
+    engineOutput = await runFourStageBlogEditorialEngine({
+      mode: 'upgrade',
+      primaryKeyword,
+      secondaryKeywords: Array.isArray(post.keywords) ? post.keywords.slice(1) : [],
+      category: normalizeBlogCategory(post.category, post.title),
+      editorialAngle: `Nâng cấp chuyên sâu bài viết "${post.title}" lên chuẩn tạp chí cưới chuyên gia 2.000–2.600 từ & 6 ảnh thật đã phân tích thị giác.`,
+      forbiddenTitles: otherBlogs.map((b) => b.title),
+      relatedBlogCluster: otherBlogs.map((b) => ({
+        title: b.title,
+        slug: b.slug,
+        category: b.category || 'Cẩm Nang Cưới',
+      })),
+      sampledChunks,
+      featuredAlbum: null,
+      effectiveAddress,
+      effectiveHotline,
+      executionMode: 'interactive',
+      existingPost: {
+        title: post.title,
+        summary: post.summary,
+        content: post.content,
+        slug: post.slug,
+      },
+      resolveStage2Media: async ({ title, semanticKeywords, category }) => {
+        const uniqueMedia = await selectUniqueBlogMedia({
+          title,
+          category,
+          keywords: semanticKeywords,
+          inlineCount: 6,
+        });
+        finalCoverUrl =
+          !post.coverImage || duplicateCoverCount > 0 ? uniqueMedia.coverPhoto.url : post.coverImage;
+        const rawInlinePhotos = uniqueMedia.inlinePhotos
+          .filter((p) => p.url !== finalCoverUrl)
+          .slice(0, 6);
+        const visionInline = await analyzeInlinePhotosWithGeminiVision(rawInlinePhotos, {
+          articleContext: title,
+          executionMode: 'interactive',
+        });
+        const matchedAlbums =
+          uniqueMedia.relatedAlbumIds.length > 0
+            ? publishedAlbums.filter((a) => uniqueMedia.relatedAlbumIds.includes(a.id))
+            : [];
+        const resolvedAlbumIds = Array.from(
+          new Set([...(post.relatedAlbumIds || []), ...uniqueMedia.relatedAlbumIds, ...matchedAlbums.map((a) => a.id)].filter(Boolean))
+        );
+        return {
+          coverPhoto: { ...uniqueMedia.coverPhoto, url: finalCoverUrl },
+          inlinePhotos: visionInline,
+          featuredAlbum: uniqueMedia.featuredAlbum,
+          relatedAlbumIds: resolvedAlbumIds,
+        };
+      },
+    });
   } catch (err: any) {
     if (isGeminiQuotaExceededErrorInstance(err)) {
       await recordAiJobWaitingQuota({
@@ -1274,56 +1908,42 @@ ${inlinePhotos
     throw new Error(`Không thể gọi AI nâng cấp bài viết: ${err?.message || err}`);
   }
 
-  if (!parsed) {
-    throw new Error('AI trả về nội dung nâng cấp chưa đủ độ dài hoặc sai cấu trúc JSON. Vui lòng thử lại.');
-  }
-
-  const finalContent = sanitizeBlogMarkdownContent(
-    sanitizeRoboticCaptionsInMarkdown(
-      ensureInlineImagesAndInternalLinks(
-        String(parsed.content || ''),
-        inlinePhotos,
-        featuredAlbum
-      )
-    )
-  );
-  const newWordCount = finalContent.split(/\s+/).filter(Boolean).length;
-  const computedReadingMinutes = Math.max(
-    7,
-    Math.min(15, Number(parsed.readingMinutes) || Math.round(newWordCount / 180))
-  );
-
-  const finalKeywords: string[] = Array.isArray(parsed.keywords)
-    ? Array.from(new Set(parsed.keywords.map((k: any) => String(k || '').trim()).filter(Boolean))).slice(0, 8)
-    : post.keywords;
+  const { inlinePhotos, seoQualityReport, relatedAlbumIds } = engineOutput;
+  const newWordCount = seoQualityReport.wordCount;
+  const newInlineImagesCount = seoQualityReport.inlineImagesCount;
+  const postImagesData = inlinePhotos.map((p, idx) => ({
+    url: p.url,
+    alt: p.alt,
+    caption: p.caption,
+    orderIndex: idx,
+  }));
 
   const updated = await prisma.blogPost.update({
     where: { id: post.id },
     data: {
       // Strictly keep post.slug unchanged to preserve SEO URL!
-      title: String(parsed.title || post.title).trim().slice(0, 120),
-      summary: String(parsed.summary || post.summary).trim(),
-      content: finalContent,
+      title: engineOutput.title,
+      summary: engineOutput.summary,
+      content: engineOutput.content,
       coverImage: finalCoverUrl,
-      metaTitle: String(parsed.metaTitle || post.metaTitle || post.title).trim().slice(0, 70),
-      metaDescription: String(parsed.metaDescription || post.metaDescription || post.summary).trim().slice(0, 165),
-      keywords: finalKeywords,
-      readingMinutes: computedReadingMinutes,
-      ...(inlinePhotos.length > 0
+      metaTitle: engineOutput.metaTitle,
+      metaDescription: engineOutput.metaDescription,
+      keywords: engineOutput.keywords,
+      readingMinutes: engineOutput.readingMinutes,
+      relatedAlbumIds,
+      ...(postImagesData.length > 0
         ? {
+            galleryImages: postImagesData,
             images: {
               deleteMany: {},
-              create: inlinePhotos.map((p, idx) => ({
-                url: p.url,
-                alt: p.alt,
-                caption: p.caption,
-                orderIndex: idx,
-              })),
+              create: postImagesData,
             },
           }
         : {}),
     },
   });
+
+  await markMediaFilesUsed([finalCoverUrl, ...inlinePhotos.map((p) => p.url)]);
 
   try {
     revalidateTag('blogs');
@@ -1338,15 +1958,22 @@ ${inlinePhotos
     slug: post.slug,
     oldWordCount,
     newWordCount,
+    oldInlineImagesCount,
+    newInlineImagesCount,
     coverReplaced: finalCoverUrl !== post.coverImage,
+    seoQualityReport,
   };
 }
 
 /**
- * Batch-upgrades short published/draft BlogPosts (< minWords) up to maxCount per run,
- * preserving every post's slug and preventing image duplication.
+ * Batch-upgrades thin or under-illustrated BlogPosts (< minWords OR < minInlineImages)
+ * up to maxCount per run using the 4-Stage Editorial Pipeline, strictly preserving slugs.
  */
-export async function upgradeShortBlogPostsBatch(minWords = 900, maxCount = 3) {
+export async function upgradeShortBlogPostsBatch(
+  minWords = 1600,
+  maxCount = 2,
+  minInlineImages = 5
+) {
   const allPosts = await prisma.blogPost.findMany({
     orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
     select: { id: true, slug: true, title: true, content: true },
@@ -1354,11 +1981,21 @@ export async function upgradeShortBlogPostsBatch(minWords = 900, maxCount = 3) {
 
   const shortPosts = allPosts.filter((p) => {
     const words = (p.content || '').split(/\s+/).filter(Boolean).length;
-    return words < minWords;
+    const inlineCount = countInlineImagesInContent(p.content);
+    return words < minWords || inlineCount < minInlineImages;
   });
 
-  const batch = shortPosts.slice(0, Math.max(1, Math.min(10, maxCount)));
-  const upgraded: Array<{ id: string; slug: string; title: string; oldWordCount: number; newWordCount: number }> = [];
+  const batch = shortPosts.slice(0, Math.max(1, Math.min(6, maxCount)));
+  const upgraded: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    oldWordCount: number;
+    newWordCount: number;
+    oldInlineImagesCount: number;
+    newInlineImagesCount: number;
+    seoScore: number;
+  }> = [];
   const failed: Array<{ id: string; slug: string; error: string }> = [];
 
   for (const p of batch) {
@@ -1370,6 +2007,9 @@ export async function upgradeShortBlogPostsBatch(minWords = 900, maxCount = 3) {
         title: res.post.title,
         oldWordCount: res.oldWordCount,
         newWordCount: res.newWordCount,
+        oldInlineImagesCount: res.oldInlineImagesCount,
+        newInlineImagesCount: res.newInlineImagesCount,
+        seoScore: res.seoQualityReport.score,
       });
     } catch (err: any) {
       failed.push({ id: p.id, slug: p.slug, error: err?.message || 'Lỗi nâng cấp' });
@@ -1484,8 +2124,8 @@ export async function fixExistingBlogCaptionsWithVision(options?: {
     });
 
     const analyzed = await analyzeInlinePhotosWithGeminiVision(candidates, {
-      apiKey,
-      preferredModel,
+      articleContext: post.title,
+      executionMode: 'interactive',
     });
     const visionMap = new Map(analyzed.map((a) => [a.url, a]));
 

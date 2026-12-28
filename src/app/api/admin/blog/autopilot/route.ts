@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 import {
   DEFAULT_BLOG_TARGET_KEYWORDS,
   generateDailyBlogPost,
@@ -20,10 +21,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requirePermission('BLOG');
+    if (!auth.authorized) return auth.response;
 
     const { dateStr, startUtc, endUtc } = getVietnamDayBounds();
     const [config, setting, todayAutoPosts, totalAutoPosts] = await Promise.all([
@@ -84,10 +83,10 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const originCheck = verifySameOrigin(request);
+    if (!originCheck.ok) return originCheck.response;
+    const auth = await requirePermission('BLOG');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json().catch(() => ({}));
     const { isEnabled, dailyLimit, publishTime, autoPublish, autoShareToFanpage, targetKeywords } = body;
@@ -151,10 +150,10 @@ export async function PUT(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const originCheck = verifySameOrigin(request);
+    if (!originCheck.ok) return originCheck.response;
+    const auth = await requirePermission('BLOG');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json().catch(() => ({}));
     const { action } = body;
@@ -163,14 +162,16 @@ export async function POST(request: Request) {
       const result = await generateDailyBlogPost({
         autoPublishOverride: body.autoPublishOverride,
         customKeyword: body.customKeyword,
+        executionMode: 'interactive',
       });
+      const scoreBadge = result.seoQualityReport ? ` • SEO ${result.seoQualityReport.score}/100` : '';
 
       return NextResponse.json({
         success: true,
         ...result,
         message: result.post.published
-          ? `Đã biên tập & xuất bản thành công bài Blog SEO "${result.post.title}" (${result.wordCount} từ, ${result.inlineImagesCount} ảnh thật)!`
-          : `Đã tạo bản nháp bài Blog SEO "${result.post.title}" (${result.wordCount} từ) — chờ Admin duyệt xuất bản.`,
+          ? `Đã biên tập 4 bước & xuất bản "${result.post.title}" (${result.wordCount} từ, ${result.inlineImagesCount} ảnh Vision${scoreBadge})!`
+          : `Đã tạo bản nháp 4 bước "${result.post.title}" (${result.wordCount} từ, ${result.inlineImagesCount} ảnh Vision${scoreBadge}) — chờ duyệt.`,
       });
     }
 
@@ -206,24 +207,26 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Thiếu ID bài viết cần nâng cấp.' }, { status: 400 });
       }
       const result = await upgradeExistingBlogPostToExpertSeo(postId);
+      const scoreBadge = result.seoQualityReport ? ` • SEO ${result.seoQualityReport.score}/100` : '';
       return NextResponse.json({
         success: true,
         ...result,
-        message: `Đã nâng cấp "${result.post.title}" từ ${result.oldWordCount} từ lên ${result.newWordCount} từ chuẩn chuyên gia E-E-A-T (giữ nguyên slug /blog/${result.slug})!`,
+        message: `Đã nâng cấp "${result.post.title}": ${result.oldWordCount} -> ${result.newWordCount} từ, ${result.oldInlineImagesCount} -> ${result.newInlineImagesCount} ảnh Vision${scoreBadge} (giữ nguyên /blog/${result.slug})!`,
       });
     }
 
     if (action === 'upgrade_short_batch') {
-      const minWords = Number(body.minWords) > 0 ? Number(body.minWords) : 900;
-      const maxCount = Number(body.maxCount) > 0 ? Number(body.maxCount) : 3;
-      const result = await upgradeShortBlogPostsBatch(minWords, maxCount);
+      const minWords = Number(body.minWords) > 0 ? Number(body.minWords) : 1600;
+      const minInlineImages = Number(body.minInlineImages) > 0 ? Number(body.minInlineImages) : 5;
+      const maxCount = Number(body.maxCount) > 0 ? Number(body.maxCount) : 2;
+      const result = await upgradeShortBlogPostsBatch(minWords, maxCount, minInlineImages);
       return NextResponse.json({
         success: true,
         ...result,
         message:
           result.upgraded.length > 0
-            ? `Đã nâng cấp ${result.upgraded.length} bài viết ngắn (< ${minWords} từ) lên chuẩn chuyên gia SEO! Còn lại ${result.remainingShortCount} bài ngắn.`
-            : `Tất cả bài viết hiện tại đều đã đạt từ ${minWords} từ trở lên.`,
+            ? `Đã nâng cấp 4 bước cho ${result.upgraded.length} bài viết (< ${minWords} từ hoặc < ${minInlineImages} ảnh) lên chuẩn chuyên gia 2.000+ từ & 6 ảnh Vision! Còn lại ${result.remainingShortCount} bài.`
+            : `Tất cả bài viết hiện tại đều đã đạt từ ${minWords} từ và ${minInlineImages} ảnh minh họa trở lên.`,
       });
     }
 

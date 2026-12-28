@@ -2,8 +2,15 @@ import { NextResponse } from 'next/server';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
 import { getOrAnalyzeImageChunk, VisionAIChunk } from '@/lib/vision-ai';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 import { normalizeLocationLabel } from '@/lib/album-utils';
+import {
+  callGeminiPartsWithFallback,
+  extractGeminiJson,
+  getApiKeyPoolSnapshot,
+} from '@/lib/gemini-config';
+import { buildPhotographerPersonaPrompt } from '@/lib/ai-persona';
 
 export const dynamic = 'force-dynamic';
 
@@ -181,13 +188,14 @@ function curateAlbumFallback(images: NormalizedImageItem[], folderName?: string)
 
 export async function POST(req: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const originCheck = verifySameOrigin(req);
+    if (!originCheck.ok) return originCheck.response;
 
     const body = await req.json().catch(() => ({}));
     const { type = 'BLOG', images, folderName, folderSlug } = body;
+
+    const auth = await requirePermission(type === 'ALBUM' ? 'ALBUMS' : 'BLOG');
+    if (!auth.authorized) return auth.response;
 
     const rawList: any[] = Array.isArray(images) ? images : [];
     if (rawList.length === 0) {
@@ -234,15 +242,14 @@ export async function POST(req: Request) {
       );
     }
 
-    // 1. Fetch system settings for Gemini AI
-    const setting = await prisma.systemSetting.findUnique({
-      where: { id: 'default' },
-    });
-
-    const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
+    // 1. Fetch system settings & validate Multi-Key Pool
+    const [setting, poolSnapshot] = await Promise.all([
+      prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+      getApiKeyPoolSnapshot(),
+    ]);
 
     // Cơ chế Fallback Thông Minh: Nếu không có API key và yêu cầu là ALBUM, trả về thuật toán Curation Heuristic ngay
-    if (!apiKey) {
+    if (poolSnapshot.length === 0) {
       if (type === 'ALBUM') {
         const fallbackResult = curateAlbumFallback(normalizedImages, folderName);
         return NextResponse.json({
@@ -262,17 +269,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite').replace(/^models\//, '').trim();
-    const candidateModels = [
-      preferredModel,
-      'gemini-3.1-flash-lite',
-      'gemini-3.5-flash-lite',
-      'gemini-flash-lite-latest',
-      'gemini-3-flash-preview',
-      'gemini-3.8-flash',
-    ].filter((m, idx, arr) => m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx);
-
-    const temperature = setting?.geminiTemperature !== undefined ? Number(setting.geminiTemperature) : 0.7;
+    const temperature = setting?.geminiTemperature !== undefined ? Number(setting.geminiTemperature) : 0.72;
 
     // 2. Thu thập ngữ cảnh thị giác: Phân tích tối đa 12 ảnh đại diện để tối ưu tốc độ gọi Vision API
     const sampleLimit = Math.min(normalizedImages.length, 12);
@@ -384,66 +381,57 @@ YÊU CẦU ĐỊNH DẠNG ĐẦU RA DUY NHẤT LÀ MỘT KHỐI JSON HỢP LỆ 
   ]
 }`;
     } else {
-      // Type is BLOG
-      systemPrompt = `Bạn là Giám đốc Sáng tạo kiêm Chuyên gia SEO hàng đầu của studio ảnh cưới cao cấp PlusMoments (plusmoments.vn).
-Studio định vị phong cách: Luxury, Minimalist, Cảm xúc chân thực & Ánh sáng điện ảnh Cinematic Art.
+      // Type is BLOG — Upgraded to 1,800–2,400 word E-E-A-T Wedding Editorial standard
+      const photographerPersona = buildPhotographerPersonaPrompt({ channel: 'BLOG' });
+      systemPrompt = `${photographerPersona}
 
-Dưới đây là mô tả trực quan của các bức ảnh cưới thực tế:
+Bạn là Tổng Biên Tập tạp chí cưới cao cấp (Vogue Weddings / Kinfolk Việt Nam) kiêm Chuyên gia SEO của PlusMoments Wedding Studio (plusmoments.vn).
+
+Dưới đây là mô tả trực quan thực tế của ${normalizedImages.length} bức ảnh cưới được chọn:
 ${visualSummaryText}
 
-Dựa HOÀN TOÀN vào các bức ảnh trên, hãy TỰ NGHĨ RA TIÊU ĐỀ NGHỆ THUẬT VÀ NỘI DUNG HOÀN CHỈNH CHO BÀI VIẾT.
+NHIỆM VỤ: Dựa HOÀN TOÀN vào các bức ảnh thực tế trên, hãy sáng tác 1 bài Cẩm Nang Cưới chuyên sâu chuẩn chuyên gia E-E-A-T đạt **1.800 – 2.400 từ** bằng Markdown sạch:
+- Tiêu đề tạp chí cuốn hút (52–64 ký tự), không nhồi từ khóa thô.
+- Mở bài 130–160 từ giàu cảm giác thực tế (CẤM mở đầu "Trong cuộc sống hiện đại", "Ngày nay", "Nhiều cặp đôi", "Khi những bước chân đầu tiên").
+- Tối thiểu 5–6 mục \`##\` (H2) và 8–10 tiểu mục \`###\` (H3) giàu kinh nghiệm thực chiến (ánh sáng, chất liệu, timeline, tâm lý dâu rể).
+- Đính kèm ĐẦY ĐỦ các mã shortcode \`[image:1]\` đến \`[image:${normalizedImages.length}]\` vào ĐÚNG mục H2 khớp với mô tả ảnh (nếu có >= 4 ảnh, hãy đặt 2 shortcode liên tiếp nhau ở cao trào thị giác để hiển thị thành cặp ảnh đôi Diptych).
+- Ít nhất 1 Bảng đối chiếu/lịch trình Markdown (\`| ... | ... |\`), 2 Blockquote lời khuyên chuyên gia (\`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`), mục \`## Câu Hỏi Thường Gặp\` gồm 4 câu hỏi \`###\`, và liên kết nội bộ tới \`/bo-suu-tap\`, \`/bang-gia\`, \`/lich-cuoi\`, \`/thiep-cuoi\`.
+- Mỗi ảnh trong mảng \`images\` có \`alt\` chuẩn Google Image SEO (10–18 từ) và \`caption\` tạp chí độc bản 15–28 từ (CẤM tiền tố máy móc như "Chú thích ánh sáng & cảm xúc —", "Hình ảnh minh họa cho...").
+- TUYỆT ĐỐI KHÔNG nêu giá tiền số (VNĐ, triệu đồng, %).
+
 YÊU CẦU ĐỊNH DẠNG ĐẦU RA DUY NHẤT LÀ MỘT KHỐI JSON HỢP LỆ:
 {
-  "title": "Tiêu đề bài viết nghệ thuật (không quá 70 ký tự)",
-  "slug": "slug-tieng-viet-khong-dau-chuan-seo",
-  "excerpt": "Đoạn giới thiệu ngắn 2-3 câu đầy chất thơ (khoảng 140 - 180 ký tự)...",
-  "content": "Nội dung bài viết chi tiết dài khoảng 600-900 từ định dạng HTML an toàn (<p>, <h2>, <h3>, <ul>, <li>), có lồng ghép shortcode [image:1], [image:2]...",
-  "category": "Gợi ý danh mục (ví dụ: 'Cẩm nang cưới', 'Kinh nghiệm chụp ảnh', 'Xu hướng cưới')",
-  "seoTitle": "Tiêu đề chuẩn Google SEO dưới 65 ký tự kết thúc bằng ' | PlusMoments'",
-  "seoDescription": "Đoạn mô tả Google Meta Description dưới 160 ký tự",
+  "title": "Tiêu đề tạp chí chuẩn SEO (52–64 ký tự)",
+  "slug": "slug-tieng-viet-khong-dau-sach-se",
+  "excerpt": "Đoạn Sapo tạp chí tinh tế 2–3 câu (150–200 ký tự)",
+  "content": "Nội dung bài viết Markdown chuyên sâu 1.800 – 2.400 từ gồm ## H2, ### H3, bảng Markdown, 2+ blockquote, đầy đủ [image:1]..[image:${normalizedImages.length}], mục ## Câu Hỏi Thường Gặp (4 ###) và liên kết nội bộ.",
+  "category": "Chọn 1 chuyên mục chuẩn: 'Phóng Sự Cưới' | 'Địa Điểm & Ánh Sáng' | 'Lễ Gia Tiên' | 'Concept & Trang Phục' | 'Kinh Nghiệm Cưới'",
+  "seoTitle": "Tiêu đề chuẩn Google SEO 52–62 ký tự",
+  "seoDescription": "Đoạn mô tả Google Meta Description 142–158 ký tự",
   "images": [
-    { "index": 0, "alt": "Thẻ ALT mô tả ảnh 1 chuẩn Google Image SEO", "caption": "Chú thích lãng mạn dưới ảnh 1" }
+    { "index": 0, "alt": "Thẻ ALT mô tả ảnh 1 chuẩn Google Image SEO", "caption": "Chú thích tạp chí 15–28 từ của nhiếp ảnh gia cho ảnh 1" }
   ]
 }`;
     }
 
-    // 4. Call Google Gemini with automatic model fallback
+    // 4. Call Google Gemini via the unified 10-Key Multi-Key Pool
     let parsed: any = null;
     let lastErrorMsg = '';
 
-    for (const modelName of candidateModels) {
-      try {
-        const googleEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-        const res = await fetch(googleEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: systemPrompt }] }],
-            generationConfig: { temperature, responseMimeType: 'application/json' },
-          }),
-          signal: AbortSignal.timeout(18000),
-        });
-
-        const resData = await res.json().catch(() => null);
-
-        if (!res.ok || !resData) {
-          lastErrorMsg = resData?.error?.message || `Lỗi từ Gemini AI API (HTTP ${res.status})`;
-          console.warn(`[AUTO_GEN_WARN] Model ${modelName} returned error: ${lastErrorMsg}. Trying fallback...`);
-          continue;
-        }
-
-        const rawText = resData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const jsonResult = extractJson(rawText);
-
-        if (jsonResult) {
-          parsed = jsonResult;
-          break;
-        }
-      } catch (err: any) {
-        lastErrorMsg = err.message || 'Timeout / Network error';
-        console.warn(`[AUTO_GEN_WARN] Model ${modelName} invocation failed: ${lastErrorMsg}. Trying fallback...`);
-      }
+    try {
+      const aiRes = await callGeminiPartsWithFallback({
+        parts: [{ text: systemPrompt }],
+        temperature,
+        maxOutputTokens: type === 'BLOG' ? 10240 : 4096,
+        responseMimeType: 'application/json',
+        timeoutMs: type === 'BLOG' ? 95000 : 50000,
+        priority: 'high',
+        executionMode: 'interactive',
+      });
+      parsed = extractGeminiJson(aiRes.text) || extractJson(aiRes.text);
+    } catch (err: any) {
+      lastErrorMsg = err?.message || 'Lỗi kết nối Gemini AI';
+      console.warn('[AUTO_GEN_POOL_WARN]', lastErrorMsg);
     }
 
     // Nếu Gemini API gặp lỗi hoặc timeout nhưng đang ở tác vụ ALBUM -> Kích hoạt ngay Heuristic Curation Fallback

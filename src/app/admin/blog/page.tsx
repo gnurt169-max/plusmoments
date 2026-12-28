@@ -368,7 +368,7 @@ export default function AdminBlogPage() {
     if (upgradingPostId) return;
     if (
       !confirm(
-        `Nâng cấp bài viết "${post.title}" lên chuẩn chuyên gia SEO (1.600–2.200 từ, bảng đối chiếu, FAQ, giữ nguyên link /blog/${post.slug})?`
+        `Nâng cấp 4 bước bài viết "${post.title}" lên chuẩn chuyên gia SEO (2.000–2.600 từ, 6 ảnh thật đã phân tích Vision + cặp ảnh đôi Diptych, bảng đối chiếu, FAQ, giữ nguyên link /blog/${post.slug})?`
       )
     ) {
       return;
@@ -397,7 +397,7 @@ export default function AdminBlogPage() {
     if (batchUpgradingShort) return;
     if (
       !confirm(
-        'Tự động nâng cấp hàng loạt (tối đa 3 bài/lần) các bài Blog hiện có đang ngắn (< 900 từ) lên chuẩn chuyên gia E-E-A-T 1.600–2.200 từ (giữ nguyên toàn bộ slug cũ)?'
+        'Tự động nâng cấp hàng loạt (2 bài/lần qua quy trình AI 4 bước) các bài Blog hiện có đang dưới 1.600 từ hoặc dưới 5 ảnh minh họa lên chuẩn chuyên gia 2.000–2.600 từ & 6 ảnh Vision (giữ nguyên toàn bộ slug cũ)?'
       )
     ) {
       return;
@@ -407,16 +407,21 @@ export default function AdminBlogPage() {
       const res = await fetch('/api/admin/blog/autopilot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'upgrade_short_batch', minWords: 900, maxCount: 3 }),
+        body: JSON.stringify({
+          action: 'upgrade_short_batch',
+          minWords: 1600,
+          minInlineImages: 5,
+          maxCount: 2,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Không thể nâng cấp hàng loạt bài viết ngắn.');
+        throw new Error(data.error || 'Không thể nâng cấp hàng loạt bài viết.');
       }
-      showToast(data.message || 'Đã hoàn tất nâng cấp bài viết ngắn!');
+      showToast(data.message || 'Đã hoàn tất nâng cấp bài viết chuẩn chuyên gia!');
       await fetchPosts();
     } catch (err: any) {
-      alert(err?.message || 'Lỗi khi nâng cấp hàng loạt bài viết ngắn.');
+      alert(err?.message || 'Lỗi khi nâng cấp hàng loạt bài viết.');
     } finally {
       setBatchUpgradingShort(false);
     }
@@ -1062,17 +1067,17 @@ export default function AdminBlogPage() {
                 onClick={handleBatchUpgradeShortPosts}
                 disabled={batchUpgradingShort || generatingAutoBlog}
                 className="px-3 py-2 rounded-xl bg-white hover:bg-[#F3EDE4] text-[#8E6D45] text-xs font-semibold flex items-center gap-1.5 border border-[#A68256]/40 transition-colors cursor-pointer disabled:opacity-60"
-                title="Viết lại các bài ngắn dưới 900 từ lên chuẩn chuyên gia 1.600–2.200 từ (giữ nguyên slug)"
+                title="Nâng cấp các bài dưới 1.600 từ hoặc dưới 5 ảnh lên chuẩn chuyên gia 2.000–2.600 từ & 6 ảnh Vision (giữ nguyên slug)"
               >
                 {batchUpgradingShort ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Đang nâng cấp...</span>
+                    <span>Đang nâng cấp 4 bước...</span>
                   </>
                 ) : (
                   <>
                     <Aperture className="w-3.5 h-3.5" />
-                    <span>Nâng Cấp Bài Ngắn</span>
+                    <span>Nâng Cấp Bài Thiếu Chữ / Ảnh</span>
                   </>
                 )}
               </button>
@@ -1086,7 +1091,7 @@ export default function AdminBlogPage() {
                 {generatingAutoBlog ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D4B996]" />
-                    <span>AI đang biên tập 1.600–2.200 từ...</span>
+                    <span>AI đang biên tập 4 bước (2.000+ từ • 6 ảnh Vision)...</span>
                   </>
                 ) : (
                   <span>⚡ Xuất Bản Ngay 1 Bài Chuẩn Chuyên Gia</span>
@@ -1298,7 +1303,7 @@ export default function AdminBlogPage() {
                   <th className="py-3.5 px-6">Ảnh Bìa & Tiêu Đề Bài Viết</th>
                   <th className="py-3.5 px-6">Chuyên Mục</th>
                   <th className="py-3.5 px-6">Tác Giả</th>
-                  <th className="py-3.5 px-6">Thời Gian Đọc</th>
+                  <th className="py-3.5 px-6">Độ Dài &amp; Hình Ảnh</th>
                   <th className="py-3.5 px-6">Trạng Thái</th>
                   <th className="py-3.5 px-6 text-right">Thao Tác</th>
                 </tr>
@@ -1355,19 +1360,29 @@ export default function AdminBlogPage() {
 
                     <td className="py-4 px-6 font-mono text-charcoal-500">
                       {(() => {
-                        const wc = (post.content || '').split(/\s+/).filter(Boolean).length;
-                        const isShort = wc < 900;
+                        const rawContent = post.content || '';
+                        const wc = rawContent.split(/\s+/).filter(Boolean).length;
+                        const mdImgCount = (rawContent.match(/!\[[^\]]*\]\([^)\s]+\)/g) || []).length;
+                        const htmlImgCount = (rawContent.match(/<img\b[^>]*src=["'][^"']+["']/gi) || []).length;
+                        const scImgCount = (rawContent.match(/\[image:\d+\]/g) || []).length;
+                        const inlineImgs = Math.max(
+                          mdImgCount + htmlImgCount + scImgCount,
+                          Array.isArray(post.images) ? post.images.length : 0
+                        );
+                        const needsUpgrade = wc < 1600 || inlineImgs < 5;
                         return (
-                          <div className="space-y-0.5">
-                            <div>{post.readingMinutes} phút</div>
+                          <div className="space-y-1">
+                            <div className="text-[11px] text-charcoal-500">{post.readingMinutes} phút đọc</div>
                             <span
-                              className={`inline-block text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                                isShort
-                                  ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                  : 'bg-stone-100 text-stone-600'
+                              className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded font-medium whitespace-nowrap ${
+                                needsUpgrade
+                                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                               }`}
                             >
-                              {wc.toLocaleString('vi-VN')} từ
+                              <span>{wc.toLocaleString('vi-VN')} từ</span>
+                              <span>•</span>
+                              <span>{inlineImgs} ảnh</span>
                             </span>
                           </div>
                         );
@@ -1469,7 +1484,7 @@ export default function AdminBlogPage() {
                                   onClick={() => handleUpgradePostSeo(post)}
                                   disabled={upgradingPostId === post.id || batchUpgradingShort}
                                   className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                                  title="Nâng cấp bài viết lên chuẩn chuyên gia SEO (1.600–2.200 từ), giữ nguyên slug"
+                                  title="Nâng cấp 4 bước bài viết lên chuẩn chuyên gia SEO (2.000–2.600 từ & 6 ảnh Vision), giữ nguyên slug"
                                 >
                                   {upgradingPostId === post.id ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -1531,7 +1546,7 @@ export default function AdminBlogPage() {
               </div>
               <div>
                 <h4 className="text-xs font-semibold text-charcoal-900 flex items-center gap-1.5">
-                  <span>Trợ Lý Biên Tập AI (Google Gemini)</span>
+                  <span>Trợ Lý Biên Tập AI PlusMoments</span>
                   <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-200/80 text-amber-900 font-bold uppercase tracking-wider">
                     1-Click Auto
                   </span>

@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getOrAnalyzeImageChunk, VisionAIChunk } from '@/lib/vision-ai';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
+import {
+  callGeminiPartsWithFallback,
+  extractGeminiJson,
+  getApiKeyPoolSnapshot,
+} from '@/lib/gemini-config';
+import { buildPhotographerPersonaPrompt } from '@/lib/ai-persona';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,10 +53,10 @@ function formatAltText(chunk: VisionAIChunk, postTitle: string, index: number): 
 
 export async function POST(req: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const originCheck = verifySameOrigin(req);
+    if (!originCheck.ok) return originCheck.response;
+    const auth = await requirePermission('BLOG');
+    if (!auth.authorized) return auth.response;
 
     const body = await req.json().catch(() => ({}));
     const { title, category, images } = body;
@@ -62,13 +69,13 @@ export async function POST(req: Request) {
       );
     }
 
-    // 1. Fetch system settings for Gemini
-    const setting = await prisma.systemSetting.findUnique({
-      where: { id: 'default' },
-    });
+    // 1. Validate Multi-Key Pool & load settings
+    const [setting, poolSnapshot] = await Promise.all([
+      prisma.systemSetting.findUnique({ where: { id: 'default' } }),
+      getApiKeyPoolSnapshot(),
+    ]);
 
-    const apiKey = setting?.geminiApiKey?.trim() || process.env.GEMINI_API_KEY || '';
-    if (!apiKey) {
+    if (poolSnapshot.length === 0) {
       return NextResponse.json(
         {
           success: false,
@@ -79,17 +86,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const preferredModel = (setting?.geminiModel || 'gemini-3.1-flash-lite').replace(/^models\//, '').trim();
-    const candidateModels = [
-      preferredModel,
-      'gemini-3.1-flash-lite',
-      'gemini-3.5-flash-lite',
-      'gemini-flash-lite-latest',
-      'gemini-3-flash-preview',
-      'gemini-3.8-flash',
-    ].filter((m, idx, arr) => m && !m.includes('2.5') && !m.includes('2.0') && !m.includes('1.5') && arr.indexOf(m) === idx);
-
-    const temperature = setting?.geminiTemperature !== undefined ? Number(setting.geminiTemperature) : 0.7;
+    const temperature = setting?.geminiTemperature !== undefined ? Number(setting.geminiTemperature) : 0.72;
 
     // 2. Process all images: get cached vision chunks or scan on-the-fly
     const imageList: Array<{ url: string; id?: string }> = Array.isArray(images) ? images : [];
@@ -129,64 +126,50 @@ ${visualContextLines.join('\n')}
 YÊU CẦU: Hãy đọc kỹ từng khoảnh khắc hình ảnh trên và xây dựng mạch văn bài viết ăn khớp 100% với từng chi tiết thực tế của ảnh (váy cưới, biểu cảm, phụ kiện, ánh sáng...). Hãy lồng ghép đúng mã shortcode [image:X] vào phân đoạn tương ứng miêu tả chi tiết đó một cách tự nhiên và giàu cảm xúc.`;
     }
 
-    const systemPrompt = `Bạn là Giám đốc Sáng tạo, Chuyên gia Biên tập Nội dung & Tối ưu SEO cao cấp của PlusMoments Wedding Studio (plusmoments.vn).
-Studio định vị phong cách: Luxury, Minimalist, Cảm xúc chân thực & Ánh sáng điện ảnh Cinematic.
+    const photographerPersona = buildPhotographerPersonaPrompt({ channel: 'BLOG' });
+    const systemInstruction = `${photographerPersona}
 
-Hãy tự động khởi tạo toàn bộ thông tin bài viết chất lượng cao dựa trên:
+Bạn là Tổng Biên Tập tạp chí cưới cao cấp & Chuyên gia SEO của PlusMoments Wedding Studio (plusmoments.vn).
+Hãy viết bài Cẩm Nang Cưới chuẩn chuyên gia E-E-A-T đạt **1.800 – 2.400 từ** bằng Markdown sạch:
+- Mở bài 130–160 từ bằng bối cảnh thực tế giàu cảm giác (CẤM mở đầu "Trong cuộc sống hiện đại", "Ngày nay", "Nhiều cặp đôi", "Khi những bước chân đầu tiên").
+- Tối thiểu 5–6 mục \`##\` (H2) và 8–10 tiểu mục \`###\` (H3) giàu thông số thực chiến tại TP.HCM (ánh sáng giờ vàng, chất liệu vải, timeline, xử lý rủi ro).
+- Ít nhất 1 Bảng đối chiếu/lịch trình Markdown (\`| ... | ... |\`), 2 Blockquote lời khuyên chuyên gia (\`> **Lời khuyên từ Nhiếp ảnh gia trưởng PlusMoments:** ...\`).
+- Mục \`## Câu Hỏi Thường Gặp\` gồm 4 câu hỏi \`###\` (mỗi câu trên 1 dòng riêng, trả lời trực diện 2–4 câu).
+- Lồng ghép tự nhiên liên kết nội bộ: [Bộ sưu tập ảnh cưới](/bo-suu-tap), [Gói dịch vụ Bespoke](/bang-gia), [Lịch Đỏ – Lịch Xanh ngày cưới](/lich-cuoi), [Thiệp cưới Online](/thiep-cuoi).
+- TUYỆT ĐỐI KHÔNG nêu giá tiền số (VNĐ, triệu đồng, % giảm giá) và CẤM sáo ngữ AI.
+- CHỈ trả về JSON hợp lệ.`;
+
+    const targetImgCount = Math.max(imageList.length, 4);
+    const userPrompt = `Hãy khởi tạo toàn bộ bài viết Cẩm Nang Cưới chuyên sâu **1.800 – 2.400 từ** dựa trên:
 - Tiêu đề bài viết: "${postTitle}"
 - Chuyên mục: "${category || 'Cẩm nang cưới'}"${visualContextPrompt}
-${!visualContextPrompt ? `Bài viết dự kiến sẽ đi kèm khoảng ${Math.max(imageList.length, 3)} bức ảnh cưới.` : ''}
+${!visualContextPrompt ? `- Bài viết đi kèm ${targetImgCount} ảnh cưới: lồng ghép đầy đủ [image:1]..[image:${targetImgCount}] xen kẽ giữa các mục H2 (có thể đặt 2 mã liên tiếp nhau để tạo cặp ảnh đôi Diptych).` : ''}
 
-YÊU CẦU ĐỊNH DẠNG ĐẦU RA DUY NHẤT LÀ MỘT KHỐI JSON HỢP LỆ VỚI CÁC TRƯỜNG SAU:
+TRẢ VỀ ĐÚNG 1 KHỐI JSON HỢP LỆ:
 {
-  "excerpt": "Đoạn tóm tắt bài viết ngắn 2-3 câu (khoảng 140 - 180 ký tự), lời văn quyến rũ, tinh tế, chạm đến cảm xúc sâu kín của dâu rể.",
-  "content": "Nội dung bài viết chi tiết, dài khoảng 700 - 1000 từ, cấu trúc chuẩn HTML với các thẻ <h2>, <h3>, <p>, <ul>, <li>. Đính kèm các mã [image:1], [image:2]... xen kẽ hợp lý giữa các phân đoạn.",
-  "seoTitle": "Tiêu đề SEO tối ưu chuẩn Google (dưới 65 ký tự, kết thúc bằng ' | PlusMoments')",
-  "seoDescription": "Mô tả SEO meta description tối ưu dưới 160 ký tự, hấp dẫn kích thích click xem ngay."
-}
-Lưu ý: Chỉ trả về JSON thuần túy, tuyệt đối không thêm lời dẫn nào ngoài JSON.`;
+  "excerpt": "Đoạn Sapo tạp chí tinh tế 2–3 câu (150–200 ký tự), giàu cảm xúc và cuốn hút dâu rể.",
+  "content": "Toàn văn bài viết Markdown chuẩn chuyên gia 1.800 – 2.400 từ có đầy đủ ## H2, ### H3, bảng Markdown, 2+ blockquote chuyên gia, các mã [image:1]..[image:${targetImgCount}] đúng ngữ cảnh, mục ## Câu Hỏi Thường Gặp (4 ###) và liên kết nội bộ.",
+  "seoTitle": "Tiêu đề SEO chuẩn Google 52–62 ký tự, hấp dẫn click",
+  "seoDescription": "Mô tả SEO meta description 142–158 ký tự, chạm cảm xúc dâu rể",
+  "keywords": ["từ khóa chính", "từ khóa liên quan 2", "từ khóa 3", "từ khóa 4", "từ khóa 5", "từ khóa 6"]
+}`;
 
-    let parsed: any = null;
-    let lastErrorMsg = '';
+    const aiRes = await callGeminiPartsWithFallback({
+      parts: [{ text: userPrompt }],
+      systemInstruction,
+      temperature,
+      maxOutputTokens: 10240,
+      responseMimeType: 'application/json',
+      timeoutMs: 95000,
+      priority: 'high',
+      executionMode: 'interactive',
+    });
 
-    for (const modelName of candidateModels) {
-      try {
-        const googleEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-        const res = await fetch(googleEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: systemPrompt }] }],
-            generationConfig: { temperature, responseMimeType: 'application/json' },
-          }),
-          signal: AbortSignal.timeout(15000),
-        });
-
-        const resData = await res.json().catch(() => null);
-
-        if (!res.ok || !resData) {
-          lastErrorMsg = resData?.error?.message || `Lỗi từ Gemini AI API (HTTP ${res.status})`;
-          console.warn(`[GEN_ALL_WARN] Model ${modelName} returned error: ${lastErrorMsg}. Trying fallback...`);
-          continue;
-        }
-
-        const rawText = resData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const jsonResult = extractJson(rawText);
-
-        if (jsonResult) {
-          parsed = jsonResult;
-          break;
-        }
-      } catch (err: any) {
-        lastErrorMsg = err.message || 'Timeout / Network error';
-        console.warn(`[GEN_ALL_WARN] Model ${modelName} invocation failed: ${lastErrorMsg}. Trying fallback...`);
-      }
-    }
+    const parsed = extractGeminiJson(aiRes.text) || extractJson(aiRes.text);
 
     if (!parsed) {
       return NextResponse.json(
-        { success: false, message: lastErrorMsg || 'Không thể tạo nội dung từ AI. Vui lòng thử lại sau.' },
+        { success: false, message: 'Không thể tạo nội dung từ AI. Vui lòng thử lại sau.' },
         { status: 500 }
       );
     }
@@ -199,6 +182,7 @@ Lưu ý: Chỉ trả về JSON thuần túy, tuyệt đối không thêm lời d
         imagesMetadata,
         seoTitle: parsed.seoTitle || `${postTitle} | PlusMoments`,
         seoDescription: parsed.seoDescription || parsed.excerpt || '',
+        keywords: Array.isArray(parsed.keywords) ? parsed.keywords : [],
       },
     });
   } catch (error: any) {
