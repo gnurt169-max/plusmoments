@@ -40,6 +40,7 @@ interface GalleryMeta {
   id: string;
   code: string;
   coupleName: string;
+  deliveryType?: 'PRE_EDIT' | 'POST_EDIT';
   sourceType?: string;
   studioMessage?: string | null;
   coverImage?: string | null;
@@ -744,6 +745,8 @@ export default function ClientProofingPage({
     );
   }
 
+  const isPostEdit = gallery?.deliveryType === 'POST_EDIT';
+
   return (
     <div className="min-h-screen bg-[#FBF9F5] text-[#1C1917] flex flex-col">
       {/* Floating Toast */}
@@ -765,7 +768,7 @@ export default function ClientProofingPage({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[10px] font-mono uppercase tracking-[0.28em] text-[#D4B996]">
-              PLUSMOMENTS ATELIER
+              {isPostEdit ? 'PLUSMOMENTS ATELIER · BỘ ẢNH HOÀN THIỆN' : 'PLUSMOMENTS ATELIER'}
             </p>
             <h1 className="font-serif text-xl sm:text-2xl lg:text-[26px] font-normal tracking-wide leading-tight truncate">
               {gallery?.coupleName}
@@ -773,67 +776,80 @@ export default function ClientProofingPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-4">
-            {/* Editorial Magazine Counters */}
-            <div className="flex items-center gap-3 text-xs font-mono text-stone-200 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-white/10">
-              <span
-                className="inline-flex items-center gap-1.5"
-                title="Yêu thích (Chỉnh ảnh)"
-              >
-                <Heart
-                  className={`w-3.5 h-3.5 ${
-                    favCount > 0 ? 'text-[#E5C99B] fill-current' : 'text-stone-400'
-                  }`}
-                  strokeWidth={1.6}
-                />
+            {isPostEdit ? (
+              <div className="flex items-center gap-2 text-xs font-mono text-[#E5C99B] px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-[#A68256]/35">
+                <Images className="w-3.5 h-3.5 text-[#D4B996]" strokeWidth={1.6} />
+                <span>{photos.length} ảnh hoàn thiện</span>
+              </div>
+            ) : (
+              /* Editorial Magazine Counters (Track 1: PRE_EDIT) */
+              <div className="flex items-center gap-3 text-xs font-mono text-stone-200 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-white/10">
                 <span
-                  className={
-                    favCount > (gallery?.maxRetouch || 60)
-                      ? 'text-amber-300 font-semibold'
-                      : 'text-[#FAF7F2]'
-                  }
+                  className="inline-flex items-center gap-1.5"
+                  title="Yêu thích (Chỉnh ảnh)"
                 >
-                  {favCount} / {gallery?.maxRetouch || 60}
+                  <Heart
+                    className={`w-3.5 h-3.5 ${
+                      favCount > 0 ? 'text-[#E5C99B] fill-current' : 'text-stone-400'
+                    }`}
+                    strokeWidth={1.6}
+                  />
+                  <span
+                    className={
+                      favCount > (gallery?.maxRetouch || 60)
+                        ? 'text-amber-300 font-semibold'
+                        : 'text-[#FAF7F2]'
+                    }
+                  >
+                    {favCount} / {gallery?.maxRetouch || 60}
+                  </span>
                 </span>
-              </span>
 
-              <span className="text-stone-600">·</span>
+                <span className="text-stone-600">·</span>
 
-              <span
-                className="inline-flex items-center gap-1.5"
-                title="In Photobook"
-              >
-                <BookOpen
-                  className={`w-3.5 h-3.5 ${
-                    printCount > 0 ? 'text-[#E5C99B]' : 'text-stone-400'
-                  }`}
-                  strokeWidth={1.6}
-                />
                 <span
-                  className={
-                    printCount > (gallery?.maxPhotobook || 40)
-                      ? 'text-amber-300 font-semibold'
-                      : 'text-[#FAF7F2]'
-                  }
+                  className="inline-flex items-center gap-1.5"
+                  title="In Photobook"
                 >
-                  {printCount} / {gallery?.maxPhotobook || 40}
+                  <BookOpen
+                    className={`w-3.5 h-3.5 ${
+                      printCount > 0 ? 'text-[#E5C99B]' : 'text-stone-400'
+                    }`}
+                    strokeWidth={1.6}
+                  />
+                  <span
+                    className={
+                      printCount > (gallery?.maxPhotobook || 40)
+                        ? 'text-amber-300 font-semibold'
+                        : 'text-[#FAF7F2]'
+                    }
+                  >
+                    {printCount} / {gallery?.maxPhotobook || 40}
+                  </span>
                 </span>
-              </span>
-            </div>
+              </div>
+            )}
 
             {gallery?.allowDownload && (
               <button
                 type="button"
                 onClick={() => setIsDownloadModalOpen(true)}
                 title="Lưu ảnh vào Thư viện Ảnh hoặc tải file nén .ZIP"
-                className="min-h-[38px] px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-[#FAF7F2] text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className={`min-h-[38px] px-4 py-2 rounded-full text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  isPostEdit
+                    ? 'bg-[#A68256] hover:bg-[#8E6D45] text-[#FAF7F2] font-semibold uppercase tracking-[0.14em] shadow-sm'
+                    : 'bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-[#FAF7F2]'
+                }`}
               >
                 <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
                 <span className="md:hidden">Lưu Ảnh</span>
-                <span className="hidden md:inline">Tải / Lưu Ảnh</span>
+                <span className="hidden md:inline">
+                  {isPostEdit ? 'Tải / Lưu Bộ Ảnh' : 'Tải / Lưu Ảnh'}
+                </span>
               </button>
             )}
 
-            {!isLocked && (
+            {!isPostEdit && !isLocked && (
               <button
                 type="button"
                 onClick={() => setIsSubmitModalOpen(true)}
@@ -886,20 +902,34 @@ export default function ClientProofingPage({
 
       {/* MAIN LOOKBOOK AREA */}
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 space-y-8 flex-1">
-        {/* Submitted Notice */}
-        {isLocked && (
+        {/* Track 2 (POST_EDIT) Delivery Notice vs Track 1 Submitted Notice */}
+        {isPostEdit ? (
           <div className="p-4 sm:p-5 rounded-xl bg-[#F3ECE1] border border-[#A68256]/35 text-[#2C241E] flex items-start gap-3">
             <CheckCircle2 className="w-5 h-5 text-[#8C6D46] shrink-0 mt-0.5" strokeWidth={1.6} />
             <div className="space-y-1 text-xs sm:text-sm">
               <p className="font-medium text-[#1C1917]">
-                Ekip hậu kỳ PlusMoments đã tiếp nhận danh sách chọn ảnh của hai bạn.
+                Bộ ảnh cưới hoàn thiện của hai bạn đã sẵn sàng lưu giữ.
               </p>
               <p className="text-[#44403C] leading-relaxed font-light">
-                Đã chốt <strong>{favCount} ảnh Yêu thích (Chỉnh ảnh)</strong> và{' '}
-                <strong>{printCount} ảnh In Photobook</strong> ({noteCount} ghi chú). Nếu cần điều chỉnh thêm, hai bạn chỉ cần nhắn Studio để mở khóa chọn lại.
+                Trọn bộ gồm <strong>{photos.length} ảnh chất lượng cao</strong> đã hoàn tất hậu kỳ. Bấm vào từng khoảnh khắc để xem toàn màn hình hoặc bấm nút tải về để lưu trực tiếp vào Thư viện Ảnh.
               </p>
             </div>
           </div>
+        ) : (
+          isLocked && (
+            <div className="p-4 sm:p-5 rounded-xl bg-[#F3ECE1] border border-[#A68256]/35 text-[#2C241E] flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-[#8C6D46] shrink-0 mt-0.5" strokeWidth={1.6} />
+              <div className="space-y-1 text-xs sm:text-sm">
+                <p className="font-medium text-[#1C1917]">
+                  Ekip hậu kỳ PlusMoments đã tiếp nhận danh sách chọn ảnh của hai bạn.
+                </p>
+                <p className="text-[#44403C] leading-relaxed font-light">
+                  Đã chốt <strong>{favCount} ảnh Yêu thích (Chỉnh ảnh)</strong> và{' '}
+                  <strong>{printCount} ảnh In Photobook</strong> ({noteCount} ghi chú). Nếu cần điều chỉnh thêm, hai bạn chỉ cần nhắn Studio để mở khóa chọn lại.
+                </p>
+              </div>
+            </div>
+          )
         )}
 
         {/* Studio Welcome Message */}
@@ -910,7 +940,8 @@ export default function ClientProofingPage({
           </div>
         )}
 
-        {/* MINIMALIST EDITORIAL UNDERLINE FILTER TABS + SLIM RESET ACTION */}
+        {/* MINIMALIST EDITORIAL UNDERLINE FILTER TABS (Track 1: PRE_EDIT ONLY) */}
+        {!isPostEdit && (
         <nav
           aria-label="Lọc ảnh"
           className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E8E0D5]"
@@ -963,6 +994,7 @@ export default function ClientProofingPage({
             </button>
           )}
         </nav>
+        )}
 
         {/* HAUTE COUTURE DETERMINISTIC ZERO-CLS MASONRY LOOKBOOK */}
         {displayedPhotos.length === 0 ? (
@@ -1052,71 +1084,75 @@ export default function ClientProofingPage({
                         </button>
                       )}
 
-                      {/* Subtle Bottom Gradient (25% height) for White Wedding Dress Contrast */}
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/40 via-black/10 to-transparent"
-                      />
-
-                      {/* CENTER-ALIGNED ATELIER FLOATING GLASS DOCK (Heart — BookOpen — PenLine) */}
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 bg-[#161412]/[0.65] backdrop-blur-xl border border-white/20 shadow-[0_10px_28px_rgba(0,0,0,0.3)] rounded-full px-2.5 py-1.5 flex items-center gap-2"
-                      >
-                        <button
-                          type="button"
-                          disabled={isLocked}
-                          title="Yêu thích"
-                          aria-label="Yêu thích"
-                          onClick={() => updateSelection(photo.fileName, { retouch: !isFav })}
-                          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
-                            isFav
-                              ? 'bg-[#8B2635] text-white shadow-sm'
-                              : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
-                          }`}
-                        >
-                          <Heart
-                            className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFav ? 'fill-current' : ''}`}
-                            strokeWidth={1.6}
+                      {/* Subtle Bottom Gradient + Center-Aligned Selection Dock (Track 1: PRE_EDIT ONLY) */}
+                      {!isPostEdit && (
+                        <>
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/40 via-black/10 to-transparent"
                           />
-                        </button>
 
-                        <button
-                          type="button"
-                          disabled={isLocked}
-                          title="In Photobook"
-                          aria-label="In Photobook"
-                          onClick={() => updateSelection(photo.fileName, { photobook: !isPrint })}
-                          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
-                            isPrint
-                              ? 'bg-[#A68256] text-white shadow-sm'
-                              : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
-                          }`}
-                        >
-                          <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
-                        </button>
+                          {/* CENTER-ALIGNED ATELIER FLOATING GLASS DOCK (Heart — BookOpen — PenLine) */}
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 bg-[#161412]/[0.65] backdrop-blur-xl border border-white/20 shadow-[0_10px_28px_rgba(0,0,0,0.3)] rounded-full px-2.5 py-1.5 flex items-center gap-2"
+                          >
+                            <button
+                              type="button"
+                              disabled={isLocked}
+                              title="Yêu thích"
+                              aria-label="Yêu thích"
+                              onClick={() => updateSelection(photo.fileName, { retouch: !isFav })}
+                              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
+                                isFav
+                                  ? 'bg-[#8B2635] text-white shadow-sm'
+                                  : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
+                              }`}
+                            >
+                              <Heart
+                                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFav ? 'fill-current' : ''}`}
+                                strokeWidth={1.6}
+                              />
+                            </button>
 
-                        <button
-                          type="button"
-                          disabled={isLocked}
-                          title="Ghi chú chỉnh sửa"
-                          aria-label="Ghi chú chỉnh sửa"
-                          onClick={() => {
-                            setEditingNoteCtx({ photo, editorialNumber: editorialNum });
-                            setNoteDraft(sel?.note || '');
-                          }}
-                          className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
-                            hasNote
-                              ? 'bg-[#FAF7F2] text-[#1C1917] shadow-sm'
-                              : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
-                          }`}
-                        >
-                          <PenLine className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
-                          {hasNote && (
-                            <span className="w-2 h-2 rounded-full bg-[#A68256] border border-[#161412] absolute -top-0.5 -right-0.5" />
-                          )}
-                        </button>
-                      </div>
+                            <button
+                              type="button"
+                              disabled={isLocked}
+                              title="In Photobook"
+                              aria-label="In Photobook"
+                              onClick={() => updateSelection(photo.fileName, { photobook: !isPrint })}
+                              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
+                                isPrint
+                                  ? 'bg-[#A68256] text-white shadow-sm'
+                                  : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
+                              }`}
+                            >
+                              <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isLocked}
+                              title="Ghi chú chỉnh sửa"
+                              aria-label="Ghi chú chỉnh sửa"
+                              onClick={() => {
+                                setEditingNoteCtx({ photo, editorialNumber: editorialNum });
+                                setNoteDraft(sel?.note || '');
+                              }}
+                              className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer disabled:opacity-50 ${
+                                hasNote
+                                  ? 'bg-[#FAF7F2] text-[#1C1917] shadow-sm'
+                                  : 'text-[#FAF7F2]/90 hover:bg-white/15 hover:ring-1 hover:ring-white/40 hover:text-white'
+                              }`}
+                            >
+                              <PenLine className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
+                              {hasNote && (
+                                <span className="w-2 h-2 rounded-full bg-[#A68256] border border-[#161412] absolute -top-0.5 -right-0.5" />
+                              )}
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </figure>
                   );
                 })}
@@ -1268,7 +1304,8 @@ export default function ClientProofingPage({
             </button>
           </div>
 
-          {/* Bottom Icon-Only Floating Glass Capsule + Collapsible Retouch Note Drawer */}
+          {/* Bottom Icon-Only Floating Glass Capsule (Track 1: PRE_EDIT ONLY) */}
+          {!isPostEdit && (
           <div className="z-30 px-4 pb-5 pt-2 flex flex-col items-center gap-3">
             {isLightboxNoteOpen && (
               <div className="w-full max-w-md p-2.5 rounded-2xl bg-[#1C1917]/95 border border-[#A68256]/40 backdrop-blur-xl shadow-2xl flex items-center gap-2">
@@ -1368,6 +1405,7 @@ export default function ClientProofingPage({
               </button>
             </div>
           </div>
+          )}
         </div>
       )}
 

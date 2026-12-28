@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Plus,
@@ -30,6 +30,10 @@ import {
   Unlock,
   BookOpen,
   Pencil,
+  Upload,
+  Database,
+  Layers,
+  FolderOpen,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 
@@ -39,6 +43,17 @@ interface ClientGalleryItem {
   pinCode: string;
   coupleName: string;
   shootDate?: string | null;
+  deliveryType?: 'PRE_EDIT' | 'POST_EDIT';
+  autoIngestToMedia?: boolean;
+  mediaSyncStatus?: 'NONE' | 'SYNCING' | 'SYNCED' | 'PARTIAL' | 'FAILED';
+  mediaSyncedFolderId?: string | null;
+  mediaSyncedFolderSlug?: string | null;
+  mediaSyncedCount?: number;
+  mediaSyncError?: string | null;
+  mediaSyncedAt?: string | null;
+  mediaTotalCount?: number;
+  mediaChunkedCount?: number;
+  mediaPendingChunkCount?: number;
   folderSlug: string;
   sourceType?: 'MEDIA_FOLDER' | 'GOOGLE_DRIVE';
   driveFolderUrl?: string | null;
@@ -72,11 +87,25 @@ interface MediaFolderOption {
 }
 
 interface ProofingPhoto {
+  id?: string;
   fileName: string;
   url: string;
   thumbUrl: string;
   smallUrl: string;
   sizeBytes: number;
+  mediaSynced?: boolean;
+  isChunked?: boolean;
+  chunkStatus?: string;
+  chunkTitle?: string | null;
+  aestheticScore?: number;
+  isAdWorthy?: boolean;
+}
+
+interface DetailMediaChunkStats {
+  totalFiles: number;
+  chunkedFiles: number;
+  pendingFiles: number;
+  folderSlug: string | null;
 }
 
 export default function AdminProofingPage() {
@@ -85,6 +114,8 @@ export default function AdminProofingPage() {
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [activeTrackFilter, setActiveTrackFilter] = useState<'ALL' | 'PRE_EDIT' | 'POST_EDIT'>('ALL');
+  const [syncingMediaId, setSyncingMediaId] = useState<string | null>(null);
 
   // Create Project Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -95,9 +126,14 @@ export default function AdminProofingPage() {
   const [scannedDrivePhotos, setScannedDrivePhotos] = useState<
     Array<{ id: string; fileName: string; url: string; thumbUrl: string; smallUrl: string; sizeBytes: number }>
   >([]);
+  const directUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [directUploadFiles, setDirectUploadFiles] = useState<File[]>([]);
+  const [directUploadProgress, setDirectUploadProgress] = useState<{ done: number; total: number } | null>(null);
   const [createForm, setCreateForm] = useState({
     coupleName: '',
-    sourceType: 'MEDIA_FOLDER' as 'MEDIA_FOLDER' | 'GOOGLE_DRIVE',
+    deliveryType: 'PRE_EDIT' as 'PRE_EDIT' | 'POST_EDIT',
+    autoIngestToMedia: true,
+    sourceType: 'MEDIA_FOLDER' as 'MEDIA_FOLDER' | 'GOOGLE_DRIVE' | 'DIRECT_UPLOAD',
     folderSlug: '',
     driveFolderUrl: '',
     studioMessage: '',
@@ -112,6 +148,7 @@ export default function AdminProofingPage() {
   const [selectedGalleryId, setSelectedGalleryId] = useState<string | null>(null);
   const [detailGallery, setDetailGallery] = useState<ClientGalleryItem | null>(null);
   const [detailPhotos, setDetailPhotos] = useState<ProofingPhoto[]>([]);
+  const [detailMediaStats, setDetailMediaStats] = useState<DetailMediaChunkStats | null>(null);
   const [detailSelections, setDetailSelections] = useState<
     Record<string, { retouch?: boolean; photobook?: boolean; portrait?: boolean; note?: string }>
   >({});
@@ -131,6 +168,8 @@ export default function AdminProofingPage() {
   const [editGalleryPhotos, setEditGalleryPhotos] = useState<ProofingPhoto[]>([]);
   const [editForm, setEditForm] = useState({
     coupleName: '',
+    deliveryType: 'PRE_EDIT' as 'PRE_EDIT' | 'POST_EDIT',
+    autoIngestToMedia: true,
     pinCode: '',
     coverImage: '',
     maxRetouch: '60',
@@ -145,27 +184,27 @@ export default function AdminProofingPage() {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const fetchGalleries = async () => {
+  const fetchGalleries = async (silent = false) => {
     try {
-      setLoading(true);
-      const res = await fetch('/api/admin/proofing');
+      if (!silent) setLoading(true);
+      const res = await fetch('/api/admin/proofing', { cache: 'no-store' });
       const data = await res.json();
       if (data.success) {
         setGalleries(data.galleries || []);
       }
     } catch {
-      showToast('Không thể tải danh sách dự án trả ảnh.');
+      if (!silent) showToast('Không thể tải danh sách dự án trả ảnh.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   const fetchFolders = async () => {
     try {
-      const res = await fetch('/api/admin/media/folders');
+      const res = await fetch('/api/admin/media/folders', { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.folders)) {
         setFolders(data.folders);
@@ -180,15 +219,36 @@ export default function AdminProofingPage() {
     fetchFolders();
   }, []);
 
-  // Open Create Modal with auto-generated PIN
-  const handleOpenCreateModal = () => {
+  // Auto-poll live Media Library Sync & AI Vision Chunking progress for Track 2 (POST_EDIT) projects
+  const hasActiveMediaSyncOrChunk = galleries.some(
+    (g) =>
+      g.deliveryType === 'POST_EDIT' &&
+      (g.mediaSyncStatus === 'SYNCING' || (g.mediaPendingChunkCount ?? 0) > 0)
+  );
+
+  useEffect(() => {
+    if (!hasActiveMediaSyncOrChunk) return;
+    const timer = setInterval(() => {
+      fetchGalleries(true);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [hasActiveMediaSyncOrChunk]);
+
+  // Open Create Modal with chosen Track (PRE_EDIT or POST_EDIT) & auto-generated PIN
+  const handleOpenCreateModal = (initialTrack?: 'PRE_EDIT' | 'POST_EDIT') => {
+    const resolvedTrack: 'PRE_EDIT' | 'POST_EDIT' =
+      initialTrack || (activeTrackFilter === 'POST_EDIT' ? 'POST_EDIT' : 'PRE_EDIT');
     const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
     setScannedDriveFolderId('');
     setScannedDrivePhotos([]);
     setDriveScanError('');
+    setDirectUploadFiles([]);
+    setDirectUploadProgress(null);
     setCreateForm({
       coupleName: '',
-      sourceType: 'MEDIA_FOLDER',
+      deliveryType: resolvedTrack,
+      autoIngestToMedia: resolvedTrack === 'POST_EDIT',
+      sourceType: resolvedTrack === 'POST_EDIT' ? 'DIRECT_UPLOAD' : 'MEDIA_FOLDER',
       folderSlug: folders[0]?.slug || '',
       driveFolderUrl: '',
       studioMessage: '',
@@ -246,14 +306,63 @@ export default function AdminProofingPage() {
       alert('Vui lòng nhập link thư mục Google Drive.');
       return;
     }
+    if (createForm.sourceType === 'DIRECT_UPLOAD' && directUploadFiles.length === 0) {
+      alert('Vui lòng chọn ít nhất 1 ảnh hoàn thiện từ máy tính để tải lên Kho Media.');
+      return;
+    }
 
     try {
       setSubmitting(true);
+      let resolvedSourceType: 'MEDIA_FOLDER' | 'GOOGLE_DRIVE' =
+        createForm.sourceType === 'GOOGLE_DRIVE' ? 'GOOGLE_DRIVE' : 'MEDIA_FOLDER';
+      let resolvedFolderSlug = createForm.folderSlug;
+
+      // Track 2 Direct Multi-File Upload -> automatically create dedicated MediaFolder & upload into Media Library + Auto Chunks
+      if (createForm.sourceType === 'DIRECT_UPLOAD') {
+        const folderName = `${createForm.coupleName.trim()} (Hoàn Thiện)`;
+        const folderRes = await fetch('/api/admin/media/folders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: folderName }),
+        });
+        const folderData = await folderRes.json();
+        if (!folderRes.ok || !folderData.success || !folderData.folder?.slug) {
+          throw new Error(folderData.error || 'Không thể khởi tạo thư mục mới trong Kho Media.');
+        }
+
+        resolvedFolderSlug = folderData.folder.slug;
+        resolvedSourceType = 'MEDIA_FOLDER';
+
+        setDirectUploadProgress({ done: 0, total: directUploadFiles.length });
+        let uploadedOk = 0;
+        for (let i = 0; i < directUploadFiles.length; i++) {
+          const fd = new FormData();
+          fd.append('file', directUploadFiles[i]);
+          fd.append('folderSlug', resolvedFolderSlug);
+          const upRes = await fetch('/api/admin/media/upload', {
+            method: 'POST',
+            body: fd,
+          });
+          if (upRes.ok) {
+            uploadedOk += 1;
+          }
+          setDirectUploadProgress({ done: i + 1, total: directUploadFiles.length });
+        }
+
+        if (uploadedOk === 0) {
+          throw new Error('Không thể tải ảnh nào lên Kho Media. Vui lòng thử lại.');
+        }
+      }
+
       const res = await fetch('/api/admin/proofing', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...createForm,
+          sourceType: resolvedSourceType,
+          folderSlug: resolvedSourceType === 'MEDIA_FOLDER' ? resolvedFolderSlug : '',
+          autoIngestToMedia:
+            createForm.deliveryType === 'POST_EDIT' ? createForm.autoIngestToMedia : false,
           driveFolderId: scannedDriveFolderId || undefined,
           drivePhotos: scannedDrivePhotos.length > 0 ? scannedDrivePhotos : undefined,
         }),
@@ -264,13 +373,41 @@ export default function AdminProofingPage() {
         throw new Error(data.error || 'Lỗi khi tạo dự án.');
       }
 
-      showToast(`Đã tạo dự án trả ảnh cho ${createForm.coupleName} thành công!`);
+      showToast(
+        data.message || `Đã tạo dự án trả ảnh cho ${createForm.coupleName} thành công!`
+      );
       setIsCreateOpen(false);
-      fetchGalleries();
+      setDirectUploadFiles([]);
+      setDirectUploadProgress(null);
+      await Promise.all([fetchGalleries(), fetchFolders()]);
     } catch (err: any) {
       alert(err.message || 'Lỗi tạo dự án.');
     } finally {
       setSubmitting(false);
+      setDirectUploadProgress(null);
+    }
+  };
+
+  // Manual Re-sync / Re-chunk Media Library for Track 2 (POST_EDIT)
+  const handleSyncMediaForPostEdit = async (item: ClientGalleryItem) => {
+    if (syncingMediaId) return;
+    try {
+      setSyncingMediaId(item.id);
+      const res = await fetch(`/api/admin/proofing/${item.id}/sync-media`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forceRescanDrive: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Không thể đồng bộ Kho Media.');
+      }
+      showToast(data.message || 'Đã kích hoạt đồng bộ Kho Media & chạy AI Vision Chunks!');
+      await fetchGalleries(true);
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi đồng bộ Kho Media.');
+    } finally {
+      setSyncingMediaId(null);
     }
   };
 
@@ -281,8 +418,13 @@ export default function AdminProofingPage() {
     setEditScannedDriveFolderId('');
     setEditScannedDrivePhotos([]);
     setEditGalleryPhotos([]);
+    const itemTrack: 'PRE_EDIT' | 'POST_EDIT' =
+      item.deliveryType === 'POST_EDIT' ? 'POST_EDIT' : 'PRE_EDIT';
     setEditForm({
       coupleName: item.coupleName || '',
+      deliveryType: itemTrack,
+      autoIngestToMedia:
+        itemTrack === 'POST_EDIT' ? item.autoIngestToMedia !== false : false,
       pinCode: item.pinCode || '',
       coverImage: item.coverImage || '',
       maxRetouch: item.maxRetouch !== undefined && item.maxRetouch !== null ? String(item.maxRetouch) : '',
@@ -362,10 +504,13 @@ export default function AdminProofingPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           coupleName: editForm.coupleName.trim(),
+          deliveryType: editForm.deliveryType,
+          autoIngestToMedia:
+            editForm.deliveryType === 'POST_EDIT' ? editForm.autoIngestToMedia : false,
           pinCode: editForm.pinCode.trim(),
           coverImage: editForm.coverImage.trim() || null,
-          maxRetouch: editForm.maxRetouch,
-          maxPhotobook: editForm.maxPhotobook,
+          maxRetouch: editForm.deliveryType === 'POST_EDIT' ? 0 : editForm.maxRetouch,
+          maxPhotobook: editForm.deliveryType === 'POST_EDIT' ? 0 : editForm.maxPhotobook,
           status: editForm.status,
           sourceType: editForm.sourceType,
           folderSlug: editForm.sourceType === 'MEDIA_FOLDER' ? editForm.folderSlug : undefined,
@@ -382,7 +527,7 @@ export default function AdminProofingPage() {
         throw new Error(data.error || 'Lỗi khi lưu thay đổi dự án.');
       }
 
-      showToast(`Đã lưu thay đổi cho dự án "${editForm.coupleName.trim()}"!`);
+      showToast(data.message || `Đã lưu thay đổi cho dự án "${editForm.coupleName.trim()}"!`);
       setEditingGallery(null);
       await fetchGalleries();
     } catch (err: any) {
@@ -396,6 +541,7 @@ export default function AdminProofingPage() {
   const handleOpenDetails = async (id: string) => {
     setSelectedGalleryId(id);
     setDetailLoading(true);
+    setDetailMediaStats(null);
     setActiveDetailTab('retouch');
     setIsCopiedFileList(false);
 
@@ -406,6 +552,10 @@ export default function AdminProofingPage() {
         setDetailGallery(data.gallery);
         setDetailPhotos(data.photos || []);
         setDetailSelections(data.selections || {});
+        setDetailMediaStats(data.mediaChunkStats || null);
+        if (data.gallery?.deliveryType === 'POST_EDIT') {
+          setActiveDetailTab('all');
+        }
       } else {
         alert(data.error || 'Không thể tải chi tiết dự án.');
       }
@@ -485,7 +635,13 @@ export default function AdminProofingPage() {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://plusmoments.vn';
     const proofingUrl = `${origin}/tra-anh/${item.code}?pin=${item.pinCode}`;
 
-    const text = `PlusMoments Studio xin gửi tới hai bạn ${item.coupleName} cổng xem & chọn ảnh cưới riêng tư:
+    const text =
+      item.deliveryType === 'POST_EDIT'
+        ? `PlusMoments Studio trân trọng gửi tới hai bạn ${item.coupleName} trọn bộ ảnh cưới hoàn thiện sau chỉnh sửa:
+🔗 Đường dẫn xem & lưu ảnh chất lượng cao: ${proofingUrl}
+🔑 Mã PIN: ${item.pinCode}
+Trọn bộ gồm ${item.totalPhotos} ảnh đã hoàn thiện màu sắc & hậu kỳ. Hai bạn có thể xem trực tiếp và lưu thẳng về Thư viện Ảnh trên điện thoại nhé!`
+        : `PlusMoments Studio xin gửi tới hai bạn ${item.coupleName} cổng xem & chọn ảnh cưới riêng tư:
 🔗 Đường dẫn mở nhanh: ${proofingUrl}
 🔑 Mã PIN: ${item.pinCode}
 Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${item.maxPhotobook} ảnh In Photobook. Chúc hai bạn xem ảnh thật nhiều cảm xúc!`;
@@ -578,64 +734,176 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
     setTimeout(() => setIsCopiedFileList(false), 3000);
   };
 
-  // Stats Counters
+  // Stats Counters (2-Track Dual Delivery)
   const totalCount = galleries.length;
-  const openCount = galleries.filter((g) => g.status === 'OPEN').length;
-  const submittedCount = galleries.filter((g) => g.status === 'SUBMITTED').length;
-  const completedCount = galleries.filter((g) => g.status === 'COMPLETED').length;
+  const preEditGalleries = galleries.filter((g) => g.deliveryType !== 'POST_EDIT');
+  const postEditGalleries = galleries.filter((g) => g.deliveryType === 'POST_EDIT');
+  const preOpenCount = preEditGalleries.filter((g) => g.status === 'OPEN').length;
+  const preSubmittedCount = preEditGalleries.filter((g) => g.status === 'SUBMITTED').length;
+  const totalPostEditSyncedPhotos = postEditGalleries.reduce(
+    (sum, g) => sum + (g.mediaTotalCount || g.mediaSyncedCount || 0),
+    0
+  );
+  const totalPostEditChunkedPhotos = postEditGalleries.reduce(
+    (sum, g) => sum + (g.mediaChunkedCount || 0),
+    0
+  );
+
+  const visibleGalleries =
+    activeTrackFilter === 'PRE_EDIT'
+      ? preEditGalleries
+      : activeTrackFilter === 'POST_EDIT'
+        ? postEditGalleries
+        : galleries;
 
   return (
     <div className="space-y-6">
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-[100] px-4 py-3 bg-stone-900 text-amber-300 text-xs rounded-xl shadow-2xl border border-amber-500/30 flex items-center gap-2 animate-bounce">
-          <Aperture className="w-4 h-4 text-amber-400" />
+        <div className="fixed bottom-6 right-6 z-[100] px-4 py-3 bg-stone-900 text-amber-300 text-xs rounded-xl shadow-2xl border border-amber-500/30 flex items-center gap-2">
+          <Aperture className="w-4 h-4 text-amber-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
       {/* TOP HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-200">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-stone-200">
         <div>
-          <h1 className="font-serif text-2xl font-light text-charcoal-900 tracking-wide flex items-center gap-2.5">
+          <h1 className="font-serif text-2xl font-light text-charcoal-900 tracking-wide flex flex-wrap items-center gap-2.5">
             <span>Cổng Trả Ảnh Khách Hàng (Proofing)</span>
             <span className="text-xs bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full font-mono font-medium border border-amber-300">
-              Mã PIN Bảo Mật
+              2 Phân Luồng · PIN Bảo Mật
             </span>
           </h1>
           <p className="text-xs text-charcoal-500 font-light mt-1">
-            Tạo liên kết chọn ảnh in riêng tư cho dâu rể, bảo vệ quyền riêng tư bằng mã PIN và kết nối trực tiếp với Kho Media.
+            Luồng 1 trả ảnh gốc cho khách chọn Retouch/Photobook; Luồng 2 trả ảnh hoàn thiện tự động lưu vào Kho Media &amp; chạy AI Chunks làm nguồn cho Album, Blog SEO &amp; Fanpage.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-charcoal-900 hover:bg-charcoal-800 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all shadow-md hover:shadow-lg cursor-pointer"
-        >
-          <Plus className="w-4 h-4 text-amber-400" />
-          <span>Tạo Dự Án Trả Ảnh Mới</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleOpenCreateModal('PRE_EDIT')}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-stone-50 text-charcoal-900 border border-stone-300 rounded-xl text-xs font-semibold tracking-wide transition-all cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 text-amber-700" />
+            <span>Trả Ảnh Trước Chỉnh Sửa</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleOpenCreateModal('POST_EDIT')}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-charcoal-900 hover:bg-[#8E6D45] text-white rounded-xl text-xs font-semibold tracking-wide transition-all shadow-md hover:shadow-lg cursor-pointer"
+          >
+            <Database className="w-3.5 h-3.5 text-[#D4B996]" />
+            <span>Trả Ảnh Sau Chỉnh Sửa</span>
+          </button>
+        </div>
       </div>
 
       {/* STATS OVERVIEW CARDS */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white border border-stone-200/80 shadow-2xs space-y-1">
           <span className="text-[10px] uppercase font-mono text-stone-500 block">Tổng Dự Án</span>
           <span className="font-serif text-2xl text-charcoal-900 font-light">{totalCount}</span>
         </div>
         <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200 shadow-2xs space-y-1">
-          <span className="text-[10px] uppercase font-mono text-amber-800 block">Đang Chọn Ảnh</span>
-          <span className="font-serif text-2xl text-amber-900 font-light">{openCount}</span>
+          <span className="text-[10px] uppercase font-mono text-amber-800 block">
+            Luồng 1 · Trước Chỉnh Sửa
+          </span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-serif text-2xl text-amber-900 font-light">
+              {preEditGalleries.length}
+            </span>
+            <span className="text-[11px] text-amber-800/80 font-mono">
+              ({preOpenCount} đang chọn · {preSubmittedCount} đã chốt)
+            </span>
+          </div>
         </div>
         <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 shadow-2xs space-y-1">
-          <span className="text-[10px] uppercase font-mono text-emerald-800 block">Khách Đã Chốt</span>
-          <span className="font-serif text-2xl text-emerald-900 font-light">{submittedCount}</span>
+          <span className="text-[10px] uppercase font-mono text-emerald-800 block">
+            Luồng 2 · Sau Chỉnh Sửa
+          </span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-serif text-2xl text-emerald-900 font-light">
+              {postEditGalleries.length}
+            </span>
+            <span className="text-[11px] text-emerald-800/80 font-mono">bộ hoàn thiện</span>
+          </div>
         </div>
-        <div className="p-4 rounded-2xl bg-stone-100 border border-stone-200 shadow-2xs space-y-1">
-          <span className="text-[10px] uppercase font-mono text-stone-600 block">Đã Hoàn Tất</span>
-          <span className="font-serif text-2xl text-stone-800 font-light">{completedCount}</span>
+        <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 shadow-2xs space-y-1">
+          <span className="text-[10px] uppercase font-mono text-[#8E6D45] block">
+            Tài Nguyên Kho Media &amp; AI Chunks
+          </span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-serif text-2xl text-[#1C1917] font-light">
+              {totalPostEditSyncedPhotos}
+            </span>
+            <span className="text-[11px] text-[#78716C] font-mono">
+              ảnh ({totalPostEditChunkedPhotos} đã Chunk)
+            </span>
+          </div>
         </div>
+      </div>
+
+      {/* 2-TRACK SEGMENTED FILTER TABS */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-stone-100/90 border border-stone-200/80">
+        <button
+          type="button"
+          onClick={() => setActiveTrackFilter('ALL')}
+          className={`flex-1 min-w-[140px] px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+            activeTrackFilter === 'ALL'
+              ? 'bg-white text-charcoal-900 shadow-xs border border-stone-200'
+              : 'text-stone-600 hover:text-charcoal-900'
+          }`}
+        >
+          <span>Tất Cả Dự Án</span>
+          <span className="px-2 py-0.5 rounded-full bg-stone-100 text-[10px] font-mono text-stone-700">
+            {totalCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTrackFilter('PRE_EDIT')}
+          className={`flex-1 min-w-[200px] px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+            activeTrackFilter === 'PRE_EDIT'
+              ? 'bg-white text-amber-950 shadow-xs border border-amber-300'
+              : 'text-stone-600 hover:text-charcoal-900'
+          }`}
+        >
+          <Heart className="w-3.5 h-3.5 text-amber-700" />
+          <span>Luồng 1 · Trước Chỉnh Sửa</span>
+          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-[10px] font-mono text-amber-900">
+            {preEditGalleries.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTrackFilter('POST_EDIT')}
+          className={`flex-1 min-w-[220px] px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+            activeTrackFilter === 'POST_EDIT'
+              ? 'bg-[#1C1917] text-[#FAF7F2] shadow-xs border border-[#1C1917]'
+              : 'text-stone-600 hover:text-charcoal-900'
+          }`}
+        >
+          <Database
+            className={`w-3.5 h-3.5 ${
+              activeTrackFilter === 'POST_EDIT' ? 'text-[#D4B996]' : 'text-[#8E6D45]'
+            }`}
+          />
+          <span>Luồng 2 · Sau Chỉnh Sửa (Auto Kho Media)</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+              activeTrackFilter === 'POST_EDIT'
+                ? 'bg-[#A68256] text-white'
+                : 'bg-emerald-100 text-emerald-900'
+            }`}
+          >
+            {postEditGalleries.length}
+          </span>
+        </button>
       </div>
 
       {/* GALLERIES LIST */}
@@ -644,34 +912,57 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
           <Loader2 className="w-8 h-8 animate-spin text-amber-600" />
           <p className="text-xs">Đang tải danh sách dự án trả ảnh...</p>
         </div>
-      ) : galleries.length === 0 ? (
+      ) : visibleGalleries.length === 0 ? (
         <div className="py-20 text-center bg-white rounded-2xl border border-stone-200 p-8 space-y-4">
           <Folder className="w-12 h-12 text-stone-300 mx-auto" />
           <div className="space-y-1">
-            <h3 className="font-serif text-lg text-charcoal-800">Chưa có dự án trả ảnh nào</h3>
-            <p className="text-xs text-stone-500 max-w-sm mx-auto">
-              Nhấp &ldquo;Tạo Dự Án Trả Ảnh Mới&rdquo; để gửi link chọn ảnh in Photobook và Ảnh Cổng bảo mật cho dâu rể.
+            <h3 className="font-serif text-lg text-charcoal-800">
+              {activeTrackFilter === 'POST_EDIT'
+                ? 'Chưa có bộ ảnh hoàn thiện nào ở Luồng 2'
+                : activeTrackFilter === 'PRE_EDIT'
+                  ? 'Chưa có dự án chọn ảnh nào ở Luồng 1'
+                  : 'Chưa có dự án trả ảnh nào'}
+            </h3>
+            <p className="text-xs text-stone-500 max-w-md mx-auto">
+              {activeTrackFilter === 'POST_EDIT'
+                ? 'Tạo dự án Trả Ảnh Sau Chỉnh Sửa để bàn giao ảnh hoàn thiện cho dâu rể, đồng thời tự động lưu vào Kho Media & chạy AI Chunks cho Album, Blog.'
+                : 'Chọn một trong hai phân luồng phía trên để tạo cổng trả ảnh riêng tư có mã PIN cho dâu rể.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleOpenCreateModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-charcoal-900 text-white rounded-xl text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Tạo dự án đầu tiên</span>
-          </button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                handleOpenCreateModal(activeTrackFilter === 'POST_EDIT' ? 'POST_EDIT' : 'PRE_EDIT')
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-charcoal-900 text-white rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>
+                {activeTrackFilter === 'POST_EDIT'
+                  ? 'Tạo Dự Án Trả Ảnh Sau Chỉnh Sửa'
+                  : 'Tạo Dự Án Trả Ảnh Đầu Tiên'}
+              </span>
+            </button>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {galleries.map((item) => {
+          {visibleGalleries.map((item) => {
+            const isPostEdit = item.deliveryType === 'POST_EDIT';
             const isSubmitted = item.status === 'SUBMITTED';
             const isCompleted = item.status === 'COMPLETED';
+            const syncedFolderSlug = item.mediaSyncedFolderSlug || item.folderSlug || '';
+            const mediaTotal = item.mediaTotalCount || item.mediaSyncedCount || item.totalPhotos || 0;
+            const mediaChunked = item.mediaChunkedCount || 0;
+            const chunkPct = mediaTotal > 0 ? Math.min(100, Math.round((mediaChunked / mediaTotal) * 100)) : 0;
 
             return (
               <div
                 key={item.id}
-                className="bg-white rounded-2xl border border-stone-200/90 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group"
+                className={`bg-white rounded-2xl border shadow-2xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group ${
+                  isPostEdit ? 'border-[#A68256]/45' : 'border-stone-200/90'
+                }`}
               >
                 {/* CARD HEADER & COVER */}
                 <div>
@@ -680,7 +971,7 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                       <img
                         src={item.coverImage}
                         alt={item.coupleName}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-full object-cover object-[50%_18%] group-hover:scale-105 transition-transform duration-500"
                         loading="lazy"
                       />
                     ) : (
@@ -692,26 +983,31 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                     {/* Gradient Overlay */}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
-                    {/* Status Badge */}
-                    <div className="absolute top-3 left-3">
-                      {isSubmitted ? (
+                    {/* Track + Status Badge */}
+                    <div className="absolute top-3 left-3 flex flex-col items-start gap-1">
+                      {isPostEdit ? (
+                        <span className="px-2.5 py-1 rounded-full bg-[#1C1917]/90 text-[#E5C99B] border border-[#A68256]/60 text-[10px] font-semibold tracking-wider uppercase backdrop-blur-sm flex items-center gap-1 shadow-sm">
+                          <Database className="w-3 h-3" />
+                          <span>Sau Chỉnh Sửa · Hoàn Thiện</span>
+                        </span>
+                      ) : isSubmitted ? (
                         <span className="px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-semibold tracking-wider uppercase backdrop-blur-sm flex items-center gap-1 shadow-sm">
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>Đã Chốt Danh Sách</span>
+                          <span>Trước Sửa · Đã Chốt</span>
                         </span>
                       ) : isCompleted ? (
                         <span className="px-2.5 py-1 rounded-full bg-stone-700/90 text-white text-[10px] font-semibold tracking-wider uppercase backdrop-blur-sm">
-                          Đã Bàn Giao Xong
+                          Trước Sửa · Hoàn Tất
                         </span>
                       ) : (
                         <span className="px-2.5 py-1 rounded-full bg-amber-500/90 text-white text-[10px] font-semibold tracking-wider uppercase backdrop-blur-sm flex items-center gap-1 shadow-sm">
                           <Clock className="w-3 h-3" />
-                          <span>Đang Chọn Ảnh</span>
+                          <span>Trước Sửa · Đang Chọn</span>
                         </span>
                       )}
                     </div>
 
-                    {/* PIN & Total Photos Badge */}
+                    {/* PIN Badge */}
                     <div className="absolute top-3 right-3 flex items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-sm text-white font-mono text-[11px] font-bold border border-white/20 flex items-center gap-1">
                         <Lock className="w-3 h-3 text-amber-300" />
@@ -727,76 +1023,145 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                       <div className="flex items-center gap-2 text-[11px] text-stone-300 font-light">
                         {item.shootDate && <span>{item.shootDate} •</span>}
                         <span>📁 {item.totalPhotos} ảnh</span>
+                        {item.sourceType === 'GOOGLE_DRIVE' && <span>• Google Drive</span>}
                       </div>
                     </div>
                   </div>
 
-                  {/* SELECTIONS PROGRESS BAR */}
+                  {/* BODY: TRACK 2 (AUTO MEDIA + AI CHUNKS) VS TRACK 1 (SELECTION PROGRESS) */}
                   <div className="p-4 space-y-3">
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      {/* Retouch Progress (First) */}
-                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-stone-600">
-                          <span className="flex items-center gap-1 font-medium text-stone-800">
-                            <Aperture className="w-3 h-3 text-[#A68256]" />
-                            <span>Chỉnh Ảnh:</span>
-                          </span>
-                          <span className="font-mono font-bold text-stone-900">
-                            {item.retouchCount ?? item.portraitCount ?? 0}/{item.maxRetouch || 60}
-                          </span>
-                        </div>
-                        <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              (item.retouchCount ?? 0) >= (item.maxRetouch || 60)
-                                ? 'bg-emerald-500'
-                                : 'bg-[#A68256]'
-                            }`}
-                            style={{
-                              width: `${Math.min(
-                                100,
-                                ((item.retouchCount ?? 0) / (item.maxRetouch || 60)) * 100
-                              )}%`,
-                            }}
-                          />
+                    {isPostEdit ? (
+                      <div className="space-y-2.5">
+                        {/* Media Library Sync Status */}
+                        <div className="p-3 rounded-xl bg-[#FDFBF7] border border-[#A68256]/30 space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-semibold text-[#1C1917] flex items-center gap-1.5">
+                              {item.mediaSyncStatus === 'SYNCING' ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A68256]" />
+                              ) : item.mediaSyncStatus === 'SYNCED' ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : item.mediaSyncStatus === 'FAILED' ? (
+                                <AlertCircle className="w-3.5 h-3.5 text-red-600" />
+                              ) : (
+                                <Database className="w-3.5 h-3.5 text-[#A68256]" />
+                              )}
+                              <span>
+                                {item.mediaSyncStatus === 'SYNCING'
+                                  ? `Đang lưu Kho Media (${item.mediaSyncedCount || 0}/${item.totalPhotos})...`
+                                  : item.mediaSyncStatus === 'SYNCED'
+                                    ? `Đã lưu Kho Media (${mediaTotal} ảnh)`
+                                    : item.mediaSyncStatus === 'PARTIAL'
+                                      ? `Đã lưu một phần (${item.mediaSyncedCount || 0}/${item.totalPhotos})`
+                                      : item.mediaSyncStatus === 'FAILED'
+                                        ? 'Đồng bộ Kho Media thất bại'
+                                        : 'Chưa đồng bộ Kho Media'}
+                              </span>
+                            </span>
+                            {syncedFolderSlug && (
+                              <span className="font-mono text-[10px] text-[#8E6D45] truncate max-w-[110px]" title={syncedFolderSlug}>
+                                /{syncedFolderSlug}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* AI Vision Chunks Progress Bar */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-[#57534E] flex items-center gap-1">
+                                <Layers className="w-3 h-3 text-[#A68256]" />
+                                <span>AI Chunks (Album · Blog · Ads):</span>
+                              </span>
+                              <span className="font-mono font-bold text-[#1C1917]">
+                                {mediaChunked}/{mediaTotal} ({chunkPct}%)
+                              </span>
+                            </div>
+                            <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  chunkPct >= 100 && mediaTotal > 0
+                                    ? 'bg-emerald-500'
+                                    : 'bg-[#A68256]'
+                                }`}
+                                style={{ width: `${chunkPct}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          {item.mediaSyncError && (
+                            <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                              {item.mediaSyncError}
+                            </p>
+                          )}
                         </div>
                       </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          {/* Retouch Progress (First) */}
+                          <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
+                            <div className="flex items-center justify-between text-[11px] text-stone-600">
+                              <span className="flex items-center gap-1 font-medium text-stone-800">
+                                <Aperture className="w-3 h-3 text-[#A68256]" />
+                                <span>Chỉnh Ảnh:</span>
+                              </span>
+                              <span className="font-mono font-bold text-stone-900">
+                                {item.retouchCount ?? item.portraitCount ?? 0}/{item.maxRetouch || 60}
+                              </span>
+                            </div>
+                            <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  (item.retouchCount ?? 0) >= (item.maxRetouch || 60)
+                                    ? 'bg-emerald-500'
+                                    : 'bg-[#A68256]'
+                                }`}
+                                style={{
+                                  width: `${Math.min(
+                                    100,
+                                    ((item.retouchCount ?? 0) / (item.maxRetouch || 60)) * 100
+                                  )}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
 
-                      {/* Photobook Progress (Second) */}
-                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-stone-600">
-                          <span className="flex items-center gap-1 font-medium text-stone-800">
-                            <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
-                            <span>Photobook:</span>
-                          </span>
-                          <span className="font-mono font-bold text-stone-900">
-                            {item.photobookCount}/{item.maxPhotobook}
-                          </span>
+                          {/* Photobook Progress (Second) */}
+                          <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
+                            <div className="flex items-center justify-between text-[11px] text-stone-600">
+                              <span className="flex items-center gap-1 font-medium text-stone-800">
+                                <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
+                                <span>Photobook:</span>
+                              </span>
+                              <span className="font-mono font-bold text-stone-900">
+                                {item.photobookCount}/{item.maxPhotobook}
+                              </span>
+                            </div>
+                            <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  item.photobookCount >= item.maxPhotobook ? 'bg-emerald-500' : 'bg-rose-500'
+                                }`}
+                                style={{
+                                  width: `${Math.min(100, (item.photobookCount / (item.maxPhotobook || 1)) * 100)}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
                         </div>
-                        <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              item.photobookCount >= item.maxPhotobook ? 'bg-emerald-500' : 'bg-rose-500'
-                            }`}
-                            style={{
-                              width: `${Math.min(100, (item.photobookCount / item.maxPhotobook) * 100)}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
 
-                    {item.notesCount > 0 && (
-                      <div className="text-[11px] text-stone-600 bg-amber-50/80 border border-amber-200/80 p-2 rounded-lg flex items-center gap-1.5">
-                        <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span>Có <strong>{item.notesCount}</strong> ảnh kèm ghi chú chỉnh sửa của dâu rể</span>
-                      </div>
-                    )}
+                        {item.notesCount > 0 && (
+                          <div className="text-[11px] text-stone-600 bg-amber-50/80 border border-amber-200/80 p-2 rounded-lg flex items-center gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                            <span>Có <strong>{item.notesCount}</strong> ảnh kèm ghi chú chỉnh sửa của dâu rể</span>
+                          </div>
+                        )}
 
-                    {item.clientNote && (
-                      <p className="text-[11px] text-stone-500 italic bg-stone-50 p-2 rounded-lg line-clamp-2 border border-stone-200/60">
-                        &ldquo;{item.clientNote}&rdquo;
-                      </p>
+                        {item.clientNote && (
+                          <p className="text-[11px] text-stone-500 italic bg-stone-50 p-2 rounded-lg line-clamp-2 border border-stone-200/60">
+                            &ldquo;{item.clientNote}&rdquo;
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -831,29 +1196,75 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                       className="py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Xem Lựa Chọn</span>
+                      <span>{isPostEdit ? 'Xem Bộ Ảnh' : 'Xem Lựa Chọn'}</span>
                     </button>
                   </div>
 
-                  {(isSubmitted || isCompleted) && (
-                    <button
-                      type="button"
-                      onClick={() => handleReopenForClient(item)}
-                      className="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors border border-emerald-300 cursor-pointer"
-                    >
-                      <Unlock className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>Mở Khóa Cho Khách Chọn Lại</span>
-                    </button>
-                  )}
+                  {isPostEdit ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Link
+                          href={
+                            syncedFolderSlug
+                              ? `/admin/media?folder=${encodeURIComponent(syncedFolderSlug)}`
+                              : '/admin/media'
+                          }
+                          className="py-2 px-2.5 rounded-xl bg-[#FDFBF7] hover:bg-[#F3EDE4] text-[#8E6D45] text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors border border-[#A68256]/35"
+                        >
+                          <FolderOpen className="w-3.5 h-3.5" />
+                          <span>Mở Kho Media</span>
+                        </Link>
+                        <Link
+                          href="/admin/albums?action=create"
+                          className="py-2 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors border border-emerald-200"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>Tạo Album</span>
+                        </Link>
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleQuickExportFilenames(item)}
-                    className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border border-stone-200 cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-[#A68256]" />
-                    <span>Xuất Danh Sách Tên File Khách Đã Chọn</span>
-                  </button>
+                      <button
+                        type="button"
+                        disabled={syncingMediaId === item.id || item.mediaSyncStatus === 'SYNCING'}
+                        onClick={() => handleSyncMediaForPostEdit(item)}
+                        className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border border-stone-200 cursor-pointer disabled:opacity-60"
+                      >
+                        {syncingMediaId === item.id || item.mediaSyncStatus === 'SYNCING' ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A68256]" />
+                            <span>Đang đồng bộ Kho Media &amp; AI Chunks...</span>
+                          </>
+                        ) : (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 text-[#A68256]" />
+                            <span>Đồng Bộ Lại Kho Media &amp; AI Chunks</span>
+                          </>
+                        )}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {(isSubmitted || isCompleted) && (
+                        <button
+                          type="button"
+                          onClick={() => handleReopenForClient(item)}
+                          className="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors border border-emerald-300 cursor-pointer"
+                        >
+                          <Unlock className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>Mở Khóa Cho Khách Chọn Lại</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuickExportFilenames(item)}
+                        className="w-full py-2 px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors border border-stone-200 cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[#A68256]" />
+                        <span>Xuất Danh Sách Tên File Khách Đã Chọn</span>
+                      </button>
+                    </>
+                  )}
 
                   <div className="flex items-center justify-between pt-2 border-t border-stone-100 text-[11px] text-stone-500">
                     <Link
@@ -893,15 +1304,107 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
         </div>
       )}
 
-      {/* CREATE PROJECT MODAL (ZERO-PLACEHOLDER + DUAL MEDIA SOURCE) */}
+      {/* CREATE PROJECT MODAL (2-TRACK + ZERO-PLACEHOLDER + MULTI-SOURCE) */}
       <Modal
         isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        title="Tạo Dự Án Trả Ảnh & Chọn Ảnh Mới"
-        subtitle="Kết nối Kho Media nội bộ hoặc Thư mục Google Drive và cấp mã PIN riêng cho cặp đôi"
+        onClose={() => !submitting && setIsCreateOpen(false)}
+        title={
+          createForm.deliveryType === 'POST_EDIT'
+            ? 'Trả Ảnh Sau Chỉnh Sửa (Ảnh Hoàn Thiện)'
+            : 'Trả Ảnh Trước Chỉnh Sửa (Khách Chọn Ảnh)'
+        }
+        subtitle={
+          createForm.deliveryType === 'POST_EDIT'
+            ? 'Bàn giao ảnh đã hoàn thiện cho dâu rể — tự động lưu vào Kho Media & chạy AI Chunks cho Album, Blog & Fanpage'
+            : 'Kết nối Kho Media nội bộ hoặc Thư mục Google Drive và cấp mã PIN riêng cho cặp đôi chọn ảnh Retouch/Photobook'
+        }
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4">
+          {/* 2-TRACK DELIVERY SELECTOR */}
+          <div className="space-y-1.5">
+            <label className="block text-xs uppercase tracking-wider text-charcoal-600 font-medium">
+              Phân Luồng Trả Ảnh <span className="text-luxury-600">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setCreateForm((prev) => ({
+                    ...prev,
+                    deliveryType: 'PRE_EDIT',
+                    autoIngestToMedia: false,
+                    sourceType: prev.sourceType === 'DIRECT_UPLOAD' ? 'MEDIA_FOLDER' : prev.sourceType,
+                  }))
+                }
+                className={`p-3 rounded-xl text-left border transition-all cursor-pointer ${
+                  createForm.deliveryType === 'PRE_EDIT'
+                    ? 'bg-amber-50 border-amber-400 text-amber-950 ring-1 ring-amber-400'
+                    : 'bg-white border-stone-200 text-stone-600 hover:border-stone-400'
+                }`}
+              >
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <Heart className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Luồng 1 · Trước Chỉnh Sửa</span>
+                </div>
+                <p className="text-[10px] text-stone-500 mt-0.5 leading-snug">
+                  Gửi ảnh gốc cho dâu rể chọn Retouch &amp; Photobook
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setCreateForm((prev) => ({
+                    ...prev,
+                    deliveryType: 'POST_EDIT',
+                    autoIngestToMedia: true,
+                  }))
+                }
+                className={`p-3 rounded-xl text-left border transition-all cursor-pointer ${
+                  createForm.deliveryType === 'POST_EDIT'
+                    ? 'bg-[#1C1917] border-[#1C1917] text-[#FAF7F2] ring-1 ring-[#A68256]'
+                    : 'bg-white border-stone-200 text-stone-600 hover:border-stone-400'
+                }`}
+              >
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <Database
+                    className={`w-3.5 h-3.5 ${
+                      createForm.deliveryType === 'POST_EDIT' ? 'text-[#D4B996]' : 'text-[#8E6D45]'
+                    }`}
+                  />
+                  <span>Luồng 2 · Sau Chỉnh Sửa</span>
+                </div>
+                <p
+                  className={`text-[10px] mt-0.5 leading-snug ${
+                    createForm.deliveryType === 'POST_EDIT' ? 'text-stone-300' : 'text-stone-500'
+                  }`}
+                >
+                  Tự lưu Kho Media + AI Chunks cho Album &amp; Blog
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {createForm.deliveryType === 'POST_EDIT' && (
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FDFBF7] border border-[#A68256]/40 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={createForm.autoIngestToMedia}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, autoIngestToMedia: e.target.checked })
+                }
+                className="mt-0.5 w-4 h-4 rounded accent-[#A68256] cursor-pointer"
+              />
+              <div className="text-[11px] leading-relaxed text-[#44403C]">
+                <span className="font-semibold text-[#1C1917] block">
+                  Tự động lưu vào Kho Media &amp; chạy AI Vision Chunks nền
+                </span>
+                Toàn bộ ảnh hoàn thiện sẽ tự chuyển sang WebP chuẩn hóa, phân loại ngữ cảnh AI (Chunks) và sẵn sàng làm nguồn tài nguyên cho Bộ Sưu Tập Album, Blog SEO &amp; Auto-Post Fanpage.
+              </div>
+            </label>
+          )}
+
           <div>
             <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
               Tên Dâu Rể <span className="text-luxury-600">*</span>
@@ -915,39 +1418,112 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
             />
           </div>
 
-          {/* Dual Media Source Selector Tabs */}
+          {/* Media Source Selector Tabs */}
           <div className="space-y-2.5">
             <label className="block text-xs uppercase tracking-wider text-charcoal-600 font-medium">
               Nguồn Thư Mục Ảnh <span className="text-luxury-600">*</span>
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div
+              className={`grid gap-2 ${
+                createForm.deliveryType === 'POST_EDIT' ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
+              {createForm.deliveryType === 'POST_EDIT' && (
+                <button
+                  type="button"
+                  onClick={() => setCreateForm({ ...createForm, sourceType: 'DIRECT_UPLOAD' })}
+                  className={`py-2.5 px-2.5 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    createForm.sourceType === 'DIRECT_UPLOAD'
+                      ? 'bg-stone-900 text-white border-stone-900'
+                      : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Tải Ảnh Từ Máy</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setCreateForm({ ...createForm, sourceType: 'MEDIA_FOLDER' })}
-                className={`py-2.5 px-3 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`py-2.5 px-2.5 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   createForm.sourceType === 'MEDIA_FOLDER'
                     ? 'bg-stone-900 text-white border-stone-900'
                     : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
                 }`}
               >
                 <Folder className="w-3.5 h-3.5" />
-                <span>Kho Lưu Trữ Media</span>
+                <span>Kho Media</span>
               </button>
               <button
                 type="button"
                 onClick={() => setCreateForm({ ...createForm, sourceType: 'GOOGLE_DRIVE' })}
-                className={`py-2.5 px-3 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`py-2.5 px-2.5 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   createForm.sourceType === 'GOOGLE_DRIVE'
                     ? 'bg-stone-900 text-white border-stone-900'
                     : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
                 }`}
               >
                 <Cloud className="w-3.5 h-3.5" />
-                <span>Link Thư Mục Google Drive</span>
+                <span>Google Drive</span>
               </button>
             </div>
 
-            {createForm.sourceType === 'MEDIA_FOLDER' ? (
+            {createForm.sourceType === 'DIRECT_UPLOAD' ? (
+              <div className="space-y-2.5">
+                <input
+                  ref={directUploadInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const list = Array.from(e.target.files || []);
+                    if (list.length > 0) {
+                      setDirectUploadFiles(list);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => directUploadInputRef.current?.click()}
+                  className="w-full py-5 px-4 rounded-xl border-2 border-dashed border-[#A68256]/50 bg-[#FDFBF7] hover:bg-[#F3EDE4]/70 transition-colors flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Upload className="w-5 h-5 text-[#8E6D45]" />
+                  <span className="text-xs font-semibold text-[#1C1917]">
+                    {directUploadFiles.length > 0
+                      ? `Đã chọn ${directUploadFiles.length} ảnh hoàn thiện (Bấm để chọn lại)`
+                      : 'Chọn nhiều ảnh hoàn thiện từ máy tính (.JPG, .PNG, .WEBP)'}
+                  </span>
+                  <span className="text-[11px] text-[#78716C] font-light">
+                    Hệ thống tự tạo thư mục mới trong Kho Media, nén WebP 2K và tự chạy AI Chunks
+                  </span>
+                </button>
+
+                {directUploadProgress && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-semibold text-amber-900">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Đang tải ảnh lên Kho Media...</span>
+                      </span>
+                      <span className="font-mono">
+                        {directUploadProgress.done}/{directUploadProgress.total}
+                      </span>
+                    </div>
+                    <div className="w-full bg-amber-200/70 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className="h-full bg-[#A68256] transition-all"
+                        style={{
+                          width: `${Math.round(
+                            (directUploadProgress.done / Math.max(1, directUploadProgress.total)) * 100
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : createForm.sourceType === 'MEDIA_FOLDER' ? (
               <div>
                 <select
                   required
@@ -966,7 +1542,9 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                   })}
                 </select>
                 <p className="text-[11px] text-stone-500 mt-1 font-light">
-                  Hệ thống tự động quét toàn bộ ảnh chất lượng cao trong thư mục Kho Media nội bộ.
+                  {createForm.deliveryType === 'POST_EDIT'
+                    ? 'Tự động đồng bộ và kích hoạt AI Vision Chunking cho toàn bộ ảnh chưa chunk trong thư mục này.'
+                    : 'Hệ thống tự động quét toàn bộ ảnh chất lượng cao trong thư mục Kho Media nội bộ.'}
                 </p>
               </div>
             ) : (
@@ -997,7 +1575,9 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
                   </button>
                 </div>
                 <p className="text-[11px] text-stone-500 font-light">
-                  Dán đường dẫn thư mục Google Drive đã bật quyền công khai (Bất kỳ ai có đường liên kết đều có thể xem).
+                  {createForm.deliveryType === 'POST_EDIT'
+                    ? 'Dán link Google Drive công khai chứa ảnh hoàn thiện — hệ thống tự tải nền vào Kho Media & tự chạy AI Chunks.'
+                    : 'Dán đường dẫn thư mục Google Drive đã bật quyền công khai (Bất kỳ ai có đường liên kết đều có thể xem).'}
                 </p>
 
                 {driveScanError && (
@@ -1064,36 +1644,38 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
             </div>
           </div>
 
-          {/* Retouch Limit (Column 1 - FIRST) & Photobook Limit (Column 2 - SECOND) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Hạn Mức Chỉnh Ảnh (Retouch)
-              </label>
-              <input
-                type="number"
-                value={createForm.maxRetouch}
-                onChange={(e) =>
-                  setCreateForm({ ...createForm, maxRetouch: e.target.value })
-                }
-                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
-              />
-            </div>
+          {/* Retouch & Photobook Limits — Track 1 (PRE_EDIT) ONLY */}
+          {createForm.deliveryType !== 'POST_EDIT' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                  Hạn Mức Chỉnh Ảnh (Retouch)
+                </label>
+                <input
+                  type="number"
+                  value={createForm.maxRetouch}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, maxRetouch: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Hạn Mức Ảnh In Photobook
-              </label>
-              <input
-                type="number"
-                value={createForm.maxPhotobook}
-                onChange={(e) =>
-                  setCreateForm({ ...createForm, maxPhotobook: e.target.value })
-                }
-                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
-              />
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                  Hạn Mức Ảnh In Photobook
+                </label>
+                <input
+                  type="number"
+                  value={createForm.maxPhotobook}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, maxPhotobook: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div>
             <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
@@ -1123,31 +1705,42 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
           <div className="pt-3 border-t border-stone-200 flex justify-end gap-2.5">
             <button
               type="button"
+              disabled={submitting}
               onClick={() => setIsCreateOpen(false)}
-              className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 text-xs font-semibold"
+              className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 text-white text-xs font-semibold uppercase tracking-wider flex items-center gap-2 disabled:opacity-50 shadow-md"
+              className="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-[#8E6D45] text-white text-xs font-semibold uppercase tracking-wider flex items-center gap-2 disabled:opacity-50 shadow-md cursor-pointer transition-colors"
             >
               {submitting ? <Loader2 className="w-4 h-4 animate-spin text-amber-400" /> : <Plus className="w-4 h-4 text-amber-400" />}
-              <span>Khởi Tạo Cổng Trả Ảnh</span>
+              <span>
+                {createForm.deliveryType === 'POST_EDIT'
+                  ? 'Bàn Giao & Nhập Kho Media'
+                  : 'Khởi Tạo Cổng Trả Ảnh'}
+              </span>
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* DETAILS & SELECTION EXPORT MODAL */}
+      {/* DETAILS & SELECTION / MEDIA CHUNK STATUS MODAL */}
       <Modal
         isOpen={Boolean(selectedGalleryId)}
         onClose={() => setSelectedGalleryId(null)}
-        title={detailGallery ? `Kết Quả Chọn Ảnh: ${detailGallery.coupleName}` : 'Chi Tiết Dự Án'}
+        title={
+          detailGallery
+            ? detailGallery.deliveryType === 'POST_EDIT'
+              ? `Bộ Ảnh Hoàn Thiện: ${detailGallery.coupleName}`
+              : `Kết Quả Chọn Ảnh: ${detailGallery.coupleName}`
+            : 'Chi Tiết Dự Án'
+        }
         subtitle={
           detailGallery
-            ? `Đường dẫn: /proofing/${detailGallery.code} • Mã PIN: ${detailGallery.pinCode}`
+            ? `Đường dẫn: /tra-anh/${detailGallery.code} • Mã PIN: ${detailGallery.pinCode}`
             : undefined
         }
         maxWidth="max-w-4xl"
@@ -1155,7 +1748,102 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
         {detailLoading || !detailGallery ? (
           <div className="py-20 flex flex-col items-center justify-center space-y-3 text-stone-400">
             <Loader2 className="w-8 h-8 animate-spin text-amber-600" />
-            <p className="text-xs">Đang tải kết quả chọn ảnh từ khách hàng...</p>
+            <p className="text-xs">Đang tải thông tin bộ ảnh...</p>
+          </div>
+        ) : detailGallery.deliveryType === 'POST_EDIT' ? (
+          <div className="space-y-5">
+            {/* POST_EDIT RESOURCE SUMMARY BAR */}
+            <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-[#A68256]/35 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-full bg-[#1C1917] text-[#E5C99B] text-[10px] font-semibold uppercase tracking-wider inline-flex items-center gap-1">
+                    <Database className="w-3 h-3" />
+                    <span>Luồng 2 · Sau Chỉnh Sửa</span>
+                  </span>
+                  <span className="text-xs font-semibold text-[#1C1917]">
+                    AI Chunks: {detailMediaStats?.chunkedFiles ?? 0}/{detailMediaStats?.totalFiles ?? detailPhotos.length} ảnh đã phân tích
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#57534E]">
+                  Thư mục Kho Media:{' '}
+                  <strong className="font-mono text-[#8E6D45]">
+                    {detailMediaStats?.folderSlug || detailGallery.mediaSyncedFolderSlug || detailGallery.folderSlug || 'Đang khởi tạo'}
+                  </strong>{' '}
+                  • Tự động chia sẻ làm nguồn tài nguyên cho Album, Blog SEO &amp; Auto-Post Fanpage.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncingMediaId === detailGallery.id}
+                  onClick={() => handleSyncMediaForPostEdit(detailGallery)}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#F3EDE4] border border-[#A68256]/40 text-[#8E6D45] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingMediaId === detailGallery.id ? 'animate-spin' : ''}`} />
+                  <span>Đồng Bộ &amp; Chunk Lại</span>
+                </button>
+                <Link
+                  href={
+                    detailMediaStats?.folderSlug || detailGallery.mediaSyncedFolderSlug
+                      ? `/admin/media?folder=${encodeURIComponent(
+                          detailMediaStats?.folderSlug || detailGallery.mediaSyncedFolderSlug || ''
+                        )}`
+                      : '/admin/media'
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-[#1C1917] hover:bg-[#8E6D45] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-[#D4B996]" />
+                  <span>Mở Trong Kho Media</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* POST_EDIT PHOTO GRID WITH AI CHUNK BADGES */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[500px] overflow-y-auto pr-1 custom-scrollbar">
+              {detailPhotos.map((photo) => (
+                <div
+                  key={photo.fileName}
+                  className="group relative rounded-xl overflow-hidden bg-stone-100 border border-stone-200 flex flex-col justify-between"
+                >
+                  <div className="relative aspect-[3/4] w-full overflow-hidden">
+                    <img
+                      src={photo.thumbUrl}
+                      alt={photo.fileName}
+                      className="w-full h-full object-cover object-[50%_18%] group-hover:scale-105 transition-transform duration-300"
+                      loading="lazy"
+                    />
+                    <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">
+                      {photo.isChunked ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-700/95 text-white text-[9px] font-semibold inline-flex items-center gap-0.5 shadow-sm">
+                          <CheckCircle2 className="w-2.5 h-2.5" />
+                          <span>Đã Chunk{photo.aestheticScore ? ` · ${photo.aestheticScore}đ` : ''}</span>
+                        </span>
+                      ) : photo.mediaSynced ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-600/95 text-white text-[9px] font-semibold inline-flex items-center gap-0.5 shadow-sm">
+                          <Clock className="w-2.5 h-2.5" />
+                          <span>Chờ Chunk</span>
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded-full bg-stone-800/85 text-stone-200 text-[9px] font-semibold shadow-sm">
+                          Chưa nhập kho
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-2 space-y-0.5 bg-white">
+                    <p className="font-mono text-[10px] text-stone-700 truncate" title={photo.fileName}>
+                      {photo.fileName}
+                    </p>
+                    {photo.chunkTitle && (
+                      <p className="text-[10px] text-[#8E6D45] truncate" title={photo.chunkTitle}>
+                        {photo.chunkTitle}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="space-y-5">
@@ -1429,6 +2117,54 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
             />
           </div>
 
+          {/* 2-Track Delivery Type Switcher in Edit Modal */}
+          <div className="space-y-2">
+            <label className="block text-xs uppercase tracking-wider text-charcoal-600 font-medium">
+              Phân Luồng Trả Ảnh
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setEditForm({ ...editForm, deliveryType: 'PRE_EDIT', autoIngestToMedia: false })
+                }
+                className={`py-2 px-3 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                  editForm.deliveryType === 'PRE_EDIT'
+                    ? 'bg-amber-50 text-amber-950 border-amber-400'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                }`}
+              >
+                Luồng 1 · Trước Chỉnh Sửa
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setEditForm({ ...editForm, deliveryType: 'POST_EDIT', autoIngestToMedia: true })
+                }
+                className={`py-2 px-3 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                  editForm.deliveryType === 'POST_EDIT'
+                    ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                }`}
+              >
+                Luồng 2 · Sau Chỉnh Sửa
+              </button>
+            </div>
+            {editForm.deliveryType === 'POST_EDIT' && (
+              <label className="flex items-center gap-2 text-xs text-[#44403C] cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={editForm.autoIngestToMedia}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, autoIngestToMedia: e.target.checked })
+                  }
+                  className="w-4 h-4 rounded accent-[#A68256] cursor-pointer"
+                />
+                <span>Tự động lưu Kho Media &amp; chạy AI Chunks cho Album, Blog, Fanpage</span>
+              </label>
+            )}
+          </div>
+
           {/* Status & PIN Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -1482,36 +2218,38 @@ Hạn mức gói: ${item.maxRetouch || 60} ảnh Chỉnh Ảnh (Retouch) và ${i
             </div>
           </div>
 
-          {/* Retouch Limit (FIRST) & Photobook Limit (SECOND) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Hạn Mức Chỉnh Ảnh (Retouch)
-              </label>
-              <input
-                type="number"
-                value={editForm.maxRetouch}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, maxRetouch: e.target.value })
-                }
-                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
-              />
-            </div>
+          {/* Retouch & Photobook Limits — Track 1 (PRE_EDIT) ONLY */}
+          {editForm.deliveryType !== 'POST_EDIT' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                  Hạn Mức Chỉnh Ảnh (Retouch)
+                </label>
+                <input
+                  type="number"
+                  value={editForm.maxRetouch}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, maxRetouch: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
-                Hạn Mức Ảnh In Photobook
-              </label>
-              <input
-                type="number"
-                value={editForm.maxPhotobook}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, maxPhotobook: e.target.value })
-                }
-                className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
-              />
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-charcoal-600 mb-1 font-medium">
+                  Hạn Mức Ảnh In Photobook
+                </label>
+                <input
+                  type="number"
+                  value={editForm.maxPhotobook}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, maxPhotobook: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 font-mono"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Cover Image URL + Quick Pick from Project Photos */}
           <div className="space-y-2">

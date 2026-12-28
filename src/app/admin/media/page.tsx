@@ -803,6 +803,23 @@ export default function AdminMediaPage() {
     };
   }, [fetchMedia, fetchFolderContent, triggerAiChunkJob, showToast]);
 
+  // Auto-open a specific folder when linked via /admin/media?folder=<slug>
+  const autoOpenedFolderSlugRef = useRef(false);
+  useEffect(() => {
+    if (autoOpenedFolderSlugRef.current || folders.length === 0 || typeof window === 'undefined') return;
+    const targetSlug = new URLSearchParams(window.location.search).get('folder')?.trim();
+    if (!targetSlug) return;
+    const matched = folders.find((f) => f.slug === targetSlug || f.id === targetSlug);
+    if (matched) {
+      autoOpenedFolderSlugRef.current = true;
+      setSelectedFileIds([]);
+      setSelectedFolderIds([]);
+      setCurrentFolder(matched);
+      setSearchQuery('');
+      fetchFolderContent(matched.slug || matched.id || matched.name);
+    }
+  }, [folders, fetchFolderContent]);
+
   // Reset visibleCount whenever activeFolderKey, searchQuery, selectedFormat, selectedOrientation, or sortBy changes
   useEffect(() => {
     setVisibleCount(24);

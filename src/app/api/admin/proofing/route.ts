@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 import { scanProofingFolderImages } from '@/lib/proofing-fs';
 import { scanPublicGoogleDriveFolder } from '@/lib/drive-folder-scanner';
+import {
+  getMediaChunkStatsForGalleries,
+  triggerPostEditMediaIngestBackground,
+} from '@/lib/proofing-media-ingest';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +50,8 @@ export async function GET() {
       orderBy: { createdAt: 'desc' },
     });
 
+    const chunkStatsMap = await getMediaChunkStatsForGalleries(galleries);
+
     const enrichedGalleries = galleries.map((g) => {
       let selections: Record<string, { photobook?: boolean; portrait?: boolean; note?: string }> = {};
       try {
@@ -83,6 +90,12 @@ export async function GET() {
         totalPhotos = images.length;
       }
 
+      const folderStats =
+        (g.mediaSyncedFolderId && chunkStatsMap.get(g.mediaSyncedFolderId)) ||
+        (g.mediaSyncedFolderSlug && chunkStatsMap.get(g.mediaSyncedFolderSlug)) ||
+        (g.folderSlug && chunkStatsMap.get(g.folderSlug)) ||
+        null;
+
       return {
         ...g,
         totalPhotos,
@@ -91,6 +104,9 @@ export async function GET() {
         portraitCount: retouchCount,
         notesCount,
         selectionsCount: Object.keys(selections).length,
+        mediaTotalCount: folderStats?.totalFiles ?? g.mediaSyncedCount ?? 0,
+        mediaChunkedCount: folderStats?.chunkedFiles ?? 0,
+        mediaPendingChunkCount: folderStats?.pendingFiles ?? 0,
       };
     });
 
@@ -109,6 +125,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const originCheck = verifySameOrigin(request);
+    if (!originCheck.ok) return originCheck.response;
     const auth = await requirePermission('ALBUMS');
     if (!auth.authorized) return auth.response;
     const session = auth.session;
@@ -116,6 +134,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const {
       coupleName,
+      deliveryType = 'PRE_EDIT',
+      autoIngestToMedia,
       sourceType = 'MEDIA_FOLDER',
       folderSlug,
       driveFolderUrl,
@@ -130,6 +150,16 @@ export async function POST(request: Request) {
     } = body;
 
     const trimmedName = (coupleName || '').trim();
+    const resolvedDeliveryType: 'PRE_EDIT' | 'POST_EDIT' =
+      deliveryType === 'POST_EDIT' ? 'POST_EDIT' : 'PRE_EDIT';
+    // Track 2 (POST_EDIT) defaults to auto-ingest into Media Library & AI Vision Chunking;
+    // Track 1 (PRE_EDIT) stays strictly untouched (never auto-ingests raw unedited photos)
+    const shouldAutoIngest =
+      resolvedDeliveryType === 'POST_EDIT'
+        ? autoIngestToMedia !== undefined
+          ? Boolean(autoIngestToMedia)
+          : true
+        : false;
     const resolvedSourceType = sourceType === 'GOOGLE_DRIVE' ? 'GOOGLE_DRIVE' : 'MEDIA_FOLDER';
     const trimmedFolder = (folderSlug || '').trim();
     const trimmedDriveUrl = (driveFolderUrl || '').trim();
@@ -232,6 +262,11 @@ export async function POST(request: Request) {
         pinCode,
         coupleName: trimmedName,
         shootDate: null,
+        deliveryType: resolvedDeliveryType,
+        autoIngestToMedia: shouldAutoIngest,
+        mediaSyncStatus: shouldAutoIngest ? 'SYNCING' : 'NONE',
+        mediaSyncedFolderSlug:
+          shouldAutoIngest && resolvedSourceType === 'MEDIA_FOLDER' ? trimmedFolder : null,
         sourceType: resolvedSourceType,
         folderSlug: resolvedSourceType === 'MEDIA_FOLDER' ? trimmedFolder : '',
         driveFolderUrl: resolvedSourceType === 'GOOGLE_DRIVE' ? trimmedDriveUrl : null,
@@ -240,18 +275,27 @@ export async function POST(request: Request) {
           resolvedSourceType === 'GOOGLE_DRIVE' ? JSON.stringify(finalDrivePhotos) : null,
         studioMessage: studioMessage ? String(studioMessage).trim() : null,
         coverImage: finalCoverImage,
-        maxRetouch: parsedMaxRetouch,
-        maxPhotobook: parsedMaxPhotobook,
+        maxRetouch: resolvedDeliveryType === 'POST_EDIT' ? 0 : parsedMaxRetouch,
+        maxPhotobook: resolvedDeliveryType === 'POST_EDIT' ? 0 : parsedMaxPhotobook,
         allowDownload: allowDownload !== undefined ? Boolean(allowDownload) : true,
-        status: 'OPEN',
+        status: resolvedDeliveryType === 'POST_EDIT' ? 'COMPLETED' : 'OPEN',
         selectionsJson: '{}',
         expiresAt: parsedExpiresAt,
       },
     });
 
+    if (resolvedDeliveryType === 'POST_EDIT' && shouldAutoIngest) {
+      await triggerPostEditMediaIngestBackground(gallery.id, {
+        uploadedById: session.userId,
+      });
+    }
+
     return NextResponse.json({
       success: true,
-      message: 'Khởi tạo dự án trả ảnh thành công!',
+      message:
+        resolvedDeliveryType === 'POST_EDIT' && shouldAutoIngest
+          ? 'Đã tạo cổng trả ảnh hoàn thiện! Hệ thống đang tự động lưu vào Kho Media & chạy AI Vision Chunks nền cho Album & Blog.'
+          : 'Khởi tạo dự án trả ảnh thành công!',
       gallery,
     });
   } catch (error: any) {

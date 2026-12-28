@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { verifySameOrigin } from '@/lib/security';
 import { scanProofingFolderImages } from '@/lib/proofing-fs';
 import { resolveMediaListDimensions } from '@/lib/server-image-dimensions';
 import { scanPublicGoogleDriveFolder } from '@/lib/drive-folder-scanner';
+import { isMediaRecordChunked } from '@/lib/ai-chunk-job-manager';
+import { triggerPostEditMediaIngestBackground } from '@/lib/proofing-media-ingest';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +16,8 @@ interface Props {
 
 export async function GET(_request: Request, { params }: Props) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập quản trị.' }, { status: 401 });
-    }
+    const auth = await requirePermission('ALBUMS');
+    if (!auth.authorized) return auth.response;
 
     const { id } = params;
     const gallery = await prisma.clientGallery.findUnique({
@@ -40,6 +41,78 @@ export async function GET(_request: Request, { params }: Props) {
       photos = await resolveMediaListDimensions(rawPhotos);
     }
 
+    // For Track 2 (POST_EDIT), enrich each photo with live Media Library & AI Chunk status
+    let mediaChunkStats: {
+      totalFiles: number;
+      chunkedFiles: number;
+      pendingFiles: number;
+      folderSlug: string | null;
+    } | null = null;
+
+    if (gallery.deliveryType === 'POST_EDIT') {
+      const folderLookup =
+        gallery.mediaSyncedFolderId || gallery.mediaSyncedFolderSlug || gallery.folderSlug;
+      if (folderLookup) {
+        const folder = await prisma.mediaFolder.findFirst({
+          where: {
+            OR: [{ id: folderLookup }, { slug: folderLookup }],
+          },
+          select: {
+            id: true,
+            slug: true,
+            files: {
+              where: {
+                AND: [
+                  { url: { not: { endsWith: '-sm.webp' } } },
+                  { url: { not: { endsWith: '-md.webp' } } },
+                ],
+              },
+              select: {
+                id: true,
+                url: true,
+                driveFileId: true,
+                isChunked: true,
+                chunkStatus: true,
+                chunkTitle: true,
+                chunkSummary: true,
+                aiContext: true,
+                aestheticScore: true,
+                isAdWorthy: true,
+              },
+            },
+          },
+        });
+
+        if (folder) {
+          const byUrl = new Map(folder.files.map((f) => [f.url, f]));
+          const byDriveId = new Map(
+            folder.files.filter((f) => f.driveFileId).map((f) => [f.driveFileId!, f])
+          );
+
+          photos = photos.map((p) => {
+            const matched = (p.id && byDriveId.get(p.id)) || (p.url && byUrl.get(p.url)) || null;
+            return {
+              ...p,
+              mediaSynced: Boolean(matched),
+              isChunked: matched ? isMediaRecordChunked(matched) : false,
+              chunkStatus: matched?.chunkStatus || 'NOT_SYNCED',
+              chunkTitle: matched?.chunkTitle || null,
+              aestheticScore: matched?.aestheticScore || 0,
+              isAdWorthy: Boolean(matched?.isAdWorthy),
+            };
+          });
+
+          const chunkedFiles = folder.files.filter((f) => isMediaRecordChunked(f)).length;
+          mediaChunkStats = {
+            totalFiles: folder.files.length,
+            chunkedFiles,
+            pendingFiles: Math.max(0, folder.files.length - chunkedFiles),
+            folderSlug: folder.slug,
+          };
+        }
+      }
+    }
+
     let selections: Record<string, { photobook?: boolean; portrait?: boolean; note?: string }> = {};
     try {
       selections = JSON.parse(gallery.selectionsJson || '{}');
@@ -52,6 +125,7 @@ export async function GET(_request: Request, { params }: Props) {
       gallery,
       photos,
       selections,
+      mediaChunkStats,
     });
   } catch (error: any) {
     console.error('[ADMIN_PROOFING_GET_ID_ERROR]:', error);
@@ -64,10 +138,11 @@ export async function GET(_request: Request, { params }: Props) {
 
 export async function PATCH(request: Request, { params }: Props) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập quản trị.' }, { status: 401 });
-    }
+    const originCheck = verifySameOrigin(request);
+    if (!originCheck.ok) return originCheck.response;
+    const auth = await requirePermission('ALBUMS');
+    if (!auth.authorized) return auth.response;
+    const session = auth.session;
 
     const { id } = params;
     const existing = await prisma.clientGallery.findUnique({
@@ -80,6 +155,27 @@ export async function PATCH(request: Request, { params }: Props) {
 
     const body = await request.json();
     const updateData: Record<string, any> = {};
+
+    const nextDeliveryType: 'PRE_EDIT' | 'POST_EDIT' =
+      body.deliveryType === 'POST_EDIT' || body.deliveryType === 'PRE_EDIT'
+        ? body.deliveryType
+        : existing.deliveryType === 'POST_EDIT'
+          ? 'POST_EDIT'
+          : 'PRE_EDIT';
+
+    if (body.deliveryType !== undefined) {
+      updateData.deliveryType = nextDeliveryType;
+      if (nextDeliveryType === 'PRE_EDIT') {
+        updateData.autoIngestToMedia = false;
+      } else if (body.autoIngestToMedia === undefined) {
+        updateData.autoIngestToMedia = true;
+      }
+    }
+
+    if (body.autoIngestToMedia !== undefined) {
+      updateData.autoIngestToMedia =
+        nextDeliveryType === 'POST_EDIT' ? Boolean(body.autoIngestToMedia) : false;
+    }
 
     if (body.coupleName !== undefined) {
       const trimmedName = String(body.coupleName).trim();
@@ -237,9 +333,31 @@ export async function PATCH(request: Request, { params }: Props) {
       data: updateData,
     });
 
+    const sourceChanged =
+      (updateData.sourceType && updateData.sourceType !== existing.sourceType) ||
+      (updateData.folderSlug && updateData.folderSlug !== existing.folderSlug) ||
+      (updateData.driveFolderUrl && updateData.driveFolderUrl !== existing.driveFolderUrl) ||
+      Boolean(updateData.drivePhotosJson);
+    const switchedToPostEdit =
+      updated.deliveryType === 'POST_EDIT' && existing.deliveryType !== 'POST_EDIT';
+    const newlyEnabledIngest = updated.autoIngestToMedia && !existing.autoIngestToMedia;
+
+    if (
+      updated.deliveryType === 'POST_EDIT' &&
+      updated.autoIngestToMedia &&
+      (switchedToPostEdit || newlyEnabledIngest || sourceChanged || body.triggerMediaSync === true)
+    ) {
+      await triggerPostEditMediaIngestBackground(updated.id, {
+        uploadedById: session.userId,
+      });
+    }
+
     return NextResponse.json({
       success: true,
-      message: 'Đã lưu thay đổi dự án trả ảnh thành công!',
+      message:
+        updated.deliveryType === 'POST_EDIT' && updated.autoIngestToMedia && (switchedToPostEdit || newlyEnabledIngest || sourceChanged)
+          ? 'Đã lưu thay đổi & tự động đồng bộ ảnh hoàn thiện vào Kho Media + AI Chunks!'
+          : 'Đã lưu thay đổi dự án trả ảnh thành công!',
       gallery: updated,
     });
   } catch (error: any) {
@@ -251,12 +369,12 @@ export async function PATCH(request: Request, { params }: Props) {
   }
 }
 
-export async function DELETE(_request: Request, { params }: Props) {
+export async function DELETE(request: Request, { params }: Props) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập quản trị.' }, { status: 401 });
-    }
+    const originCheck = verifySameOrigin(request);
+    if (!originCheck.ok) return originCheck.response;
+    const auth = await requirePermission('ALBUMS');
+    if (!auth.authorized) return auth.response;
 
     const { id } = params;
     const existing = await prisma.clientGallery.findUnique({

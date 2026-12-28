@@ -99,6 +99,7 @@ export async function GET(request: Request, { params }: Props) {
         code: gallery.code,
         coupleName: gallery.coupleName,
         shootDate: gallery.shootDate,
+        deliveryType: gallery.deliveryType,
         sourceType: gallery.sourceType,
         studioMessage: gallery.studioMessage,
         coverImage: gallery.coverImage,
