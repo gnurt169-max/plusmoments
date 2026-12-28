@@ -47,6 +47,7 @@ import { CelebrationConfetti } from './CelebrationConfetti';
 import { CustomerPinModal } from './CustomerPinModal';
 import { FullscreenImageLightbox, LightboxImageItem } from './FullscreenImageLightbox';
 import { WaxSealEnvelope } from './WaxSealEnvelope';
+import { useWeddingDirections } from './useWeddingDirections';
 import { weddingAudioSynth } from '@/lib/invitations/wedding-audio-synth';
 
 function formatDisplayDateVN(dateInput: string | Date | undefined | null): string {
@@ -555,6 +556,13 @@ function ClassicFineArtInvitationView({
     () => formatEditorialWeddingDate(data.ceremonyDate),
     [data.ceremonyDate]
   );
+
+  // Device-aware Google Maps Directions (mobile -> motorbike, desktop -> car)
+  const { directionsUrl, travelMode, handleDirectionsClick } = useWeddingDirections({
+    googleMapsUrl: data.googleMapsUrl,
+    venueName: data.venueName,
+    venueAddress: data.venueAddress,
+  });
 
   // Presence flags (strict real data)
   const hasCoupleNames = Boolean(data.groomName?.trim() || data.brideName?.trim());
@@ -1348,11 +1356,22 @@ function ClassicFineArtInvitationView({
 
               {/* 1-Tap Actions: Google Maps + Save to Calendar (.ics) */}
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                {data.googleMapsUrl && (
+                {directionsUrl && (
                   <a
-                    href={data.googleMapsUrl}
+                    href={directionsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={handleDirectionsClick}
+                    aria-label={
+                      travelMode === 'two-wheeler'
+                        ? 'Chỉ đường Google Maps bằng xe máy'
+                        : 'Chỉ đường Google Maps bằng ô tô'
+                    }
+                    title={
+                      travelMode === 'two-wheeler'
+                        ? 'Mở chỉ đường Google Maps (Xe máy)'
+                        : 'Mở chỉ đường Google Maps (Ô tô)'
+                    }
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-xs uppercase tracking-[0.16em] font-medium transition-opacity hover:opacity-90"
                     style={{
                       backgroundColor: accentColor,
