@@ -24,9 +24,11 @@ import {
 } from 'lucide-react';
 import type { InvitationViewData } from '../WeddingInvitationView';
 import {
+  INVITATION_GOOGLE_FONTS_HREF,
   downloadWeddingIcs,
   formatEditorialWeddingDate,
   buildVietQrUrl,
+  resolveInvitationTypography,
 } from '@/lib/invitations/templates';
 import { weddingAudioSynth } from '@/lib/invitations/wedding-audio-synth';
 import { FullscreenImageLightbox, type LightboxImageItem } from '../FullscreenImageLightbox';
@@ -164,7 +166,26 @@ export function PhotoboothSilverTrayTemplate({
 
   const groomInitial = getInitial(data.groomName, 'G');
   const brideInitial = getInitial(data.brideName, 'B');
-  const coupleDisplay = `${data.groomName || 'Chú Rể'} & ${data.brideName || 'Cô Dâu'}`;
+  const displayGroom = data.groomName?.trim() || 'Chú Rể';
+  const displayBride = data.brideName?.trim() || 'Cô Dâu';
+  const coupleDisplay = `${displayGroom} & ${displayBride}`;
+  const typography = useMemo(
+    () => resolveInvitationTypography(data.fontFamily),
+    [data.fontFamily]
+  );
+  const accentColor = data.themeColor || '#D4B996';
+  const renderStyledCoupleTitle = (ampColor = '#D4B996', ampMarginClass = 'mx-2 sm:mx-3') => (
+    <>
+      <span>{displayGroom}</span>
+      <span
+        className={`inv-ampersand inline-block ${ampMarginClass}`}
+        style={{ color: ampColor }}
+      >
+        &amp;
+      </span>
+      <span>{displayBride}</span>
+    </>
+  );
 
   // Stage 1 choreographed flash -> Save The Date card flip -> CTA reveal
   useEffect(() => {
@@ -346,7 +367,16 @@ export function PhotoboothSilverTrayTemplate({
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-clip bg-[#0B0A0A] text-[#FAF7F2] selection:bg-[#A68256] selection:text-[#FAF7F2]">
+    <div
+      className="relative invitation-root min-h-[100dvh] w-full overflow-x-clip bg-[#0B0A0A] text-[#FAF7F2] selection:bg-[#A68256] selection:text-[#FAF7F2]"
+      data-inv-script={typography.fontOption.isScript ? 'true' : 'false'}
+      style={
+        {
+          '--inv-accent': accentColor,
+          ...typography.cssVariables,
+        } as React.CSSProperties
+      }
+    >
       {/* Hidden HTML5 Audio Element for Custom Wedding Track */}
       {data.musicUrl && (
         <audio
@@ -386,8 +416,8 @@ export function PhotoboothSilverTrayTemplate({
             <div className="relative z-10 text-center space-y-2 mb-6 sm:mb-8 max-w-md mx-auto">
               <p className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.28em] text-[#D4B996]">
                 WE ARE GETTING MARRIED!               </p>
-              <h1 className="font-serif italic font-normal text-3xl sm:text-5xl text-[#FAF7F2] tracking-wide leading-tight">
-                {coupleDisplay}
+              <h1 className="inv-couple-title font-serif italic font-normal text-3xl sm:text-5xl text-[#FAF7F2] tracking-wide leading-tight">
+                {renderStyledCoupleTitle('#D4B996')}
               </h1>
               {recipientName && (
                 <p className="text-xs text-[#D6D3D1] font-light pt-0.5">
@@ -486,8 +516,8 @@ export function PhotoboothSilverTrayTemplate({
                               <span className="text-[8px] sm:text-[9px] font-mono uppercase tracking-[0.28em] text-[#D4B996]">
                                 SAVE THE DATE                               </span>
                               <div className="w-8 h-px bg-[#A68256]/60" />
-                              <p className="font-serif italic text-base sm:text-xl text-[#FAF7F2] leading-snug">
-                                {coupleDisplay}
+                              <p className="inv-couple-title font-serif italic text-base sm:text-xl text-[#FAF7F2] leading-snug">
+                                {renderStyledCoupleTitle('#E5C99B', 'mx-1.5')}
                               </p>
                               <p className="font-mono text-[11px] sm:text-xs tracking-[0.2em] text-[#E5C99B]">
                                 {formattedDate}
@@ -673,8 +703,8 @@ export function PhotoboothSilverTrayTemplate({
                   <p className="text-[11px] uppercase tracking-[0.22em] text-[#D4B996]">
                     Kính Mời {recipientName}                   </p>
                 )}
-                <h2 className="font-serif italic text-3xl sm:text-5xl font-normal text-[#FAF7F2]">
-                  {coupleDisplay}
+                <h2 className="inv-couple-title font-serif italic text-3xl sm:text-5xl font-normal text-[#FAF7F2]">
+                  {renderStyledCoupleTitle('#D4B996')}
                 </h2>
                 <p className="font-mono text-xs tracking-[0.24em] text-[#D6D3D1]">
                   {formattedDate} • {data.venueName}
@@ -750,7 +780,9 @@ export function PhotoboothSilverTrayTemplate({
                             SAVE THE DATE
                           </span>
                           <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#DFC18D] via-[#A68256] to-[#6E522E] text-[#FAF7F2] font-serif text-[10px] font-semibold flex items-center justify-center shadow-md border border-[#F2E0BA]/60 shrink-0">
-                            {groomInitial}&amp;{brideInitial}
+                            {groomInitial}
+                            <span className="inv-ampersand inline-block mx-[1px]">&amp;</span>
+                            {brideInitial}
                           </span>
                         </div>
 
@@ -936,7 +968,9 @@ export function PhotoboothSilverTrayTemplate({
               <div className="text-center space-y-2 pb-4 border-b border-[#A68256]/25">
                 <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-[#A68256]">
                   TRÂN TRỌNG KÍNH MỜI                 </p>
-                <h3 className="font-serif italic text-3xl text-[#1C1917]">{coupleDisplay}</h3>
+                <h3 className="inv-couple-title font-serif italic text-3xl text-[#1C1917]">
+                  {renderStyledCoupleTitle('#A68256', 'mx-2')}
+                </h3>
                 {(data.groomParents || data.brideParents) && (
                   <div className="grid grid-cols-2 gap-3 pt-2 text-[11px] text-[#57534E]">
                     {data.groomParents && (
@@ -1288,7 +1322,9 @@ export function PhotoboothSilverTrayTemplate({
               </button>
               <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#A68256]">
                 HỘP MỪNG CƯỚI               </p>
-              <h3 className="font-serif text-xl text-[#1C1917]">{coupleDisplay}</h3>
+              <h3 className="inv-couple-title font-serif text-xl text-[#1C1917]">
+                {renderStyledCoupleTitle('#A68256', 'mx-1.5')}
+              </h3>
               {groomQrUrl && (
                 <img
                   src={groomQrUrl}
@@ -1316,6 +1352,30 @@ export function PhotoboothSilverTrayTemplate({
         initialIndex={lightboxIndex ?? 0}
         themeColor="#A68256"
       />
+
+      {/* Typography Fonts */}
+      <link rel="stylesheet" href={INVITATION_GOOGLE_FONTS_HREF} />
+
+      <style jsx global>{`
+        .invitation-root .font-serif {
+          font-family: var(--inv-font-serif, 'Cormorant Garamond', Georgia, serif) !important;
+        }
+        .invitation-root .inv-ampersand {
+          font-family: var(--inv-font-ampersand, 'Cormorant Garamond', Georgia, serif) !important;
+          font-style: var(--inv-ampersand-style, italic) !important;
+          font-weight: var(--inv-ampersand-weight, 400) !important;
+          font-size: calc(1em * var(--inv-ampersand-scale, 1.08));
+          line-height: 0.85;
+          text-transform: none !important;
+          letter-spacing: 0 !important;
+          vertical-align: -0.02em;
+        }
+        .invitation-root[data-inv-script='true'] .inv-couple-title {
+          text-transform: none !important;
+          letter-spacing: 0.01em !important;
+          font-style: normal !important;
+        }
+      `}</style>
     </div>
   );
 }

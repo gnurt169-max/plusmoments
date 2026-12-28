@@ -165,12 +165,12 @@ export function BespokeCoverHero({
           {/* Oversized Vogue Serif Masthead */}
           <div className="text-center space-y-2 py-1">
             <h1
-              className="font-serif font-normal uppercase tracking-[0.12em] text-4xl sm:text-6xl md:text-7xl leading-[1.02]"
+              className="inv-couple-title font-serif font-normal uppercase tracking-[0.12em] text-4xl sm:text-6xl md:text-7xl leading-[1.06]"
               style={{ color: palette.ink }}
             >
               <span>{groomName}</span>
               <span
-                className="inline-block mx-3 sm:mx-4 italic font-light lowercase"
+                className="inv-ampersand inline-block mx-3 sm:mx-4"
                 style={{ color: palette.accentSoft }}
               >
                 &amp;
@@ -325,12 +325,12 @@ export function BespokeCoverHero({
 
             {hasCoupleNames && (
               <h1
-                className="font-serif font-normal text-3xl sm:text-5xl md:text-[3.4rem] leading-[1.15]"
+                className="inv-couple-title font-serif font-normal text-3xl sm:text-5xl md:text-[3.4rem] leading-[1.15]"
                 style={{ color: palette.ink }}
               >
                 <span>{groomName}</span>
                 <span
-                  className="inline-block mx-3 italic font-light"
+                  className="inv-ampersand inline-block mx-3 sm:mx-4"
                   style={{ color: accentColor }}
                 >
                   &amp;
@@ -426,12 +426,12 @@ export function BespokeCoverHero({
 
           {hasCoupleNames && (
             <h1
-              className="font-serif font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.12]"
+              className="inv-couple-title font-serif font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.12]"
               style={{ color: palette.ink }}
             >
               <span>{groomName}</span>
               <span
-                className="inline-block mx-3 italic font-light text-3xl sm:text-5xl"
+                className="inv-ampersand inline-block mx-3 sm:mx-4"
                 style={{ color: accentColor }}
               >
                 &amp;
@@ -508,12 +508,12 @@ export function BespokeCoverHero({
             </p>
             {hasCoupleNames && (
               <h1
-                className="font-serif font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.12] tracking-wide"
+                className="inv-couple-title font-serif font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.12] tracking-wide"
                 style={{ color: palette.ink }}
               >
                 <span>{groomName}</span>
                 <span
-                  className="inline-block mx-3 italic font-light"
+                  className="inv-ampersand inline-block mx-3 sm:mx-4"
                   style={{ color: palette.accentSoft }}
                 >
                   &amp;
@@ -611,12 +611,12 @@ export function BespokeCoverHero({
             </p>
             {hasCoupleNames && (
               <h1
-                className="font-serif font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.12]"
+                className="inv-couple-title font-serif font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.12]"
                 style={{ color: palette.ink }}
               >
                 <span>{groomName}</span>
                 <span
-                  className="inline-block mx-3 italic font-light"
+                  className="inv-ampersand inline-block mx-3 sm:mx-4"
                   style={{ color: accentColor }}
                 >
                   &amp;
@@ -661,7 +661,11 @@ export function BespokeCoverHero({
                     className="text-xl sm:text-2xl text-[#26211D]"
                     style={{ fontFamily: "'Dancing Script', Georgia, serif" }}
                   >
-                    {groomName} &amp; {brideName} — Forever Roll
+                    {groomName}{' '}
+                    <span className="inv-ampersand inline-block mx-1" style={{ color: accentColor }}>
+                      &amp;
+                    </span>{' '}
+                    {brideName} — Forever Roll
                   </p>
                   <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#7A6B5C]">
                     {ceremonyTimeText || editorialDateLine}
@@ -701,12 +705,12 @@ export function BespokeCoverHero({
           </p>
           {hasCoupleNames && (
             <h1
-              className="font-serif italic font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.14]"
+              className="inv-couple-title font-serif italic font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.14]"
               style={{ color: palette.ink }}
             >
               <span>{groomName}</span>
               <span
-                className="inline-block mx-3 font-light not-italic text-3xl sm:text-5xl"
+                className="inv-ampersand inline-block mx-3 sm:mx-4"
                 style={{ color: accentColor }}
               >
                 &amp;

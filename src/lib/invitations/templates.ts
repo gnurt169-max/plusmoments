@@ -714,49 +714,356 @@ export const MUSIC_PRESETS = [
   { id: 'gentle-strings', name: 'Gentle Strings (Vĩ cầm thanh tao)', artist: 'Orchestral Love' },
 ];
 
+export type InvitationFontCategory = 'serif' | 'sans' | 'script';
+
 export interface InvitationFontOption {
   id: string;
   name: string;
   styleName: string;
+  category: InvitationFontCategory;
   fontFamily: string;
   cssClass: string;
   sampleText: string;
+  isScript?: boolean;
+  isNew?: boolean;
+  defaultAmpersandId: string;
 }
 
+export interface InvitationAmpersandOption {
+  id: string;
+  name: string;
+  styleName: string;
+  fontFamily: string;
+  fontStyle: 'normal' | 'italic';
+  fontWeight: number;
+  scale: number;
+}
+
+/**
+ * Single verified Google Fonts CSS2 URL for all 12 Vietnamese wedding fonts
+ * plus iconic sculptural ampersand display faces (Pinyon Script, Baskervville, Bodoni Moda).
+ */
+export const INVITATION_GOOGLE_FONTS_HREF =
+  'https://fonts.googleapis.com/css2?family=Alex+Brush&family=Baskervville:ital@0;1&family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400;1,6..96,500&family=Corinthia:wght@400;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Dancing+Script:wght@500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Great+Vibes&family=Josefin+Sans:wght@300;400;500;600&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Prata&display=swap';
+
 export const INVITATION_FONTS: InvitationFontOption[] = [
+  // Editorial & Quiet Luxury Serif (5)
   {
     id: 'cormorant',
     name: 'Cormorant Garamond',
     styleName: 'Cổ điển & Quý phái',
+    category: 'serif',
     fontFamily: "'Cormorant Garamond', Georgia, serif",
     cssClass: 'font-serif',
-    sampleText: 'Save The Date',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    defaultAmpersandId: 'cormorant-italic',
   },
   {
     id: 'playfair',
     name: 'Playfair Display',
     styleName: 'Tạp chí Thời trang',
+    category: 'serif',
     fontFamily: "'Playfair Display', Georgia, serif",
     cssClass: 'font-serif',
-    sampleText: 'Save The Date',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    defaultAmpersandId: 'baskervville-italic',
   },
+  {
+    id: 'fraunces',
+    name: 'Fraunces',
+    styleName: 'Serif Đương đại Mềm mại',
+    category: 'serif',
+    fontFamily: "'Fraunces', Georgia, serif",
+    cssClass: 'font-serif',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isNew: true,
+    defaultAmpersandId: 'baskervville-italic',
+  },
+  {
+    id: 'prata',
+    name: 'Prata',
+    styleName: 'Didone Sắc nét Vogue',
+    category: 'serif',
+    fontFamily: "'Prata', Georgia, serif",
+    cssClass: 'font-serif',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isNew: true,
+    defaultAmpersandId: 'bodoni-italic',
+  },
+  {
+    id: 'lora',
+    name: 'Lora',
+    styleName: 'Thanh lịch & Đương đại',
+    category: 'serif',
+    fontFamily: "'Lora', Georgia, serif",
+    cssClass: 'font-serif',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isNew: true,
+    defaultAmpersandId: 'cormorant-italic',
+  },
+
+  // Modern Minimalist Sans-Serif (3)
   {
     id: 'be-vietnam',
     name: 'Be Vietnam Pro',
     styleName: 'Hiện đại & Tinh gọn',
+    category: 'sans',
     fontFamily: "'Be Vietnam Pro', system-ui, -apple-system, sans-serif",
     cssClass: 'font-sans',
-    sampleText: 'Save The Date',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    defaultAmpersandId: 'cormorant-italic',
   },
+  {
+    id: 'plus-jakarta',
+    name: 'Plus Jakarta Sans',
+    styleName: 'Tối giản Kiến trúc Mới',
+    category: 'sans',
+    fontFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+    cssClass: 'font-sans',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isNew: true,
+    defaultAmpersandId: 'bodoni-italic',
+  },
+  {
+    id: 'josefin',
+    name: 'Josefin Sans',
+    styleName: 'Hình học Paris Art Deco',
+    category: 'sans',
+    fontFamily: "'Josefin Sans', system-ui, -apple-system, sans-serif",
+    cssClass: 'font-sans',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isNew: true,
+    defaultAmpersandId: 'pinyon',
+  },
+
+  // Romantic Calligraphy & Signature Script (4)
   {
     id: 'dancing',
     name: 'Dancing Script',
     styleName: 'Thư pháp Lãng mạn',
+    category: 'script',
     fontFamily: "'Dancing Script', cursive",
-    cssClass: 'font-serif italic',
-    sampleText: 'Save The Date',
+    cssClass: 'font-serif',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isScript: true,
+    defaultAmpersandId: 'pinyon',
+  },
+  {
+    id: 'great-vibes',
+    name: 'Great Vibes',
+    styleName: 'Thư pháp Hoàng gia',
+    category: 'script',
+    fontFamily: "'Great Vibes', cursive",
+    cssClass: 'font-serif',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isScript: true,
+    isNew: true,
+    defaultAmpersandId: 'great-vibes',
+  },
+  {
+    id: 'alex-brush',
+    name: 'Alex Brush',
+    styleName: 'Nét cọ Lụa Mềm mại',
+    category: 'script',
+    fontFamily: "'Alex Brush', cursive",
+    cssClass: 'font-serif',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isScript: true,
+    isNew: true,
+    defaultAmpersandId: 'alex-brush',
+  },
+  {
+    id: 'corinthia',
+    name: 'Corinthia',
+    styleName: 'Chữ ký Bay bổng Hiện đại',
+    category: 'script',
+    fontFamily: "'Corinthia', cursive",
+    cssClass: 'font-serif',
+    sampleText: 'Trăm Năm Hạnh Phúc',
+    isScript: true,
+    isNew: true,
+    defaultAmpersandId: 'pinyon',
   },
 ];
+
+export const INVITATION_AMPERSAND_FONTS: InvitationAmpersandOption[] = [
+  {
+    id: 'auto',
+    name: 'Tự động hài hòa',
+    styleName: 'Phối chuẩn theo font chính',
+    fontFamily: "'Cormorant Garamond', Georgia, serif",
+    fontStyle: 'italic',
+    fontWeight: 400,
+    scale: 1.08,
+  },
+  {
+    id: 'pinyon',
+    name: 'Pinyon Script',
+    styleName: 'Quý tộc Châu Âu',
+    fontFamily: "'Pinyon Script', 'Cormorant Garamond', cursive",
+    fontStyle: 'normal',
+    fontWeight: 400,
+    scale: 1.24,
+  },
+  {
+    id: 'baskervville-italic',
+    name: 'Baskervville Italic',
+    styleName: 'Kinh điển Mỹ thuật',
+    fontFamily: "'Baskervville', 'Cormorant Garamond', Georgia, serif",
+    fontStyle: 'italic',
+    fontWeight: 400,
+    scale: 1.12,
+  },
+  {
+    id: 'bodoni-italic',
+    name: 'Bodoni Moda Italic',
+    styleName: 'Haute Couture Ý',
+    fontFamily: "'Bodoni Moda', 'Playfair Display', Georgia, serif",
+    fontStyle: 'italic',
+    fontWeight: 400,
+    scale: 1.1,
+  },
+  {
+    id: 'cormorant-italic',
+    name: 'Cormorant Italic',
+    styleName: 'Vogue Thanh mảnh',
+    fontFamily: "'Cormorant Garamond', Georgia, serif",
+    fontStyle: 'italic',
+    fontWeight: 400,
+    scale: 1.12,
+  },
+  {
+    id: 'great-vibes',
+    name: 'Great Vibes',
+    styleName: 'Thư pháp Lụa mềm',
+    fontFamily: "'Great Vibes', cursive",
+    fontStyle: 'normal',
+    fontWeight: 400,
+    scale: 1.22,
+  },
+  {
+    id: 'alex-brush',
+    name: 'Alex Brush',
+    styleName: 'Nét cọ Hiện đại',
+    fontFamily: "'Alex Brush', cursive",
+    fontStyle: 'normal',
+    fontWeight: 400,
+    scale: 1.16,
+  },
+  {
+    id: 'match',
+    name: 'Đồng bộ chữ chính',
+    styleName: 'Cùng font tên cặp đôi',
+    fontFamily: 'inherit',
+    fontStyle: 'italic',
+    fontWeight: 400,
+    scale: 1.0,
+  },
+];
+
+export interface ParsedInvitationFontSetting {
+  fontId: string;
+  ampersandFontId: string;
+}
+
+/**
+ * Parses stored `WeddingInvitation.fontFamily` value.
+ * Supports both legacy single font IDs ("cormorant") and composite values ("prata|pinyon")
+ * with zero database schema migration required.
+ */
+export function parseInvitationFontSetting(
+  raw?: string | null
+): ParsedInvitationFontSetting {
+  const clean = (raw || '').trim();
+  const [rawFontId, rawAmpId] = clean.split('|').map((s) => s.trim());
+
+  const validFont = INVITATION_FONTS.find((f) => f.id === rawFontId);
+  const fontId = validFont ? validFont.id : INVITATION_FONTS[0].id;
+
+  const validAmp = INVITATION_AMPERSAND_FONTS.find((a) => a.id === rawAmpId);
+  const ampersandFontId = validAmp ? validAmp.id : 'auto';
+
+  return { fontId, ampersandFontId };
+}
+
+export function serializeInvitationFontSetting(
+  fontId: string,
+  ampersandFontId?: string | null
+): string {
+  const validFont = INVITATION_FONTS.find((f) => f.id === fontId) || INVITATION_FONTS[0];
+  const cleanAmp = (ampersandFontId || 'auto').trim();
+  const validAmp = INVITATION_AMPERSAND_FONTS.find((a) => a.id === cleanAmp);
+
+  if (!validAmp || validAmp.id === 'auto') {
+    return validFont.id;
+  }
+  return `${validFont.id}|${validAmp.id}`;
+}
+
+export function normalizeInvitationFontSetting(raw?: string | null): string {
+  const { fontId, ampersandFontId } = parseInvitationFontSetting(raw);
+  return serializeInvitationFontSetting(fontId, ampersandFontId);
+}
+
+export interface ResolvedInvitationTypography {
+  fontOption: InvitationFontOption;
+  ampersandSelectionId: string;
+  ampersandOption: InvitationAmpersandOption;
+  cssVariables: Record<string, string>;
+}
+
+/**
+ * Resolves both the primary display font and the sculptural `&` ampersand font
+ * between the groom and bride names into ready-to-apply CSS custom properties.
+ */
+export function resolveInvitationTypography(
+  raw?: string | null
+): ResolvedInvitationTypography {
+  const { fontId, ampersandFontId } = parseInvitationFontSetting(raw);
+  const fontOption =
+    INVITATION_FONTS.find((f) => f.id === fontId) || INVITATION_FONTS[0];
+
+  let ampersandOption: InvitationAmpersandOption;
+  if (ampersandFontId === 'match') {
+    ampersandOption = {
+      id: 'match',
+      name: 'Đồng bộ chữ chính',
+      styleName: 'Cùng font tên cặp đôi',
+      fontFamily: fontOption.fontFamily,
+      fontStyle: fontOption.isScript ? 'normal' : 'italic',
+      fontWeight: 400,
+      scale: 1.0,
+    };
+  } else {
+    const targetAmpId =
+      ampersandFontId === 'auto' ? fontOption.defaultAmpersandId : ampersandFontId;
+    ampersandOption =
+      INVITATION_AMPERSAND_FONTS.find((a) => a.id === targetAmpId) ||
+      INVITATION_AMPERSAND_FONTS[1];
+  }
+
+  // Optically balance sculptural `&` when paired with compact sans-serif couple names
+  const effectiveScale =
+    fontOption.category === 'sans' && ampersandFontId !== 'match'
+      ? Number((ampersandOption.scale * 1.08).toFixed(2))
+      : ampersandOption.scale;
+
+  return {
+    fontOption,
+    ampersandSelectionId: ampersandFontId,
+    ampersandOption: {
+      ...ampersandOption,
+      scale: effectiveScale,
+    },
+    cssVariables: {
+      '--inv-font-serif': fontOption.fontFamily,
+      '--inv-font-ampersand': ampersandOption.fontFamily,
+      '--inv-ampersand-style': ampersandOption.fontStyle,
+      '--inv-ampersand-weight': String(ampersandOption.fontWeight),
+      '--inv-ampersand-scale': String(effectiveScale),
+    },
+  };
+}
 
 export interface VietQrBankOption {
   id: string;

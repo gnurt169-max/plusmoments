@@ -21,13 +21,14 @@ import {
 } from 'lucide-react';
 import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import {
-  INVITATION_FONTS,
+  INVITATION_GOOGLE_FONTS_HREF,
   VIETQR_BANKS,
   buildVietQrUrl,
   downloadWeddingIcs,
   formatEditorialWeddingDate,
   resolveInvitationTemplate,
   resolveInvitationThemeId,
+  resolveInvitationTypography,
   InvitationGalleryImage,
 } from '@/lib/invitations/templates';
 import { PhotoboothSilverTrayTemplate } from './templates/PhotoboothSilverTrayTemplate';
@@ -412,8 +413,8 @@ function ClassicFineArtInvitationView({
   );
   const palette = templateConfig.palette;
   const accentColor = data.themeColor || palette.accent;
-  const fontOption = useMemo(
-    () => INVITATION_FONTS.find((f) => f.id === data.fontFamily) || INVITATION_FONTS[0],
+  const typography = useMemo(
+    () => resolveInvitationTypography(data.fontFamily),
     [data.fontFamily]
   );
 
@@ -659,10 +660,11 @@ function ClassicFineArtInvitationView({
     <div
       className={`relative invitation-root ${isPreview && !isOpenEnvelope ? 'h-full overflow-hidden' : 'min-h-screen'
         } font-sans ${isShowcaseDemo && !isPreview ? 'pb-28' : 'pb-16'}`}
+      data-inv-script={typography.fontOption.isScript ? 'true' : 'false'}
       style={
         {
           '--inv-accent': accentColor,
-          '--inv-font-serif': fontOption.fontFamily,
+          ...typography.cssVariables,
           backgroundColor: palette.canvas,
           color: palette.ink,
         } as React.CSSProperties
@@ -764,13 +766,13 @@ function ClassicFineArtInvitationView({
           {/* Display Serif Couple Names */}
           {hasCoupleNames && (
             <h1
-              className="font-serif font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.12] tracking-tight"
+              className="inv-couple-title font-serif font-normal text-4xl sm:text-5xl md:text-6xl leading-[1.12] tracking-tight"
               style={{ color: palette.ink }}
             >
               <span>{data.groomName}</span>
               {data.groomName && data.brideName && (
                 <span
-                  className="inline-block mx-3 italic font-light text-3xl sm:text-5xl"
+                  className="inv-ampersand inline-block mx-3 sm:mx-4"
                   style={{ color: accentColor }}
                 >
                   &amp;
@@ -2104,12 +2106,27 @@ function ClassicFineArtInvitationView({
       {/* Typography Fonts */}
       <link
         rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Dancing+Script:wght@500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
+        href={INVITATION_GOOGLE_FONTS_HREF}
       />
 
       <style jsx global>{`
         .invitation-root .font-serif {
           font-family: var(--inv-font-serif, 'Cormorant Garamond', Georgia, serif) !important;
+        }
+        .invitation-root .inv-ampersand {
+          font-family: var(--inv-font-ampersand, 'Cormorant Garamond', Georgia, serif) !important;
+          font-style: var(--inv-ampersand-style, italic) !important;
+          font-weight: var(--inv-ampersand-weight, 400) !important;
+          font-size: calc(1em * var(--inv-ampersand-scale, 1.08));
+          line-height: 0.85;
+          text-transform: none !important;
+          letter-spacing: 0 !important;
+          vertical-align: -0.02em;
+        }
+        .invitation-root[data-inv-script='true'] .inv-couple-title {
+          text-transform: none !important;
+          letter-spacing: 0.01em !important;
+          font-style: normal !important;
         }
       `}</style>
     </div>

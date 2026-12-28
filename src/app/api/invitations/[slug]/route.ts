@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import { parseVietnamWeddingDate } from '@/lib/utils';
-import { buildVietQrUrl } from '@/lib/invitations/templates';
+import {
+  buildVietQrUrl,
+  normalizeInvitationFontSetting,
+} from '@/lib/invitations/templates';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,7 +127,10 @@ export async function PATCH(
 
     for (const field of allowedFields) {
       if (updateData[field] !== undefined) {
-        cleanUpdate[field] = updateData[field];
+        cleanUpdate[field] =
+          field === 'fontFamily'
+            ? normalizeInvitationFontSetting(String(updateData[field] || ''))
+            : updateData[field];
       }
     }
 

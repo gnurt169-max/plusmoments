@@ -255,13 +255,13 @@ export function WaxSealEnvelope({
             {/* Couple Names */}
             {(groomName || brideName) && (
               <h2
-                className="font-serif text-2xl sm:text-[26px] font-normal leading-tight tracking-tight"
+                className="inv-couple-title font-serif text-2xl sm:text-[26px] font-normal leading-tight tracking-tight"
                 style={{ color: palette.ink }}
               >
                 <span>{groomName}</span>
                 {groomName && brideName && (
                   <span
-                    className="block my-0.5 italic font-light text-lg"
+                    className="inv-ampersand block my-1"
                     style={{ color: accentColor }}
                   >
                     &amp;

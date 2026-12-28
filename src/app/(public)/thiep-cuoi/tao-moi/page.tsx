@@ -26,13 +26,11 @@ import {
   Play,
   Square,
   RotateCw,
-  Type,
   Lock,
   RefreshCw,
 } from 'lucide-react';
 import {
   INVITATION_TEMPLATES,
-  INVITATION_FONTS,
   MUSIC_PRESETS,
   VIETQR_BANKS,
   buildVietQrUrl,
@@ -43,6 +41,7 @@ import {
   InvitationGalleryImage,
 } from '@/lib/invitations/templates';
 import { WeddingInvitationView } from '@/components/invitations/WeddingInvitationView';
+import { InvitationTypographyPicker } from '@/components/invitations/InvitationTypographyPicker';
 import { VenueAutocompleteInput } from '@/components/invitations/VenueAutocompleteInput';
 import { weddingAudioSynth } from '@/lib/invitations/wedding-audio-synth';
 
@@ -638,50 +637,15 @@ export default function CreateWeddingInvitationPage() {
                   </div>
                 </div>
 
-                {/* Font Typography Picker */}
+                {/* Font Typography & Ampersand Picker */}
                 <div className="pt-4 border-t border-stone-100">
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-xs font-medium text-stone-700 flex items-center gap-1.5">
-                      <Type className="w-3.5 h-3.5 text-[#8C6D46]" />
-                      <span>Font Chữ Chủ Đạo Cho Thiệp Cưới</span>
-                    </label>
-                    <span className="text-[10px] text-stone-400 font-mono">Đồng bộ tiêu đề & nội dung</span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    {INVITATION_FONTS.map((font) => (
-                      <div
-                        key={font.id}
-                        onClick={() => setFontFamily(font.id)}
-                        className={`cursor-pointer p-3.5 rounded-xl border-2 transition-all ${
-                          fontFamily === font.id
-                            ? 'border-[#8C6D46] bg-[#8C6D46]/5 shadow-xs'
-                            : 'border-stone-200 hover:border-stone-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span
-                            className="text-sm font-semibold text-stone-900"
-                            style={{ fontFamily: font.fontFamily }}
-                          >
-                            {font.name}
-                          </span>
-                          {fontFamily === font.id && (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#8C6D46]" />
-                          )}
-                        </div>
-                        <div className="text-[10px] text-stone-500 mb-1.5">
-                          {font.styleName}
-                        </div>
-                        <div
-                          className="text-xs text-[#8C6D46] font-medium tracking-wide truncate"
-                          style={{ fontFamily: font.fontFamily }}
-                        >
-                          Save The Date • 2026
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <InvitationTypographyPicker
+                    value={fontFamily}
+                    onChange={setFontFamily}
+                    groomName={groomName}
+                    brideName={brideName}
+                    accentColor={themeColor}
+                  />
                 </div>
 
                 {/* Music Preset & Audio Preview */}

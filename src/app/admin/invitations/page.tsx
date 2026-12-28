@@ -32,7 +32,6 @@ import {
   Smartphone,
   Play,
   Square,
-  Type,
   Lock,
   QrCode,
   RotateCw,
@@ -43,7 +42,6 @@ import {
 } from 'lucide-react';
 import {
   INVITATION_TEMPLATES,
-  INVITATION_FONTS,
   MUSIC_PRESETS,
   VIETQR_BANKS,
   buildVietQrUrl,
@@ -52,6 +50,7 @@ import {
   resolveInvitationTemplate,
   resolveInvitationThemeId,
 } from '@/lib/invitations/templates';
+import { InvitationTypographyPicker } from '@/components/invitations/InvitationTypographyPicker';
 import { VenueAutocompleteInput } from '@/components/invitations/VenueAutocompleteInput';
 import { AdminMediaPickerModal } from '@/components/admin/AdminMediaPickerModal';
 import { AdminAlbumPhotoPickerModal } from '@/components/admin/AdminAlbumPhotoPickerModal';
@@ -2831,31 +2830,16 @@ export default function AdminInvitationsPage() {
                   )}
                 </div>
 
-                {/* Font Typography Picker */}
-                <div className="space-y-2 pt-1 border-t border-stone-100">
-                  <label className="block font-medium text-stone-700 flex items-center gap-1.5">
-                    <Type className="w-3.5 h-3.5 text-[#8C6D46]" />
-                    <span>Font Chữ Chủ Đạo</span>
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                    {INVITATION_FONTS.map((font) => (
-                      <button
-                        key={font.id}
-                        type="button"
-                        onClick={() => setEditForm({ ...editForm, fontFamily: font.id })}
-                        className={`p-2.5 rounded-xl border text-left transition-all ${
-                          editForm.fontFamily === font.id
-                            ? 'border-[#8C6D46] bg-amber-50/40 ring-2 ring-[#8C6D46]/20'
-                            : 'border-stone-200 bg-white hover:bg-stone-50'
-                        }`}
-                      >
-                        <div className="font-semibold text-stone-900 text-xs" style={{ fontFamily: font.fontFamily }}>
-                          {font.name}
-                        </div>
-                        <div className="text-[10px] text-stone-500 truncate">{font.styleName}</div>
-                      </button>
-                    ))}
-                  </div>
+                {/* Font Typography & Ampersand Picker */}
+                <div className="pt-2 border-t border-stone-100">
+                  <InvitationTypographyPicker
+                    value={editForm.fontFamily}
+                    onChange={(nextFont) => setEditForm({ ...editForm, fontFamily: nextFont })}
+                    groomName={editForm.groomName}
+                    brideName={editForm.brideName}
+                    accentColor={editForm.themeColor}
+                    compact
+                  />
                 </div>
 
                 {/* Template & Music Preset + Custom MP3 URL */}
@@ -3221,31 +3205,16 @@ export default function AdminInvitationsPage() {
                     ))}
                   </div>
 
-                  {/* Font Typography Picker */}
-                  <div className="pt-2 border-t border-stone-200/80 space-y-1.5">
-                    <label className="block font-medium text-stone-700 flex items-center gap-1.5">
-                      <Type className="w-3.5 h-3.5 text-[#8C6D46]" />
-                      <span>Font Chữ Chủ Đạo</span>
-                    </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                      {INVITATION_FONTS.map((font) => (
-                        <button
-                          key={font.id}
-                          type="button"
-                          onClick={() => setCreateForm({ ...createForm, fontFamily: font.id })}
-                          className={`p-2.5 rounded-xl border text-left transition-all ${
-                            createForm.fontFamily === font.id
-                              ? 'border-[#8C6D46] bg-amber-50/40 ring-2 ring-[#8C6D46]/20'
-                              : 'border-stone-200 bg-white hover:bg-stone-50'
-                          }`}
-                        >
-                          <div className="font-semibold text-stone-900 text-xs" style={{ fontFamily: font.fontFamily }}>
-                            {font.name}
-                          </div>
-                          <div className="text-[10px] text-stone-500 truncate">{font.styleName}</div>
-                        </button>
-                      ))}
-                    </div>
+                  {/* Font Typography & Ampersand Picker */}
+                  <div className="pt-3 border-t border-stone-200/80">
+                    <InvitationTypographyPicker
+                      value={createForm.fontFamily}
+                      onChange={(nextFont) => setCreateForm({ ...createForm, fontFamily: nextFont })}
+                      groomName={createForm.groomName}
+                      brideName={createForm.brideName}
+                      accentColor={createForm.themeColor}
+                      compact
+                    />
                   </div>
                 </div>
 

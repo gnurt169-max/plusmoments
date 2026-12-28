@@ -6,7 +6,10 @@ import { prisma } from '@/lib/prisma';
 import { requirePermission } from '@/lib/auth';
 import { verifySameOrigin } from '@/lib/security';
 import { parseVietnamWeddingDate } from '@/lib/utils';
-import { buildVietQrUrl } from '@/lib/invitations/templates';
+import {
+  buildVietQrUrl,
+  normalizeInvitationFontSetting,
+} from '@/lib/invitations/templates';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,7 +140,7 @@ export async function PATCH(
       updateData.themeColor = body.themeColor.trim();
     }
     if (typeof body.fontFamily === 'string') {
-      updateData.fontFamily = body.fontFamily.trim();
+      updateData.fontFamily = normalizeInvitationFontSetting(body.fontFamily);
     }
     if (typeof body.musicPreset === 'string') {
       updateData.musicPreset = body.musicPreset.trim();

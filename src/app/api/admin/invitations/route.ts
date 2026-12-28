@@ -5,7 +5,11 @@ import path from 'path';
 import { prisma } from '@/lib/prisma';
 import { requirePermission } from '@/lib/auth';
 import { parseVietnamWeddingDate } from '@/lib/utils';
-import { generateRandomSlug, buildVietQrUrl } from '@/lib/invitations/templates';
+import {
+  generateRandomSlug,
+  buildVietQrUrl,
+  normalizeInvitationFontSetting,
+} from '@/lib/invitations/templates';
 
 export const dynamic = 'force-dynamic';
 
@@ -277,7 +281,7 @@ export async function POST(request: Request) {
         galleryImages: finalGalleryImages,
         musicPreset,
         musicUrl: musicUrl?.trim() || null,
-        fontFamily: fontFamily || 'cormorant',
+        fontFamily: normalizeInvitationFontSetting(fontFamily),
         bankQrImage: finalBankQrImage,
         bankInfoText: bankInfoText?.trim() || null,
         bankId: bankId?.trim() || null,
