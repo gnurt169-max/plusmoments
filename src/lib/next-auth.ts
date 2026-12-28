@@ -48,11 +48,18 @@ export function ensureNextAuthOrigin(
 
   if (process.env.NODE_ENV === 'production') {
     if (BOOT_NEXTAUTH_URL && !isLocalHostLike(BOOT_NEXTAUTH_URL)) {
-      resolved = BOOT_NEXTAUTH_URL;
+      resolved = BOOT_NEXTAUTH_URL.replace(/^http:\/\//i, 'https://');
+    } else if (canonicalBaseUrl && !isLocalHostLike(canonicalBaseUrl)) {
+      // Always lock to canonical HTTPS origin (e.g. https://plusmoments.vn) in production:
+      // protects against aaPanel/Nginx/Cloudflare sending X-Forwarded-Proto: http or www. host.
+      resolved = canonicalBaseUrl
+        .trim()
+        .replace(/\/+$/, '')
+        .replace(/^http:\/\//i, 'https://');
     } else if (forwardedHost && !isLocalHostLike(forwardedHost)) {
-      resolved = `${forwardedProto || 'https'}://${forwardedHost}`;
+      resolved = `https://${forwardedHost}`;
     } else {
-      resolved = (canonicalBaseUrl || 'https://plusmoments.vn').trim().replace(/\/+$/, '');
+      resolved = 'https://plusmoments.vn';
     }
   } else {
     if (forwardedHost) {

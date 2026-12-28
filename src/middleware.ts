@@ -53,8 +53,17 @@ export async function middleware(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
 
   const isDev = process.env.NODE_ENV !== 'production';
-  const host = request.headers.get('host') || '';
+  const host = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
   const isLocalhost = host.includes('localhost') || host.includes('127.0.0.1');
+
+  // Canonicalize www.plusmoments.vn -> plusmoments.vn on /login so NextAuth cookies & OAuth callback share exact host
+  if (!isDev && host === 'www.plusmoments.vn' && pathname === '/login') {
+    const canonicalUrl = new URL(request.nextUrl.pathname + request.nextUrl.search, 'https://plusmoments.vn');
+    return NextResponse.redirect(canonicalUrl, 307);
+  }
 
   // In development or on localhost: relax CSP to allow Next.js fast refresh, eval, and unencrypted local cookies
   const upgradeInsecureRequests = (isDev || isLocalhost) ? '' : 'upgrade-insecure-requests;';
