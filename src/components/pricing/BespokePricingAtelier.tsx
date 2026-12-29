@@ -1291,7 +1291,7 @@ export function BespokePricingAtelier({
                 So Sánh Chi Tiết Quyền Lợi Từng Gói
               </h2>
               <p className="text-sm text-[#57534E] font-light">
-                Bật nút lọc điểm khác biệt để nhìn rõ ngay sự nâng cấp giữa các hạng gói từ TIER 01 đến TIER 05.
+                Chọn 2–3 gói đang cân nhắc để đặt cạnh nhau đối chiếu rõ ràng hơn, hoặc bật lọc điểm khác biệt giữa các hạng gói từ TIER 01 đến TIER 05.
               </p>
             </div>
 
