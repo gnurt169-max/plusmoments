@@ -1,11 +1,14 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import {
   ArrowRight,
   Aperture,
   Check,
   Columns3,
+  Eye,
+  Play,
   Plus,
   RotateCcw,
   X,
@@ -14,12 +17,21 @@ import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSecti
 import {
   MAX_FOCUSED_PACKAGES,
   MIN_FOCUSED_PACKAGES,
+  type PackagePreviewMedia,
   buildPackageComparisonModel,
+  extractPackagePreviewMedia,
   formatComparisonPrice,
+  getPackageStyleMeta,
   getVisibleComparisonRows,
   resolveVisiblePackages,
   toggleFocusedPackageId,
 } from '@/lib/package-comparison';
+
+// Lazy-load Quick Preview Modal: chỉ tải JS, ảnh & clip mẫu khi khách bấm "Xem mẫu"
+const ComparisonQuickPreviewModal = dynamic(
+  () => import('@/components/pricing/ComparisonQuickPreviewModal'),
+  { ssr: false }
+);
 
 interface FullComparisonMatrixProps {
   packages: PricingPackageData[];
@@ -32,11 +44,25 @@ export function FullComparisonMatrix({
 }: FullComparisonMatrixProps) {
   const [diffOnly, setDiffOnly] = useState<boolean>(false);
   const [focusedIds, setFocusedIds] = useState<string[]>([]);
+  const [previewState, setPreviewState] = useState<{
+    pkgId: string;
+    scope: 'desktop' | 'mobile';
+    initialTab: 'photos' | 'video';
+  } | null>(null);
 
   const { indexedPackages, allRows } = useMemo(
     () => buildPackageComparisonModel(packages),
     [packages]
   );
+
+  // Chỉ trích xuất metadata URL (không tải ảnh/video trước khi người dùng bấm mở)
+  const previewMediaMap = useMemo(() => {
+    const map = new Map<string, PackagePreviewMedia>();
+    indexedPackages.forEach((entry) => {
+      map.set(entry.pkg.id, extractPackagePreviewMedia(entry.pkg));
+    });
+    return map;
+  }, [indexedPackages]);
 
   const defaultPair = useMemo(() => {
     const first = indexedPackages[0]?.pkg.id || '';
@@ -105,6 +131,19 @@ export function FullComparisonMatrix({
   const handleRestoreAll = () => {
     setFocusedIds([]);
   };
+
+  const openQuickPreview = (
+    pkgId: string,
+    scope: 'desktop' | 'mobile',
+    initialTab: 'photos' | 'video' = 'photos'
+  ) => {
+    setPreviewState({ pkgId, scope, initialTab });
+  };
+
+  const previewModalEntries = useMemo(() => {
+    if (!previewState) return [];
+    return previewState.scope === 'mobile' ? mobilePairEntries : visiblePackages;
+  }, [previewState, mobilePairEntries, visiblePackages]);
 
   if (indexedPackages.length < 2 || allRows.length === 0) return null;
 
@@ -309,6 +348,10 @@ export function FullComparisonMatrix({
                   const formattedPrice = formatComparisonPrice(pkg.price);
                   const isSelected = selectedIdSet.has(pkg.id);
                   const isDisabled = !isSelected && isMaxSelected;
+                  const previewMedia = previewMediaMap.get(pkg.id);
+                  const hasPreview = Boolean(previewMedia?.hasMedia);
+                  const hasClip = Boolean(previewMedia?.video);
+                  const styleMeta = getPackageStyleMeta(pkg, entry.originalIndex);
 
                   return (
                     <th
@@ -347,6 +390,12 @@ export function FullComparisonMatrix({
                           <span className="h-[18px]" aria-hidden="true" />
                         )}
 
+                        {isFocusMode && (
+                          <span className="text-[10px] font-sans font-medium text-[#8C6D46] tracking-wide">
+                            {styleMeta.styleTag}
+                          </span>
+                        )}
+
                         <div className="pt-1 space-y-0.5">
                           <span className="block text-xs font-medium text-[#1C1917]">
                             {formattedPrice || 'Thiết kế riêng'}
@@ -356,45 +405,73 @@ export function FullComparisonMatrix({
                           </span>
                         </div>
 
-                        {canUseFocusMode && (
-                          <div className="pt-1.5">
-                            {isFocusMode ? (
+                        {(hasPreview || canUseFocusMode) && (
+                          <div className="pt-2 flex flex-wrap items-center justify-center gap-1.5">
+                            {hasPreview && (
                               <button
                                 type="button"
-                                onClick={() => handleRemoveFromFocus(pkg.id)}
-                                aria-label={`Bỏ gói ${pkg.name} khỏi so sánh tập trung`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FDFBF7] hover:bg-[#1C1917] border border-[#A68256]/30 text-[#78716C] hover:text-[#FAF7F2] text-[10px] font-sans font-medium transition-colors cursor-pointer"
+                                onClick={() =>
+                                  openQuickPreview(
+                                    pkg.id,
+                                    'desktop',
+                                    previewMedia && previewMedia.images.length === 0 && hasClip
+                                      ? 'video'
+                                      : 'photos'
+                                  )
+                                }
+                                aria-label={`Xem nhanh ${
+                                  hasClip ? 'ảnh và clip mẫu' : 'ảnh mẫu'
+                                } gói ${pkg.name} (${styleMeta.styleTag})`}
+                                title={`Xem mẫu ${pkg.name} — ${styleMeta.styleTag}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF7F2] hover:bg-[#A68256] border border-[#A68256]/45 text-[#8C6D46] hover:text-[#FAF7F2] text-[10px] font-sans font-medium transition-colors cursor-pointer whitespace-nowrap"
                               >
-                                <X className="w-3 h-3" />
-                                <span>Bỏ khỏi cột này</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleTogglePackage(pkg.id)}
-                                disabled={isDisabled}
-                                aria-pressed={isSelected}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-sans font-medium transition-colors ${
-                                  isSelected
-                                    ? 'bg-[#1C1917] border-[#1C1917] text-[#FAF7F2] cursor-pointer'
-                                    : isDisabled
-                                      ? 'bg-transparent border-[#A68256]/15 text-[#A8A29E] opacity-50 cursor-not-allowed'
-                                      : 'bg-[#FDFBF7] border-[#A68256]/30 text-[#8C6D46] hover:border-[#A68256] hover:bg-[#EFE7DB] cursor-pointer'
-                                }`}
-                              >
-                                {isSelected ? (
-                                  <>
-                                    <Check className="w-3 h-3 text-[#E5C99B]" />
-                                    <span>Đã chọn</span>
-                                  </>
+                                {hasClip ? (
+                                  <Play className="w-2.5 h-2.5 fill-current shrink-0" />
                                 ) : (
-                                  <>
-                                    <Plus className="w-3 h-3" />
-                                    <span>So sánh</span>
-                                  </>
+                                  <Eye className="w-3 h-3 shrink-0" />
                                 )}
+                                <span>Xem mẫu</span>
                               </button>
                             )}
+
+                            {canUseFocusMode &&
+                              (isFocusMode ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveFromFocus(pkg.id)}
+                                  aria-label={`Bỏ gói ${pkg.name} khỏi so sánh tập trung`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FDFBF7] hover:bg-[#1C1917] border border-[#A68256]/30 text-[#78716C] hover:text-[#FAF7F2] text-[10px] font-sans font-medium transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  <X className="w-3 h-3" />
+                                  <span>Bỏ cột</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePackage(pkg.id)}
+                                  disabled={isDisabled}
+                                  aria-pressed={isSelected}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-sans font-medium transition-colors whitespace-nowrap ${
+                                    isSelected
+                                      ? 'bg-[#1C1917] border-[#1C1917] text-[#FAF7F2] cursor-pointer'
+                                      : isDisabled
+                                        ? 'bg-transparent border-[#A68256]/15 text-[#A8A29E] opacity-50 cursor-not-allowed'
+                                        : 'bg-[#FDFBF7] border-[#A68256]/30 text-[#8C6D46] hover:border-[#A68256] hover:bg-[#EFE7DB] cursor-pointer'
+                                  }`}
+                                >
+                                  {isSelected ? (
+                                    <>
+                                      <Check className="w-3 h-3 text-[#E5C99B]" />
+                                      <span>Đã chọn</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Plus className="w-3 h-3" />
+                                      <span>So sánh</span>
+                                    </>
+                                  )}
+                                </button>
+                              ))}
                           </div>
                         )}
                       </div>
@@ -594,6 +671,28 @@ export function FullComparisonMatrix({
                 </option>
               ))}
             </select>
+            {mobileEntryA && previewMediaMap.get(mobileEntryA.pkg.id)?.hasMedia && (
+              <button
+                type="button"
+                onClick={() => {
+                  const m = previewMediaMap.get(mobileEntryA.pkg.id);
+                  openQuickPreview(
+                    mobileEntryA.pkg.id,
+                    'mobile',
+                    m && m.images.length === 0 && m.video ? 'video' : 'photos'
+                  );
+                }}
+                aria-label={`Xem nhanh sản phẩm mẫu gói ${mobileEntryA.pkg.name}`}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-full bg-[#FAF7F2] hover:bg-[#EFE7DB] border border-[#A68256]/35 text-[10px] font-medium text-[#8C6D46] transition-colors cursor-pointer"
+              >
+                {previewMediaMap.get(mobileEntryA.pkg.id)?.video ? (
+                  <Play className="w-2.5 h-2.5 fill-current shrink-0" />
+                ) : (
+                  <Eye className="w-3 h-3 shrink-0" />
+                )}
+                <span>Xem mẫu</span>
+              </button>
+            )}
           </div>
 
           <div className="p-3 rounded-xl bg-[#F7F0E4] border border-[#A68256]/45 space-y-1.5">
@@ -617,6 +716,28 @@ export function FullComparisonMatrix({
                 </option>
               ))}
             </select>
+            {mobileEntryB && previewMediaMap.get(mobileEntryB.pkg.id)?.hasMedia && (
+              <button
+                type="button"
+                onClick={() => {
+                  const m = previewMediaMap.get(mobileEntryB.pkg.id);
+                  openQuickPreview(
+                    mobileEntryB.pkg.id,
+                    'mobile',
+                    m && m.images.length === 0 && m.video ? 'video' : 'photos'
+                  );
+                }}
+                aria-label={`Xem nhanh sản phẩm mẫu gói ${mobileEntryB.pkg.name}`}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-full bg-[#FDFBF7] hover:bg-[#A68256] border border-[#A68256]/45 text-[10px] font-medium text-[#8C6D46] hover:text-[#FAF7F2] transition-colors cursor-pointer"
+              >
+                {previewMediaMap.get(mobileEntryB.pkg.id)?.video ? (
+                  <Play className="w-2.5 h-2.5 fill-current shrink-0" />
+                ) : (
+                  <Eye className="w-3 h-3 shrink-0" />
+                )}
+                <span>Xem mẫu</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -701,6 +822,21 @@ export function FullComparisonMatrix({
           </div>
         )}
       </div>
+
+      {/* LAZY-LOADED QUICK PREVIEW MODAL (CHỈ MOUNT & TẢI MEDIA KHI KHÁCH BẤM XEM MẪU) */}
+      {previewState && (
+        <ComparisonQuickPreviewModal
+          isOpen={Boolean(previewState)}
+          onClose={() => setPreviewState(null)}
+          activePackageId={previewState.pkgId}
+          comparisonEntries={previewModalEntries}
+          onSelectPackage={(pkgId) =>
+            setPreviewState((prev) => (prev ? { ...prev, pkgId } : null))
+          }
+          onConsult={onConsult}
+          initialTab={previewState.initialTab}
+        />
+      )}
     </div>
   );
 }

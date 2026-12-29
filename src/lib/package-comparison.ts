@@ -1,11 +1,28 @@
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
+import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
 import {
   extractPackageHighlights,
   extractPackageInclusions,
 } from '@/lib/package-features';
+import { resolvePackageVideoSources } from '@/lib/video-url';
 
 export const MIN_FOCUSED_PACKAGES = 2;
 export const MAX_FOCUSED_PACKAGES = 3;
+export const QUICK_PREVIEW_MAX_IMAGES = 3;
+export const QUICK_PREVIEW_CLIP_SECONDS = 15;
+
+export interface PackageStyleMeta {
+  styleTag: string;
+  styleLabel: string;
+  description: string;
+  tone: 'traditional' | 'hybrid' | 'cinema';
+}
+
+export interface PackagePreviewMedia {
+  images: string[];
+  video: GoogleDriveVideoItem | null;
+  hasMedia: boolean;
+}
 
 export interface PackageTierBadge {
   tierType: 'signature' | 'premium' | 'standard';
@@ -310,3 +327,171 @@ export function toggleFocusedPackageId(
   }
   return [...currentIds, targetId];
 }
+
+/**
+ * Trích xuất 2–3 ảnh mẫu đại diện thực tế của gói từ dữ liệu hiện có:
+ * ưu tiên demoImages + coverImage, bổ sung cover của album liên kết nếu chưa đủ số lượng.
+ */
+export function extractPackagePreviewImages(
+  pkg: PricingPackageData,
+  maxCount: number = QUICK_PREVIEW_MAX_IMAGES
+): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+
+  const pushUrl = (raw?: string | null) => {
+    if (!raw || typeof raw !== 'string') return;
+    const clean = raw.trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    result.push(clean);
+  };
+
+  if (pkg.coverImage) {
+    pushUrl(pkg.coverImage);
+  }
+
+  if (pkg.demoImages) {
+    try {
+      const parsed = Array.isArray(pkg.demoImages)
+        ? pkg.demoImages
+        : JSON.parse(pkg.demoImages);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((item) => {
+          if (typeof item === 'string') pushUrl(item);
+        });
+      }
+    } catch {
+      // Bỏ qua chuỗi JSON không hợp lệ
+    }
+  }
+
+  if (result.length < maxCount && Array.isArray(pkg.albums)) {
+    pkg.albums.forEach((album) => {
+      if (result.length < maxCount) {
+        pushUrl(album?.coverImage);
+      }
+    });
+  }
+
+  return result.slice(0, Math.max(1, maxCount));
+}
+
+/**
+ * Lấy thước phim mẫu hợp lệ đầu tiên của gói từ videoLinks hiện có.
+ */
+export function extractPackagePreviewVideo(
+  pkg: PricingPackageData
+): GoogleDriveVideoItem | null {
+  if (!Array.isArray(pkg.videoLinks) || pkg.videoLinks.length === 0) {
+    return null;
+  }
+
+  for (const item of pkg.videoLinks) {
+    if (!item || typeof item.driveUrl !== 'string') continue;
+    const resolved = resolvePackageVideoSources(item.driveUrl);
+    if (resolved && (resolved.videoUrls.length > 0 || resolved.fallbackIframeUrl)) {
+      return item;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Tổng hợp toàn bộ media xem nhanh (tối đa 3 ảnh + 1 clip mẫu) cho mỗi gói.
+ */
+export function extractPackagePreviewMedia(
+  pkg: PricingPackageData
+): PackagePreviewMedia {
+  const images = extractPackagePreviewImages(pkg, QUICK_PREVIEW_MAX_IMAGES);
+  const video = extractPackagePreviewVideo(pkg);
+  return {
+    images,
+    video,
+    hasMedia: images.length > 0 || video !== null,
+  };
+}
+
+/**
+ * Xác định nhãn phong cách trực quan (Truyền thống vs Kết hợp vs Phóng sự điện ảnh)
+ * dựa trên dữ liệu tên gói, quyền lợi thật và cấp bậc TIER để khách dễ đối chiếu bằng mắt.
+ */
+export function getPackageStyleMeta(
+  pkg: PricingPackageData,
+  originalIndex: number
+): PackageStyleMeta {
+  const upperName = (pkg.name || '').toUpperCase();
+  const highlights = extractPackageHighlights(pkg);
+  const inclusions = extractPackageInclusions(pkg);
+  const combined = `${pkg.name || ''} ${pkg.subtitle || ''} ${highlights.join(' ')} ${inclusions.join(' ')}`
+    .normalize('NFC')
+    .toLowerCase();
+
+  const hasCinemaKeywords = /điện ảnh|cinema|flycam|same-day|highlight|pre-wedding film/.test(
+    combined
+  );
+  const hasDocumentaryKeywords = /phóng sự/.test(combined);
+  const hasTraditionalKeywords = /truyền thống|gia tiên|nghi thức/.test(combined);
+  const hasVideoKeywords = /quay phim|máy quay|video|phim cưới|clip|highlight/.test(combined);
+
+  if (upperName.includes('PREMIUM') || originalIndex >= 4) {
+    return {
+      styleTag: 'Phim phóng sự điện ảnh',
+      styleLabel: 'Phóng Sự Điện Ảnh Haute Couture',
+      description:
+        'Ngôn ngữ kể chuyện điện ảnh đa góc máy, xử lý ánh sáng & nhịp dựng giàu cảm xúc cho ngày trọng đại.',
+      tone: 'cinema',
+    };
+  }
+
+  if (upperName.includes('LUXURY') || originalIndex === 3) {
+    return {
+      styleTag: 'Phim phóng sự điện ảnh',
+      styleLabel: 'Phóng Sự Cưới & Phim Điện Ảnh',
+      description:
+        'Tập trung cảm xúc tự nhiên, chuyển động điện ảnh mượt mà cùng hệ khung hình nghệ thuật đồng bộ.',
+      tone: 'cinema',
+    };
+  }
+
+  if (upperName.includes('DELUXE') || originalIndex === 2) {
+    if (hasCinemaKeywords && !hasTraditionalKeywords) {
+      return {
+        styleTag: 'Phóng sự & điện ảnh',
+        styleLabel: 'Ảnh & Phim Phóng Sự Hiện Đại',
+        description:
+          'Cân bằng giữa nhịp kể chuyện phóng sự tự nhiên và các khung hình nghi lễ chỉn chu.',
+        tone: 'hybrid',
+      };
+    }
+    return {
+      styleTag: 'Truyền thống kết hợp phóng sự',
+      styleLabel: 'Ảnh Truyền Thống & Phóng Sự Cân Bằng',
+      description:
+        'Giữ trọn nghi thức trang trọng truyền thống, đồng thời đan xen góc nhìn phóng sự giàu cảm xúc.',
+      tone: 'hybrid',
+    };
+  }
+
+  if (hasCinemaKeywords && hasDocumentaryKeywords && !hasTraditionalKeywords) {
+    return {
+      styleTag: 'Phóng sự tinh gọn',
+      styleLabel: 'Phóng Sự Cưới Tinh Gọn',
+      description:
+        'Ghi lại khoảnh khắc tự nhiên với bố cục tối giản, phù hợp buổi lễ ấm cúng.',
+      tone: 'hybrid',
+    };
+  }
+
+  return {
+    styleTag: hasVideoKeywords ? 'Phim & ảnh truyền thống' : 'Ảnh truyền thống',
+    styleLabel: hasVideoKeywords
+      ? 'Chụp & Quay Phim Truyền Thống Chỉn Chu'
+      : 'Chụp Ảnh Truyền Thống & Gia Tiên',
+    description:
+      'Ghi hình đầy đủ nghi thức Gia Tiên, khoảnh khắc gia đình rõ nét, sáng trong và trang trọng.',
+    tone: 'traditional',
+  };
+}
+
