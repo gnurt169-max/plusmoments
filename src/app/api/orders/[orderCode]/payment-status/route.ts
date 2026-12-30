@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getWebhookVerifiedOrderPayment } from '@/lib/payments/ledger';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,10 @@ interface Props {
 
 /**
  * Real-time order payment status polling endpoint.
- * Accepts orderCode (PM10234), paymentCode (PM839201), or internal Order id.
+ * STRICT WEBHOOK-ONLY POLICY:
+ * - Only returns isPaid = true when verified directly by an external payment Webhook/IPN API
+ *   (SEPAY, CASSO, PAYOS, VNPAY, MOMO) recorded in PaymentTransaction.
+ * - Never trusts manual Admin order status toggles.
  */
 export async function GET(_request: Request, { params }: Props) {
   try {
@@ -32,12 +36,8 @@ export async function GET(_request: Request, { params }: Props) {
         paymentCode: true,
         amount: true,
         totalEstimatedPrice: true,
-        paidAmount: true,
         status: true,
-        paymentStatus: true,
         paymentMethod: true,
-        paidAt: true,
-        transactionId: true,
       },
     });
 
@@ -49,38 +49,25 @@ export async function GET(_request: Request, { params }: Props) {
     }
 
     const requiredAmount = order.amount > 0 ? order.amount : order.totalEstimatedPrice || 0;
-    const paidAmount = Math.max(0, order.paidAmount || 0);
-    const remainingAmount = Math.max(0, requiredAmount - paidAmount);
-
-    const normalizedPaymentStatus =
-      order.paymentStatus === 'PENDING'
-        ? paidAmount > 0
-          ? paidAmount >= requiredAmount
-            ? 'PAID'
-            : 'PARTIAL'
-          : 'UNPAID'
-        : order.paymentStatus;
-
-    const isPaid =
-      normalizedPaymentStatus === 'PAID' ||
-      normalizedPaymentStatus === 'OVERPAID' ||
-      order.status === 'PAID' ||
-      order.status === 'COMPLETED';
+    const webhookSummary = await getWebhookVerifiedOrderPayment(order.id, requiredAmount);
 
     return NextResponse.json({
       success: true,
       orderId: order.id,
       orderCode: order.orderCode,
       paymentCode: order.paymentCode || order.orderCode,
-      status: order.status,
-      paymentStatus: normalizedPaymentStatus,
+      status: webhookSummary.isWebhookPaid ? 'PAID' : 'PENDING',
+      paymentStatus: webhookSummary.webhookPaymentStatus,
       paymentMethod: order.paymentMethod,
       requiredAmount,
-      paidAmount,
-      remainingAmount,
-      isPaid,
-      paidAt: order.paidAt,
-      transactionId: order.transactionId,
+      paidAmount: webhookSummary.webhookPaidAmount,
+      remainingAmount: webhookSummary.remainingAmount,
+      isPaid: webhookSummary.isWebhookPaid,
+      webhookVerified: webhookSummary.isWebhookPaid,
+      verifiedProvider: webhookSummary.verifiedProvider,
+      verifiedCount: webhookSummary.verifiedCount,
+      paidAt: webhookSummary.verifiedAt,
+      transactionId: webhookSummary.verifiedTransactionId,
     });
   } catch (error: any) {
     console.error('[GET /api/orders/[orderCode]/payment-status ERROR]:', error);

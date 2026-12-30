@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/settings';
 import { getPublicPaymentOptions } from '@/lib/payments/config';
+import { getWebhookVerifiedOrderPayment } from '@/lib/payments/ledger';
 import { getCustomerSession } from '@/lib/customer-auth';
 import { getAdminSession } from '@/lib/auth';
 
@@ -116,9 +117,12 @@ export async function GET(_request: Request, { params }: Props) {
           shippingAddress: order.shippingAddress ? 'Đã ẩn địa chỉ chi tiết (bảo vệ quyền riêng tư)' : null,
         };
 
-    const [settings, paymentMethods] = await Promise.all([
+    const requiredAmount = order.amount > 0 ? order.amount : order.totalEstimatedPrice || 0;
+
+    const [settings, paymentMethods, webhookVerification] = await Promise.all([
       getSystemSettings().catch(() => null),
       getPublicPaymentOptions().catch(() => null),
+      getWebhookVerifiedOrderPayment(order.id, requiredAmount),
     ]);
 
     const bank = {
@@ -143,6 +147,7 @@ export async function GET(_request: Request, { params }: Props) {
       bank,
       paymentMethods,
       tracking,
+      webhookVerification,
     });
   } catch (error: any) {
     console.error('[GET_ORDER_ERROR]:', error);

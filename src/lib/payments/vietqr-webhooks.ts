@@ -35,6 +35,17 @@ export async function handleSepayWebhook(request: Request): Promise<NextResponse
     const body = await request.json();
     const transferType = String(body?.transferType || '').toLowerCase();
 
+    // Safe authenticated ping test from Super Admin diagnostic tool (does not write to ledger)
+    if (body?.testPing === true || transferType === 'test_ping') {
+      return NextResponse.json({
+        success: true,
+        pong: true,
+        provider: 'SEPAY',
+        message: 'Xác thực SePay Webhook Apikey thành công!',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     // Ignore outgoing transfers cleanly with HTTP 200 so SePay doesn't retry endlessly
     if (transferType !== 'in') {
       return NextResponse.json({
@@ -113,6 +124,18 @@ export async function handleCassoWebhook(request: Request): Promise<NextResponse
     }
 
     const body = await request.json();
+
+    // Safe authenticated ping test from Super Admin diagnostic tool (does not write to ledger)
+    if (body?.testPing === true) {
+      return NextResponse.json({
+        success: true,
+        pong: true,
+        provider: 'CASSO',
+        message: 'Xác thực Casso Webhook secure-token thành công!',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     const items: any[] = Array.isArray(body?.data)
       ? body.data
       : Array.isArray(body)

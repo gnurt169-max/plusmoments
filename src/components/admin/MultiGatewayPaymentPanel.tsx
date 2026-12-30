@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ShieldCheck,
   QrCode,
@@ -18,11 +18,42 @@ import {
   Lock,
   X,
   ArrowDownLeft,
+  Activity,
+  Radio,
+  AlertTriangle,
+  XCircle,
 } from 'lucide-react';
 
 type VietQrProvider = 'SEPAY' | 'CASSO' | 'PAYOS';
 type EnvMode = 'sandbox' | 'production';
 type TxFilter = 'ALL' | 'MATCHED' | 'UNMATCHED' | 'FAILED';
+type TestProvider = 'SEPAY' | 'CASSO' | 'PAYOS' | 'VNPAY' | 'MOMO';
+
+interface DiagnosticCheckItem {
+  id: string;
+  label: string;
+  status: 'pass' | 'warn' | 'fail';
+  detail: string;
+  latencyMs?: number;
+}
+
+interface TestConnectionResult {
+  provider: TestProvider;
+  overallStatus: 'pass' | 'warn' | 'fail';
+  checkedAt: string;
+  webhookUrl: string;
+  checks: DiagnosticCheckItem[];
+  latestWebhook: {
+    id: string;
+    gatewayTransactionId: string;
+    amount: number;
+    transferContent: string | null;
+    status: string;
+    orderCode: string | null;
+    verifiedAt: string;
+    createdAt: string;
+  } | null;
+}
 
 interface GatewayConfigState {
   vietqrEnabled: boolean;
@@ -155,6 +186,14 @@ export function MultiGatewayPaymentPanel() {
   const [selectedOrderRef, setSelectedOrderRef] = useState('');
   const [manualOrderCode, setManualOrderCode] = useState('');
   const [reconciling, setReconciling] = useState(false);
+
+  // Live API Connection Diagnostic & Real Webhook Listener State
+  const [testingProvider, setTestingProvider] = useState<TestProvider | null>(null);
+  const [testResult, setTestResult] = useState<TestConnectionResult | null>(null);
+  const [listeningWebhook, setListeningWebhook] = useState(false);
+  const [listenSecondsLeft, setListenSecondsLeft] = useState(0);
+  const [liveIncomingTx, setLiveIncomingTx] = useState<PaymentTxRow | null>(null);
+  const baselineTxIdRef = useRef<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -307,6 +346,101 @@ export function MultiGatewayPaymentPanel() {
       setReconciling(false);
     }
   };
+
+  const handleTestConnection = async (provider: TestProvider) => {
+    setTestingProvider(provider);
+    setErrorMsg('');
+    try {
+      const apiKeyOverride =
+        provider === 'SEPAY'
+          ? sepayApiKeyInput.trim()
+          : provider === 'CASSO'
+            ? cassoSecureTokenInput.trim()
+            : '';
+
+      const res = await fetch('/api/admin/payment/test-connection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider,
+          ...(apiKeyOverride ? { apiKeyOverride } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Không thể kiểm tra kết nối ${provider}.`);
+      }
+      setTestResult(data);
+      fetchLedger();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Lỗi khi chạy kiểm tra kết nối cổng thanh toán.');
+    } finally {
+      setTestingProvider(null);
+    }
+  };
+
+  const handleToggleLiveWebhookListener = async () => {
+    if (listeningWebhook) {
+      setListeningWebhook(false);
+      setListenSecondsLeft(0);
+      return;
+    }
+
+    setLiveIncomingTx(null);
+    setErrorMsg('');
+    try {
+      const res = await fetch('/api/admin/payment/transactions?status=ALL', { cache: 'no-store' });
+      const data = await res.json();
+      const firstTx: PaymentTxRow | undefined = (data?.transactions || []).find(
+        (t: PaymentTxRow) => t.provider === cfg.vietqrProvider
+      );
+      baselineTxIdRef.current = firstTx?.id || null;
+    } catch {
+      baselineTxIdRef.current = null;
+    }
+    setListenSecondsLeft(60);
+    setListeningWebhook(true);
+  };
+
+  useEffect(() => {
+    if (!listeningWebhook) return;
+    const countdown = window.setInterval(() => {
+      setListenSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setListeningWebhook(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    const poll = window.setInterval(async () => {
+      try {
+        const res = await fetch('/api/admin/payment/transactions?status=ALL', { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok || !data?.success) return;
+        const txs: PaymentTxRow[] = data.transactions || [];
+        const newestForProvider = txs.find((t) => t.provider === cfg.vietqrProvider);
+        if (newestForProvider && newestForProvider.id !== baselineTxIdRef.current) {
+          setLiveIncomingTx(newestForProvider);
+          setTransactions(txs);
+          if (data.summary) setTxSummary(data.summary);
+          setListeningWebhook(false);
+          setListenSecondsLeft(0);
+          showToast(
+            `Đã nhận Webhook thật từ ${newestForProvider.provider}: +${formatVnd(newestForProvider.amount)}!`
+          );
+        }
+      } catch {
+        // silent polling
+      }
+    }, 3000);
+
+    return () => {
+      window.clearInterval(countdown);
+      window.clearInterval(poll);
+    };
+  }, [cfg.vietqrProvider, listeningWebhook]);
 
   const origin =
     typeof window !== 'undefined' && window.location.origin
@@ -565,33 +699,66 @@ export function MultiGatewayPaymentPanel() {
               )}
             </div>
 
-            {/* Copy Exact Webhook URL */}
-            <div className="p-3 rounded-2xl bg-[#FAF7F2] border border-[#A68256]/25 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-stone-700">
-                  Webhook URL ({cfg.vietqrProvider}):
-                </span>
+            {/* Copy Exact Webhook URL + Test API & Live Listener */}
+            <div className="space-y-3">
+              <div className="p-3 rounded-2xl bg-[#FAF7F2] border border-[#A68256]/25 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-stone-700">
+                    Webhook URL ({cfg.vietqrProvider}):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyUrl(activeVietqrWebhookUrl, 'vietqr-wh')}
+                    className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#8C6D46] hover:text-[#1C1917] cursor-pointer"
+                  >
+                    {copiedId === 'vietqr-wh' ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-600" />
+                        <span className="text-emerald-700">Đã chép</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Sao chép</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <code className="block p-2 rounded-lg bg-white border border-stone-200 font-mono text-[10.5px] text-stone-700 break-all select-all">
+                  {activeVietqrWebhookUrl}
+                </code>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => copyUrl(activeVietqrWebhookUrl, 'vietqr-wh')}
-                  className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#8C6D46] hover:text-[#1C1917] cursor-pointer"
+                  disabled={Boolean(testingProvider)}
+                  onClick={() => handleTestConnection(cfg.vietqrProvider)}
+                  className="py-2.5 px-3 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-55"
                 >
-                  {copiedId === 'vietqr-wh' ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-600" />
-                      <span className="text-emerald-700">Đã chép</span>
-                    </>
+                  {testingProvider === cfg.vietqrProvider ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <>
-                      <Copy className="w-3 h-3" />
-                      <span>Sao chép</span>
-                    </>
+                    <Activity className="w-3.5 h-3.5" />
                   )}
+                  <span>Test API {cfg.vietqrProvider}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleLiveWebhookListener}
+                  className={`py-2.5 px-3 rounded-xl border text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    listeningWebhook
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-[#FAF7F2] text-[#1C1917] border-[#A68256]/40 hover:border-[#A68256]'
+                  }`}
+                >
+                  <Radio className={`w-3.5 h-3.5 ${listeningWebhook ? 'animate-pulse' : 'text-[#A68256]'}`} />
+                  <span>
+                    {listeningWebhook ? `Đang nghe (${listenSecondsLeft}s)` : 'Chờ Webhook thật'}
+                  </span>
                 </button>
               </div>
-              <code className="block p-2 rounded-lg bg-white border border-stone-200 font-mono text-[10.5px] text-stone-700 break-all select-all">
-                {activeVietqrWebhookUrl}
-              </code>
             </div>
           </section>
 
@@ -729,6 +896,19 @@ export function MultiGatewayPaymentPanel() {
                   {copiedId === 'vnpay-ret' ? 'Đã chép' : 'Chép Return'}
                 </button>
               </div>
+              <button
+                type="button"
+                disabled={Boolean(testingProvider)}
+                onClick={() => handleTestConnection('VNPAY')}
+                className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#1C1917] hover:text-[#FAF7F2] text-[#1C1917] border border-stone-200 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-55"
+              >
+                {testingProvider === 'VNPAY' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Activity className="w-3.5 h-3.5" />
+                )}
+                <span>Test Cấu Hình VNPay</span>
+              </button>
             </div>
           </section>
 
@@ -867,10 +1047,162 @@ export function MultiGatewayPaymentPanel() {
               <code className="block p-2 rounded-lg bg-white border border-stone-200 font-mono text-[10.5px] text-stone-700 break-all select-all">
                 {momoIpnUrl}
               </code>
+              <button
+                type="button"
+                disabled={Boolean(testingProvider)}
+                onClick={() => handleTestConnection('MOMO')}
+                className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#1C1917] hover:text-[#FAF7F2] text-[#1C1917] border border-stone-200 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-55"
+              >
+                {testingProvider === 'MOMO' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Activity className="w-3.5 h-3.5" />
+                )}
+                <span>Test Cấu Hình MoMo</span>
+              </button>
             </div>
           </section>
         </div>
       </form>
+
+      {/* LIVE WEBHOOK LISTENER BANNER & DIAGNOSTIC RESULT PANEL */}
+      {(listeningWebhook || liveIncomingTx) && (
+        <section
+          className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${
+            liveIncomingTx
+              ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950'
+              : 'bg-[#FAF7F2] border-[#A68256]/40 text-[#1C1917]'
+          }`}
+        >
+          {liveIncomingTx ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs">
+                  <p className="font-semibold text-sm text-emerald-900">
+                    KẾT NỐI {liveIncomingTx.provider} THÀNH CÔNG — ĐÃ NHẬN WEBHOOK THẬT!
+                  </p>
+                  <p className="text-emerald-800">
+                    Số tiền:{' '}
+                    <strong className="font-mono">+{formatVnd(liveIncomingTx.amount)}</strong> • Mã GD:{' '}
+                    <code className="font-mono">{liveIncomingTx.gatewayTransactionId}</code> • Nội dung:{' '}
+                    <strong>{liveIncomingTx.transferContent || '—'}</strong> • Thời gian:{' '}
+                    {new Date(liveIncomingTx.verifiedAt || liveIncomingTx.createdAt).toLocaleString('vi-VN')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLiveIncomingTx(null)}
+                className="px-3 py-1.5 rounded-full bg-white border border-emerald-300 text-xs text-emerald-800 cursor-pointer shrink-0"
+              >
+                Đóng
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <Radio className="w-5 h-5 text-[#A68256] animate-pulse shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs">
+                  <p className="font-semibold text-sm">
+                    Đang lắng nghe Webhook thật từ {cfg.vietqrProvider} ({listenSecondsLeft}s còn lại)...
+                  </p>
+                  <p className="text-stone-600">
+                    Hãy mở ứng dụng ngân hàng chuyển thử <strong>2.000đ</strong> vào tài khoản nhận của bạn (hoặc bấm nút <strong>Gửi thử Webhook</strong> trên trang quản trị {cfg.vietqrProvider}). Ngay khi server nhận được tín hiệu, màn hình sẽ báo xanh tức thì.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setListeningWebhook(false);
+                  setListenSecondsLeft(0);
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-white border border-stone-300 text-xs text-stone-700 cursor-pointer shrink-0"
+              >
+                Dừng lắng nghe
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {testResult && (
+        <section className="bg-white rounded-3xl border border-stone-200 p-6 space-y-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-100">
+            <div className="flex items-center gap-2.5">
+              {testResult.overallStatus === 'pass' ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              ) : testResult.overallStatus === 'warn' ? (
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+              ) : (
+                <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+              )}
+              <div>
+                <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                  Kết Quả Kiểm Tra API &amp; Webhook: {testResult.provider}
+                </h3>
+                <p className="text-[11px] text-stone-500 font-mono">
+                  Kiểm tra lúc {new Date(testResult.checkedAt).toLocaleString('vi-VN')} • {testResult.webhookUrl}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={Boolean(testingProvider)}
+                onClick={() => handleTestConnection(testResult.provider)}
+                className="px-3 py-1.5 rounded-full bg-[#FAF7F2] border border-stone-200 hover:border-[#A68256] text-[11px] font-medium text-[#1C1917] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className={`w-3 h-3 ${testingProvider ? 'animate-spin' : ''}`} />
+                <span>Chạy lại</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTestResult(null)}
+                className="p-1.5 rounded-full text-stone-400 hover:text-[#1C1917] cursor-pointer"
+                aria-label="Đóng bảng kiểm tra"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {testResult.checks.map((chk) => (
+              <div
+                key={chk.id}
+                className={`p-3.5 rounded-2xl border text-xs flex items-start gap-3 ${
+                  chk.status === 'pass'
+                    ? 'bg-emerald-50/50 border-emerald-200 text-emerald-950'
+                    : chk.status === 'warn'
+                      ? 'bg-amber-50/60 border-amber-200 text-amber-950'
+                      : 'bg-red-50/70 border-red-200 text-red-950'
+                }`}
+              >
+                {chk.status === 'pass' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                ) : chk.status === 'warn' ? (
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                )}
+                <div className="space-y-0.5 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold">{chk.label}</p>
+                    {typeof chk.latencyMs === 'number' && (
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white/80 border border-stone-200 text-stone-600">
+                        {chk.latencyMs}ms
+                      </span>
+                    )}
+                  </div>
+                  <p className="opacity-90 leading-relaxed">{chk.detail}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ====================================================================
           PHẦN 2: SỔ CÁI BIẾN ĐỘNG & ĐỐI SOÁT WEBHOOK (PAYMENT TRANSACTION LEDGER)

@@ -4,6 +4,97 @@ import { sendAdminBookingNotificationEmail, sendOrderConfirmationEmail } from '@
 
 export type OrderPaymentStatus = 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERPAID' | 'REFUNDED';
 
+export const WEBHOOK_VERIFIED_PROVIDERS: PaymentProvider[] = [
+  PaymentProvider.SEPAY,
+  PaymentProvider.CASSO,
+  PaymentProvider.PAYOS,
+  PaymentProvider.VNPAY,
+  PaymentProvider.MOMO,
+];
+
+export interface WebhookVerifiedPaymentSummary {
+  isWebhookPaid: boolean;
+  webhookPaidAmount: number;
+  remainingAmount: number;
+  webhookPaymentStatus: OrderPaymentStatus;
+  verifiedProvider: PaymentProvider | null;
+  verifiedTransactionId: string | null;
+  verifiedAt: Date | null;
+  verifiedCount: number;
+}
+
+/**
+ * Checks whether a PaymentTransaction was verified directly by an external payment Webhook/IPN API
+ * (strictly excluding manual Admin overrides or manual reconciliation).
+ */
+export function isWebhookAutoVerifiedTransaction(tx: {
+  provider: PaymentProvider;
+  status: PaymentTxStatus;
+  rawPayload?: unknown;
+}): boolean {
+  if (tx.status !== PaymentTxStatus.MATCHED) return false;
+  if (!WEBHOOK_VERIFIED_PROVIDERS.includes(tx.provider)) return false;
+  if (tx.rawPayload && typeof tx.rawPayload === 'object' && !Array.isArray(tx.rawPayload)) {
+    const payload = tx.rawPayload as Record<string, unknown>;
+    if (payload._reconciledByAdmin === true || payload._manualAdmin === true) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Single source of truth for the final customer payment screen (/thanh-toan/[orderCode]).
+ * Payment is ONLY considered successful when verified directly by a real payment Webhook/IPN API
+ * with matched transaction amount >= requiredAmount (zero reliance on manual Admin status checks).
+ */
+export async function getWebhookVerifiedOrderPayment(
+  orderId: string,
+  requiredAmount: number
+): Promise<WebhookVerifiedPaymentSummary> {
+  const safeRequired = Math.max(0, Math.floor(requiredAmount || 0));
+
+  const matchedTxs = await prisma.paymentTransaction.findMany({
+    where: {
+      orderId,
+      status: PaymentTxStatus.MATCHED,
+      provider: { in: WEBHOOK_VERIFIED_PROVIDERS },
+    },
+    orderBy: { verifiedAt: 'desc' },
+    select: {
+      provider: true,
+      gatewayTransactionId: true,
+      amount: true,
+      status: true,
+      rawPayload: true,
+      verifiedAt: true,
+    },
+  });
+
+  const webhookTxs = matchedTxs.filter(isWebhookAutoVerifiedTransaction);
+  const webhookPaidAmount = webhookTxs.reduce(
+    (sum, tx) => sum + Math.max(0, Math.floor(tx.amount || 0)),
+    0
+  );
+  const remainingAmount = Math.max(0, safeRequired - webhookPaidAmount);
+  const webhookPaymentStatus = computePaymentStatus(webhookPaidAmount, safeRequired);
+  const isWebhookPaid =
+    webhookTxs.length > 0 && (safeRequired > 0 ? webhookPaidAmount >= safeRequired : true);
+
+  const latest = webhookTxs[0] || null;
+
+  return {
+    isWebhookPaid,
+    webhookPaidAmount,
+    remainingAmount,
+    webhookPaymentStatus,
+    verifiedProvider: latest ? latest.provider : null,
+    verifiedTransactionId: latest ? latest.gatewayTransactionId : null,
+    verifiedAt: latest ? latest.verifiedAt : null,
+    verifiedCount: webhookTxs.length,
+  };
+}
+
 export interface RecordVerifiedPaymentInput {
   provider: PaymentProvider;
   gatewayTransactionId: string;
@@ -401,12 +492,22 @@ export async function reconcileUnmatchedTransaction(params: {
       throw new Error(`Không tìm thấy đơn hàng "${cleanOrderRef}" trên hệ thống.`);
     }
 
+    const existingPayload =
+      paymentTx.rawPayload && typeof paymentTx.rawPayload === 'object' && !Array.isArray(paymentTx.rawPayload)
+        ? (paymentTx.rawPayload as Record<string, unknown>)
+        : {};
+
     const updatedTx = await tx.paymentTransaction.update({
       where: { id: paymentTx.id },
       data: {
         orderId: order.id,
         status: PaymentTxStatus.MATCHED,
         verifiedAt: new Date(),
+        rawPayload: {
+          ...existingPayload,
+          _reconciledByAdmin: true,
+          _reconciledAt: new Date().toISOString(),
+        } as Prisma.InputJsonValue,
       },
     });
 

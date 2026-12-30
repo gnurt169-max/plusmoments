@@ -114,14 +114,11 @@ export default function OrderPaymentPage({
   const [paymentStatus, setPaymentStatus] = useState<string>('UNPAID');
   const [isSuccess, setIsSuccess] = useState(false);
   const [transactionId, setTransactionId] = useState<string | null>(null);
+  const [verifiedProvider, setVerifiedProvider] = useState<string | null>(null);
+  const [verifiedAt, setVerifiedAt] = useState<string | null>(null);
 
   const [gatewayLaunching, setGatewayLaunching] = useState<ActiveGatewayTab | null>(null);
   const [gatewayNotice, setGatewayNotice] = useState<{ type: 'info' | 'err'; text: string } | null>(
-    null
-  );
-
-  // Dev-only sandbox simulator state (hidden & 403-blocked on Production)
-  const [sandboxLoading, setSandboxLoading] = useState<'SUCCESS' | 'FAILED' | 'CANCELLED' | null>(
     null
   );
 
@@ -233,15 +230,16 @@ export default function OrderPaymentPage({
 
         const loadedOrder: OrderData = data.order;
         const loadedMethods: PublicPaymentMethods | null = data.paymentMethods || null;
+        const webhookVerif = data.webhookVerification || null;
 
         setOrder(loadedOrder);
         setBank(data.bank);
         setPaymentMethods(loadedMethods);
         if (data.tracking) setTracking(data.tracking);
 
-        const initialPaid = Math.max(0, loadedOrder.paidAmount || 0);
-        const initialStatus =
-          loadedOrder.paymentStatus === 'PENDING' ? 'UNPAID' : loadedOrder.paymentStatus || 'UNPAID';
+        // Strictly derive payment progress ONLY from verified Webhook API transactions (no Admin manual status check)
+        const initialPaid = Math.max(0, Number(webhookVerif?.webhookPaidAmount || 0));
+        const initialStatus = String(webhookVerif?.webhookPaymentStatus || 'UNPAID');
         setPaidAmount(initialPaid);
         setPaymentStatus(initialStatus);
 
@@ -266,15 +264,13 @@ export default function OrderPaymentPage({
           }
         }
 
-        const alreadyPaid =
-          initialStatus === 'PAID' ||
-          initialStatus === 'OVERPAID' ||
-          loadedOrder.status === 'PAID' ||
-          loadedOrder.status === 'COMPLETED';
+        const webhookPaid = Boolean(webhookVerif?.isWebhookPaid);
 
-        if (alreadyPaid) {
+        if (webhookPaid) {
           setIsSuccess(true);
-          setTransactionId(loadedOrder.transactionId || null);
+          setTransactionId(webhookVerif?.verifiedTransactionId || null);
+          setVerifiedProvider(webhookVerif?.verifiedProvider || null);
+          setVerifiedAt(webhookVerif?.verifiedAt || null);
           if (!hasTriggeredCelebration.current) {
             hasTriggeredCelebration.current = true;
             trackPurchase({
@@ -308,8 +304,10 @@ export default function OrderPaymentPage({
       if (typeof data.paidAmount === 'number') setPaidAmount(data.paidAmount);
       if (data.paymentStatus) setPaymentStatus(data.paymentStatus);
       if (data.transactionId) setTransactionId(data.transactionId);
+      if (data.verifiedProvider) setVerifiedProvider(data.verifiedProvider);
+      if (data.paidAt) setVerifiedAt(data.paidAt);
 
-      if (data.isPaid) {
+      if (data.isPaid === true && data.webhookVerified === true) {
         setIsSuccess(true);
         triggerPaidCelebration(
           data.orderCode || orderCode,
@@ -364,48 +362,6 @@ export default function OrderPaymentPage({
       });
     } finally {
       setGatewayLaunching(null);
-    }
-  };
-
-  // Dev-only Sandbox Mock (strictly unavailable in production)
-  const handleSandboxSimulate = async (result: 'SUCCESS' | 'FAILED' | 'CANCELLED') => {
-    if (!order || !paymentMethods?.allowSandboxSimulation) return;
-    setSandboxLoading(result);
-    setGatewayNotice(null);
-    try {
-      const createRes = await fetch('/api/payment/sandbox/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderCode: order.orderCode, gateway: 'VNPAY_SANDBOX' }),
-      });
-      const createData = await createRes.json();
-      if (!createRes.ok || !createData.success) {
-        throw new Error(createData.error || 'Không thể khởi tạo phiên thanh toán thử.');
-      }
-
-      const cbRes = await fetch('/api/payment/sandbox/callback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...createData.paymentRequest, result }),
-      });
-      const cbData = await cbRes.json();
-      if (!cbRes.ok || !cbData.success) {
-        throw new Error(cbData.error || 'Lỗi xác thực callback.');
-      }
-
-      setTransactionId(cbData.order?.transactionId || null);
-      if (result === 'SUCCESS') {
-        setPaidAmount(order.amount);
-        setPaymentStatus('PAID');
-        setIsSuccess(true);
-        triggerPaidCelebration(order.orderCode, order.packageName, order.amount, tracking);
-      } else {
-        setGatewayNotice({ type: 'err', text: cbData.message });
-      }
-    } catch (err: any) {
-      setGatewayNotice({ type: 'err', text: err.message || 'Lỗi mô phỏng thanh toán.' });
-    } finally {
-      setSandboxLoading(null);
     }
   };
 
@@ -503,8 +459,8 @@ export default function OrderPaymentPage({
               <Aperture className="w-3.5 h-3.5" />
               <span>
                 {paymentStatus === 'OVERPAID'
-                  ? 'Đã Xác Nhận Đủ Cọc (Có Số Dư Chuyển Thừa)'
-                  : 'Giao Dịch Đã Xác Thực Tự Động'}
+                  ? `Webhook ${verifiedProvider || 'API'} Đã Xác Thực Đủ (Có Số Dư)`
+                  : `Đã Xác Thực Tự Động Qua Webhook ${verifiedProvider || 'API'}`}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-serif font-light text-white tracking-wide">
@@ -539,10 +495,10 @@ export default function OrderPaymentPage({
               </div>
             )}
             <div className="flex justify-between items-center">
-              <span className="text-stone-400">Thời Gian Ghi Nhận:</span>
+              <span className="text-stone-400">Thời Gian Xác Thực Webhook:</span>
               <span className="font-mono text-stone-400 text-[11px]">
-                {order.paidAt
-                  ? new Date(order.paidAt).toLocaleString('vi-VN')
+                {verifiedAt
+                  ? new Date(verifiedAt).toLocaleString('vi-VN')
                   : new Date().toLocaleString('vi-VN')}
               </span>
             </div>
@@ -703,7 +659,9 @@ export default function OrderPaymentPage({
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#C5A880] opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-[#C5A880]" />
                   </span>
-                  <span className="text-[11px] font-mono">Đang chờ hệ thống khớp tiền (3s)...</span>
+                  <span className="text-[11px] font-mono">
+                    Đang chờ Webhook {paymentMethods?.vietqr.provider || 'SEPAY'} báo tiền về (3s)...
+                  </span>
                 </div>
               </>
             ) : (
@@ -953,45 +911,13 @@ export default function OrderPaymentPage({
               </div>
             </div>
 
-            {/* DEV-ONLY SANDBOX SIMULATOR (COMPLETELY HIDDEN & API-BLOCKED 403 ON PRODUCTION) */}
-            {paymentMethods?.allowSandboxSimulation && (
-              <div className="p-4 rounded-2xl bg-stone-950/90 border border-[#C5A880]/35 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] uppercase font-mono tracking-wider text-[#C5A880] font-semibold">
-                    Chế Độ Kiểm Thử Nội Bộ (Local Development Only)
-                  </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-300">
-                    Ẩn trên Production
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    disabled={Boolean(sandboxLoading)}
-                    onClick={() => handleSandboxSimulate('SUCCESS')}
-                    className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {sandboxLoading === 'SUCCESS' ? 'Đang xử lý...' : 'Giả Lập Thành Công'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(sandboxLoading)}
-                    onClick={() => handleSandboxSimulate('FAILED')}
-                    className="py-2 px-3 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {sandboxLoading === 'FAILED' ? 'Đang xử lý...' : 'Giả Lập Thất Bại'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(sandboxLoading)}
-                    onClick={() => handleSandboxSimulate('CANCELLED')}
-                    className="py-2 px-3 rounded-xl bg-stone-700 hover:bg-stone-600 text-stone-100 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {sandboxLoading === 'CANCELLED' ? 'Đang hủy...' : 'Giả Lập Hủy'}
-                  </button>
-                </div>
-              </div>
-            )}
+            <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800/80 text-[11px] text-stone-400 flex items-start gap-2 leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+              <span>
+                Màn hình này <strong className="text-stone-200">chỉ chuyển sang trạng thái Thành Công</strong> khi nhận được tín hiệu xác thực tự động từ{' '}
+                <strong className="text-[#C5A880]">Webhook API</strong> của cổng thanh toán (không duyệt thủ công).
+              </span>
+            </div>
 
             <div className="pt-2 border-t border-stone-800/80 text-[11px] text-stone-500 flex items-center justify-between">
               <span>Được bảo vệ bởi PlusMoments Multi-Gateway Payment</span>
