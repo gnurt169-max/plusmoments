@@ -181,10 +181,10 @@ html.lenis body {
 }
 
 /* ============================================================================
-   FLOATING BUBBLE GALLERY MOTION (Quiet Luxury Wedding Showcase)
-   GPU-only translate3d transforms with staggered periods & reduced-motion guard
+   FLOATING RECTANGLE CARD MOTION (Quiet Luxury Wedding Showcase)
+   GPU-only translate3d & scale transforms with prefers-reduced-motion guard
 ============================================================================ */
-@keyframes bubble-float-primary {
+@keyframes floating-rect-levitate {
   0%,
   100% {
     transform: translate3d(0, 0, 0);
@@ -194,65 +194,25 @@ html.lenis body {
   }
 }
 
-@keyframes bubble-float-secondary {
+@keyframes floating-rect-shadow-breathe {
   0%,
   100% {
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scaleX(1);
+    opacity: 0.42;
   }
   50% {
-    transform: translate3d(-4px, -10px, 0);
+    transform: translate3d(0, 4px, 0) scaleX(0.92);
+    opacity: 0.28;
   }
 }
 
-@keyframes bubble-float-tertiary {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(5px, -7px, 0);
-  }
-}
-
-@keyframes bubble-float-orb-slow {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.55;
-  }
-  50% {
-    transform: translate3d(4px, -12px, 0) scale(1.06);
-    opacity: 0.85;
-  }
-}
-
-.bubble-float-primary {
-  animation: bubble-float-primary 7.6s ease-in-out infinite;
+.floating-rect-card {
+  animation: floating-rect-levitate 6.8s ease-in-out infinite;
   will-change: transform;
 }
 
-.bubble-float-secondary {
-  animation: bubble-float-secondary 9.2s ease-in-out -2.6s infinite;
-  will-change: transform;
-}
-
-.bubble-float-tertiary {
-  animation: bubble-float-tertiary 8.4s ease-in-out -4.3s infinite;
-  will-change: transform;
-}
-
-.bubble-float-orb-a {
-  animation: bubble-float-orb-slow 10.5s ease-in-out -1.2s infinite;
-  will-change: transform, opacity;
-}
-
-.bubble-float-orb-b {
-  animation: bubble-float-orb-slow 12.2s ease-in-out -5.4s infinite;
-  will-change: transform, opacity;
-}
-
-.bubble-float-orb-c {
-  animation: bubble-float-orb-slow 9.6s ease-in-out -3.1s infinite;
+.floating-rect-shadow {
+  animation: floating-rect-shadow-breathe 6.8s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
@@ -260,12 +220,8 @@ html.lenis body {
   .animate-luxury-ken-burns,
   .animate-luxury-scroll-breathe,
   .luxury-signature-border,
-  .bubble-float-primary,
-  .bubble-float-secondary,
-  .bubble-float-tertiary,
-  .bubble-float-orb-a,
-  .bubble-float-orb-b,
-  .bubble-float-orb-c {
+  .floating-rect-card,
+  .floating-rect-shadow {
     animation: none !important;
   }
   .luxury-cta-shimmer::after {

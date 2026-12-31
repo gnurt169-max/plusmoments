@@ -34,7 +34,7 @@ import {
 } from '@/lib/package-features';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import { FullComparisonMatrix } from './FullComparisonMatrix';
-import { PackageBubbleGallery } from './PackageBubbleGallery';
+import { PackageFloatingFrame } from './PackageFloatingFrame';
 import { ConsultationForm } from '@/components/home/ConsultationForm';
 
 const ConsultationModal = dynamic(
@@ -946,26 +946,22 @@ export function BespokePricingAtelier({
                 }`}
               >
                 <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                  {/* FLOATING BUBBLE GALLERY COLUMN */}
+                  {/* FLOATING RECTANGLE CARD COLUMN */}
                   {(() => {
                     const galleryImages = packageGalleryMap.get(pkg.id) || [];
                     return (
-                      <PackageBubbleGallery
+                      <PackageFloatingFrame
                         pkg={pkg}
                         galleryImages={galleryImages}
                         tierCode={tierCode}
                         badge={badge}
                         isReversed={isReversed}
                         priority={visibleIdx === 0}
-                        onOpenLightbox={(initialIndex, mergedImages) => {
-                          const targetImages =
-                            mergedImages && mergedImages.length > 0
-                              ? mergedImages
-                              : galleryImages;
-                          if (targetImages.length === 0) return;
+                        onOpenLightbox={(initialIndex) => {
+                          if (galleryImages.length === 0) return;
                           setLightboxState({
                             packageName: pkg.name,
-                            images: targetImages,
+                            images: galleryImages,
                             initialIndex,
                           });
                         }}
