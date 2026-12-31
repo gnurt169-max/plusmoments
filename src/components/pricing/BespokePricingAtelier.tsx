@@ -15,8 +15,6 @@ import {
   ShieldCheck,
   CalendarClock,
   SlidersHorizontal,
-  Maximize2,
-  Play,
   Search,
   ShoppingBag,
   Check,
@@ -28,7 +26,6 @@ import {
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import type { GoogleDriveVideoItem } from '@/components/ui/GoogleDriveVideoPlayer';
-import { ProgressiveImage } from '@/components/ui/ProgressiveImage';
 import { ChampagneDivider } from '@/components/motion/LuxuryPrimitives';
 import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
 import {
@@ -37,6 +34,7 @@ import {
 } from '@/lib/package-features';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 import { FullComparisonMatrix } from './FullComparisonMatrix';
+import { PackageBubbleGallery } from './PackageBubbleGallery';
 import { ConsultationForm } from '@/components/home/ConsultationForm';
 
 const ConsultationModal = dynamic(
@@ -930,9 +928,12 @@ export function BespokePricingAtelier({
               );
             };
 
+            const isSingleTierFocus =
+              selectedTierId !== 'ALL' && filteredPackages.length === 1;
+
             return (
               <motion.article
-                key={pkg.id}
+                key={isSingleTierFocus ? 'single-tier-dossier' : pkg.id}
                 id={pkg.slug}
                 initial={visibleIdx === 0 ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -945,113 +946,37 @@ export function BespokePricingAtelier({
                 }`}
               >
                 <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                  {/* ARTISTIC PORTRAIT COLUMN */}
+                  {/* FLOATING BUBBLE GALLERY COLUMN */}
                   {(() => {
                     const galleryImages = packageGalleryMap.get(pkg.id) || [];
-                    const canOpenLightbox = galleryImages.length > 0;
-                    const openPkgLightbox = () => {
-                      if (!canOpenLightbox) return;
-                      setLightboxState({
-                        packageName: pkg.name,
-                        images: galleryImages,
-                        initialIndex: 0,
-                      });
-                    };
-
                     return (
-                      <div
-                        className={`lg:col-span-5 relative aspect-[4/5] lg:aspect-auto lg:min-h-[420px] overflow-hidden bg-[#1E1C1A] group ${
-                          isReversed ? 'lg:order-2' : 'lg:order-1'
-                        }`}
-                      >
-                        {pkg.coverImage ? (
-                          <ProgressiveImage
-                            src={pkg.coverImage}
-                            alt={`Gói dịch vụ cưới ${pkg.name} — PlusMoments`}
-                            priority={visibleIdx === 0}
-                            aspectRatio="4/5"
-                            objectPosition="object-[50%_18%]"
-                            sizes="(max-width: 1024px) 96vw, 520px"
-                            onClick={canOpenLightbox ? openPkgLightbox : undefined}
-                            className={`w-full h-full ${canOpenLightbox ? 'cursor-zoom-in' : ''}`}
-                            imageClassName="w-full h-full object-cover object-[50%_18%] group-hover:scale-[1.03] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center font-serif italic text-[#A8A29E]">
-                            PlusMoments Atelier
-                          </div>
-                        )}
-
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12100E]/50 via-transparent to-transparent"
-                        />
-
-                        {/* Tier Stamp Top-Left */}
-                        <span className="absolute top-4 left-4 z-10 px-3 py-1 rounded-full bg-[#12100E]/75 backdrop-blur-md border border-[#D4B996]/35 text-[10px] font-mono uppercase tracking-[0.22em] text-[#FAF7F2] pointer-events-none">
-                          {tierCode}
-                        </span>
-
-                        {/* Flagship Badge Top-Right */}
-                        {badge.type && (
-                          <span
-                            className={`absolute top-4 right-4 z-10 px-3.5 py-1 rounded-full text-[10px] uppercase tracking-[0.2em] font-semibold backdrop-blur-md pointer-events-none ${
-                              badge.type === 'signature'
-                                ? 'bg-[#A68256] text-[#FAF7F2] border border-[#E5C99B]/60 shadow-md'
-                                : 'bg-[#1C1917]/90 text-[#E5C99B] border border-[#A68256]/55'
-                            }`}
-                          >
-                            {badge.label}
-                          </span>
-                        )}
-
-                        {/* Fullscreen Gallery & Cinema Film Trigger Pills Bottom-Right */}
-                        {(canOpenLightbox ||
-                          (Array.isArray(pkg.videoLinks) &&
-                            pkg.videoLinks.some((v) => v?.driveUrl?.trim()))) && (
-                          <div className="absolute bottom-4 right-4 left-4 z-20 flex flex-wrap items-center justify-end gap-2 pointer-events-none">
-                            {Array.isArray(pkg.videoLinks) &&
-                              pkg.videoLinks.find((v) => v?.driveUrl?.trim()) && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const firstVideo = pkg.videoLinks?.find((v) =>
-                                      v?.driveUrl?.trim()
-                                    );
-                                    if (!firstVideo) return;
-                                    setVideoModalState({
-                                      packageName: pkg.name,
-                                      video: firstVideo,
-                                      coverImage: pkg.coverImage,
-                                    });
-                                  }}
-                                  aria-label={`Xem thước phim kỷ niệm gói ${pkg.name}`}
-                                  className="pointer-events-auto px-3.5 py-2 rounded-full bg-[#A68256]/95 hover:bg-[#8E6D45] border border-[#E5C99B]/60 backdrop-blur-md text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-medium inline-flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-lg"
-                                >
-                                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                                  <span>Xem Thước Phim</span>
-                                </button>
-                              )}
-
-                            {canOpenLightbox && (
-                              <button
-                                type="button"
-                                onClick={openPkgLightbox}
-                                aria-label={`Xem toàn màn hình ${galleryImages.length} ảnh mẫu gói ${pkg.name}`}
-                                className="pointer-events-auto px-3.5 py-2 rounded-full bg-[#141210]/80 hover:bg-[#A68256] border border-[#D4B996]/45 hover:border-[#E5C99B] backdrop-blur-md text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-medium inline-flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-lg"
-                              >
-                                <Maximize2 className="w-3.5 h-3.5 text-[#D4B996] group-hover:text-[#FAF7F2]" />
-                                <span>
-                                  {galleryImages.length > 1
-                                    ? `Xem ${galleryImages.length} Ảnh Mẫu`
-                                    : 'Xem Toàn Màn Hình'}
-                                </span>
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                      <PackageBubbleGallery
+                        pkg={pkg}
+                        galleryImages={galleryImages}
+                        tierCode={tierCode}
+                        badge={badge}
+                        isReversed={isReversed}
+                        priority={visibleIdx === 0}
+                        onOpenLightbox={(initialIndex, mergedImages) => {
+                          const targetImages =
+                            mergedImages && mergedImages.length > 0
+                              ? mergedImages
+                              : galleryImages;
+                          if (targetImages.length === 0) return;
+                          setLightboxState({
+                            packageName: pkg.name,
+                            images: targetImages,
+                            initialIndex,
+                          });
+                        }}
+                        onOpenVideo={(firstVideo) => {
+                          setVideoModalState({
+                            packageName: pkg.name,
+                            video: firstVideo,
+                            coverImage: pkg.coverImage,
+                          });
+                        }}
+                      />
                     );
                   })()}
 
