@@ -23,17 +23,24 @@ export interface PackageFloatingFrameProps {
   };
   isReversed?: boolean;
   priority?: boolean;
-  onOpenLightbox: (initialIndex: number) => void;
+  onOpenLightbox: (initialIndex: number, mergedImages?: string[]) => void;
   onOpenVideo?: (video: GoogleDriveVideoItem) => void;
 }
 
+interface FloatingRectSlot {
+  src: string;
+  lightboxIndex: number;
+}
+
 /**
- * Floating Rectangle Card (Quiet Luxury Wedding Showcase)
- * - Giữ nguyên hình dáng khung ảnh chữ nhật bo góc nhẹ (rounded-2xl), tỷ lệ 4:5 cân đối
- * - Hiệu ứng nổi (Floating Card Effect) với box-shadow nhiều lớp & viền sáng champagne gold mờ
- * - Chuyển động lên xuống nhẹ nhàng (CSS3) kết hợp nghiêng 3D Tilt mượt theo chuột (0 re-render)
- * - Hover nâng khung lên nhẹ, scale 1.03 và tăng chiều sâu đổ bóng
- * - Tự động đổi ảnh theo từng gói (Classic -> Premium) bằng Fade + Scale Transition không giật/tải lại trang
+ * Floating 3-Rectangle Gallery (Quiet Luxury Wedding Editorial)
+ * - 3 khung ảnh chữ nhật bo góc nhẹ (10–12px), kích thước khác nhau bố trí đan xen tạo chiều sâu:
+ *   + Khung chính (4:5) lớn nhất ở trung tâm
+ *   + Khung phụ trên-phải (4:5) & khung phụ dưới-trái (4:3) cân bằng đường chéo
+ * - Chuyển động nổi lên xuống lệch pha (CSS3 GPU-only) + Mouse Parallax đa tầng mượt (0 re-render)
+ * - Hover nâng khung nhẹ, scale 1.03 và tăng độ nổi bóng đổ
+ * - Đổi gói dịch vụ (Classic -> Premium) cập nhật mượt cả 3 ảnh bằng Fade + Scale Transition
+ * - Tôn trọng tỷ lệ ảnh & khuôn mặt (object-cover object-[50%_18%]) và prefers-reduced-motion
  */
 export function PackageFloatingFrame({
   pkg,
@@ -47,20 +54,22 @@ export function PackageFloatingFrame({
 }: PackageFloatingFrameProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [failedSrcMap, setFailedSrcMap] = useState<Record<string, boolean>>({});
-  const [isHovered, setIsHovered] = useState(false);
 
-  // GPU-only 3D tilt values (-1..1), zero React state updates on mousemove
+  // GPU-only mouse parallax values (-1..1), zero React state updates on mousemove
   const pointerX = useMotionValue(0);
   const pointerY = useMotionValue(0);
+  const smoothX = useSpring(pointerX, { stiffness: 115, damping: 24, mass: 0.75 });
+  const smoothY = useSpring(pointerY, { stiffness: 115, damping: 24, mass: 0.75 });
 
-  const smoothX = useSpring(pointerX, { stiffness: 135, damping: 22, mass: 0.7 });
-  const smoothY = useSpring(pointerY, { stiffness: 135, damping: 22, mass: 0.7 });
+  // Multi-depth subtle parallax planes for the 3 rectangular frames
+  const mainX = useTransform(smoothX, [-1, 1], [-6, 6]);
+  const mainY = useTransform(smoothY, [-1, 1], [-5, 5]);
 
-  // Subtle architectural 3D tilt angles
-  const rotateX = useTransform(smoothY, [-1, 1], [4.5, -4.5]);
-  const rotateY = useTransform(smoothX, [-1, 1], [-5.5, 5.5]);
-  const glareX = useTransform(smoothX, [-1, 1], ['-12%', '12%']);
-  const glareY = useTransform(smoothY, [-1, 1], ['-10%', '10%']);
+  const upperX = useTransform(smoothX, [-1, 1], [12, -12]);
+  const upperY = useTransform(smoothY, [-1, 1], [9, -9]);
+
+  const lowerX = useTransform(smoothX, [-1, 1], [-11, 11]);
+  const lowerY = useTransform(smoothY, [-1, 1], [8, -8]);
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -75,30 +84,50 @@ export function PackageFloatingFrame({
     [pointerX, pointerY]
   );
 
-  const handlePointerEnter = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse') {
-      setIsHovered(true);
-    }
-  }, []);
-
   const handlePointerLeave = useCallback(() => {
-    setIsHovered(false);
     pointerX.set(0);
     pointerY.set(0);
   }, [pointerX, pointerY]);
 
-  const primarySrc = useMemo(() => {
-    const cover = typeof pkg.coverImage === 'string' ? pkg.coverImage.trim() : '';
-    if (cover) return cover;
-    return galleryImages[0] || '';
-  }, [pkg.coverImage, galleryImages]);
+  // Tổng hợp tối đa 3 ảnh thực tế của gói (coverImage + demoImages + album liên kết)
+  const { mergedGalleryImages, slots } = useMemo(() => {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+
+    const push = (raw?: string | null) => {
+      if (!raw || typeof raw !== 'string') return;
+      const clean = raw.trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      merged.push(clean);
+    };
+
+    galleryImages.forEach((url) => push(url));
+    if (pkg.coverImage) push(pkg.coverImage);
+    if (merged.length < 3 && Array.isArray(pkg.albums)) {
+      for (const album of pkg.albums) {
+        if (merged.length >= 3) break;
+        if (album?.coverImage) push(album.coverImage);
+      }
+    }
+
+    const resolvedSlots: FloatingRectSlot[] = merged.slice(0, 3).map((src, idx) => ({
+      src,
+      lightboxIndex: idx,
+    }));
+
+    return { mergedGalleryImages: merged, slots: resolvedSlots };
+  }, [galleryImages, pkg.coverImage, pkg.albums]);
 
   const firstVideo = useMemo(() => {
     if (!Array.isArray(pkg.videoLinks)) return null;
     return pkg.videoLinks.find((v) => v?.driveUrl?.trim()) || null;
   }, [pkg.videoLinks]);
 
-  const canOpenLightbox = galleryImages.length > 0;
+  const primarySlot = slots[0] || null;
+  const upperSlot = slots[1] || null;
+  const lowerSlot = slots[2] || null;
+  const canOpenLightbox = mergedGalleryImages.length > 0;
   const isSignature = badge.type === 'signature';
 
   const markImageFailed = (src: string) => {
@@ -109,191 +138,233 @@ export function PackageFloatingFrame({
     <div
       ref={stageRef}
       onPointerMove={handlePointerMove}
-      onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
-      style={{ perspective: '1100px' }}
-      className={`lg:col-span-5 relative flex items-center justify-center p-5 sm:p-7 lg:p-8 overflow-hidden select-none ${
+      className={`lg:col-span-5 relative min-h-[430px] sm:min-h-[500px] lg:min-h-[540px] flex items-center justify-center overflow-hidden select-none ${
         isReversed
           ? 'lg:order-2 border-b lg:border-b-0 lg:border-l border-[#A68256]/18'
           : 'lg:order-1 border-b lg:border-b-0 lg:border-r border-[#A68256]/18'
       } ${
         isSignature
           ? 'bg-gradient-to-br from-[#F4E9D8] via-[#FAF5EC] to-[#EADBC6]'
-          : 'bg-gradient-to-br from-[#F5EFE6] via-[#FAF7F2] to-[#EFE6D8]'
+          : 'bg-gradient-to-br from-[#F6F0E7] via-[#FAF7F2] to-[#EFE6D8]'
       }`}
     >
-      {/* Subtle warm champagne architectural spotlight backdrop */}
+      {/* Warm cream & champagne editorial spotlight */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 28% 22%, rgba(255,255,255,0.78) 0%, rgba(255,255,255,0) 52%), radial-gradient(circle at 76% 80%, rgba(166,130,86,0.16) 0%, rgba(166,130,86,0) 56%)',
+            'radial-gradient(circle at 26% 22%, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0) 52%), radial-gradient(circle at 78% 78%, rgba(166,130,86,0.14) 0%, rgba(166,130,86,0) 56%)',
         }}
       />
 
-      {/* FLOATING RECTANGULAR STAGE */}
-      <div className="relative z-10 w-full max-w-[440px] lg:max-w-none flex flex-col items-center justify-center">
-        {/* Soft grounded levitation shadow beneath the rectangular card */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-3 inset-x-7 h-7 rounded-2xl bg-[#6B5030]/35 blur-xl floating-rect-shadow"
-        />
+      {/* Subtle architectural hairline rectangle accent in background */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-5 sm:inset-7 rounded-[14px] border border-[#A68256]/12"
+      />
 
-        {/* Continuous gentle vertical floating wrapper */}
-        <div className="w-full floating-rect-card">
-          {/* 3D Tilt interactive card plane */}
+      {/* TOP CORNER STAMPS (NEVER OBSCURED) */}
+      <span className="absolute top-4 left-4 z-30 px-3 py-1 rounded-full bg-[#1C1917]/82 backdrop-blur-sm border border-[#D4B996]/40 text-[10px] font-mono uppercase tracking-[0.22em] text-[#FAF7F2] pointer-events-none shadow-xs">
+        {tierCode}
+      </span>
+
+      {badge.type && (
+        <span
+          className={`absolute top-4 right-4 z-30 px-3.5 py-1 rounded-full text-[10px] uppercase tracking-[0.2em] font-semibold pointer-events-none shadow-sm ${
+            badge.type === 'signature'
+              ? 'bg-[#A68256] text-[#FAF7F2] border border-[#E5C99B]/60'
+              : 'bg-[#1C1917]/90 text-[#E5C99B] border border-[#A68256]/55'
+          }`}
+        >
+          {badge.label}
+        </span>
+      )}
+
+      {/* 3-RECTANGLE FLOATING EDITORIAL COLLAGE STAGE */}
+      <div className="relative z-20 w-full h-full px-4 sm:px-7 lg:px-6 pt-16 pb-20 flex items-center justify-center">
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
-            style={{
-              rotateX,
-              rotateY,
-              transformStyle: 'preserve-3d',
-            }}
-            className="w-full"
+            key={pkg.id}
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.42, ease: LUXURY_EASE }}
+            className="relative w-full max-w-[350px] sm:max-w-[400px] lg:max-w-[420px] aspect-[10/11] flex items-center justify-center"
           >
-            {/* Hover lift + scale 1.03 + multi-layer floating shadow + luminous champagne gold rim */}
-            <div
-              className={`group/frame relative w-full aspect-[4/5] rounded-2xl p-[1.5px] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                isSignature
-                  ? 'bg-gradient-to-br from-[#E5C99B]/90 via-[#A68256]/55 to-[#F7F0E4]/85'
-                  : 'bg-gradient-to-br from-[#DFC59D]/80 via-[#A68256]/38 to-[#FAF7F2]/85'
-              } shadow-[0_24px_52px_-16px_rgba(92,70,44,0.34),0_12px_26px_-10px_rgba(28,25,23,0.18),0_0_0_1px_rgba(166,130,86,0.22)] hover:-translate-y-1.5 hover:scale-[1.03] hover:shadow-[0_34px_68px_-14px_rgba(92,70,44,0.44),0_18px_36px_-12px_rgba(28,25,23,0.24),0_0_24px_rgba(197,160,112,0.3),0_0_0_1px_rgba(197,160,112,0.55)]`}
-            >
-              {/* Inner Rectangular Photo Canvas */}
-              <div className="relative w-full h-full rounded-[14.5px] overflow-hidden bg-[#1E1C1A]">
-                {/* Smooth Fade + Scale Transition when switching between packages */}
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={pkg.id}
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.97 }}
-                    transition={{ duration: 0.42, ease: LUXURY_EASE }}
-                    className="relative w-full h-full"
-                  >
-                    {primarySrc ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (canOpenLightbox) onOpenLightbox(0);
-                        }}
-                        disabled={!canOpenLightbox}
-                        aria-label={`Xem toàn màn hình ảnh mẫu gói ${pkg.name}`}
-                        className={`block w-full h-full relative text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A880] ${
-                          canOpenLightbox ? 'cursor-zoom-in' : 'cursor-default'
-                        }`}
-                      >
+            {primarySlot ? (
+              <>
+                {/* Soft grounded shadow beneath the center hero rectangle */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute bottom-[4%] h-6 rounded-[12px] bg-[#6B5030]/30 blur-xl floating-rect-shadow ${
+                    upperSlot || lowerSlot ? 'w-[58%]' : 'w-[68%]'
+                  }`}
+                />
+
+                {/* 1. PRIMARY CENTER HERO RECTANGLE (LARGEST, 4:5 PORTRAIT) */}
+                <motion.div
+                  style={{ x: mainX, y: mainY }}
+                  className={`relative z-20 ${
+                    upperSlot || lowerSlot
+                      ? 'w-[68%] sm:w-[66%]'
+                      : 'w-[78%] sm:w-[76%]'
+                  } aspect-[4/5]`}
+                >
+                  <div className="w-full h-full floating-rect-main">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenLightbox(primarySlot.lightboxIndex, mergedGalleryImages)
+                      }
+                      aria-label={`Xem toàn màn hình ảnh chính gói ${pkg.name}`}
+                      className={`group/rect relative block w-full h-full p-[3px] rounded-[12px] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256] hover:z-40 hover:-translate-y-1.5 hover:scale-[1.03] ${
+                        isSignature
+                          ? 'bg-[#FAF7F2] border border-[#C9A87C]/75 shadow-[0_24px_50px_-14px_rgba(92,70,44,0.36),0_10px_22px_-10px_rgba(28,25,23,0.16)] hover:shadow-[0_32px_64px_-12px_rgba(92,70,44,0.46),0_16px_30px_-10px_rgba(28,25,23,0.22)]'
+                          : 'bg-[#FAF7F2] border border-[#A68256]/40 shadow-[0_22px_46px_-14px_rgba(92,70,44,0.30),0_10px_22px_-10px_rgba(28,25,23,0.15)] hover:shadow-[0_30px_60px_-12px_rgba(92,70,44,0.42),0_16px_30px_-10px_rgba(28,25,23,0.20)]'
+                      }`}
+                    >
+                      <div className="relative w-full h-full overflow-hidden rounded-[9px] bg-[#EFE7DB]">
                         <img
                           src={
-                            failedSrcMap[primarySrc]
+                            failedSrcMap[primarySlot.src]
                               ? '/placeholder.jpg'
-                              : primarySrc
+                              : primarySlot.src
                           }
-                          alt={`Gói dịch vụ cưới ${pkg.name} — PlusMoments`}
+                          alt={`Gói dịch vụ cưới ${pkg.name} — Khoảnh khắc chính`}
                           loading={priority ? 'eager' : 'lazy'}
                           decoding="async"
                           draggable={false}
                           onContextMenu={(e) => e.preventDefault()}
-                          onError={() => markImageFailed(primarySrc)}
-                          className="w-full h-full object-cover object-[50%_18%] block transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/frame:scale-[1.03]"
+                          onError={() => markImageFailed(primarySlot.src)}
+                          className="w-full h-full object-cover object-[50%_18%] block transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/rect:scale-[1.03]"
                         />
-                      </button>
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-serif italic text-[#A8A29E]">
-                        PlusMoments Atelier
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1C1917]/18 via-transparent to-transparent"
+                        />
                       </div>
-                    )}
-                  </motion.div>
-                </AnimatePresence>
-
-                {/* Subtle champagne specular light sweep responding to 3D tilt */}
-                <motion.div
-                  aria-hidden="true"
-                  style={{ x: glareX, y: glareY }}
-                  className={`pointer-events-none absolute -inset-6 z-10 transition-opacity duration-500 ${
-                    isHovered ? 'opacity-100' : 'opacity-0'
-                  }`}
-                >
-                  <div
-                    className="w-full h-full"
-                    style={{
-                      background:
-                        'radial-gradient(circle at 32% 24%, rgba(250,240,220,0.22) 0%, rgba(250,240,220,0) 54%)',
-                    }}
-                  />
+                    </button>
+                  </div>
                 </motion.div>
 
-                {/* Subtle bottom gradient for CTA contrast + delicate inner luminous hairline */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#12100E]/55 via-transparent to-transparent"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-10 rounded-[14.5px] ring-1 ring-inset ring-white/25"
-                />
-
-                {/* Tier Stamp Top-Left */}
-                <span className="absolute top-4 left-4 z-20 px-3 py-1 rounded-full bg-[#12100E]/75 backdrop-blur-md border border-[#D4B996]/40 text-[10px] font-mono uppercase tracking-[0.22em] text-[#FAF7F2] pointer-events-none">
-                  {tierCode}
-                </span>
-
-                {/* Flagship Badge Top-Right */}
-                {badge.type && (
-                  <span
-                    className={`absolute top-4 right-4 z-20 px-3.5 py-1 rounded-full text-[10px] uppercase tracking-[0.2em] font-semibold backdrop-blur-md pointer-events-none ${
-                      badge.type === 'signature'
-                        ? 'bg-[#A68256] text-[#FAF7F2] border border-[#E5C99B]/60 shadow-md'
-                        : 'bg-[#1C1917]/90 text-[#E5C99B] border border-[#A68256]/55'
-                    }`}
+                {/* 2. SECONDARY RECTANGLE — UPPER-RIGHT OFFSET (4:5 PORTRAIT) */}
+                {upperSlot && (
+                  <motion.div
+                    style={{ x: upperX, y: upperY }}
+                    className="absolute top-[1%] right-0 z-30 w-[34%] sm:w-[33%] aspect-[4/5]"
                   >
-                    {badge.label}
-                  </span>
-                )}
-
-                {/* Fullscreen Gallery & Cinema Film Trigger Pills Bottom-Right */}
-                {(canOpenLightbox || firstVideo) && (
-                  <div className="absolute bottom-4 right-4 left-4 z-20 flex flex-wrap items-center justify-end gap-2 pointer-events-none">
-                    {firstVideo && onOpenVideo && (
+                    <div className="w-full h-full floating-rect-upper">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenVideo(firstVideo);
-                        }}
-                        aria-label={`Xem thước phim kỷ niệm gói ${pkg.name}`}
-                        className="pointer-events-auto px-3.5 py-2 rounded-full bg-[#A68256]/95 hover:bg-[#8E6D45] border border-[#E5C99B]/60 backdrop-blur-md text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-medium inline-flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-lg"
+                        onClick={() =>
+                          onOpenLightbox(upperSlot.lightboxIndex, mergedGalleryImages)
+                        }
+                        aria-label={`Xem ảnh mẫu thứ 2 gói ${pkg.name}`}
+                        className="group/rect relative block w-full h-full p-[3px] rounded-[10px] bg-[#FAF7F2] border border-[#A68256]/42 shadow-[0_18px_36px_-10px_rgba(92,70,44,0.30),0_6px_16px_-6px_rgba(28,25,23,0.14)] hover:z-40 hover:-translate-y-1.5 hover:scale-[1.03] hover:border-[#A68256]/75 hover:shadow-[0_26px_48px_-10px_rgba(92,70,44,0.42),0_12px_22px_-6px_rgba(28,25,23,0.20)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256]"
                       >
-                        <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                        <span>Xem Thước Phim</span>
+                        <div className="relative w-full h-full overflow-hidden rounded-[7px] bg-[#EFE7DB]">
+                          <img
+                            src={
+                              failedSrcMap[upperSlot.src]
+                                ? '/placeholder.jpg'
+                                : upperSlot.src
+                            }
+                            alt={`Gói dịch vụ cưới ${pkg.name} — Khoảnh khắc 2`}
+                            loading="lazy"
+                            decoding="async"
+                            draggable={false}
+                            onContextMenu={(e) => e.preventDefault()}
+                            onError={() => markImageFailed(upperSlot.src)}
+                            className="w-full h-full object-cover object-[50%_18%] block transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/rect:scale-[1.04]"
+                          />
+                        </div>
                       </button>
-                    )}
+                    </div>
+                  </motion.div>
+                )}
 
-                    {canOpenLightbox && (
+                {/* 3. TERTIARY RECTANGLE — LOWER-LEFT OFFSET (4:3 EDITORIAL FRAME) */}
+                {lowerSlot && (
+                  <motion.div
+                    style={{ x: lowerX, y: lowerY }}
+                    className="absolute bottom-[1%] left-0 z-30 w-[39%] sm:w-[38%] aspect-[4/3]"
+                  >
+                    <div className="w-full h-full floating-rect-lower">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenLightbox(0);
-                        }}
-                        aria-label={`Xem toàn màn hình ${galleryImages.length} ảnh mẫu gói ${pkg.name}`}
-                        className="pointer-events-auto px-3.5 py-2 rounded-full bg-[#141210]/80 hover:bg-[#A68256] border border-[#D4B996]/45 hover:border-[#E5C99B] backdrop-blur-md text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-medium inline-flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-lg"
+                        onClick={() =>
+                          onOpenLightbox(lowerSlot.lightboxIndex, mergedGalleryImages)
+                        }
+                        aria-label={`Xem ảnh mẫu thứ 3 gói ${pkg.name}`}
+                        className="group/rect relative block w-full h-full p-[3px] rounded-[10px] bg-[#FAF7F2] border border-[#A68256]/42 shadow-[0_18px_36px_-10px_rgba(92,70,44,0.30),0_6px_16px_-6px_rgba(28,25,23,0.14)] hover:z-40 hover:-translate-y-1.5 hover:scale-[1.03] hover:border-[#A68256]/75 hover:shadow-[0_26px_48px_-10px_rgba(92,70,44,0.42),0_12px_22px_-6px_rgba(28,25,23,0.20)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A68256]"
                       >
-                        <Maximize2 className="w-3.5 h-3.5 text-[#D4B996]" />
-                        <span>
-                          {galleryImages.length > 1
-                            ? `Xem ${galleryImages.length} Ảnh Mẫu`
-                            : 'Xem Toàn Màn Hình'}
-                        </span>
+                        <div className="relative w-full h-full overflow-hidden rounded-[7px] bg-[#EFE7DB]">
+                          <img
+                            src={
+                              failedSrcMap[lowerSlot.src]
+                                ? '/placeholder.jpg'
+                                : lowerSlot.src
+                            }
+                            alt={`Gói dịch vụ cưới ${pkg.name} — Khoảnh khắc 3`}
+                            loading="lazy"
+                            decoding="async"
+                            draggable={false}
+                            onContextMenu={(e) => e.preventDefault()}
+                            onError={() => markImageFailed(lowerSlot.src)}
+                            className="w-full h-full object-cover object-[50%_18%] block transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/rect:scale-[1.04]"
+                          />
+                        </div>
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  </motion.div>
                 )}
+              </>
+            ) : (
+              <div className="w-[74%] aspect-[4/5] rounded-[12px] bg-[#FDFBF7] border border-[#A68256]/25 flex items-center justify-center font-serif italic text-sm text-[#8C8275] shadow-sm">
+                PlusMoments Atelier
               </div>
-            </div>
+            )}
           </motion.div>
-        </div>
+        </AnimatePresence>
       </div>
+
+      {/* BOTTOM ACTION PILLS (FULLSCREEN GALLERY & CINEMA FILM — NEVER OBSCURED) */}
+      {(canOpenLightbox || firstVideo) && (
+        <div className="absolute bottom-4 inset-x-4 z-30 flex flex-wrap items-center justify-center sm:justify-end gap-2 pointer-events-none">
+          {firstVideo && onOpenVideo && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenVideo(firstVideo);
+              }}
+              aria-label={`Xem thước phim kỷ niệm gói ${pkg.name}`}
+              className="pointer-events-auto px-3.5 py-2 rounded-full bg-[#A68256]/95 hover:bg-[#8E6D45] border border-[#E5C99B]/60 text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-medium inline-flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-md"
+            >
+              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+              <span>Xem Thước Phim</span>
+            </button>
+          )}
+
+          {canOpenLightbox && (
+            <button
+              type="button"
+              onClick={() => onOpenLightbox(0, mergedGalleryImages)}
+              aria-label={`Xem toàn màn hình ${mergedGalleryImages.length} ảnh mẫu gói ${pkg.name}`}
+              className="pointer-events-auto px-3.5 py-2 rounded-full bg-[#1C1917]/85 hover:bg-[#A68256] border border-[#D4B996]/45 hover:border-[#E5C99B] text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-medium inline-flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-md"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-[#D4B996]" />
+              <span>
+                {mergedGalleryImages.length > 1
+                  ? `Xem ${mergedGalleryImages.length} Ảnh Mẫu`
+                  : 'Xem Toàn Màn Hình'}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

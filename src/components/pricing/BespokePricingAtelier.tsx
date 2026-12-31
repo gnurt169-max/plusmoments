@@ -957,11 +957,15 @@ export function BespokePricingAtelier({
                         badge={badge}
                         isReversed={isReversed}
                         priority={visibleIdx === 0}
-                        onOpenLightbox={(initialIndex) => {
-                          if (galleryImages.length === 0) return;
+                        onOpenLightbox={(initialIndex, mergedImages) => {
+                          const targetImages =
+                            mergedImages && mergedImages.length > 0
+                              ? mergedImages
+                              : galleryImages;
+                          if (targetImages.length === 0) return;
                           setLightboxState({
                             packageName: pkg.name,
-                            images: galleryImages,
+                            images: targetImages,
                             initialIndex,
                           });
                         }}

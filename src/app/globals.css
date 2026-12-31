@@ -181,16 +181,36 @@ html.lenis body {
 }
 
 /* ============================================================================
-   FLOATING RECTANGLE CARD MOTION (Quiet Luxury Wedding Showcase)
-   GPU-only translate3d & scale transforms with prefers-reduced-motion guard
+   FLOATING 3-RECTANGLE GALLERY MOTION (Quiet Luxury Wedding Showcase)
+   GPU-only translate3d transforms with staggered speeds/delays & reduce-motion
 ============================================================================ */
-@keyframes floating-rect-levitate {
+@keyframes floating-rect-main {
   0%,
   100% {
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, -8px, 0);
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes floating-rect-upper {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0);
+  }
+}
+
+@keyframes floating-rect-lower {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
   }
 }
 
@@ -198,21 +218,31 @@ html.lenis body {
   0%,
   100% {
     transform: translate3d(0, 0, 0) scaleX(1);
-    opacity: 0.42;
+    opacity: 0.36;
   }
   50% {
-    transform: translate3d(0, 4px, 0) scaleX(0.92);
-    opacity: 0.28;
+    transform: translate3d(0, 4px, 0) scaleX(0.93);
+    opacity: 0.24;
   }
 }
 
-.floating-rect-card {
-  animation: floating-rect-levitate 6.8s ease-in-out infinite;
+.floating-rect-main {
+  animation: floating-rect-main 7.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.floating-rect-upper {
+  animation: floating-rect-upper 8.8s ease-in-out -2.4s infinite;
+  will-change: transform;
+}
+
+.floating-rect-lower {
+  animation: floating-rect-lower 8.1s ease-in-out -4.6s infinite;
   will-change: transform;
 }
 
 .floating-rect-shadow {
-  animation: floating-rect-shadow-breathe 6.8s ease-in-out infinite;
+  animation: floating-rect-shadow-breathe 7.4s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
@@ -220,7 +250,9 @@ html.lenis body {
   .animate-luxury-ken-burns,
   .animate-luxury-scroll-breathe,
   .luxury-signature-border,
-  .floating-rect-card,
+  .floating-rect-main,
+  .floating-rect-upper,
+  .floating-rect-lower,
   .floating-rect-shadow {
     animation: none !important;
   }
