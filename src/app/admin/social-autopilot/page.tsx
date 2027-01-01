@@ -1,11 +1,15 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import ChunkMatchInspector from '@/components/admin/ChunkMatchInspector';
 import type { ChunkMatchProofItem } from '@/lib/media-usage-guard';
 import type { ActiveQuotaWaitInfo } from '@/lib/ai-job-queue';
 import {
   Aperture,
+  ArrowLeft,
+  CalendarDays,
   Clock,
   Send,
   RefreshCw,
@@ -41,6 +45,8 @@ import {
   ChevronRight,
   RotateCcw,
   Pencil,
+  Megaphone,
+  Tag,
 } from 'lucide-react';
 
 interface SocialAutoConfig {
@@ -136,6 +142,24 @@ function formatVietnamDateTime(iso: string): string {
   }
 }
 
+interface CalendarCampaignContext {
+  month: string;
+  season: string;
+  promoDays: string[];
+  voucherCode: string;
+  albumId: string;
+  albumTitle: string;
+  albumSlug: string;
+  concept: string;
+  location: string;
+}
+
+function formatCampaignDdMm(dateKey: string): string {
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${parts[2]}/${parts[1]}`;
+}
+
 function getSlotLabel(slotIndex: number): string {
   if (slotIndex === 1) return 'Khung Sáng • Cảm Hứng & Ánh Sáng';
   if (slotIndex === 2) return 'Khung Trưa • Câu Chuyện & Khoảnh Khắc';
@@ -143,7 +167,11 @@ function getSlotLabel(slotIndex: number): string {
   return `Khung Giờ #${slotIndex}`;
 }
 
-export default function AdminSocialAutopilotPage() {
+function AdminSocialAutopilotPageContent() {
+  const searchParams = useSearchParams();
+  const prefillAppliedRef = useRef(false);
+  const [campaignContext, setCampaignContext] = useState<CalendarCampaignContext | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [vietnamDate, setVietnamDate] = useState('');
   const [todayPosts, setTodayPosts] = useState<ScheduledSocialPost[]>([]);
@@ -313,6 +341,39 @@ export default function AdminSocialAutopilotPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // One-time prefill of campaign context when navigated from /admin/calendar Actionable Insights
+  useEffect(() => {
+    if (prefillAppliedRef.current) return;
+    if (
+      searchParams.get('prefill') !== '1' ||
+      searchParams.get('source') !== 'calendar-analytics'
+    ) {
+      return;
+    }
+
+    prefillAppliedRef.current = true;
+    const rawPromoDays = (searchParams.get('promoDays') || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item))
+      .slice(0, 10);
+
+    setCampaignContext({
+      month: (searchParams.get('month') || '').trim(),
+      season: (searchParams.get('season') || '').trim(),
+      promoDays: rawPromoDays,
+      voucherCode: (searchParams.get('voucherCode') || '')
+        .trim()
+        .toUpperCase()
+        .slice(0, 32),
+      albumId: (searchParams.get('albumId') || '').trim(),
+      albumTitle: (searchParams.get('albumTitle') || '').trim(),
+      albumSlug: (searchParams.get('albumSlug') || '').trim(),
+      concept: (searchParams.get('concept') || '').trim(),
+      location: (searchParams.get('location') || '').trim(),
+    });
+  }, [searchParams]);
 
   // Debounce history search input
   useEffect(() => {
@@ -802,12 +863,74 @@ export default function AdminSocialAutopilotPage() {
     }
   };
 
+  const handleInsertCampaignPromoToReadyDraft = () => {
+    if (!campaignContext) return;
+    const targetPost = todayPosts.find((p) => p.status === 'READY');
+    if (!targetPost) {
+      showBanner(
+        'info',
+        'Hiện chưa có bài chờ đăng (READY) trong hàng đợi hôm nay. Hãy sao chép gợi ý chiến dịch hoặc tạo bài trước khi chèn.'
+      );
+      return;
+    }
+
+    const formattedDays = campaignContext.promoDays.map(formatCampaignDdMm).join(', ');
+    const snippetParts = [
+      campaignContext.voucherCode
+        ? `Ưu đãi Lịch Xanh tháng ${campaignContext.month || 'này'}: nhập mã ${campaignContext.voucherCode}`
+        : `Ưu đãi Lịch Xanh tháng ${campaignContext.month || 'này'}`,
+      formattedDays ? `áp dụng cho các ngày thoáng ekip (${formattedDays})` : '',
+      campaignContext.albumTitle ? `— Gợi ý concept: ${campaignContext.albumTitle}` : '',
+    ].filter(Boolean);
+
+    const promoLine = snippetParts.join(' ');
+    const currentFc = (
+      firstCommentDrafts[targetPost.id] ??
+      targetPost.firstComment ??
+      ''
+    ).trim();
+
+    const nextFc = currentFc
+      ? currentFc.includes(campaignContext.voucherCode || promoLine)
+        ? currentFc
+        : `${currentFc}\n${promoLine}`
+      : promoLine;
+
+    setFirstCommentDrafts((prev) => ({ ...prev, [targetPost.id]: nextFc }));
+    showBanner(
+      'info',
+      `Đã chèn gợi ý chiến dịch vào bản nháp Bình luận đầu tiên của Bài #${targetPost.slotIndex}. Vui lòng rà soát và bấm Lưu thủ công (chưa tự động đăng Facebook).`
+    );
+  };
+
   const publishedCount = todayPosts.filter((p) => p.status === 'PUBLISHED').length;
   const readyCount = todayPosts.filter((p) => p.status === 'READY').length;
   const failedCount = todayPosts.filter((p) => p.status === 'FAILED').length;
 
+  const campaignBriefText = campaignContext
+    ? [
+        `CHIẾN DỊCH KÍCH CẦU LỊCH XANH (${campaignContext.month || 'Tháng mục tiêu'})`,
+        campaignContext.season ? `- Mùa thời tiết: ${campaignContext.season}` : '',
+        campaignContext.promoDays.length > 0
+          ? `- Ngày Lịch Xanh trống tiêu biểu: ${campaignContext.promoDays.map(formatCampaignDdMm).join(', ')}`
+          : '',
+        campaignContext.albumTitle
+          ? `- Bộ ảnh gợi ý: ${campaignContext.albumTitle}${
+              [campaignContext.concept, campaignContext.location].filter(Boolean).length > 0
+                ? ` (${[campaignContext.concept, campaignContext.location].filter(Boolean).join(' • ')})`
+                : ''
+            }`
+          : '',
+        campaignContext.voucherCode
+          ? `- Mã ưu đãi đề xuất: ${campaignContext.voucherCode}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : '';
+
   return (
-    <div className="space-y-6 pb-16">
+    <div className="space-y-6 pb-16 overflow-x-clip">
       {/* HEADER BAR */}
       <div className="bg-gradient-to-br from-[#1C1917] via-[#26211E] to-[#1C1917] rounded-2xl p-6 text-white shadow-lg border border-stone-800">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -932,6 +1055,156 @@ export default function AdminSocialAutopilotPage() {
           </div>
         </div>
       </div>
+
+      {/* CALENDAR ANALYTICS CAMPAIGN CONTEXT CARD (PRE-FILLED ONLY, NO AUTO-PUBLISH) */}
+      {campaignContext && (
+        <div className="rounded-2xl bg-[#FDFBF7] border border-[#2F6F5E]/30 p-4 sm:p-5 space-y-3.5 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.16em] font-semibold text-[#2F6F5E]">
+                <Megaphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Ngữ Cảnh Chiến Dịch Từ Lịch Đỏ – Lịch Xanh</span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#1C1917] font-medium">
+                Tháng mục tiêu:{' '}
+                <span className="font-mono font-semibold">
+                  {campaignContext.month || 'Chưa xác định'}
+                </span>
+                {campaignContext.season ? ` • ${campaignContext.season}` : ''}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href="/admin/calendar"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-stone-200 hover:border-[#A68256] text-xs font-medium text-[#1C1917] transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-[#8C6D46]" aria-hidden="true" />
+                <span>Quay lại Lịch Cưới</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setCampaignContext(null)}
+                aria-label="Đóng thẻ ngữ cảnh chiến dịch"
+                className="p-1.5 rounded-lg hover:bg-stone-200/70 text-stone-500 hover:text-stone-900 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            {/* Promo Days */}
+            <div className="rounded-xl bg-white border border-stone-200/80 p-3 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-[#2F6F5E]">
+                <CalendarDays className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Ngày Lịch Xanh Trống</span>
+              </div>
+              {campaignContext.promoDays.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {campaignContext.promoDays.map((dateKey) => (
+                    <span
+                      key={dateKey}
+                      className="px-2 py-0.5 rounded-full bg-[#F2F7F5] border border-[#2F6F5E]/25 font-mono font-semibold text-[#1E4D40]"
+                    >
+                      {formatCampaignDdMm(dateKey)}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-stone-500">Không có ngày đính kèm.</p>
+              )}
+            </div>
+
+            {/* Recommended Album */}
+            <div className="rounded-xl bg-white border border-stone-200/80 p-3 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-[#8C6D46]">
+                <Images className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Bộ Ảnh Gợi Ý Đúng Mùa</span>
+              </div>
+              {campaignContext.albumTitle ? (
+                <div className="space-y-0.5">
+                  <p className="font-medium text-[#1C1917] line-clamp-1">
+                    {campaignContext.albumTitle}
+                  </p>
+                  {(campaignContext.concept || campaignContext.location) && (
+                    <p className="text-[11px] text-stone-500 line-clamp-1">
+                      {[campaignContext.concept, campaignContext.location]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </p>
+                  )}
+                  {campaignContext.albumSlug && (
+                    <Link
+                      href={`/bo-suu-tap/${campaignContext.albumSlug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8C6D46] hover:underline pt-0.5"
+                    >
+                      <span>Mở bộ ảnh</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
+              ) : (
+                <p className="text-stone-500">Chưa có bộ ảnh đính kèm.</p>
+              )}
+            </div>
+
+            {/* Suggested Voucher */}
+            <div className="rounded-xl bg-white border border-stone-200/80 p-3 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-[#1C1917]">
+                <Tag className="w-3.5 h-3.5 text-[#A68256] shrink-0" aria-hidden="true" />
+                <span>Mã Ưu Đãi Đề Xuất</span>
+              </div>
+              {campaignContext.voucherCode ? (
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#A68256]/35 font-mono font-bold text-[#1C1917]">
+                    {campaignContext.voucherCode}
+                  </span>
+                </div>
+              ) : (
+                <p className="text-stone-500">Chưa có mã ưu đãi.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+            <p className="text-[11px] text-[#57534E]">
+              Chỉ nạp sẵn ngữ cảnh để biên tập — hệ thống không tự động đăng bài lên Facebook khi chưa có thao tác xác nhận.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyText('calendar-campaign-brief', campaignBriefText)}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {copiedId === 'calendar-campaign-brief' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                    <span>Đã sao chép gợi ý chiến dịch</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Sao chép gợi ý chiến dịch</span>
+                  </>
+                )}
+              </button>
+              {readyCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleInsertCampaignPromoToReadyDraft}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#F2F7F5] border border-[#2F6F5E]/35 text-[#1E4D40] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Chèn vào bản nháp bài chờ đăng</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* QUOTA WAIT STATUS BANNER (WAITING_QUOTA) */}
       {quotaWait?.isWaiting && (
@@ -2349,5 +2622,20 @@ export default function AdminSocialAutopilotPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminSocialAutopilotPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-8 text-center text-stone-400 text-xs flex items-center justify-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>Đang tải Trợ Lý Auto-Post Fanpage...</span>
+        </div>
+      }
+    >
+      <AdminSocialAutopilotPageContent />
+    </Suspense>
   );
 }

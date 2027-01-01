@@ -6,6 +6,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Aperture,
+  ArrowUpRight,
   BarChart3,
   CalendarDays,
   CheckCircle2,
@@ -16,14 +17,18 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  Image as ImageIcon,
   Info,
   Loader2,
+  Megaphone,
   Pin,
   RefreshCw,
   RotateCcw,
   Save,
   ShieldAlert,
   SlidersHorizontal,
+  Tag,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -544,7 +549,7 @@ export default function AdminWeddingCalendarPage() {
   const isAuthDenied = fetchError?.code === 401 || fetchError?.code === 403;
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1520px] mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1520px] mx-auto space-y-6 overflow-x-clip">
       {/* TOP HEADER */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -802,6 +807,171 @@ export default function AdminWeddingCalendarPage() {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ACTIONABLE INSIGHTS: GREEN CALENDAR PROMO -> VOUCHERS & SOCIAL AUTO-PILOT */}
+          {analytics.promoCandidateCount > 0 && analytics.promoInsight ? (
+            (() => {
+              const insight = analytics.promoInsight;
+              const album = insight.recommendedAlbum;
+              const topPromoDays = analytics.promoCandidateDays.slice(0, 5);
+
+              const voucherParams = new URLSearchParams({
+                prefill: '1',
+                code: insight.suggestedVoucherCode,
+                startDate: insight.suggestedStartDate,
+                endDate: insight.suggestedEndDate,
+                description: `Ưu đãi kích cầu Lịch Xanh tháng ${pad2(month)}/${year} (${insight.seasonLabel}) — ${analytics.promoCandidateCount} ngày thoáng ekip`,
+                monthLabel: analytics.monthLabel,
+              });
+
+              const socialParams = new URLSearchParams({
+                prefill: '1',
+                source: 'calendar-analytics',
+                month: `${year}-${pad2(month)}`,
+                season: insight.seasonLabel,
+                promoDays: topPromoDays.map((d) => d.dateKey).join(','),
+                voucherCode: insight.suggestedVoucherCode,
+              });
+
+              if (album) {
+                socialParams.set('albumId', album.id);
+                socialParams.set('albumTitle', album.title);
+                socialParams.set('albumSlug', album.slug);
+                if (album.concept) socialParams.set('concept', album.concept);
+                if (album.location) socialParams.set('location', album.location);
+              }
+
+              return (
+                <div className="rounded-2xl bg-[#FDFBF7] border border-[#2F6F5E]/28 p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                    <div className="space-y-2 min-w-0">
+                      <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] font-semibold text-[#2F6F5E]">
+                        <TrendingUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Hành Động Kích Cầu Lịch Xanh (Actionable Insights)</span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="px-2.5 py-1 rounded-full bg-[#F2F7F5] border border-[#2F6F5E]/25 text-[#1E4D40] font-medium">
+                          {insight.seasonLabel}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-[#1C1917] font-medium">
+                          {analytics.promoCandidateCount} ngày Lịch Xanh trống chưa có đơn
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-[#57534E]">
+                          {insight.activeVouchersCount} voucher đang hiệu lực trong tháng
+                        </span>
+                      </div>
+
+                      {topPromoDays.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <span className="text-[11px] text-[#57534E] font-medium mr-0.5">
+                            Ngày tiêu biểu:
+                          </span>
+                          {topPromoDays.map((cand) => (
+                            <button
+                              key={cand.dateKey}
+                              type="button"
+                              onClick={() => setSelectedDateKey(cand.dateKey)}
+                              className="px-2.5 py-1 rounded-full bg-white hover:bg-[#F2F7F5] border border-[#2F6F5E]/30 text-[11px] font-mono font-semibold text-[#1E4D40] transition-colors cursor-pointer"
+                            >
+                              {formatShortDdMm(cand.dateKey)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Quick Action Buttons */}
+                    <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                      <Link
+                        href={`/admin/vouchers?${voucherParams.toString()}`}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2F6F5E] hover:bg-[#235447] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Tag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Tạo Voucher kích cầu tháng này</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      </Link>
+                      <Link
+                        href={`/admin/social-autopilot?${socialParams.toString()}`}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Megaphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Lên bài Social Auto-Pilot đúng mùa</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Representative Seasonal Album */}
+                  <div className="pt-3 border-t border-[#2F6F5E]/18">
+                    {album ? (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-xl border border-stone-200/90 p-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-16 h-20 rounded-lg overflow-hidden bg-[#F3EDE4] border border-[#A68256]/20 shrink-0">
+                            {album.coverImage ? (
+                              <img
+                                src={album.coverImage}
+                                alt={album.title}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full h-full object-cover object-[50%_18%]"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-stone-400">
+                                <ImageIcon className="w-5 h-5" aria-hidden="true" />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 space-y-1">
+                            <span className="block text-[10px] uppercase tracking-wider font-semibold text-[#8C6D46]">
+                              Bộ ảnh đại diện đúng mùa đề xuất
+                            </span>
+                            <p className="font-serif text-sm sm:text-base font-medium text-[#1C1917] truncate">
+                              {album.title}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#57534E]">
+                              {[album.concept, album.location].filter(Boolean).join(' • ') && (
+                                <span>
+                                  {[album.concept, album.location].filter(Boolean).join(' • ')}
+                                </span>
+                              )}
+                              <span>• {VND_FORMATTER.format(album.views)} lượt xem</span>
+                              {album.linkedPackage?.name && (
+                                <span className="text-[#8C6D46] font-medium">
+                                  • Gói: {album.linkedPackage.name}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <Link
+                          href={`/bo-suu-tap/${album.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[38px] px-3.5 py-2 rounded-lg border border-stone-200 hover:border-[#A68256] bg-[#FAF7F2] text-xs font-medium text-[#1C1917] inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                        >
+                          <span>Xem bộ ảnh</span>
+                          <ExternalLink className="w-3.5 h-3.5 text-[#A68256]" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs text-[#57534E] bg-white/80 rounded-xl border border-stone-200/80 px-3.5 py-2.5">
+                        <ImageIcon className="w-4 h-4 text-stone-400 shrink-0" aria-hidden="true" />
+                        <span>Chưa có album xuất bản khớp mùa này.</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
+          ) : (
+            <div className="rounded-2xl bg-white border border-stone-200/80 px-4 py-3 flex items-center gap-2 text-xs text-[#57534E]">
+              <CheckCircle2 className="w-4 h-4 text-[#2F6F5E] shrink-0" aria-hidden="true" />
+              <span>Tháng này không còn ngày Lịch Xanh trống cần kích cầu.</span>
             </div>
           )}
         </div>

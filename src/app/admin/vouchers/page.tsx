@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   Ticket,
   Plus,
@@ -11,6 +13,9 @@ import {
   Calendar,
   CheckCircle2,
   AlertCircle,
+  ArrowLeft,
+  TrendingUp,
+  X,
 } from 'lucide-react';
 import { formatVND } from '@/lib/utils';
 
@@ -30,7 +35,11 @@ interface VoucherItem {
   isActive: boolean;
 }
 
-export default function AdminVouchersPage() {
+function AdminVouchersPageContent() {
+  const searchParams = useSearchParams();
+  const prefillAppliedRef = useRef(false);
+  const [prefillBanner, setPrefillBanner] = useState<{ monthLabel: string } | null>(null);
+
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -49,6 +58,34 @@ export default function AdminVouchersPage() {
     d.setMonth(d.getMonth() + 6);
     return d.toISOString().slice(0, 10);
   });
+
+  useEffect(() => {
+    if (prefillAppliedRef.current) return;
+    if (searchParams.get('prefill') !== '1') return;
+
+    prefillAppliedRef.current = true;
+
+    const rawCode = (searchParams.get('code') || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 32);
+    const rawDescription = (searchParams.get('description') || '').trim().slice(0, 240);
+    const rawStartDate = (searchParams.get('startDate') || '').trim();
+    const rawEndDate = (searchParams.get('endDate') || '').trim();
+    const rawMonthLabel = (searchParams.get('monthLabel') || '').trim();
+
+    if (rawCode) setCode(rawCode);
+    if (rawDescription) setDescription(rawDescription);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawStartDate)) setStartDate(rawStartDate);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawEndDate)) setEndDate(rawEndDate);
+
+    setDiscountType('PERCENT');
+    setDiscountValue('10');
+    setPrefillBanner({
+      monthLabel: rawMonthLabel || 'Lịch Đỏ – Lịch Xanh',
+    });
+  }, [searchParams]);
 
   const loadVouchers = async () => {
     try {
@@ -116,7 +153,7 @@ export default function AdminVouchersPage() {
   };
 
   return (
-    <div className="p-6 sm:p-8 space-y-8">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-8 overflow-x-clip">
       <div>
         <h1 className="font-serif text-3xl font-light text-charcoal-900 flex items-center gap-3">
           <Ticket className="w-7 h-7 text-[#A68256]" />
@@ -126,6 +163,34 @@ export default function AdminVouchersPage() {
           Tạo &amp; kiểm soát điều kiện áp dụng, thời hạn, giới hạn lượt dùng cho các chương trình khuyến mãi.
         </p>
       </div>
+
+      {prefillBanner && (
+        <div className="rounded-xl bg-[#F2F7F5] border border-[#2F6F5E]/30 px-4 py-3 text-xs text-[#1E4D40] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <TrendingUp className="w-4 h-4 text-[#2F6F5E] shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="leading-relaxed">
+              Đã điền sẵn cấu hình kích cầu từ <strong>Lịch Đỏ – Lịch Xanh ({prefillBanner.monthLabel})</strong>. Vui lòng rà soát điều kiện trước khi lưu.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/admin/calendar"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#2F6F5E]/30 hover:bg-[#E7F1ED] text-[#1E4D40] font-medium transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Quay lại Lịch Cưới</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setPrefillBanner(null)}
+              aria-label="Đóng thông báo điền sẵn"
+              className="p-1 rounded-lg hover:bg-[#2F6F5E]/15 text-[#1E4D40] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {message && (
         <div
@@ -377,5 +442,20 @@ export default function AdminVouchersPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function AdminVouchersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-8 text-center text-stone-400 text-xs flex items-center justify-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>Đang tải quản lý mã giảm giá...</span>
+        </div>
+      }
+    >
+      <AdminVouchersPageContent />
+    </Suspense>
   );
 }
