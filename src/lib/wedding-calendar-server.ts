@@ -4,6 +4,7 @@ import {
   BOOKED_LEAD_STATUSES,
   CONFIRMED_ORDER_STATUSES,
   PENDING_HOLD_TTL_MINUTES,
+  PENDING_HOLD_TTL_MS,
   buildWeddingCalendarMonth,
   formatDateKey,
   formatDisplayDate,
@@ -100,16 +101,19 @@ interface InternalBookingEntry {
 }
 
 /**
- * Group Leads and Orders by dateKey for a target month and deduplicate
- * `LeadBooking(BOOKED)` records that match a confirmed `Order` for the same customer on the same date.
+ * Group Leads and Orders by dateKey for a target month, deduplicate `LeadBooking(BOOKED)`
+ * matching a confirmed `Order` on the same date, and enforce anti-hoarding for 15-minute
+ * `PENDING` soft-holds (at most 1 active hold per customer per date; 0 if already confirmed).
  */
 export function buildBookingsByDateForMonth(params: {
   year: number;
   month: number;
   leads: CalendarLeadRecord[];
   orders: CalendarOrderRecord[];
+  now?: Date;
 }): Record<string, CalendarBookingRef[]> {
-  const { year, month, leads, orders } = params;
+  const { year, month, leads, orders, now } = params;
+  const nowMs = (now ?? new Date()).getTime();
   const monthPrefix = `${year}-${pad2(month)}-`;
 
   const entriesByDate: Record<string, InternalBookingEntry[]> = {};
@@ -194,7 +198,8 @@ export function buildBookingsByDateForMonth(params: {
       }
     }
 
-    const dedupedRefs: CalendarBookingRef[] = [];
+    // 1. Deduplicate Lead(BOOKED) already represented by a confirmed Order on the same date
+    const dedupedEntries: InternalBookingEntry[] = [];
     for (const entry of entries) {
       const isBookedLead =
         entry.ref.type === 'LEAD' &&
@@ -208,13 +213,75 @@ export function buildBookingsByDateForMonth(params: {
           confirmedOrderEmails.has(email)
         );
         if (matchedByPhone || matchedByEmail) {
-          // Confirmed Order is the primary slot record for this customer on this date
           continue;
         }
       }
 
-      dedupedRefs.push(entry.ref);
+      dedupedEntries.push(entry);
     }
+
+    // 2. Collect all customer identifiers that already hold a confirmed slot (Order or remaining Lead BOOKED)
+    const confirmedCustomerPhones = new Set<string>(confirmedOrderPhones);
+    const confirmedCustomerEmails = new Set<string>(confirmedOrderEmails);
+    for (const entry of dedupedEntries) {
+      const isBookedLead =
+        entry.ref.type === 'LEAD' &&
+        BOOKED_LEAD_STATUSES.has(entry.ref.status.trim().toUpperCase());
+      if (isBookedLead) {
+        if (entry.normalizedPhone) confirmedCustomerPhones.add(entry.normalizedPhone);
+        for (const email of entry.normalizedEmails) {
+          confirmedCustomerEmails.add(email);
+        }
+      }
+    }
+
+    // 3. Anti-hoarding for active 15-min PENDING orders: oldest first, max 1 hold per customer (0 if already confirmed)
+    const activePendingEntries: Array<{ entry: InternalBookingEntry; createdMs: number }> = [];
+    for (const entry of dedupedEntries) {
+      if (
+        entry.ref.type !== 'ORDER' ||
+        entry.ref.status.trim().toUpperCase() !== 'PENDING' ||
+        !entry.ref.createdAt
+      ) {
+        continue;
+      }
+      const createdMs = Date.parse(entry.ref.createdAt);
+      if (!Number.isFinite(createdMs)) continue;
+      if (createdMs + PENDING_HOLD_TTL_MS > nowMs) {
+        activePendingEntries.push({ entry, createdMs });
+      }
+    }
+
+    activePendingEntries.sort((a, b) => a.createdMs - b.createdMs);
+
+    const activeHoldPhones = new Set<string>();
+    const activeHoldEmails = new Set<string>();
+    const suppressedPendingHoldIds = new Set<string>();
+
+    for (const { entry } of activePendingEntries) {
+      const hasConfirmedSlot =
+        Boolean(entry.normalizedPhone && confirmedCustomerPhones.has(entry.normalizedPhone)) ||
+        entry.normalizedEmails.some((email) => confirmedCustomerEmails.has(email));
+
+      const hasEarlierPendingHold =
+        Boolean(entry.normalizedPhone && activeHoldPhones.has(entry.normalizedPhone)) ||
+        entry.normalizedEmails.some((email) => activeHoldEmails.has(email));
+
+      if (hasConfirmedSlot || hasEarlierPendingHold) {
+        suppressedPendingHoldIds.add(entry.ref.id);
+      } else {
+        if (entry.normalizedPhone) activeHoldPhones.add(entry.normalizedPhone);
+        for (const email of entry.normalizedEmails) {
+          activeHoldEmails.add(email);
+        }
+      }
+    }
+
+    const dedupedRefs: CalendarBookingRef[] = dedupedEntries.map((entry) =>
+      suppressedPendingHoldIds.has(entry.ref.id)
+        ? { ...entry.ref, createdAt: null }
+        : entry.ref
+    );
 
     if (dedupedRefs.length > 0) {
       bookingsByDate[dateKey] = dedupedRefs;
@@ -236,8 +303,14 @@ export interface CalendarConceptPhotos {
  * Returns empty strings when DB has no published albums (strictly zero fake fallback photos).
  */
 export async function getCalendarConceptPhotos(): Promise<CalendarConceptPhotos> {
-  const albums = await prisma.album
-    .findMany({
+  let albums: Array<{
+    title: string;
+    concept: string | null;
+    location: string | null;
+    coverImage: string;
+  }>;
+  try {
+    albums = await prisma.album.findMany({
       where: {
         published: true,
         coverImage: { not: '' },
@@ -250,8 +323,11 @@ export async function getCalendarConceptPhotos(): Promise<CalendarConceptPhotos>
         location: true,
         coverImage: true,
       },
-    })
-    .catch(() => []);
+    });
+  } catch (error) {
+    console.error('[wedding-calendar] Failed to query album concept photos:', error);
+    throw error;
+  }
 
   const validAlbums = albums.filter((a) => a.coverImage && a.coverImage.trim().length > 0);
   if (validAlbums.length === 0) {
@@ -378,11 +454,13 @@ export async function getWeddingCalendarMonthData(params: {
     );
   }
 
+  const nowDate = now ?? new Date();
   const bookingsByDate = buildBookingsByDateForMonth({
     year,
     month,
     leads,
     orders,
+    now: nowDate,
   });
 
   return buildWeddingCalendarMonth(
@@ -393,7 +471,7 @@ export async function getWeddingCalendarMonthData(params: {
       bookingsByDate,
       includeAdminDetails,
     },
-    { now }
+    { now: nowDate }
   );
 }
 
@@ -780,7 +858,19 @@ export type WeddingSlotConflictCode =
   | 'SLOT_HELD'
   | 'SLOT_FULL'
   | 'DATE_CLOSED'
-  | 'DATE_PAST';
+  | 'DATE_PAST'
+  | 'TET_BREAK';
+
+export class WeddingDateValidationError extends Error {
+  public readonly statusCode = 400;
+  public readonly rawInput: string;
+
+  constructor(message: string, rawInput: string) {
+    super(message);
+    this.name = 'WeddingDateValidationError';
+    this.rawInput = rawInput;
+  }
+}
 
 export class WeddingSlotConflictError extends Error {
   public readonly statusCode = 409;
@@ -804,27 +894,48 @@ export class WeddingSlotConflictError extends Error {
 
 /**
  * Verify inside a Prisma transaction that a wedding date still has an available
- * slot (accounting for confirmed orders, booked leads, Admin overrides, and
- * active 15-minute soft-holds from recent PENDING VietQR orders).
+ * slot (accounting for confirmed orders, booked leads, Admin overrides, Tet break,
+ * and active 15-minute soft-holds from recent PENDING VietQR orders).
  *
  * Uses a PostgreSQL transaction-scoped advisory lock per `dateKey` to serialize
  * concurrent bookings for the same date without schema changes.
  *
- * Throws `WeddingSlotConflictError` (HTTP 409) when the date cannot be booked.
+ * Throws `WeddingDateValidationError` (HTTP 400) for malformed/out-of-range dates,
+ * and `WeddingSlotConflictError` (HTTP 409) when the date cannot be booked.
  */
 export async function assertWeddingDateSlotAvailable(
   tx: Prisma.TransactionClient,
   rawWeddingDate?: string | null,
   options?: { now?: Date }
 ): Promise<{ checked: boolean; dateKey: string | null; day?: WeddingCalendarDay }> {
-  const dateKey = parseFlexibleDateKey(rawWeddingDate);
-  if (!dateKey) {
+  if (
+    rawWeddingDate === undefined ||
+    rawWeddingDate === null ||
+    rawWeddingDate.trim() === ''
+  ) {
     return { checked: false, dateKey: null };
   }
 
+  const trimmed = rawWeddingDate.trim();
+  const dateKey = parseFlexibleDateKey(trimmed);
+  if (!dateKey) {
+    throw new WeddingDateValidationError(
+      'Ngày cưới / chụp không hợp lệ. Vui lòng dùng định dạng YYYY-MM-DD hoặc DD/MM/YYYY.',
+      trimmed
+    );
+  }
+
   const { year, month, day: dayNum } = parseDateKeyParts(dateKey);
+  if (year < CALENDAR_MIN_YEAR || year > CALENDAR_MAX_YEAR) {
+    throw new WeddingDateValidationError(
+      `Ngày ${dateKey} nằm ngoài phạm vi hỗ trợ (${CALENDAR_MIN_YEAR}–${CALENDAR_MAX_YEAR}).`,
+      trimmed
+    );
+  }
+
   const displayDate = formatDisplayDate(year, month, dayNum);
-  const today = getTodayVietnamParts();
+  const nowDate = options?.now ?? new Date();
+  const today = getTodayVietnamParts(nowDate);
 
   if (dateKey < today.dateKey) {
     throw new WeddingSlotConflictError({
@@ -883,11 +994,23 @@ export async function assertWeddingDateSlotAvailable(
     }),
   ]);
 
+  if (leads.length >= LEAD_QUERY_TAKE_LIMIT) {
+    console.warn(
+      `[wedding-calendar] LeadBooking query in assertWeddingDateSlotAvailable reached take limit (${LEAD_QUERY_TAKE_LIMIT}) for ${dateKey}.`
+    );
+  }
+  if (orders.length >= ORDER_QUERY_TAKE_LIMIT) {
+    console.warn(
+      `[wedding-calendar] Order query in assertWeddingDateSlotAvailable reached take limit (${ORDER_QUERY_TAKE_LIMIT}) for ${dateKey}.`
+    );
+  }
+
   const bookingsByDate = buildBookingsByDateForMonth({
     year,
     month,
     leads,
     orders,
+    now: nowDate,
   });
 
   const monthData = buildWeddingCalendarMonth(
@@ -898,7 +1021,7 @@ export async function assertWeddingDateSlotAvailable(
       bookingsByDate,
       includeAdminDetails: false,
     },
-    { now: options?.now ?? new Date() }
+    { now: nowDate }
   );
 
   const day = monthData.days.find((d) => d.dateKey === dateKey);
@@ -911,6 +1034,14 @@ export async function assertWeddingDateSlotAvailable(
       code: 'DATE_CLOSED',
       dateKey,
       message: `Ngày ${displayDate} hiện đang tạm đóng nhận lịch. Vui lòng chọn ngày khác hoặc liên hệ Concierge.`,
+    });
+  }
+
+  if (day.isTetBreak) {
+    throw new WeddingSlotConflictError({
+      code: 'TET_BREAK',
+      dateKey,
+      message: `Ngày ${displayDate} rơi vào dịp nghỉ Tết Nguyên Đán (Mùng 1–3). Studio tạm nghỉ lễ đầu năm — vui lòng chọn ngày từ Mùng 4 trở đi.`,
     });
   }
 
@@ -1132,6 +1263,61 @@ export function validateBulkCalendarOverrideInput(
   };
 }
 
+const BULK_UPDATE_CHUNK_SIZE = 20;
+
+export function resolveBulkOverrideUpdateFields(
+  plan: Pick<
+    NormalizedBulkOverridePlan,
+    | 'hasDemandLevel'
+    | 'demandLevel'
+    | 'hasMaxSlots'
+    | 'maxSlots'
+    | 'hasCustomLabel'
+    | 'customLabel'
+    | 'hasAdminNote'
+    | 'adminNote'
+  >,
+  existing: { maxSlots: number; demandLevel: string }
+): {
+  demandLevel?: string;
+  maxSlots?: number;
+  customLabel?: string | null;
+  adminNote?: string | null;
+} {
+  const updateData: {
+    demandLevel?: string;
+    maxSlots?: number;
+    customLabel?: string | null;
+    adminNote?: string | null;
+  } = {};
+
+  if (plan.maxSlots === 0) {
+    updateData.demandLevel = 'FULL';
+  } else if (plan.hasDemandLevel) {
+    updateData.demandLevel = plan.demandLevel ?? '';
+  } else if (
+    plan.hasMaxSlots &&
+    (plan.maxSlots ?? 0) > 0 &&
+    existing.maxSlots === 0 &&
+    existing.demandLevel.trim().toUpperCase() === 'FULL'
+  ) {
+    // Reopening a previously closed day (maxSlots 0 -> >0) resets auto-locked FULL back to automatic scoring
+    updateData.demandLevel = '';
+  }
+
+  if (plan.hasMaxSlots && plan.maxSlots !== undefined) {
+    updateData.maxSlots = plan.maxSlots;
+  }
+  if (plan.hasCustomLabel) {
+    updateData.customLabel = plan.customLabel ?? null;
+  }
+  if (plan.hasAdminNote) {
+    updateData.adminNote = plan.adminNote ?? null;
+  }
+
+  return updateData;
+}
+
 /**
  * Bulk upsert or clear `CalendarDayOverride` rows inside a single Prisma transaction.
  *
@@ -1145,13 +1331,16 @@ export async function bulkUpsertCalendarOverrides(
 
   try {
     if (plan.mode === 'CLEAR') {
-      await prisma.$transaction(async (tx) => {
-        await tx.calendarDayOverride.deleteMany({
-          where: {
-            dateKey: { in: plan.dateKeys },
-          },
-        });
-      });
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.calendarDayOverride.deleteMany({
+            where: {
+              dateKey: { in: plan.dateKeys },
+            },
+          });
+        },
+        { maxWait: 10_000, timeout: 30_000 }
+      );
 
       return {
         processedCount: plan.dateKeys.length,
@@ -1163,44 +1352,62 @@ export async function bulkUpsertCalendarOverrides(
     const effectiveCreateDemandLevel =
       plan.maxSlots === 0 ? 'FULL' : plan.demandLevel ?? '';
 
-    await prisma.$transaction(async (tx) => {
-      for (const dateKey of plan.dateKeys) {
-        const updateData: {
-          demandLevel?: string;
-          maxSlots?: number;
-          customLabel?: string | null;
-          adminNote?: string | null;
-        } = {};
-
-        if (plan.maxSlots === 0) {
-          updateData.demandLevel = 'FULL';
-        } else if (plan.hasDemandLevel) {
-          updateData.demandLevel = plan.demandLevel ?? '';
-        }
-
-        if (plan.hasMaxSlots && plan.maxSlots !== undefined) {
-          updateData.maxSlots = plan.maxSlots;
-        }
-        if (plan.hasCustomLabel) {
-          updateData.customLabel = plan.customLabel ?? null;
-        }
-        if (plan.hasAdminNote) {
-          updateData.adminNote = plan.adminNote ?? null;
-        }
-
-        await tx.calendarDayOverride.upsert({
-          where: { dateKey },
-          create: {
-            dateKey,
-            demandLevel: effectiveCreateDemandLevel,
-            maxSlots: plan.maxSlots ?? 3,
-            customLabel: plan.customLabel ?? null,
-            adminNote: plan.adminNote ?? null,
+    await prisma.$transaction(
+      async (tx) => {
+        const existingRows = await tx.calendarDayOverride.findMany({
+          where: {
+            dateKey: { in: plan.dateKeys },
           },
-          update: updateData,
+          select: {
+            dateKey: true,
+            maxSlots: true,
+            demandLevel: true,
+          },
         });
-      }
-    });
+
+        const existingMap = new Map(
+          existingRows.map((row) => [row.dateKey, row])
+        );
+
+        const keysToCreate: string[] = [];
+        const keysToUpdate: string[] = [];
+        for (const dateKey of plan.dateKeys) {
+          if (existingMap.has(dateKey)) {
+            keysToUpdate.push(dateKey);
+          } else {
+            keysToCreate.push(dateKey);
+          }
+        }
+
+        if (keysToCreate.length > 0) {
+          await tx.calendarDayOverride.createMany({
+            data: keysToCreate.map((dateKey) => ({
+              dateKey,
+              demandLevel: effectiveCreateDemandLevel,
+              maxSlots: plan.maxSlots ?? 3,
+              customLabel: plan.customLabel ?? null,
+              adminNote: plan.adminNote ?? null,
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        for (let i = 0; i < keysToUpdate.length; i += BULK_UPDATE_CHUNK_SIZE) {
+          const chunk = keysToUpdate.slice(i, i + BULK_UPDATE_CHUNK_SIZE);
+          await Promise.all(
+            chunk.map((dateKey) => {
+              const existing = existingMap.get(dateKey)!;
+              const updateData = resolveBulkOverrideUpdateFields(plan, existing);
+              return tx.calendarDayOverride.update({
+                where: { dateKey },
+                data: updateData,
+              });
+            })
+          );
+        }
+      },
+      { maxWait: 10_000, timeout: 30_000 }
+    );
 
     return {
       processedCount: plan.dateKeys.length,
@@ -1263,6 +1470,7 @@ export function computeCalendarMonthAnalytics(
   let tetBreakDays = 0;
   let totalCapacity = 0;
   let totalBookedSlots = 0;
+  let openBookedSlots = 0;
   let totalLeads = 0;
 
   const seenConfirmedOrderIds = new Set<string>();
@@ -1280,6 +1488,7 @@ export function computeCalendarMonthAnalytics(
     if (day.maxSlots > 0 && !day.isTetBreak) {
       openDays += 1;
       totalCapacity += day.maxSlots;
+      openBookedSlots += Math.min(day.bookedCount, day.maxSlots);
     }
 
     totalBookedSlots += day.bookedCount;
@@ -1310,7 +1519,7 @@ export function computeCalendarMonthAnalytics(
 
   const occupancyRate =
     totalCapacity > 0
-      ? Number(((totalBookedSlots / totalCapacity) * 100).toFixed(1))
+      ? Number(Math.min(100, (openBookedSlots / totalCapacity) * 100).toFixed(1))
       : 0;
 
   const topPeakDays: CalendarPeakDayMetric[] = [...monthData.days]

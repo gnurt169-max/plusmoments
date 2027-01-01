@@ -6,6 +6,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { generateUniquePaymentCode, getPaymentGatewayConfig } from '@/lib/payments/config';
 import { parseFlexibleDateKey } from '@/lib/wedding-calendar';
 import {
+  WeddingDateValidationError,
   WeddingSlotConflictError,
   assertWeddingDateSlotAvailable,
 } from '@/lib/wedding-calendar-server';
@@ -237,6 +238,16 @@ export async function processCreateOrder(request: Request) {
       redirectUrl: `/thanh-toan/${order.orderCode}`,
     });
   } catch (error: any) {
+    if (error instanceof WeddingDateValidationError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: error.message,
+          code: 'INVALID_WEDDING_DATE',
+        },
+        { status: 400 }
+      );
+    }
     if (error instanceof WeddingSlotConflictError) {
       return NextResponse.json(
         {

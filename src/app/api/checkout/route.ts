@@ -15,6 +15,7 @@ import {
   getPaymentGatewayConfig,
 } from '@/lib/payments/config';
 import {
+  WeddingDateValidationError,
   WeddingSlotConflictError,
   assertWeddingDateSlotAvailable,
 } from '@/lib/wedding-calendar-server';
@@ -380,6 +381,16 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: error.message, code: 'VOUCHER_LIMIT_EXCEEDED' },
         { status: 409 }
+      );
+    }
+    if (error instanceof WeddingDateValidationError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: error.message,
+          code: 'INVALID_WEDDING_DATE',
+        },
+        { status: 400 }
       );
     }
     if (error instanceof WeddingSlotConflictError) {
