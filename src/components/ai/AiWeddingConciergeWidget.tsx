@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Aperture,
   X,
@@ -112,6 +112,10 @@ function formatVnd(n: number): string {
 
 export function AiWeddingConciergeWidget() {
   const router = useRouter();
+  const pathname = usePathname();
+  const isInvitationGuestPage =
+    /^\/thiep-cuoi\/[^\/]+$/.test(pathname || '') &&
+    pathname !== '/thiep-cuoi/tao-moi';
   const { addItem } = useCart();
   const { contact } = useContact();
   const zaloHref = buildZaloUrl(contact.zaloUrl, contact.zaloPhone || contact.hotline);
@@ -119,6 +123,10 @@ export function AiWeddingConciergeWidget() {
     contact.hotlineDisplay || normalizePhoneDigits(contact.hotline) || DEFAULT_PHONE_DISPLAY;
 
   const [isOpen, setIsOpen] = useState(false);
+  const [isMobileLauncherVisible, setIsMobileLauncherVisible] = useState(true);
+  const lastScrollYRef = useRef(0);
+  const tickingRef = useRef(false);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [prompt, setPrompt] = useState('');
   const [lastAskedPrompt, setLastAskedPrompt] = useState('');
   const [history, setHistory] = useState<ConciergeHistoryEntry[]>([]);
@@ -132,6 +140,43 @@ export function AiWeddingConciergeWidget() {
 
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Sync mobile launcher auto-hide with VerticalFloatingContact so bottom screen stays uncluttered while scrolling
+  useEffect(() => {
+    if (isInvitationGuestPage) return;
+    lastScrollYRef.current = window.scrollY;
+
+    const handleScroll = () => {
+      if (tickingRef.current) return;
+      tickingRef.current = true;
+      window.requestAnimationFrame(() => {
+        const currentY = window.scrollY;
+        const delta = currentY - lastScrollYRef.current;
+
+        if (currentY < 80) {
+          setIsMobileLauncherVisible(true);
+        } else if (delta > 12) {
+          setIsMobileLauncherVisible(false);
+        } else if (delta < -8) {
+          setIsMobileLauncherVisible(true);
+        }
+
+        if (Math.abs(delta) > 8) {
+          lastScrollYRef.current = currentY;
+        }
+        tickingRef.current = false;
+      });
+
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = setTimeout(() => setIsMobileLauncherVisible(true), 800);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, [isInvitationGuestPage]);
 
   // Lock background page scroll while AI Concierge Modal is open
   useEffect(() => {
@@ -245,18 +290,24 @@ export function AiWeddingConciergeWidget() {
 
   const isBespokePkg = Boolean(result?.recommendedPackage && result.recommendedPackage.price <= 0);
 
+  if (isInvitationGuestPage) return null;
+
   return (
     <>
-      {/* Floating Launcher Pill */}
+      {/* Floating Launcher Pill: Compact auto-hide chip on Mobile, Full Editorial Pill on Desktop */}
       <button
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label="Mở Trợ Lý AI Tư Vấn Concept Cưới"
-        className="fixed left-4 bottom-20 md:bottom-6 z-40 px-4 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] border border-[#D4B996]/50 shadow-[0_12px_32px_rgba(28,25,23,0.3)] inline-flex items-center gap-2 text-xs font-medium tracking-wide transition-all cursor-pointer"
+        className={`fixed left-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6 z-40 h-10 px-3 md:h-auto md:px-4 md:py-2.5 rounded-full bg-[#1C1917]/[0.94] hover:bg-[#A68256] backdrop-blur-md text-[#FAF7F2] border border-[#D4B996]/45 shadow-[0_12px_32px_rgba(28,25,23,0.3)] inline-flex items-center gap-1.5 md:gap-2 text-[11px] md:text-xs font-medium tracking-wide transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+          isMobileLauncherVisible
+            ? 'translate-y-0 opacity-100'
+            : 'translate-y-4 opacity-0 pointer-events-none md:translate-y-0 md:opacity-100 md:pointer-events-auto'
+        }`}
       >
-        <Aperture className="w-4 h-4 text-[#E5C99B] shrink-0" />
-        <span className="hidden sm:inline">AI Tư Vấn Concept</span>
-        <span className="sm:hidden">AI Tư Vấn</span>
+        <Aperture className="w-3.5 h-3.5 md:w-4 md:h-4 text-[#E5C99B] shrink-0" />
+        <span className="hidden md:inline">AI Tư Vấn Concept</span>
+        <span className="md:hidden uppercase tracking-[0.12em]">AI</span>
       </button>
 
       {/* AI Concierge Modal */}

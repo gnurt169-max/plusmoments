@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { Aperture, ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import { PackageCard } from '@/components/packages/PackageCard';
 import { PackageComparisonMatrix } from '@/components/home/PackageComparisonMatrix';
-import { LUXURY_EASE, LUXURY_VIEWPORT } from '@/lib/motion-tokens';
+import { LUXURY_EASE } from '@/lib/motion-tokens';
 import type { PricingPackageData } from '@/components/pricing/LuxuryPricingSection';
 
 const PackageDetailModal = dynamic(
@@ -41,10 +41,65 @@ export function PricingSection({
   const [selectedPackage, setSelectedPackage] = useState<PricingPackageData | null>(null);
   const [consultPackageName, setConsultPackageName] = useState<string | null>(null);
   const [isComparisonOpen, setIsComparisonOpen] = useState<boolean>(false);
+  const [activeCoreIdx, setActiveCoreIdx] = useState<number>(0);
+  const [activeHauteIdx, setActiveHauteIdx] = useState<number>(0);
+
+  const coreCarouselRef = useRef<HTMLDivElement | null>(null);
+  const coreCardRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const hauteCarouselRef = useRef<HTMLDivElement | null>(null);
+  const hauteCardRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   const visiblePackages = packages.slice(0, 5);
   const corePackages = visiblePackages.slice(0, 3);
   const hautePackages = visiblePackages.slice(3, 5);
+
+  const computeNearestSlide = useCallback(
+    (container: HTMLDivElement | null, items: Array<HTMLDivElement | null>) => {
+      if (!container) return 0;
+      const centerX = container.scrollLeft + container.clientWidth / 2;
+      let nearestIdx = 0;
+      let minDist = Number.POSITIVE_INFINITY;
+      items.forEach((el, idx) => {
+        if (!el) return;
+        const elCenter = el.offsetLeft + el.clientWidth / 2;
+        const dist = Math.abs(elCenter - centerX);
+        if (dist < minDist) {
+          minDist = dist;
+          nearestIdx = idx;
+        }
+      });
+      return nearestIdx;
+    },
+    []
+  );
+
+  const handleCoreScroll = useCallback(() => {
+    const idx = computeNearestSlide(coreCarouselRef.current, coreCardRefs.current);
+    setActiveCoreIdx((prev) => (prev === idx ? prev : idx));
+  }, [computeNearestSlide]);
+
+  const handleHauteScroll = useCallback(() => {
+    const idx = computeNearestSlide(hauteCarouselRef.current, hauteCardRefs.current);
+    setActiveHauteIdx((prev) => (prev === idx ? prev : idx));
+  }, [computeNearestSlide]);
+
+  const scrollToCoreSlide = (idx: number) => {
+    setActiveCoreIdx(idx);
+    coreCardRefs.current[idx]?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'center',
+      block: 'nearest',
+    });
+  };
+
+  const scrollToHauteSlide = (idx: number) => {
+    setActiveHauteIdx(idx);
+    hauteCardRefs.current[idx]?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'center',
+      block: 'nearest',
+    });
+  };
 
   return (
     <>
@@ -88,7 +143,7 @@ export function PricingSection({
         </div>
       ) : (
         <div className="max-w-7xl mx-auto space-y-10">
-          {/* TẦNG 1 — BỘ SƯU TẬP TIÊU CHUẨN (3 CỘT CÂN ĐỐI: CLASSIC, BASIC, DELUXE) */}
+          {/* TẦNG 1 — BỘ SƯU TẬP TIÊU CHUẨN (3 CỘT DESKTOP / HORIZONTAL PEEK CAROUSEL MOBILE) */}
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-[#A68256]/20 pb-3">
               <span className="text-[11px] uppercase tracking-[0.22em] font-medium text-[#A68256]">
@@ -99,19 +154,55 @@ export function PricingSection({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-7 items-stretch">
+            {/* Mobile Quick-Switch Tier Pills (< md) */}
+            {corePackages.length > 1 && (
+              <div
+                role="tablist"
+                aria-label="Chọn nhanh gói Tầng 01"
+                className="flex md:hidden items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+              >
+                {corePackages.map((pkg, idx) => {
+                  const isActive = activeCoreIdx === idx;
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => scrollToCoreSlide(idx)}
+                      className={`shrink-0 min-h-[38px] px-3.5 rounded-full text-[11px] uppercase tracking-[0.14em] transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-[#1C1917] text-[#FAF7F2] font-semibold shadow-sm'
+                          : 'bg-[#FDFBF7] border border-[#A68256]/30 text-[#57534E] font-medium'
+                      }`}
+                    >
+                      0{idx + 1} · {pkg.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div
+              ref={coreCarouselRef}
+              onScroll={handleCoreScroll}
+              className="flex md:grid md:grid-cols-3 gap-4 md:gap-7 overflow-x-auto md:overflow-visible no-scrollbar snap-x snap-mandatory scroll-smooth scroll-pl-4 sm:scroll-pl-6 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 pb-2 md:pb-0 items-stretch"
+            >
               {corePackages.map((pkg, index) => (
                 <motion.div
                   key={pkg.id}
-                  initial={{ opacity: 0, y: 22 }}
+                  ref={(el) => {
+                    coreCardRefs.current[index] = el;
+                  }}
+                  initial={{ opacity: 0, y: 18 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={LUXURY_VIEWPORT}
+                  viewport={{ once: true, amount: 0.02 }}
                   transition={{
-                    duration: 0.7,
-                    delay: index * 0.08,
+                    duration: 0.65,
+                    delay: index * 0.07,
                     ease: LUXURY_EASE,
                   }}
-                  className="w-full flex"
+                  className="w-[82vw] max-w-[332px] shrink-0 snap-start md:w-full md:max-w-none md:shrink flex"
                 >
                   <PackageCard
                     pkg={pkg}
@@ -120,12 +211,37 @@ export function PricingSection({
                     tierIndex={index}
                     variant="core"
                     previousPkg={index > 0 ? visiblePackages[index - 1] : null}
+                    previousPackages={visiblePackages.slice(0, index)}
                     onSelect={(selected) => setSelectedPackage(selected)}
                     onConsult={(selected) => setConsultPackageName(selected.name)}
                   />
                 </motion.div>
               ))}
             </div>
+
+            {/* Mobile Peek Carousel Dots & Counter (< md) */}
+            {corePackages.length > 1 && (
+              <div className="flex md:hidden items-center justify-between pt-1 px-0.5">
+                <div className="flex items-center gap-1.5">
+                  {corePackages.map((pkg, idx) => (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => scrollToCoreSlide(idx)}
+                      aria-label={`Xem gói ${pkg.name}`}
+                      className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                        activeCoreIdx === idx
+                          ? 'w-6 bg-[#A68256]'
+                          : 'w-1.5 bg-[#A68256]/30'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-[10px] uppercase tracking-[0.18em] text-[#8C8275] font-medium">
+                  Vuốt ngang so sánh · 0{activeCoreIdx + 1} / 0{corePackages.length}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* TẦNG 2 — BỘ SƯU TẬP HAUTE COUTURE (2 THẺ NGANG TRIỂN LÃM: LUXURY & PREMIUM) */}
@@ -140,25 +256,65 @@ export function PricingSection({
                 </span>
               </div>
 
+              {/* Mobile/Tablet Quick-Switch Pills (< lg) */}
+              {hautePackages.length > 1 && (
+                <div
+                  role="tablist"
+                  aria-label="Chọn nhanh gói Tầng 02"
+                  className="flex lg:hidden items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+                >
+                  {hautePackages.map((pkg, offsetIdx) => {
+                    const isActive = activeHauteIdx === offsetIdx;
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => scrollToHauteSlide(offsetIdx)}
+                        className={`shrink-0 min-h-[38px] px-3.5 rounded-full text-[11px] uppercase tracking-[0.14em] transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-[#A68256] text-[#FAF7F2] font-semibold shadow-sm'
+                            : 'bg-[#FDFBF7] border border-[#A68256]/35 text-[#57534E] font-medium'
+                        }`}
+                      >
+                        0{4 + offsetIdx} · {pkg.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div
-                className={`grid grid-cols-1 ${
-                  hautePackages.length === 1 ? 'max-w-4xl mx-auto' : 'lg:grid-cols-2'
-                } gap-8 items-stretch`}
+                ref={hauteCarouselRef}
+                onScroll={handleHauteScroll}
+                className={
+                  hautePackages.length === 1
+                    ? 'grid grid-cols-1 max-w-4xl mx-auto gap-8 items-stretch'
+                    : 'flex lg:grid lg:grid-cols-2 gap-4 lg:gap-8 overflow-x-auto lg:overflow-visible no-scrollbar snap-x snap-mandatory scroll-smooth scroll-pl-4 sm:scroll-pl-6 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 pb-2 lg:pb-0 items-stretch'
+                }
               >
                 {hautePackages.map((pkg, offsetIdx) => {
                   const actualTierIndex = 3 + offsetIdx;
                   return (
                     <motion.div
                       key={pkg.id}
-                      initial={{ opacity: 0, y: 24 }}
+                      ref={(el) => {
+                        hauteCardRefs.current[offsetIdx] = el;
+                      }}
+                      initial={{ opacity: 0, y: 18 }}
                       whileInView={{ opacity: 1, y: 0 }}
-                      viewport={LUXURY_VIEWPORT}
+                      viewport={{ once: true, amount: 0.02 }}
                       transition={{
-                        duration: 0.75,
-                        delay: offsetIdx * 0.1,
+                        duration: 0.65,
+                        delay: offsetIdx * 0.08,
                         ease: LUXURY_EASE,
                       }}
-                      className="w-full flex"
+                      className={
+                        hautePackages.length === 1
+                          ? 'w-full flex'
+                          : 'w-[84vw] max-w-[440px] shrink-0 snap-start lg:w-full lg:max-w-none lg:shrink flex'
+                      }
                     >
                       <PackageCard
                         pkg={pkg}
@@ -167,6 +323,7 @@ export function PricingSection({
                         tierIndex={actualTierIndex}
                         variant="haute"
                         previousPkg={visiblePackages[actualTierIndex - 1] || null}
+                        previousPackages={visiblePackages.slice(0, actualTierIndex)}
                         onSelect={(selected) => setSelectedPackage(selected)}
                         onConsult={(selected) => setConsultPackageName(selected.name)}
                       />
@@ -174,6 +331,30 @@ export function PricingSection({
                   );
                 })}
               </div>
+
+              {/* Mobile/Tablet Peek Dots (< lg) */}
+              {hautePackages.length > 1 && (
+                <div className="flex lg:hidden items-center justify-between pt-1 px-0.5">
+                  <div className="flex items-center gap-1.5">
+                    {hautePackages.map((pkg, offsetIdx) => (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() => scrollToHauteSlide(offsetIdx)}
+                        aria-label={`Xem gói ${pkg.name}`}
+                        className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                          activeHauteIdx === offsetIdx
+                            ? 'w-6 bg-[#A68256]'
+                            : 'w-1.5 bg-[#A68256]/30'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[10px] uppercase tracking-[0.18em] text-[#8C8275] font-medium">
+                    Vuốt ngang so sánh · 0{activeHauteIdx + 1} / 0{hautePackages.length}
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>

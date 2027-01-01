@@ -125,6 +125,7 @@ export function AllPackagesCatalog({
                 isSummary={isSummary}
                 tierIndex={index}
                 previousPkg={index > 0 ? filteredPackages[index - 1] : null}
+                previousPackages={filteredPackages.slice(0, index)}
                 onSelect={(selected) => setSelectedPackage(selected)}
                 onConsult={(selected) => setConsultPackageName(selected.name)}
               />

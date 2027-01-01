@@ -143,3 +143,165 @@ export function extractPackageFeatures(pkg: {
 }): string[] {
   return extractPackageInclusions(pkg);
 }
+
+/**
+ * Normalizes a benefit bullet string for accent/punctuation-insensitive comparison
+ * across package tiers (used for Progressive Value Inheritance).
+ */
+export function normalizeBenefitText(str: string): string {
+  return str
+    .toLowerCase()
+    .trim()
+    .replace(/^[-•*\u2726✓✔▪▸►]+\s*/, '')
+    .replace(/[.,;:\s]+$/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Collects unique combined deliverables (highlights + inclusions) for a package.
+ */
+export function collectUniqueDeliverables(pkg: {
+  coreHighlights?: string[] | null;
+  highlights?: string[] | null;
+  highlightPoints?: string | null | string[];
+  inclusionsList?: string[] | null;
+  fullFeatures?: string[] | null;
+  inclusions?: string | null | string[];
+  features?: string[] | null;
+}): string[] {
+  const highlights = extractPackageHighlights(pkg);
+  const inclusions = extractPackageInclusions(pkg);
+  const list: string[] = [];
+
+  const addUnique = (str: string) => {
+    if (!str || typeof str !== 'string') return;
+    const clean = str.trim();
+    if (!clean) return;
+    const lower = normalizeBenefitText(clean);
+    const exists = list.some((item) => {
+      const itemLower = normalizeBenefitText(item);
+      return (
+        itemLower === lower ||
+        (itemLower.length > 20 &&
+          lower.length > 20 &&
+          (itemLower.includes(lower) || lower.includes(itemLower)))
+      );
+    });
+    if (!exists) list.push(clean);
+  };
+
+  highlights.forEach(addUnique);
+  inclusions.forEach(addUnique);
+  return list;
+}
+
+const UPGRADE_KEYWORDS = [
+  'nâng cấp',
+  'cao cấp',
+  'độc bản',
+  'thiết kế riêng',
+  'phóng sự',
+  '2 máy',
+  '3 máy',
+  'hai máy',
+  'ba máy',
+  'flycam',
+  '4k',
+  'cinema',
+  'toàn bộ',
+  'photobook',
+  'pha lê',
+  'khung gỗ',
+  'váy luxury',
+  'váy thiết kế',
+  'trọn ngày',
+  'không giới hạn',
+  'highlight',
+  'video',
+  'thiệp cưới',
+  'quay phim',
+];
+
+const BENEFIT_SUBJECTS = [
+  'máy chụp',
+  'chụp ảnh',
+  'quay phim',
+  'máy quay',
+  'album',
+  'photobook',
+  'váy cưới',
+  'trang phục',
+  'makeup',
+  'ảnh cổng',
+  'file gốc',
+  'flycam',
+];
+
+/**
+ * Determines whether `item` is genuinely new or upgraded compared to ALL
+ * cumulative deliverables from preceding tiers (`cumulativePrevItems`).
+ */
+export function isBenefitUpgraded(
+  item: string,
+  cumulativePrevItems: string[]
+): boolean {
+  if (!cumulativePrevItems || cumulativePrevItems.length === 0) return false;
+  const norm = normalizeBenefitText(item);
+
+  const exactMatch = cumulativePrevItems.some((p) => {
+    const pNorm = normalizeBenefitText(p);
+    return (
+      pNorm === norm ||
+      (pNorm.length > 18 &&
+        norm.length > 18 &&
+        (pNorm.includes(norm) || norm.includes(pNorm)))
+    );
+  });
+  if (exactMatch) return false;
+
+  const hasUpgradeKeyword = UPGRADE_KEYWORDS.some((kw) => norm.includes(kw));
+
+  const baseMatch = cumulativePrevItems.find((p) => {
+    const pNorm = normalizeBenefitText(p);
+    return BENEFIT_SUBJECTS.some(
+      (sub) => norm.includes(sub) && pNorm.includes(sub)
+    );
+  });
+
+  if (baseMatch) {
+    return hasUpgradeKeyword || norm.length > normalizeBenefitText(baseMatch).length + 3;
+  }
+
+  return true;
+}
+
+/**
+ * Selects compact highlight bullets for a package card by isolating newly added
+ * or upgraded deliverables against ALL preceding tiers combined.
+ */
+export function selectTierCardHighlights(
+  allDeliverables: string[],
+  cumulativePrevDeliverables: string[],
+  maxCompactCount: number
+): { highlightItems: string[]; hasMoreToExpand: boolean } {
+  if (!cumulativePrevDeliverables || cumulativePrevDeliverables.length === 0) {
+    const baseCap = Math.max(4, maxCompactCount);
+    return {
+      highlightItems: allDeliverables.slice(0, baseCap),
+      hasMoreToExpand: allDeliverables.length > baseCap,
+    };
+  }
+
+  const upgraded = allDeliverables.filter((item) =>
+    isBenefitUpgraded(item, cumulativePrevDeliverables)
+  );
+  const primaryList =
+    upgraded.length > 0
+      ? upgraded.slice(0, maxCompactCount)
+      : allDeliverables.slice(0, maxCompactCount);
+
+  return {
+    highlightItems: primaryList,
+    hasMoreToExpand: allDeliverables.length > primaryList.length,
+  };
+}

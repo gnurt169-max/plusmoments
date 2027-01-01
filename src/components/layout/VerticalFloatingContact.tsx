@@ -115,18 +115,18 @@ export function VerticalFloatingContact() {
           : 'translate-y-[140%] opacity-0 pointer-events-none'
       }`}
     >
-      <div className="rounded-full bg-[#1C1917]/92 backdrop-blur-md border border-[#A68256]/35 px-2 py-1.5 shadow-[0_14px_36px_rgba(24,21,18,0.32)] flex items-center gap-1">
+      <div className="rounded-full bg-[#1C1917]/[0.94] backdrop-blur-md border border-[#A68256]/40 px-1.5 py-1.5 shadow-[0_14px_36px_rgba(24,21,18,0.34)] flex items-center gap-1">
         <button
           type="button"
           onClick={handleHotlineClick}
           aria-label={`Gọi ngay hotline ${contact.hotlineDisplay || contact.hotline}`}
-          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-medium active:bg-white/10 transition-colors cursor-pointer"
+          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-medium active:bg-white/10 transition-colors cursor-pointer"
         >
           <Phone className="w-3.5 h-3.5 text-[#D4B996] stroke-[1.75]" aria-hidden="true" />
           <span>Gọi Ngay</span>
         </button>
 
-        <span className="w-px h-5 bg-[#A68256]/30" aria-hidden="true" />
+        <span className="w-px h-5 bg-[#A68256]/35" aria-hidden="true" />
 
         <a
           href={resolvedZaloUrl}
@@ -134,7 +134,7 @@ export function VerticalFloatingContact() {
           rel="noopener noreferrer"
           onClick={handleZaloClick}
           aria-label={`Chat Zalo với PlusMoments (${contact.zaloPhone})`}
-          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-medium active:bg-white/10 transition-colors"
+          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-medium active:bg-white/10 transition-colors"
         >
           <MessageCircle className="w-3.5 h-3.5 text-[#D4B996] stroke-[1.75]" aria-hidden="true" />
           <span>Chat Zalo</span>
@@ -143,7 +143,7 @@ export function VerticalFloatingContact() {
         <button
           type="button"
           onClick={() => setIsConsultModalOpen(true)}
-          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 rounded-full bg-[#A68256] active:bg-[#8E6D45] text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-semibold transition-colors cursor-pointer"
+          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1 rounded-full bg-[#A68256] active:bg-[#8E6D45] text-[#FAF7F2] text-[11px] uppercase tracking-[0.12em] font-semibold transition-colors cursor-pointer"
         >
           <span>Tư Vấn</span>
         </button>
@@ -181,7 +181,7 @@ export function VerticalFloatingContact() {
         {/* NÚT 2 — CHAT ZALO */}
         <div className="relative group/zalo flex items-center">
           <a
-            href={contact.zaloUrl}
+            href={resolvedZaloUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleZaloClick}
