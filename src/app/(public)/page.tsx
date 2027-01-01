@@ -129,7 +129,8 @@ export default async function HomePage() {
   ]);
 
   const totalPackagesCount = (allPackagesRaw || []).length;
-  const featuredPostsRaw = (allBlogsRaw || []).slice(0, 3);
+  const totalBlogsCount = (allBlogsRaw || []).length;
+  const featuredPostsRaw = (allBlogsRaw || []).slice(0, 4);
 
   const featuredPosts = (featuredPostsRaw || []).map((post) => ({
     id: post.id,
@@ -317,8 +318,11 @@ export default async function HomePage() {
           4. FEATURED BLOG & WEDDING JOURNAL (WARM SILK #FAF7F2)
       ========================================================================= */}
       {featuredPosts.length > 0 && (
-        <EditorialReveal as="div" className="py-24 md:py-32">
-          <FeaturedBlogSection posts={featuredPosts} />
+        <EditorialReveal as="div" className="py-16 md:py-24 lg:py-28">
+          <FeaturedBlogSection
+            posts={featuredPosts}
+            totalPostsCount={totalBlogsCount}
+          />
         </EditorialReveal>
       )}
 
