@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import {
   seedSampleInvitationsFromAlbums,
   createSampleInvitationFromSingleAlbum,
@@ -14,13 +14,8 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: 'Chưa đăng nhập quản trị viên' },
-        { status: 401 }
-      );
-    }
+    const guard = await requirePermission('INVITATIONS');
+    if (!guard.authorized) return guard.response;
 
     let body: { albumId?: string; themeId?: string } = {};
     try {

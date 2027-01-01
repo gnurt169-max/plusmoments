@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import {
   resolveEmailRuntimeConfig,
   getEmailDiagnosticStatus,
@@ -11,10 +11,8 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
 
     const body = await request.json().catch(() => ({}));
     const cfg = await resolveEmailRuntimeConfig();

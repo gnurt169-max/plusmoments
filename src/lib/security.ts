@@ -16,6 +16,23 @@ export function sanitizePlainText(input: unknown, maxLength = 1500): string {
     .slice(0, maxLength);
 }
 
+/**
+ * Sanitizes uploaded SVG markup to prevent Stored XSS when serving brand logos.
+ * Removes executable tags (<script>, <foreignObject>, <iframe>, <object>, <embed>),
+ * inline event handlers (on*="..."), and javascript:/vbscript:/data:text/html URIs.
+ */
+export function sanitizeSvgMarkup(rawSvg: string): string {
+  if (typeof rawSvg !== 'string') return '';
+  let cleaned = rawSvg
+    .replace(/<\s*(script|foreignObject|iframe|object|embed)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|foreignObject|iframe|object|embed)[^>]*\/?\s*>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|xlink:href|src)\s*=\s*(?:"\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^"]*"|'\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^']*')/gi, '')
+    .replace(/javascript\s*:/gi, '');
+
+  return cleaned.trim();
+}
+
 const warnedFallbackPurposes = new Set<string>();
 
 /**

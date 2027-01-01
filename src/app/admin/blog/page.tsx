@@ -869,7 +869,7 @@ export default function AdminBlogPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Lỗi khi tạo thẻ SEO với Gemini.');
+        throw new Error(data.error || 'Lỗi khi tạo thẻ SEO với AI.');
       }
       const resData = data.data || data.result;
       if (resData) {
@@ -878,10 +878,10 @@ export default function AdminBlogPage() {
           metaTitle: resData.metaTitle || prev.metaTitle,
           metaDescription: resData.metaDescription || prev.metaDescription,
         }));
-        showToast('Gemini AI đã tạo thẻ SEO Meta Title & Description chuẩn Google!');
+        showToast('Trợ lý AI đã tạo thẻ SEO Meta Title & Description chuẩn Google!');
       }
     } catch (err: any) {
-      alert(err.message || 'Không thể kết nối Gemini AI.');
+      alert(err.message || 'Không thể kết nối Hệ thống AI.');
     } finally {
       setGeneratingSEO(false);
     }

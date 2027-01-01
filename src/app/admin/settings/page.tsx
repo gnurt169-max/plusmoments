@@ -809,7 +809,7 @@ export default function AdminSettingsPage() {
       const data = await res.json();
       if (data.success) {
         setGeminiTestResult(data.rawText);
-        showToast('Thử nghiệm câu chuyện tình yêu bằng Gemini thành công!');
+        showToast('Thử nghiệm câu chuyện tình yêu bằng AI thành công!');
       } else {
         setModelsSyncError(data.error || 'Lỗi khi gọi AI thử nghiệm.');
       }
@@ -1187,7 +1187,7 @@ export default function AdminSettingsPage() {
               }`}
             >
               <Bot className="w-3.5 h-3.5 text-luxury-400" />
-              <span>Gemini AI Assistant</span>
+              <span>Trợ Lý AI (AI Assistant)</span>
             </button>
           </>
         )}
@@ -3945,7 +3945,7 @@ export default function AdminSettingsPage() {
                       <Bot className="w-5 h-5 text-luxury-600" />
                     </span>
                     <h3 className="font-serif text-lg font-medium text-stone-900">
-                      Cấu Hình Trí Tuệ Nhân Tạo Google Gemini (AI Assistant)
+                      Cấu Hình Trí Tuệ Nhân Tạo (AI Assistant)
                     </h3>
                   </div>
                   <p className="text-xs text-stone-500 font-light leading-relaxed">

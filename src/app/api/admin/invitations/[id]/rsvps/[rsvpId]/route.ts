@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,10 +9,8 @@ export async function DELETE(
   { params }: { params: { id: string; rsvpId: string } }
 ) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const auth = await requirePermission('INVITATIONS');
+    if (!auth.authorized) return auth.response;
 
     await prisma.invitationRsvp.delete({
       where: { id: params.rsvpId },

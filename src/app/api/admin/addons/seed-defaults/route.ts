@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,10 +54,8 @@ const DEFAULT_ADDONS = [
 
 export async function POST() {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const guard = await requirePermission('PACKAGES');
+    if (!guard.authorized) return guard.response;
 
     const currentCount = await prisma.packageAddon.count();
     if (currentCount > 0) {

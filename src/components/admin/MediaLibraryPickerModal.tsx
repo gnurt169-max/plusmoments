@@ -521,7 +521,7 @@ export function MediaLibraryPickerModal({
                   <div className="flex flex-col items-center justify-center h-64 text-stone-500 gap-3">
                     <Loader2 className="w-7 h-7 animate-spin text-[#A68256]" />
                     <span className="text-xs font-medium text-[#161412]">
-                      Gemini AI đang đọc Knowledge Chunks &amp; chấm điểm ngữ cảnh toàn kho Media...
+                      Trợ lý AI đang đọc Knowledge Chunks &amp; chấm điểm ngữ cảnh toàn kho Media...
                     </span>
                   </div>
                 ) : aiCurator.items.length === 0 ? (

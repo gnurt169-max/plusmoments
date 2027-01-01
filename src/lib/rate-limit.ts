@@ -13,7 +13,7 @@ const ipStore = new Map<string, RateLimitRecord>();
 
 // Periodically clean up expired entries every 5 minutes to prevent memory leaks
 if (typeof setInterval !== 'undefined') {
-  setInterval(() => {
+  const cleanupTimer = setInterval(() => {
     const now = Date.now();
     ipStore.forEach((record, key) => {
       if (now > record.resetTime) {
@@ -21,6 +21,9 @@ if (typeof setInterval !== 'undefined') {
       }
     });
   }, 5 * 60 * 1000);
+  if (typeof cleanupTimer === 'object' && cleanupTimer && 'unref' in cleanupTimer) {
+    (cleanupTimer as NodeJS.Timeout).unref();
+  }
 }
 
 export interface RateLimitResult {

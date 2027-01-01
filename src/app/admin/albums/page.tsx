@@ -520,7 +520,7 @@ export default function AdminAlbumsPage() {
 
   const handleGenerateAlbumAI = async () => {
     if (!formData.title && !formData.coupleNames) {
-      alert('Vui lòng nhập Tên Album hoặc Tên Dâu Rể trước khi gọi Gemini AI!');
+      alert('Vui lòng nhập Tên Album hoặc Tên Dâu Rể trước khi gọi Trợ lý AI!');
       return;
     }
     setGeneratingAI(true);
@@ -538,16 +538,16 @@ export default function AdminAlbumsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Lỗi khi tạo câu chuyện với Gemini.');
+        throw new Error(data.error || 'Lỗi khi tạo câu chuyện với AI.');
       }
       const story = data.result?.story || '';
       setFormData((prev) => ({
         ...prev,
         description: story || prev.description,
       }));
-      showToast('Gemini AI đã tạo câu chuyện tình yêu cho album!');
+      showToast('Trợ lý AI đã tạo câu chuyện tình yêu cho album!');
     } catch (err: any) {
-      alert(err.message || 'Không thể kết nối Gemini AI.');
+      alert(err.message || 'Không thể kết nối Hệ thống AI.');
     } finally {
       setGeneratingAI(false);
     }
@@ -1624,7 +1624,7 @@ export default function AdminAlbumsPage() {
               onChange={(e) =>
                 setFormData({ ...formData, description: e.target.value })
               }
-              placeholder="Nhập lời đề từ hoặc bấm nút AI bên trên để Gemini sáng tác tự động theo phong cách điện ảnh..."
+              placeholder="Nhập lời đề từ hoặc bấm nút AI bên trên để Trợ lý AI sáng tác tự động theo phong cách điện ảnh..."
               className="w-full px-3.5 py-2.5 text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-luxury-400 leading-relaxed"
             />
           </div>

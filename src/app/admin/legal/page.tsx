@@ -90,7 +90,7 @@ export default function AdminLegalPage() {
       else setTermsContent(data.content);
       setBanner({ type: 'success', text: data.message });
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Lỗi gọi Gemini AI.' });
+      setBanner({ type: 'error', text: err?.message || 'Lỗi gọi Hệ thống AI.' });
     } finally {
       setAiRefreshing(false);
     }
@@ -144,7 +144,7 @@ export default function AdminLegalPage() {
               Quản Trị Chính Sách Quyền Riêng Tư &amp; Điều Khoản Dịch Vụ
             </h1>
             <p className="text-xs text-stone-400 mt-1">
-              Chỉnh sửa trực tiếp nội dung 2 trang pháp lý công khai của plusmoments.vn hoặc dùng Gemini AI tự động đồng bộ từ dữ liệu studio mới nhất.
+              Chỉnh sửa trực tiếp nội dung 2 trang pháp lý công khai của plusmoments.vn hoặc dùng Trợ lý AI tự động đồng bộ từ dữ liệu studio mới nhất.
             </p>
           </div>
 

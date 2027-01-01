@@ -2,16 +2,15 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
+import { sanitizeSvgMarkup } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requirePermission('ADMIN_ONLY');
+    if (!auth.authorized) return auth.response;
 
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
@@ -54,16 +53,24 @@ export async function POST(request: Request) {
     const buffer = Buffer.from(bytes);
 
     if (isSvg) {
+      const sanitizedSvg = sanitizeSvgMarkup(buffer.toString('utf-8'));
+      if (!sanitizedSvg || !/<svg[\s>]/i.test(sanitizedSvg)) {
+        return NextResponse.json(
+          { success: false, error: 'Nội dung tệp SVG không hợp lệ hoặc bị chặn vì lý do bảo mật.' },
+          { status: 400 }
+        );
+      }
+      const safeSvgBuffer = Buffer.from(sanitizedSvg, 'utf-8');
       const finalFilename = `brand-logo-${timestamp}-${cleanBase}.svg`;
       const finalPath = path.join(logosDir, finalFilename);
-      await fs.promises.writeFile(finalPath, buffer);
+      await fs.promises.writeFile(finalPath, safeSvgBuffer);
 
       return NextResponse.json({
         success: true,
         message: 'Tải lên logo SVG thành công!',
         url: `/uploads/logos/${finalFilename}`,
         filename: finalFilename,
-        size: buffer.length,
+        size: safeSvgBuffer.length,
       });
     }
 

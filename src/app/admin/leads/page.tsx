@@ -284,9 +284,9 @@ export default function AdminLeadsPage() {
         throw new Error(data.error || 'Lỗi khi tạo tin nhắn phản hồi.');
       }
       setAiSuggestedReply(data.result?.replyMessage || '');
-      showToast('Gemini AI đã soạn tin nhắn tư vấn thành công!');
+      showToast('Trợ lý AI đã soạn tin nhắn tư vấn thành công!');
     } catch (err: any) {
-      alert(err.message || 'Không thể kết nối Gemini AI.');
+      alert(err.message || 'Không thể kết nối Hệ thống AI.');
     } finally {
       setGeneratingReply(false);
     }
@@ -1066,7 +1066,7 @@ export default function AdminLeadsPage() {
                     <Bot className="w-4 h-4" />
                   </div>
                   <span className="text-xs font-serif tracking-wider uppercase text-white font-medium">
-                    Trợ Lý Tư Vấn Gemini AI
+                    Trợ Lý Tư Vấn AI
                   </span>
                 </div>
                 <button
@@ -1111,7 +1111,7 @@ export default function AdminLeadsPage() {
                 </div>
               ) : (
                 <p className="text-[11px] text-stone-400 font-light">
-                  Bấm nút trên để Gemini tự động phân tích nhu cầu của khách ({selectedLead.expectedPackage || selectedLead.packageInterested || 'Tư vấn theo yêu cầu'}), ngày cưới và ghi chú để soạn tin nhắn chào đón lịch sự, chuyên nghiệp qua Zalo.
+                  Bấm nút trên để Trợ lý AI tự động phân tích nhu cầu của khách ({selectedLead.expectedPackage || selectedLead.packageInterested || 'Tư vấn theo yêu cầu'}), ngày cưới và ghi chú để soạn tin nhắn chào đón lịch sự, chuyên nghiệp qua Zalo.
                 </p>
               )}
             </div>

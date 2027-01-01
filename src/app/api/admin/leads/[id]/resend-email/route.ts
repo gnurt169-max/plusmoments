@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { sendOrderConfirmationEmail } from '@/lib/mail';
 
 export const dynamic = 'force-dynamic';
@@ -17,10 +17,8 @@ interface RouteContext {
  */
 export async function POST(request: Request, { params }: RouteContext) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Chưa đăng nhập hoặc phiên đã hết hạn' }, { status: 401 });
-    }
+    const auth = await requirePermission('CONTACT');
+    if (!auth.authorized) return auth.response;
 
     const { id } = params;
     const lead = await prisma.leadBooking.findUnique({

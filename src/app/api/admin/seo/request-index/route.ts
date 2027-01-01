@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { getFreshAdminSession } from '@/lib/auth';
+import { hasModulePermission } from '@/lib/rbac';
 import { getSystemSettings } from '@/lib/settings';
 import {
   buildGscInspectUrl,
@@ -14,9 +15,19 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getFreshAdminSession();
     if (!session) {
       return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
+    }
+    if (session.mustChangePassword) {
+      return NextResponse.json(
+        {
+          success: false,
+          mustChangePassword: true,
+          error: 'Vui lòng đổi mật khẩu lần đầu để kích hoạt tài khoản trước khi thực hiện thao tác.',
+        },
+        { status: 403 }
+      );
     }
 
     const body = await request.json().catch(() => ({}));
@@ -26,6 +37,25 @@ export async function POST(request: Request) {
       url?: string;
       mode?: 'single' | 'all';
     };
+
+    const canIndexAll = hasModulePermission(session, 'ADMIN_ONLY');
+    const canIndexSingle =
+      canIndexAll ||
+      hasModulePermission(session, 'ALBUMS') ||
+      hasModulePermission(session, 'BLOG');
+
+    if (mode === 'all' && !canIndexAll) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ Quản trị Tổng (Admin) mới có quyền ép Index toàn bộ website.' },
+        { status: 403 }
+      );
+    }
+    if (!canIndexSingle) {
+      return NextResponse.json(
+        { success: false, error: 'Bạn không có quyền gửi yêu cầu Google Index cho phân hệ này.' },
+        { status: 403 }
+      );
+    }
 
     const settings = await getSystemSettings().catch(() => null);
     const baseUrl = getCanonicalBaseUrl(settings?.canonicalBaseUrl);

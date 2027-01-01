@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -110,10 +110,8 @@ function buildSeoImageAlts(
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập' }, { status: 401 });
-    }
+    const guard = await requirePermission('ALBUMS');
+    if (!guard.authorized) return guard.response;
 
     const body = await request.json().catch(() => ({}));
     const title = String(body.title || '').trim();

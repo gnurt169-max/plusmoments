@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { testPineconeConnection } from '@/lib/pinecone-service';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const guard = await requirePermission('ADMIN_ONLY');
+    if (!guard.authorized) return guard.response;
 
     const body = await request.json().catch(() => ({}));
     const { apiKey, host, namespace } = body;

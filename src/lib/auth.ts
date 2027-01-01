@@ -9,6 +9,7 @@ import {
   type ModulePermission,
   type RouteAccessScope,
 } from '@/lib/rbac';
+import { getAdminSessionSecretKey } from '@/lib/session-secret';
 
 export interface SessionUser {
   userId: string;
@@ -24,25 +25,6 @@ export interface SessionUser {
 
 export const SESSION_COOKIE_NAME = 'admin_session';
 export const SESSION_DURATION = 60 * 60 * 8; // 8 hours in seconds
-
-const DEFAULT_FALLBACK_SECRET = 'plusmoments_super_secure_random_key_2026_xyz';
-let hasWarnedMissingSecret = false;
-
-function getSecretKey(): Uint8Array {
-  const envSecret = process.env.SESSION_SECRET?.trim();
-  if (
-    process.env.NODE_ENV === 'production' &&
-    (!envSecret || envSecret === DEFAULT_FALLBACK_SECRET) &&
-    !hasWarnedMissingSecret
-  ) {
-    hasWarnedMissingSecret = true;
-    console.error(
-      '[SECURITY WARNING] SESSION_SECRET is missing in production! Please configure a strong random secret in .env'
-    );
-  }
-  const secret = envSecret || DEFAULT_FALLBACK_SECRET;
-  return new TextEncoder().encode(secret);
-}
 
 /**
  * Checks if the given session belongs exclusively to Super Admin 'trunglnm'
@@ -123,6 +105,7 @@ export async function isPasswordHashBlank(
  * Creates a signed JWT session token (HS256) valid for 8 hours
  */
 export async function createSessionToken(user: SessionUser): Promise<string> {
+  const secretKey = await getAdminSessionSecretKey();
   return new SignJWT({
     userId: user.userId,
     username: user.username,
@@ -139,7 +122,7 @@ export async function createSessionToken(user: SessionUser): Promise<string> {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DURATION}s`)
-    .sign(getSecretKey());
+    .sign(secretKey);
 }
 
 /**
@@ -149,7 +132,8 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
   if (!token || typeof token !== 'string') return null;
 
   try {
-    const { payload } = await jwtVerify(token, getSecretKey());
+    const secretKey = await getAdminSessionSecretKey();
+    const { payload } = await jwtVerify(token, secretKey);
     const username = payload.username as string;
     return {
       userId: payload.userId as string,

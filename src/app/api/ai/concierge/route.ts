@@ -12,6 +12,7 @@ import {
 } from '@/lib/ai-persona';
 import { formatVietnamHHmm, recordAiJobWaitingQuota } from '@/lib/ai-job-queue';
 import { sanitizePlainText } from '@/lib/security';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +70,21 @@ export async function POST(request: Request) {
   let cleanPrompt = '';
 
   try {
+    const clientIp = getClientIp(request);
+    const rate = checkRateLimit(`ai-concierge:${clientIp}`, 12, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Bạn đang gửi yêu cầu tư vấn hơi nhanh. Vui lòng thử lại sau ${rate.resetInSeconds} giây hoặc nhắn Zalo trực tiếp cho PlusMoments để được hỗ trợ ngay nhé.`,
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rate.resetInSeconds) },
+        }
+      );
+    }
+
     const rawJson = await request.json();
     const parsed = conciergeRequestSchema.safeParse(rawJson);
     if (!parsed.success) {

@@ -604,7 +604,7 @@ export default function AdminCommentCopilotPage() {
             Quét Bài Đăng Group &amp; Kéo Khách Về Website
           </h1>
           <p className="text-xs sm:text-sm text-[#57534E] font-light max-w-2xl">
-            Dán link các Facebook Group cưới hỏi ở cột trái → hệ thống quét bài đăng của thành viên, Gemini AI phân tích nhu cầu, khớp bài viết <code className="font-mono text-[#8E6D45]">plusmoments.vn</code> và soạn sẵn bình luận để Admin duyệt đăng an toàn (không auto-spam).
+            Dán link các Facebook Group cưới hỏi ở cột trái → hệ thống quét bài đăng của thành viên, Trợ lý AI phân tích nhu cầu, khớp bài viết <code className="font-mono text-[#8E6D45]">plusmoments.vn</code> và soạn sẵn bình luận để Admin duyệt đăng an toàn (không auto-spam).
           </p>
         </div>
 

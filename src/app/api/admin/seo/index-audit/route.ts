@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { getSystemSettings } from '@/lib/settings';
 import {
   getCanonicalBaseUrl,
@@ -171,10 +171,8 @@ async function loadAuditSnapshot(baseUrl: string) {
 
 export async function GET() {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập quản trị' }, { status: 401 });
-    }
+    const guard = await requirePermission('ADMIN_ONLY');
+    if (!guard.authorized) return guard.response;
 
     const settings = await getSystemSettings().catch(() => null);
     const baseUrl = getCanonicalBaseUrl(settings?.canonicalBaseUrl);
@@ -197,10 +195,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Chưa đăng nhập quản trị' }, { status: 401 });
-    }
+    const guard = await requirePermission('ADMIN_ONLY');
+    if (!guard.authorized) return guard.response;
 
     const settings = await getSystemSettings().catch(() => null);
     const baseUrl = getCanonicalBaseUrl(settings?.canonicalBaseUrl);

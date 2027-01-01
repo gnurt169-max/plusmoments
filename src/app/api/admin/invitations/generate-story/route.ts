@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,11 +29,9 @@ function extractJson(text: string): any {
 
 export async function POST(req: Request) {
   try {
-    // 1. Auth check
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    // 1. Auth & module permission check
+    const guard = await requirePermission('INVITATIONS');
+    if (!guard.authorized) return guard.response;
 
     const body = await req.json();
     const {

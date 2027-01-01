@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { resolveFolderPhysicalDir, scanProofingFolderImages } from '@/lib/proofing-fs';
 import * as archiverModule from 'archiver';
 import path from 'path';
@@ -78,13 +78,8 @@ interface SelectionEntry {
 
 export async function GET(request: Request, { params }: Props) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: 'Chưa đăng nhập quản trị.' },
-        { status: 401 }
-      );
-    }
+    const guard = await requirePermission('ALBUMS');
+    if (!guard.authorized) return guard.response;
 
     const { id } = params;
     const gallery = await prisma.clientGallery.findUnique({

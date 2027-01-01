@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAdminSession } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,10 +17,8 @@ export interface GeminiModelInfo {
 
 export async function GET(request: Request) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const guard = await requirePermission('ADMIN_ONLY');
+    if (!guard.authorized) return guard.response;
 
     const { searchParams } = new URL(request.url);
     let apiKey = searchParams.get('apiKey')?.trim();

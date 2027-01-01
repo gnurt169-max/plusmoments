@@ -3061,7 +3061,7 @@ export default function AdminMediaPage() {
                       )}
                       {aiJob.status === 'COMPLETED' && `Đã phân loại thành công ${aiJob.successCount}/${aiJob.total} ảnh vào ${aiJob.chunksCreated.length} cụm Chunks.`}
                       {aiJob.status === 'CANCELLED' && `Đã dừng ở ảnh ${aiJob.processed}/${aiJob.total}. Bấm "Chạy Lại AI" để tiếp tục.`}
-                      {aiJob.status === 'FAILED' && (aiJob.error || 'Có lỗi xảy ra trong quá trình gọi API Gemini.')}
+                      {aiJob.status === 'FAILED' && (aiJob.error || 'Có lỗi xảy ra trong quá trình gọi Hệ thống AI.')}
                     </p>
                   </div>
                 </div>

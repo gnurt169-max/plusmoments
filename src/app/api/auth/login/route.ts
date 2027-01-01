@@ -6,8 +6,12 @@ import {
   createSessionToken,
   setAdminSessionCookie,
 } from '@/lib/auth';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
+
+const ADMIN_LOGIN_MAX_ATTEMPTS = 10;
+const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
 function extractClientIp(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for');
@@ -47,6 +51,24 @@ async function recordLoginLog(params: {
 export async function POST(request: Request) {
   const ipAddress = extractClientIp(request);
   const userAgent = request.headers.get('user-agent') || 'unknown';
+
+  // Brute-force protection: max 10 login attempts / 15 minutes per client IP
+  const rl = checkRateLimit(`admin-login:${ipAddress}`, ADMIN_LOGIN_MAX_ATTEMPTS, ADMIN_LOGIN_WINDOW_MS);
+  if (!rl.allowed) {
+    await recordLoginLog({
+      username: 'rate_limited',
+      status: 'BLOCKED',
+      ipAddress,
+      userAgent,
+    });
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ${rl.resetInSeconds} giây.`,
+      },
+      { status: 429 }
+    );
+  }
 
   try {
     const body = await request.json();

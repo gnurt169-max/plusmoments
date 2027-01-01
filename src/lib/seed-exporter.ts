@@ -25,6 +25,11 @@ export interface SeedExportResult {
     serviceCategory: number;
     leadBooking: number;
     order: number;
+    voucher: number;
+    packageAddon: number;
+    calendarDayOverride: number;
+    weddingInvitation: number;
+    clientGallery: number;
   };
 }
 
@@ -49,6 +54,11 @@ export async function exportDatabaseToSeedFiles(): Promise<SeedExportResult> {
     serviceCategory,
     leadBooking,
     order,
+    voucher,
+    packageAddon,
+    calendarDayOverride,
+    weddingInvitation,
+    clientGallery,
   ] = await Promise.all([
     prisma.adminUser.findMany({ orderBy: { createdAt: 'asc' } }),
     prisma.systemSetting.findMany(),
@@ -87,6 +97,11 @@ export async function exportDatabaseToSeedFiles(): Promise<SeedExportResult> {
     prisma.serviceCategory.findMany({ orderBy: { order: 'asc' } }),
     prisma.leadBooking.findMany({ orderBy: { createdAt: 'desc' } }),
     prisma.order.findMany({ orderBy: { createdAt: 'desc' } }),
+    prisma.voucher.findMany({ orderBy: { createdAt: 'desc' } }),
+    prisma.packageAddon.findMany({ orderBy: { orderIndex: 'asc' } }),
+    prisma.calendarDayOverride.findMany({ orderBy: { dateKey: 'asc' } }),
+    prisma.weddingInvitation.findMany({ orderBy: { createdAt: 'desc' } }),
+    prisma.clientGallery.findMany({ orderBy: { createdAt: 'desc' } }),
   ]);
 
   const superAdminUser = adminUsers.find((u) => u.username === 'trunglnm') || adminUsers[0];
@@ -145,11 +160,16 @@ export async function exportDatabaseToSeedFiles(): Promise<SeedExportResult> {
     serviceCategory,
     leadBooking,
     order,
+    voucher,
+    packageAddon,
+    calendarDayOverride,
+    weddingInvitation,
+    clientGallery,
   };
 
   const serializedSnapshot = JSON.stringify(snapshot, null, 2);
 
-  // 2. Generate Seed Script Code
+  // 2. Generate Seed Script Code (compatible with both TypeScript and CommonJS)
   const sharedSeedFunction = `
 async function main() {
   console.log('--- KHỞI TẠO DỮ LIỆU GỐC TỪ SEED MOCKUP ---');
@@ -163,8 +183,8 @@ async function main() {
 
   // 1.1 Khởi tạo toàn bộ AdminUser từ snapshot
   if (Array.isArray(snapshot.adminUser)) {
-    for (const u of (snapshot.adminUser as any[])) {
-      const { createdAt, updatedAt, lastLoginAt, albums, posts, mediaFiles, ...userData } = u as any;
+    for (const u of snapshot.adminUser) {
+      const { createdAt, updatedAt, lastLoginAt, albums, posts, mediaFiles, ...userData } = u;
       const upserted = await prisma.adminUser.upsert({
         where: { id: u.id },
         update: {
@@ -236,8 +256,8 @@ async function main() {
   // BƯỚC 2: CÀI ĐẶT HỆ THỐNG ĐỘC LẬP (SystemSetting, HomePageConfig, NotificationSetting)
   // =========================================================================
   if (Array.isArray(snapshot.systemSetting)) {
-    for (const item of (snapshot.systemSetting as any[])) {
-      const { createdAt, updatedAt, ...data } = item as any;
+    for (const item of snapshot.systemSetting) {
+      const { createdAt, updatedAt, ...data } = item;
       await prisma.systemSetting.upsert({
         where: { id: item.id },
         update: data,
@@ -248,8 +268,8 @@ async function main() {
   }
 
   if (Array.isArray(snapshot.homePageConfig)) {
-    for (const item of (snapshot.homePageConfig as any[])) {
-      const { createdAt, updatedAt, ...data } = item as any;
+    for (const item of snapshot.homePageConfig) {
+      const { createdAt, updatedAt, ...data } = item;
       await prisma.homePageConfig.upsert({
         where: { id: item.id },
         update: data,
@@ -260,8 +280,8 @@ async function main() {
   }
 
   if (Array.isArray(snapshot.notificationSetting)) {
-    for (const item of (snapshot.notificationSetting as any[])) {
-      const { createdAt, updatedAt, ...data } = item as any;
+    for (const item of snapshot.notificationSetting) {
+      const { createdAt, updatedAt, ...data } = item;
       await prisma.notificationSetting.upsert({
         where: { id: item.id },
         update: data,
@@ -275,8 +295,8 @@ async function main() {
   // BƯỚC 3: DANH MỤC TAXONOMIES & GÓI DỊCH VỤ (ServicePackage, MediaFolder)
   // =========================================================================
   if (Array.isArray(snapshot.studioLocation)) {
-    for (const item of (snapshot.studioLocation as any[])) {
-      const { createdAt, updatedAt, ...data } = item as any;
+    for (const item of snapshot.studioLocation) {
+      const { createdAt, updatedAt, ...data } = item;
       await prisma.studioLocation.upsert({
         where: { id: item.id },
         update: data,
@@ -288,8 +308,8 @@ async function main() {
 
   const validServiceCategoryIds = new Set();
   if (Array.isArray(snapshot.serviceCategory)) {
-    for (const item of (snapshot.serviceCategory as any[])) {
-      const { createdAt, ...data } = item as any;
+    for (const item of snapshot.serviceCategory) {
+      const { createdAt, ...data } = item;
       const upserted = await prisma.serviceCategory.upsert({
         where: { id: item.id },
         update: data,
@@ -301,8 +321,8 @@ async function main() {
   }
 
   if (Array.isArray(snapshot.albumConcept)) {
-    for (const item of (snapshot.albumConcept as any[])) {
-      const { createdAt, ...data } = item as any;
+    for (const item of snapshot.albumConcept) {
+      const { createdAt, ...data } = item;
       await prisma.albumConcept.upsert({
         where: { id: item.id },
         update: data,
@@ -313,8 +333,8 @@ async function main() {
   }
 
   if (Array.isArray(snapshot.blogCategory)) {
-    for (const item of (snapshot.blogCategory as any[])) {
-      const { createdAt, ...data } = item as any;
+    for (const item of snapshot.blogCategory) {
+      const { createdAt, ...data } = item;
       await prisma.blogCategory.upsert({
         where: { id: item.id },
         update: data,
@@ -331,8 +351,8 @@ async function main() {
     existing.forEach((p) => validPackageIds.add(p.id));
     console.log('✓ ServicePackage: Đã có ' + existingPackagesCount + ' bản ghi, bỏ qua seed để bảo toàn 100% dữ liệu người dùng.');
   } else if (Array.isArray(snapshot.servicePackage)) {
-    for (const item of (snapshot.servicePackage as any[])) {
-      const { createdAt, updatedAt, albums, blogPosts, orders, categoryId, ...data } = item as any;
+    for (const item of snapshot.servicePackage) {
+      const { createdAt, updatedAt, albums, blogPosts, orders, categoryId, ...data } = item;
       const upserted = await prisma.servicePackage.upsert({
         where: { id: item.id },
         update: data,
@@ -343,10 +363,56 @@ async function main() {
     console.log('✓ ServicePackage: ' + snapshot.servicePackage.length + ' bản ghi');
   }
 
+  const validVoucherIds = new Set();
+  if (Array.isArray(snapshot.voucher)) {
+    for (const item of snapshot.voucher) {
+      const { createdAt, updatedAt, orders, startDate, endDate, ...data } = item;
+      const upserted = await prisma.voucher.upsert({
+        where: { id: item.id },
+        update: {
+          ...data,
+          startDate: startDate ? new Date(startDate) : new Date(),
+          endDate: endDate ? new Date(endDate) : new Date(),
+        },
+        create: {
+          ...data,
+          startDate: startDate ? new Date(startDate) : new Date(),
+          endDate: endDate ? new Date(endDate) : new Date(),
+        },
+      });
+      validVoucherIds.add(upserted.id);
+    }
+    console.log('✓ Voucher: ' + snapshot.voucher.length + ' bản ghi');
+  }
+
+  if (Array.isArray(snapshot.packageAddon)) {
+    for (const item of snapshot.packageAddon) {
+      const { createdAt, updatedAt, ...data } = item;
+      await prisma.packageAddon.upsert({
+        where: { id: item.id },
+        update: data,
+        create: data,
+      });
+    }
+    console.log('✓ PackageAddon: ' + snapshot.packageAddon.length + ' bản ghi');
+  }
+
+  if (Array.isArray(snapshot.calendarDayOverride)) {
+    for (const item of snapshot.calendarDayOverride) {
+      const { updatedAt, ...data } = item;
+      await prisma.calendarDayOverride.upsert({
+        where: { id: item.id },
+        update: data,
+        create: data,
+      });
+    }
+    console.log('✓ CalendarDayOverride: ' + snapshot.calendarDayOverride.length + ' bản ghi');
+  }
+
   const validFolderIds = new Set();
   if (Array.isArray(snapshot.mediaFolder)) {
-    for (const item of (snapshot.mediaFolder as any[])) {
-      const { createdAt, updatedAt, files, ...folderData } = item as any;
+    for (const item of snapshot.mediaFolder) {
+      const { createdAt, updatedAt, files, ...folderData } = item;
       const upserted = await prisma.mediaFolder.upsert({
         where: { id: item.id },
         update: folderData,
@@ -362,8 +428,8 @@ async function main() {
   // =========================================================================
   const validAlbumIds = new Set();
   if (Array.isArray(snapshot.album)) {
-    for (const item of (snapshot.album as any[])) {
-      const { createdAt, updatedAt, media, package: pkgRel, createdBy: userRel, testimonials, ...albumData } = item as any;
+    for (const item of snapshot.album) {
+      const { createdAt, updatedAt, media, package: pkgRel, createdBy: userRel, testimonials, ...albumData } = item;
       const safeCreatedById = (albumData.createdById && validAdminUserIds.has(albumData.createdById))
         ? albumData.createdById
         : primaryAdminId;
@@ -385,8 +451,8 @@ async function main() {
       validAlbumIds.add(upserted.id);
 
       if (Array.isArray(media)) {
-        for (const m of (media as any[])) {
-          const { createdAt, updatedAt, album: albRel, ...mdata } = m as any;
+        for (const m of media) {
+          const { createdAt, updatedAt, album: albRel, ...mdata } = m;
           await prisma.albumMedia.upsert({
             where: { id: m.id },
             update: { ...mdata, albumId: upserted.id },
@@ -400,8 +466,8 @@ async function main() {
 
   const validPostIds = new Set();
   if (Array.isArray(snapshot.blogPost)) {
-    for (const item of (snapshot.blogPost as any[])) {
-      const { createdAt, updatedAt, images, package: pkgRel, authorUser: userRel, ...blogData } = item as any;
+    for (const item of snapshot.blogPost) {
+      const { createdAt, updatedAt, images, package: pkgRel, authorUser: userRel, ...blogData } = item;
       const safeAuthorId = (blogData.authorId && validAdminUserIds.has(blogData.authorId))
         ? blogData.authorId
         : primaryAdminId;
@@ -423,8 +489,8 @@ async function main() {
       validPostIds.add(upserted.id);
 
       if (Array.isArray(images)) {
-        for (const img of (images as any[])) {
-          const { createdAt, updatedAt, post: postRel, ...imgData } = img as any;
+        for (const img of images) {
+          const { createdAt, updatedAt, post: postRel, ...imgData } = img;
           await prisma.postImage.upsert({
             where: { id: img.id },
             update: { ...imgData, postId: upserted.id },
@@ -437,13 +503,13 @@ async function main() {
   }
 
   // =========================================================================
-  // BƯỚC 5: CÁC THỰC THỂ PHỤ THUỘC TIẾP THEO (MediaFiles, Testimonials, Leads, Orders)
+  // BƯỚC 5: CÁC THỰC THỂ PHỤ THUỘC TIẾP THEO (MediaFiles, Testimonials, Invitations, Galleries, Leads, Orders)
   // =========================================================================
   if (Array.isArray(snapshot.mediaFolder)) {
-    for (const item of (snapshot.mediaFolder as any[])) {
-      if (Array.isArray((item as any).files)) {
-        for (const f of ((item as any).files as any[])) {
-          const { createdAt, updatedAt, folder: foldRel, uploadedBy: userRel, ...fileData } = f as any;
+    for (const item of snapshot.mediaFolder) {
+      if (Array.isArray(item.files)) {
+        for (const f of item.files) {
+          const { createdAt, updatedAt, folder: foldRel, uploadedBy: userRel, ...fileData } = f;
           const safeFolderId = (fileData.folderId && validFolderIds.has(fileData.folderId))
             ? fileData.folderId
             : null;
@@ -462,8 +528,8 @@ async function main() {
   }
 
   if (Array.isArray(snapshot.mediaFile)) {
-    for (const f of (snapshot.mediaFile as any[])) {
-      const { createdAt, updatedAt, ...fileData } = f as any;
+    for (const f of snapshot.mediaFile) {
+      const { createdAt, updatedAt, ...fileData } = f;
       const safeUploadedById = (fileData.uploadedById && validAdminUserIds.has(fileData.uploadedById))
         ? fileData.uploadedById
         : null;
@@ -478,8 +544,8 @@ async function main() {
   }
 
   if (Array.isArray(snapshot.testimonial)) {
-    for (const item of (snapshot.testimonial as any[])) {
-      const { createdAt, updatedAt, ...testData } = item as any;
+    for (const item of snapshot.testimonial) {
+      const { createdAt, updatedAt, ...testData } = item;
       const safeAlbumId = (testData.albumId && validAlbumIds.has(testData.albumId))
         ? testData.albumId
         : null;
@@ -496,9 +562,39 @@ async function main() {
     console.log('✓ Testimonial: ' + snapshot.testimonial.length + ' bản ghi');
   }
 
+  if (Array.isArray(snapshot.weddingInvitation)) {
+    for (const item of snapshot.weddingInvitation) {
+      const { createdAt, updatedAt, rsvps, ceremonyDate, ...invData } = item;
+      const safeDate = ceremonyDate ? new Date(ceremonyDate) : new Date();
+      await prisma.weddingInvitation.upsert({
+        where: { id: item.id },
+        update: { ...invData, ceremonyDate: safeDate },
+        create: { ...invData, ceremonyDate: safeDate },
+      });
+    }
+    console.log('✓ WeddingInvitation: ' + snapshot.weddingInvitation.length + ' bản ghi');
+  }
+
+  if (Array.isArray(snapshot.clientGallery)) {
+    for (const item of snapshot.clientGallery) {
+      const { createdAt, updatedAt, submittedAt, expiresAt, mediaSyncedAt, ...galData } = item;
+      const dates = {
+        submittedAt: submittedAt ? new Date(submittedAt) : null,
+        expiresAt: expiresAt ? new Date(expiresAt) : null,
+        mediaSyncedAt: mediaSyncedAt ? new Date(mediaSyncedAt) : null,
+      };
+      await prisma.clientGallery.upsert({
+        where: { id: item.id },
+        update: { ...galData, ...dates },
+        create: { ...galData, ...dates },
+      });
+    }
+    console.log('✓ ClientGallery: ' + snapshot.clientGallery.length + ' bản ghi');
+  }
+
   if (Array.isArray(snapshot.leadBooking)) {
-    for (const item of (snapshot.leadBooking as any[])) {
-      const { createdAt, updatedAt, package: pkgRel, ...data } = item as any;
+    for (const item of snapshot.leadBooking) {
+      const { createdAt, updatedAt, package: pkgRel, ...data } = item;
       const safePackageId = (data.packageId && validPackageIds.has(data.packageId))
         ? data.packageId
         : null;
@@ -518,22 +614,29 @@ async function main() {
   }
 
   if (Array.isArray(snapshot.order)) {
-    for (const item of (snapshot.order as any[])) {
-      const { createdAt, updatedAt, paidAt, package: pkgRel, ...data } = item as any;
+    for (const item of snapshot.order) {
+      const { createdAt, updatedAt, paidAt, package: pkgRel, voucher: voucherRel, customer: customerRel, transactions, ...data } = item;
       const safePackageId = (data.packageId && validPackageIds.has(data.packageId))
         ? data.packageId
+        : null;
+      const safeVoucherId = (data.voucherId && validVoucherIds.has(data.voucherId))
+        ? data.voucherId
         : null;
 
       await prisma.order.upsert({
         where: { id: item.id },
         update: {
           ...data,
+          customerId: null,
           packageId: safePackageId,
+          voucherId: safeVoucherId,
           paidAt: paidAt ? new Date(paidAt) : null,
         },
         create: {
           ...data,
+          customerId: null,
           packageId: safePackageId,
+          voucherId: safeVoucherId,
           paidAt: paidAt ? new Date(paidAt) : null,
           createdAt: createdAt ? new Date(createdAt) : new Date(),
           updatedAt: updatedAt ? new Date(updatedAt) : new Date(),
@@ -572,7 +675,7 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-const snapshot = ${serializedSnapshot};
+const snapshot: Record<string, any> = ${serializedSnapshot};
 ${sharedSeedFunction}`;
 
   // 4. Generate CommonJS JavaScript Code for prisma/seed.js
@@ -619,6 +722,11 @@ ${sharedSeedFunction}`;
       serviceCategory: serviceCategory.length,
       leadBooking: leadBooking.length,
       order: order.length,
+      voucher: voucher.length,
+      packageAddon: packageAddon.length,
+      calendarDayOverride: calendarDayOverride.length,
+      weddingInvitation: weddingInvitation.length,
+      clientGallery: clientGallery.length,
     },
   };
 }

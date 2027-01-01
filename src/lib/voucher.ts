@@ -17,35 +17,32 @@ export interface VoucherValidationResult {
   finalSubtotal: number;
 }
 
-export async function validateVoucherCode(params: {
+export interface VoucherRuleInput {
+  id: string;
   code: string;
-  subtotal: number;
-  categories?: string[];
-}): Promise<VoucherValidationResult> {
-  const cleanCode = String(params.code || '').trim().toUpperCase();
+  description: string | null;
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: number;
+  minOrderAmount: number;
+  maxDiscountAmount: number | null;
+  startDate: Date;
+  endDate: Date;
+  usageLimit: number;
+  usedCount: number;
+  applicableTo: string | null;
+  isActive: boolean;
+}
+
+/**
+ * Pure server-side voucher eligibility & discount calculator (unit-testable without DB).
+ */
+export function evaluateVoucherRule(
+  voucher: VoucherRuleInput,
+  params: { subtotal: number; categories?: string[] },
+  now: Date = new Date()
+): VoucherValidationResult {
+  const cleanCode = voucher.code.trim().toUpperCase();
   const subtotal = Math.max(0, Math.floor(Number(params.subtotal) || 0));
-
-  if (!cleanCode) {
-    return {
-      valid: false,
-      error: 'Vui lòng nhập mã giảm giá.',
-      discountAmount: 0,
-      finalSubtotal: subtotal,
-    };
-  }
-
-  const voucher = await prisma.voucher.findUnique({
-    where: { code: cleanCode },
-  });
-
-  if (!voucher) {
-    return {
-      valid: false,
-      error: `Mã giảm giá "${cleanCode}" không tồn tại trong hệ thống.`,
-      discountAmount: 0,
-      finalSubtotal: subtotal,
-    };
-  }
 
   if (!voucher.isActive) {
     return {
@@ -56,7 +53,6 @@ export async function validateVoucherCode(params: {
     };
   }
 
-  const now = new Date();
   if (now < voucher.startDate) {
     return {
       valid: false,
@@ -146,4 +142,40 @@ export async function validateVoucherCode(params: {
     discountAmount,
     finalSubtotal: Math.max(0, subtotal - discountAmount),
   };
+}
+
+export async function validateVoucherCode(params: {
+  code: string;
+  subtotal: number;
+  categories?: string[];
+}): Promise<VoucherValidationResult> {
+  const cleanCode = String(params.code || '').trim().toUpperCase();
+  const subtotal = Math.max(0, Math.floor(Number(params.subtotal) || 0));
+
+  if (!cleanCode) {
+    return {
+      valid: false,
+      error: 'Vui lòng nhập mã giảm giá.',
+      discountAmount: 0,
+      finalSubtotal: subtotal,
+    };
+  }
+
+  const voucher = await prisma.voucher.findUnique({
+    where: { code: cleanCode },
+  });
+
+  if (!voucher) {
+    return {
+      valid: false,
+      error: `Mã giảm giá "${cleanCode}" không tồn tại trong hệ thống.`,
+      discountAmount: 0,
+      finalSubtotal: subtotal,
+    };
+  }
+
+  return evaluateVoucherRule(voucher, {
+    subtotal,
+    categories: params.categories,
+  });
 }

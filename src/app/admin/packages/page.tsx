@@ -474,7 +474,7 @@ export default function AdminPackagesPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Lỗi khi tạo nội dung với Gemini.');
+        throw new Error(data.error || 'Lỗi khi tạo nội dung với AI.');
       }
       const r = data.result;
       setFormData((prev) => ({
@@ -486,9 +486,9 @@ export default function AdminPackagesPage() {
             : prev.highlightPointsList,
         deliverables: r.deliverables || prev.deliverables,
       }));
-      showToast('Gemini AI đã gợi ý điểm nhấn và mô tả cho gói dịch vụ!');
+      showToast('Trợ lý AI đã gợi ý điểm nhấn và mô tả cho gói dịch vụ!');
     } catch (err: any) {
-      alert(err.message || 'Không thể kết nối Gemini AI.');
+      alert(err.message || 'Không thể kết nối Hệ thống AI.');
     } finally {
       setGeneratingAI(false);
     }
