@@ -511,8 +511,13 @@ function formatShortCustomTag(customLabel: string): string | null {
   return firstWord.slice(0, 12).trim();
 }
 
-export function getTodayVietnamParts(): { year: number; month: number; day: number; dateKey: string } {
-  const dateKey = VIETNAM_DATE_FORMATTER.format(new Date()); // YYYY-MM-DD
+export function getTodayVietnamParts(now: Date = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+  dateKey: string;
+} {
+  const dateKey = VIETNAM_DATE_FORMATTER.format(now); // YYYY-MM-DD
   const [y, m, d] = dateKey.split('-').map(Number);
   return { year: y, month: m, day: d, dateKey };
 }
@@ -594,7 +599,9 @@ function getConceptSuggestion(
   level: DemandLevel,
   isWeekend: boolean,
   isPast: boolean,
-  maxSlots: number
+  maxSlots: number,
+  isTetBreak: boolean,
+  isHeld: boolean
 ): string {
   if (isPast) {
     return 'Ngày đã qua — chọn ngày sắp tới để xem gợi ý concept phù hợp theo mùa.';
@@ -604,6 +611,12 @@ function getConceptSuggestion(
   }
   if (level === 'FULL') {
     return 'Ekip đã kín lịch — bạn có thể chọn ngày kề cận hoặc chụp Pre-wedding Studio trong tuần để nhận trọn ánh sáng đẹp.';
+  }
+  if (isTetBreak) {
+    return 'Studio nghỉ Tết Nguyên Đán (Mùng 1–3) — hai bạn có thể chọn lịch từ Mùng 4 trở đi để chụp Du xuân hoặc Pre-wedding.';
+  }
+  if (isHeld) {
+    return `Suất ekip cuối đang tạm giữ ${PENDING_HOLD_TTL_MINUTES} phút chờ thanh toán VietQR — hai bạn có thể chờ hết giờ giữ chỗ hoặc tham khảo ngày Lịch Xanh liền kề.`;
   }
 
   const isDrySeason = month >= 11 || month <= 4;
@@ -872,8 +885,8 @@ export function buildWeddingCalendarMonth(
   } = params;
   const nowDate = options?.now ?? params.now ?? new Date();
   const nowMs = nowDate.getTime();
-  const today = getTodayVietnamParts();
-  const daysInMonth = new Date(year, month, 0).getDate();
+  const today = getTodayVietnamParts(nowDate);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
   const overrideMap = new Map<string, CalendarDayOverrideInput>();
   for (const ov of overrides) {
@@ -892,7 +905,7 @@ export function buildWeddingCalendarMonth(
   for (let day = 1; day <= daysInMonth; day++) {
     const dateKey = formatDateKey(year, month, day);
     const displayDate = formatDisplayDate(year, month, day);
-    const dayOfWeek = new Date(year, month - 1, day).getDay();
+    const dayOfWeek = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
     const lunar = convertSolarToLunar(day, month, year, 7);
 
@@ -935,7 +948,12 @@ export function buildWeddingCalendarMonth(
     const pendingCount = dayRefs.filter(
       (r) => r.type === 'ORDER' && r.status?.trim().toUpperCase() === 'PENDING'
     ).length;
-    const leadCount = dayRefs.filter((r) => r.type === 'LEAD').length;
+    const leadCount = dayRefs.filter(
+      (r) =>
+        r.type === 'LEAD' &&
+        !isConfirmedBookingRef(r) &&
+        r.status?.trim().toUpperCase() !== 'CANCELLED'
+    ).length;
 
     const override = overrideMap.get(dateKey);
     const maxSlots = Math.max(0, override?.maxSlots ?? 3);
@@ -969,10 +987,12 @@ export function buildWeddingCalendarMonth(
       defaultDemandLevel = 'LOW';
     }
 
-    // 3. Apply Admin manual override if present (maxSlots === 0 always locks the day to FULL)
+    // 3. Apply Admin manual override if present (maxSlots === 0 or bookedCount >= maxSlots always locks to FULL)
     const normalizedOverride = normalizeDemandLevel(override?.demandLevel);
     const demandLevel: DemandLevel =
-      maxSlots === 0 ? 'FULL' : normalizedOverride || defaultDemandLevel;
+      maxSlots === 0 || bookedCount >= maxSlots
+        ? 'FULL'
+        : normalizedOverride || defaultDemandLevel;
 
     if (demandLevel === 'HIGH') highCount++;
     else if (demandLevel === 'MEDIUM') mediumCount++;
@@ -1013,6 +1033,13 @@ export function buildWeddingCalendarMonth(
         ? new Date(earliestHoldExpiryMs).toISOString()
         : null;
     const availableSlots = Math.max(0, maxSlots - bookedCount - activeHoldCount);
+    const isHeld =
+      !isPast &&
+      maxSlots > 0 &&
+      demandLevel !== 'FULL' &&
+      remainingSlots > 0 &&
+      availableSlots === 0 &&
+      activeHoldCount > 0;
 
     const isManuallyOverridden = Boolean(override);
 
@@ -1048,23 +1075,25 @@ export function buildWeddingCalendarMonth(
         ? 'Tạm đóng'
         : demandLevel === 'FULL'
           ? 'Kín'
-          : shortCustomTag
-            ? shortCustomTag
-            : isTetBreak
-              ? 'Nghỉ Tết'
-              : ddmm === '14-02'
-                ? 'Valentine'
-                : holidayLabel
-                  ? 'Lễ'
-                  : lunar.lunarDay === 1
-                    ? 'Mùng 1'
-                    : lunar.lunarDay === 15
-                      ? 'Rằm'
-                      : luckyDouble
-                        ? 'Ngày Đôi'
-                        : demandLevel === 'HIGH' && lunar.isHoangDao && !isTamNuong && !isNguyetKy
-                          ? 'Đại Cát'
-                          : null;
+          : isHeld
+            ? 'Giữ chỗ'
+            : shortCustomTag
+              ? shortCustomTag
+              : isTetBreak
+                ? 'Nghỉ Tết'
+                : ddmm === '14-02'
+                  ? 'Valentine'
+                  : holidayLabel
+                    ? 'Lễ'
+                    : lunar.lunarDay === 1
+                      ? 'Mùng 1'
+                      : lunar.lunarDay === 15
+                        ? 'Rằm'
+                        : luckyDouble
+                          ? 'Ngày Đôi'
+                          : demandLevel === 'HIGH' && lunar.isHoangDao && !isTamNuong && !isNguyetKy
+                            ? 'Đại Cát'
+                            : null;
 
     days.push({
       dateKey,
@@ -1115,7 +1144,15 @@ export function buildWeddingCalendarMonth(
         isNguyetKy,
         lunarMonth: lunar.lunarMonth,
       }),
-      conceptSuggestion: getConceptSuggestion(month, demandLevel, isWeekend, isPast, maxSlots),
+      conceptSuggestion: getConceptSuggestion(
+        month,
+        demandLevel,
+        isWeekend,
+        isPast,
+        maxSlots,
+        isTetBreak,
+        isHeld
+      ),
       ...(includeAdminDetails
         ? {
             adminNote: override?.adminNote || null,
