@@ -11,7 +11,7 @@ import {
   CALENDAR_MAX_YEAR,
   CALENDAR_MIN_YEAR,
   bulkUpsertCalendarOverrides,
-  computeCalendarMonthAnalytics,
+  enrichCalendarMonthAnalyticsWithPromoInsight,
   getWeddingCalendarMonthData,
   parseDateKeyParts,
   validateBulkCalendarOverrideInput,
@@ -113,7 +113,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (includeAnalytics) {
-      const analytics = computeCalendarMonthAnalytics(data);
+      const analytics = await enrichCalendarMonthAnalyticsWithPromoInsight(data);
       return NextResponse.json(
         {
           success: true,

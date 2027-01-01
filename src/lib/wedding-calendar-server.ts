@@ -753,6 +753,8 @@ export type WeddingDateAvailabilityStatus =
 export interface CheckWeddingDateAvailabilityOptions {
   suggestLimit?: number;
   windowDays?: number;
+  includeRecommendations?: boolean;
+  now?: Date;
 }
 
 export interface WeddingDateAvailabilityResult {
@@ -764,6 +766,10 @@ export interface WeddingDateAvailabilityResult {
   holdExpiresAt: string | null;
   day: WeddingCalendarDay;
   alternatives: AlternativeWeddingDateSuggestion[];
+  contextualAlbums?: CalendarRecommendedAlbum[];
+  recommendedPackage?: CalendarLinkedPackageSummary | null;
+  greenPromo?: GreenCalendarPromoOffer | null;
+  preWeddingCombo?: PreWeddingComboSuggestion | null;
 }
 
 export function resolveWeddingDateAvailabilityState(day: WeddingCalendarDay): {
@@ -811,11 +817,14 @@ export async function checkWeddingDateAvailability(
 ): Promise<WeddingDateAvailabilityResult> {
   const dateKey = parseStrictDateKey(rawDate);
   const { year, month } = parseDateKeyParts(dateKey);
+  const nowDate = options?.now ?? new Date();
+  const includeRecommendations = options?.includeRecommendations !== false;
 
   const monthData = await getWeddingCalendarMonthData({
     year,
     month,
     includeAdminDetails: false,
+    now: nowDate,
   });
 
   const day = monthData.days.find((d) => d.dateKey === dateKey);
@@ -826,17 +835,66 @@ export async function checkWeddingDateAvailability(
   const { status, isAvailable, activeHoldCount, availableSlots, holdExpiresAt } =
     resolveWeddingDateAvailabilityState(day);
 
+  const preloadedMonths = new Map<string, WeddingCalendarMonthSummary>([
+    [getMonthMapKey(year, month), monthData],
+  ]);
+
   let alternatives: AlternativeWeddingDateSuggestion[] = [];
   if (!isAvailable || status === 'LIMITED' || day.demandLevel === 'HIGH') {
-    const preloadedMonths = new Map<string, WeddingCalendarMonthSummary>([
-      [getMonthMapKey(year, month), monthData],
-    ]);
     alternatives = await suggestAlternativeWeddingDates(dateKey, {
       limit: options?.suggestLimit ?? 3,
       windowDays: options?.windowDays ?? 14,
       preloadedMonths,
     });
   }
+
+  if (!includeRecommendations) {
+    return {
+      dateKey,
+      isAvailable,
+      status,
+      activeHoldCount,
+      availableSlots,
+      holdExpiresAt,
+      day,
+      alternatives,
+    };
+  }
+
+  const canShowShowcase = !day.isPast && !day.isTetBreak;
+  const shouldIncludeGreenPromo =
+    (!day.isPast && !day.isTetBreak && day.maxSlots > 0 && day.demandLevel === 'LOW') ||
+    alternatives.some((alt) => alt.demandLevel === 'LOW');
+  const shouldIncludeCombo =
+    !day.isPast &&
+    !day.isTetBreak &&
+    (day.demandLevel === 'HIGH' || day.demandLevel === 'MEDIUM');
+
+  const [showcase, greenPromo, preWeddingCombo] = await Promise.all([
+    canShowShowcase
+      ? getCalendarContextualShowcase({
+          month,
+          demandLevel: day.demandLevel,
+          isTetBreak: Boolean(day.isTetBreak),
+          limit: 3,
+        })
+      : Promise.resolve(null),
+    shouldIncludeGreenPromo
+      ? getActiveGreenCalendarPromo(nowDate)
+      : Promise.resolve(null),
+    shouldIncludeCombo
+      ? suggestPreWeddingComboDates(dateKey, {
+          preloadedMonths,
+          limit: 3,
+          now: nowDate,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const contextualAlbums = showcase ? showcase.albums : [];
+  const recommendedPackage = showcase
+    ? contextualAlbums[0]?.linkedPackage ?? showcase.fallbackPackage
+    : null;
 
   return {
     dateKey,
@@ -847,6 +905,10 @@ export async function checkWeddingDateAvailability(
     holdExpiresAt,
     day,
     alternatives,
+    contextualAlbums,
+    recommendedPackage,
+    greenPromo,
+    preWeddingCombo,
   };
 }
 
@@ -1460,6 +1522,7 @@ export interface CalendarMonthAnalytics {
   topPeakDays: CalendarPeakDayMetric[];
   promoCandidateCount: number;
   promoCandidateDays: CalendarPromoCandidateDay[];
+  promoInsight?: CalendarAdminPromoInsight;
 }
 
 export function computeCalendarMonthAnalytics(
@@ -1586,9 +1649,83 @@ export function computeCalendarMonthAnalytics(
   };
 }
 
+export async function enrichCalendarMonthAnalyticsWithPromoInsight(
+  monthData: WeddingCalendarMonthSummary,
+  now: Date = new Date()
+): Promise<CalendarMonthAnalytics> {
+  const baseAnalytics = computeCalendarMonthAnalytics(monthData);
+  const { year, month } = monthData;
+  const season = resolveVietnamWeddingSeason(month);
+  const seasonLabel =
+    season === 'DRY_SEASON'
+      ? 'Mùa khô (Tháng 11 – Tháng 4) — Ưu tiên Ngoại cảnh & Biển'
+      : 'Mùa mưa (Tháng 5 – Tháng 10) — Ưu tiên Studio & Phim trường trong nhà';
+
+  const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthStartIso = `${formatDateKey(year, month, 1)}T00:00:00+07:00`;
+  const monthEndIso = `${formatDateKey(year, month, lastDayOfMonth)}T23:59:59+07:00`;
+  const monthStartDate = new Date(monthStartIso);
+  const monthEndDate = new Date(monthEndIso);
+
+  const [showcase, overlappingVouchers] = await Promise.all([
+    getCalendarContextualShowcase({
+      month,
+      demandLevel: 'LOW',
+      limit: 1,
+    }),
+    prisma.voucher
+      .findMany({
+        where: {
+          isActive: true,
+          startDate: { lte: monthEndDate },
+          endDate: { gte: monthStartDate },
+        },
+        select: {
+          id: true,
+          usageLimit: true,
+          usedCount: true,
+          endDate: true,
+        },
+      })
+      .catch((error) => {
+        console.error(
+          `[wedding-calendar] Failed to query active vouchers for ${year}-${pad2(month)}:`,
+          error
+        );
+        throw error;
+      }),
+  ]);
+
+  const activeVouchersCount = overlappingVouchers.filter(
+    (v) =>
+      (v.usageLimit <= 0 || v.usedCount < v.usageLimit) &&
+      v.endDate.getTime() >= Math.min(now.getTime(), monthEndDate.getTime())
+  ).length;
+
+  const suggestedVoucherCode = `XANH${pad2(month)}${String(year).slice(-2)}`;
+  const suggestedStartDate =
+    baseAnalytics.promoCandidateDays[0]?.dateKey || formatDateKey(year, month, 1);
+  const suggestedEndDate = formatDateKey(year, month, lastDayOfMonth);
+
+  const promoInsight: CalendarAdminPromoInsight = {
+    season,
+    seasonLabel,
+    recommendedAlbum: showcase.albums[0] ?? null,
+    activeVouchersCount,
+    suggestedVoucherCode,
+    suggestedStartDate,
+    suggestedEndDate,
+  };
+
+  return {
+    ...baseAnalytics,
+    promoInsight,
+  };
+}
+
 /**
  * Compute real-data monthly analytics for the Wedding Demand Calendar (capacity,
- * occupancy rate, confirmed revenue, top peak days, and low-demand promo candidates).
+ * occupancy rate, confirmed revenue, top peak days, promo candidates, and admin promo insight).
  *
  * **SECURITY:** Admin / Super Admin authorization MUST be enforced by the calling
  * API route before invoking this service.
@@ -1616,5 +1753,726 @@ export async function getCalendarMonthAnalytics(
     includeAdminDetails: true,
   });
 
-  return computeCalendarMonthAnalytics(monthData);
+  return enrichCalendarMonthAnalyticsWithPromoInsight(monthData);
+}
+
+// ============================================================================
+// SERVICE 5: SEASONAL ALBUM/PACKAGE SHOWCASE, GREEN PROMO & PRE-WEDDING COMBO
+// ============================================================================
+
+export type CalendarSeasonType = 'DRY_SEASON' | 'RAINY_SEASON';
+
+export interface CalendarLinkedPackageSummary {
+  id: string;
+  name: string;
+  slug: string;
+  category: string;
+  price: number;
+  originalPrice: number | null;
+  discountPercent: number;
+  unit: string;
+  coverImage: string;
+}
+
+export interface CalendarRecommendedAlbum {
+  id: string;
+  title: string;
+  slug: string;
+  concept: string;
+  location: string;
+  coverImage: string;
+  views: number;
+  seasonTag: 'DRY_SEASON' | 'RAINY_SEASON' | 'CEREMONY';
+  linkedPackage: CalendarLinkedPackageSummary | null;
+}
+
+export interface GreenCalendarPromoOffer {
+  id: string;
+  code: string;
+  description: string | null;
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: number;
+  minOrderAmount: number;
+  maxDiscountAmount: number | null;
+  applicableTo: string | null;
+  endDate: string;
+  badgeText: string;
+}
+
+export interface PreWeddingComboSuggestion {
+  weddingDateKey: string;
+  recommendedPreWeddingDates: AlternativeWeddingDateSuggestion[];
+  suggestedAlbum: CalendarRecommendedAlbum | null;
+  suggestedPackage: CalendarLinkedPackageSummary | null;
+  promoOffer: GreenCalendarPromoOffer | null;
+  headline: string;
+}
+
+export interface CalendarAdminPromoInsight {
+  season: CalendarSeasonType;
+  seasonLabel: string;
+  recommendedAlbum: CalendarRecommendedAlbum | null;
+  activeVouchersCount: number;
+  suggestedVoucherCode: string;
+  suggestedStartDate: string;
+  suggestedEndDate: string;
+}
+
+export interface CalendarContextualShowcaseResult {
+  season: CalendarSeasonType;
+  albums: CalendarRecommendedAlbum[];
+  fallbackPackage: CalendarLinkedPackageSummary | null;
+}
+
+export interface CalendarMonthCommerceBundle {
+  greenPromo: GreenCalendarPromoOffer | null;
+  dryOrRainySeason: CalendarSeasonType;
+  showcaseByLevel: {
+    HIGH: CalendarContextualShowcaseResult;
+    MEDIUM: CalendarContextualShowcaseResult;
+    LOW: CalendarContextualShowcaseResult;
+  };
+}
+
+const VND_COMPACT_FORMATTER = new Intl.NumberFormat('vi-VN');
+
+export function resolveVietnamWeddingSeason(month: number): CalendarSeasonType {
+  return month >= 11 || month <= 4 ? 'DRY_SEASON' : 'RAINY_SEASON';
+}
+
+interface RawServicePackageLike {
+  id: string;
+  name: string;
+  slug: string;
+  category: string;
+  price: number | { toNumber?: () => number } | string;
+  originalPrice?: number | { toNumber?: () => number } | string | null;
+  unit: string;
+  coverImage: string;
+  published?: boolean;
+  isFeatured?: boolean;
+}
+
+interface RawAlbumWithPackageLike {
+  id: string;
+  title: string;
+  slug: string;
+  concept: string;
+  location: string;
+  coverImage: string;
+  views: number;
+  featured?: boolean;
+  orderIndex?: number;
+  package?: RawServicePackageLike | null;
+}
+
+function toNumericPrice(
+  raw: number | { toNumber?: () => number } | string | null | undefined
+): number {
+  if (raw === null || raw === undefined) return 0;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  if (typeof raw === 'string') {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (typeof raw === 'object' && typeof raw.toNumber === 'function') {
+    const n = raw.toNumber();
+    return Number.isFinite(n) ? n : 0;
+  }
+  const fallback = Number(raw);
+  return Number.isFinite(fallback) ? fallback : 0;
+}
+
+export function mapServicePackageToSummary(
+  pkg: RawServicePackageLike
+): CalendarLinkedPackageSummary {
+  const price = Math.max(0, Math.round(toNumericPrice(pkg.price)));
+  const rawOriginal =
+    pkg.originalPrice !== null && pkg.originalPrice !== undefined
+      ? Math.max(0, Math.round(toNumericPrice(pkg.originalPrice)))
+      : null;
+  const originalPrice = rawOriginal && rawOriginal > 0 ? rawOriginal : null;
+  const discountPercent =
+    originalPrice && price > 0 && originalPrice > price
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : 0;
+
+  return {
+    id: pkg.id,
+    name: pkg.name,
+    slug: pkg.slug,
+    category: pkg.category,
+    price,
+    originalPrice,
+    discountPercent,
+    unit: pkg.unit,
+    coverImage: pkg.coverImage || '',
+  };
+}
+
+export function formatGreenPromoBadgeText(voucher: {
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: number;
+  maxDiscountAmount?: number | null;
+}): string {
+  if (voucher.discountType === 'PERCENT') {
+    if (voucher.maxDiscountAmount && voucher.maxDiscountAmount > 0) {
+      return `Giảm ${voucher.discountValue}% tối đa ${VND_COMPACT_FORMATTER.format(
+        Math.round(voucher.maxDiscountAmount)
+      )}đ`;
+    }
+    return `Giảm ${voucher.discountValue}%`;
+  }
+  return `Giảm ${VND_COMPACT_FORMATTER.format(Math.round(voucher.discountValue))}đ`;
+}
+
+const CEREMONY_KEYWORDS = [
+  'phóng sự',
+  'gia tiên',
+  'vu quy',
+  'thành hôn',
+  'lễ cưới',
+  'tiệc',
+  'ballroom',
+  'áo dài',
+];
+const DRY_SEASON_KEYWORDS = [
+  'đà lạt',
+  'ngoại cảnh',
+  'biển',
+  'hồ tràm',
+  'phú quốc',
+  'pre-wedding',
+  'prewedding',
+  'hoàng hôn',
+  'phim trường',
+];
+const RAINY_SEASON_KEYWORDS = [
+  'studio',
+  'hàn quốc',
+  'minimal',
+  'haute',
+  'luxury',
+  'phim trường',
+  'trong nhà',
+  'classic',
+];
+
+function matchPublishedPackageForContext(
+  packages: CalendarLinkedPackageSummary[],
+  preferredCategories: string[],
+  conceptHint?: string
+): CalendarLinkedPackageSummary | null {
+  if (packages.length === 0) return null;
+
+  const hintLower = (conceptHint || '').toLowerCase();
+  if (hintLower) {
+    const byHint = packages.find((pkg) => {
+      const cat = pkg.category.toUpperCase();
+      if (
+        (hintLower.includes('phóng sự') ||
+          hintLower.includes('gia tiên') ||
+          hintLower.includes('lễ cưới')) &&
+        cat.includes('WEDDING_DAY')
+      ) {
+        return true;
+      }
+      if (hintLower.includes('studio') && cat.includes('STUDIO')) {
+        return true;
+      }
+      if (
+        (hintLower.includes('ngoại cảnh') ||
+          hintLower.includes('đà lạt') ||
+          hintLower.includes('pre-wedding') ||
+          hintLower.includes('prewedding')) &&
+        cat.includes('PRE_WEDDING')
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (byHint) return byHint;
+  }
+
+  for (const preferred of preferredCategories) {
+    const matched = packages.find((pkg) =>
+      pkg.category.toUpperCase().includes(preferred)
+    );
+    if (matched) return matched;
+  }
+
+  return packages[0] ?? null;
+}
+
+export function selectContextualShowcaseFromData(params: {
+  month: number;
+  demandLevel: DemandLevel;
+  isTetBreak?: boolean;
+  limit?: number;
+  albums: RawAlbumWithPackageLike[];
+  packages: RawServicePackageLike[];
+}): CalendarContextualShowcaseResult {
+  const { month, demandLevel, limit = 3, albums, packages } = params;
+  const season = resolveVietnamWeddingSeason(month);
+  const safeLimit = Math.max(1, Math.min(10, Math.floor(limit)));
+
+  const isCeremonyFocus = demandLevel === 'HIGH';
+  const seasonTag: 'DRY_SEASON' | 'RAINY_SEASON' | 'CEREMONY' = isCeremonyFocus
+    ? 'CEREMONY'
+    : season;
+
+  const keywords = isCeremonyFocus
+    ? CEREMONY_KEYWORDS
+    : season === 'DRY_SEASON'
+      ? DRY_SEASON_KEYWORDS
+      : RAINY_SEASON_KEYWORDS;
+
+  const preferredCategories = isCeremonyFocus
+    ? ['WEDDING_DAY', 'PRE_WEDDING', 'STUDIO_CONCEPT']
+    : season === 'DRY_SEASON'
+      ? ['PRE_WEDDING', 'STUDIO_CONCEPT', 'WEDDING_DAY']
+      : ['STUDIO_CONCEPT', 'PRE_WEDDING', 'WEDDING_DAY'];
+
+  const activePackageSummaries = packages
+    .filter((pkg) => pkg.published !== false)
+    .map(mapServicePackageToSummary);
+
+  const validAlbums = albums.filter(
+    (album) => Boolean(album.coverImage && album.coverImage.trim().length > 0)
+  );
+
+  const scored = validAlbums.map((album) => {
+    const hay = `${album.title} ${album.concept || ''} ${album.location || ''}`.toLowerCase();
+    let matchCount = 0;
+    for (const kw of keywords) {
+      if (hay.includes(kw)) matchCount += 1;
+    }
+    return { album, matchCount };
+  });
+
+  scored.sort((a, b) => {
+    if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
+    const featDiff = Number(Boolean(b.album.featured)) - Number(Boolean(a.album.featured));
+    if (featDiff !== 0) return featDiff;
+    if ((b.album.views ?? 0) !== (a.album.views ?? 0)) {
+      return (b.album.views ?? 0) - (a.album.views ?? 0);
+    }
+    return (a.album.orderIndex ?? 0) - (b.album.orderIndex ?? 0);
+  });
+
+  const recommendedAlbums: CalendarRecommendedAlbum[] = scored
+    .slice(0, safeLimit)
+    .map(({ album }) => {
+      const directLinked =
+        album.package && album.package.published !== false
+          ? mapServicePackageToSummary(album.package)
+          : null;
+
+      const linkedPackage =
+        directLinked ||
+        matchPublishedPackageForContext(
+          activePackageSummaries,
+          preferredCategories,
+          `${album.concept} ${album.location}`
+        );
+
+      return {
+        id: album.id,
+        title: album.title,
+        slug: album.slug,
+        concept: album.concept,
+        location: album.location,
+        coverImage: album.coverImage,
+        views: album.views,
+        seasonTag,
+        linkedPackage,
+      };
+    });
+
+  const fallbackPackage =
+    recommendedAlbums[0]?.linkedPackage ||
+    matchPublishedPackageForContext(activePackageSummaries, preferredCategories);
+
+  return {
+    season,
+    albums: recommendedAlbums,
+    fallbackPackage,
+  };
+}
+
+export async function getCalendarContextualShowcase(params: {
+  month: number;
+  demandLevel: DemandLevel;
+  isTetBreak?: boolean;
+  limit?: number;
+}): Promise<CalendarContextualShowcaseResult> {
+  let albums;
+  let packages;
+  try {
+    [albums, packages] = await Promise.all([
+      prisma.album.findMany({
+        where: {
+          published: true,
+          coverImage: { not: '' },
+        },
+        include: {
+          package: true,
+        },
+        orderBy: [{ featured: 'desc' }, { views: 'desc' }, { orderIndex: 'asc' }],
+        take: 30,
+      }),
+      prisma.servicePackage.findMany({
+        where: {
+          published: true,
+        },
+        orderBy: [{ isFeatured: 'desc' }, { price: 'asc' }],
+        take: 20,
+      }),
+    ]);
+  } catch (error) {
+    console.error('[wedding-calendar] getCalendarContextualShowcase failed:', error);
+    throw error;
+  }
+
+  return selectContextualShowcaseFromData({
+    month: params.month,
+    demandLevel: params.demandLevel,
+    isTetBreak: params.isTetBreak,
+    limit: params.limit,
+    albums,
+    packages,
+  });
+}
+
+interface RawVoucherLike {
+  id: string;
+  code: string;
+  description: string | null;
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: number;
+  minOrderAmount: number;
+  maxDiscountAmount: number | null;
+  startDate: Date;
+  endDate: Date;
+  usageLimit: number;
+  usedCount: number;
+  applicableTo: string | null;
+  isActive: boolean;
+}
+
+export function selectBestGreenCalendarPromo(
+  vouchers: RawVoucherLike[],
+  now: Date = new Date()
+): GreenCalendarPromoOffer | null {
+  const nowMs = now.getTime();
+  const eligible = vouchers.filter(
+    (v) =>
+      v.isActive &&
+      v.startDate.getTime() <= nowMs &&
+      v.endDate.getTime() >= nowMs &&
+      (v.usageLimit <= 0 || v.usedCount < v.usageLimit)
+  );
+
+  if (eligible.length === 0) return null;
+
+  const scorePromoRelevance = (v: RawVoucherLike): number => {
+    const hay = `${v.code} ${v.description || ''} ${v.applicableTo || ''}`.toLowerCase();
+    if (
+      hay.includes('xanh') ||
+      hay.includes('pre-wedding') ||
+      hay.includes('prewedding') ||
+      hay.includes('pre_wedding') ||
+      hay.includes('studio')
+    ) {
+      return 30;
+    }
+    if (!v.applicableTo || v.applicableTo.trim().toUpperCase() === 'ALL') {
+      return 15;
+    }
+    return 5;
+  };
+
+  const estimateDiscountStrength = (v: RawVoucherLike): number => {
+    if (v.discountType === 'FIXED') return v.discountValue;
+    const referenceSubtotal = 15_000_000;
+    const rawPct = Math.round((referenceSubtotal * v.discountValue) / 100);
+    if (v.maxDiscountAmount && v.maxDiscountAmount > 0) {
+      return Math.min(rawPct, v.maxDiscountAmount);
+    }
+    return rawPct;
+  };
+
+  eligible.sort((a, b) => {
+    const relDiff = scorePromoRelevance(b) - scorePromoRelevance(a);
+    if (relDiff !== 0) return relDiff;
+    const strengthDiff = estimateDiscountStrength(b) - estimateDiscountStrength(a);
+    if (strengthDiff !== 0) return strengthDiff;
+    return a.endDate.getTime() - b.endDate.getTime();
+  });
+
+  const best = eligible[0];
+  return {
+    id: best.id,
+    code: best.code,
+    description: best.description,
+    discountType: best.discountType,
+    discountValue: best.discountValue,
+    minOrderAmount: best.minOrderAmount,
+    maxDiscountAmount: best.maxDiscountAmount,
+    applicableTo: best.applicableTo,
+    endDate: best.endDate.toISOString(),
+    badgeText: formatGreenPromoBadgeText(best),
+  };
+}
+
+export async function getActiveGreenCalendarPromo(
+  now: Date = new Date()
+): Promise<GreenCalendarPromoOffer | null> {
+  let vouchers;
+  try {
+    vouchers = await prisma.voucher.findMany({
+      where: {
+        isActive: true,
+        startDate: { lte: now },
+        endDate: { gte: now },
+      },
+      orderBy: [{ endDate: 'asc' }],
+      take: 50,
+    });
+  } catch (error) {
+    console.error('[wedding-calendar] getActiveGreenCalendarPromo failed:', error);
+    throw error;
+  }
+
+  return selectBestGreenCalendarPromo(vouchers, now);
+}
+
+export async function getCalendarMonthCommerceBundle(
+  month: number,
+  now: Date = new Date()
+): Promise<CalendarMonthCommerceBundle> {
+  let albums;
+  let packages;
+  let vouchers;
+
+  try {
+    [albums, packages, vouchers] = await Promise.all([
+      prisma.album.findMany({
+        where: {
+          published: true,
+          coverImage: { not: '' },
+        },
+        include: {
+          package: true,
+        },
+        orderBy: [{ featured: 'desc' }, { views: 'desc' }, { orderIndex: 'asc' }],
+        take: 30,
+      }),
+      prisma.servicePackage.findMany({
+        where: {
+          published: true,
+        },
+        orderBy: [{ isFeatured: 'desc' }, { price: 'asc' }],
+        take: 20,
+      }),
+      prisma.voucher.findMany({
+        where: {
+          isActive: true,
+          startDate: { lte: now },
+          endDate: { gte: now },
+        },
+        orderBy: [{ endDate: 'asc' }],
+        take: 50,
+      }),
+    ]);
+  } catch (error) {
+    console.error('[wedding-calendar] getCalendarMonthCommerceBundle failed:', error);
+    throw error;
+  }
+
+  const dryOrRainySeason = resolveVietnamWeddingSeason(month);
+  const greenPromo = selectBestGreenCalendarPromo(vouchers, now);
+
+  return {
+    greenPromo,
+    dryOrRainySeason,
+    showcaseByLevel: {
+      HIGH: selectContextualShowcaseFromData({
+        month,
+        demandLevel: 'HIGH',
+        limit: 3,
+        albums,
+        packages,
+      }),
+      MEDIUM: selectContextualShowcaseFromData({
+        month,
+        demandLevel: 'MEDIUM',
+        limit: 3,
+        albums,
+        packages,
+      }),
+      LOW: selectContextualShowcaseFromData({
+        month,
+        demandLevel: 'LOW',
+        limit: 3,
+        albums,
+        packages,
+      }),
+    },
+  };
+}
+
+export function computePreWeddingComboWindow(
+  weddingDateKey: string,
+  now: Date = new Date()
+): { effectiveStart: string; rawEnd: string } | null {
+  const normalizedWeddingKey = parseStrictDateKey(weddingDateKey);
+  const rawStart = addDaysToDateKey(normalizedWeddingKey, -60);
+  const rawEnd = addDaysToDateKey(normalizedWeddingKey, -30);
+  const tomorrowKey = addDaysToDateKey(getTodayVietnamParts(now).dateKey, 1);
+
+  if (rawEnd < tomorrowKey) {
+    return null;
+  }
+
+  const effectiveStart = rawStart < tomorrowKey ? tomorrowKey : rawStart;
+  return { effectiveStart, rawEnd };
+}
+
+export async function suggestPreWeddingComboDates(
+  weddingDateKey: string,
+  options?: {
+    preloadedMonths?: Map<string, WeddingCalendarMonthSummary>;
+    limit?: number;
+    now?: Date;
+  }
+): Promise<PreWeddingComboSuggestion | null> {
+  const normalizedWeddingKey = parseStrictDateKey(weddingDateKey);
+  const nowDate = options?.now ?? new Date();
+  const window = computePreWeddingComboWindow(normalizedWeddingKey, nowDate);
+  if (!window) {
+    return null;
+  }
+
+  const { effectiveStart, rawEnd } = window;
+  const rawLimit = options?.limit ?? 3;
+  const limit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(10, Math.floor(rawLimit)))
+    : 3;
+
+  const monthPairs = getMonthPairsInRange(effectiveStart, rawEnd);
+  if (monthPairs.length === 0) return null;
+
+  const monthCache = new Map<string, WeddingCalendarMonthSummary>(
+    options?.preloadedMonths ? options.preloadedMonths.entries() : []
+  );
+
+  const missingPairs = monthPairs.filter(
+    ({ year, month }) => !monthCache.has(getMonthMapKey(year, month))
+  );
+
+  if (missingPairs.length > 0) {
+    const loaded = await Promise.all(
+      missingPairs.map(({ year, month }) =>
+        getWeddingCalendarMonthData({
+          year,
+          month,
+          includeAdminDetails: false,
+          now: nowDate,
+        })
+      )
+    );
+    for (const summary of loaded) {
+      monthCache.set(getMonthMapKey(summary.year, summary.month), summary);
+    }
+  }
+
+  const candidates: Array<{ day: WeddingCalendarDay; dayOffset: number }> = [];
+  for (const { year, month } of monthPairs) {
+    const summary = monthCache.get(getMonthMapKey(year, month));
+    if (!summary) continue;
+    for (const day of summary.days) {
+      if (day.dateKey < effectiveStart || day.dateKey > rawEnd) continue;
+      if (day.isPast || day.isTetBreak) continue;
+      const effectiveAvail = day.availableSlots ?? day.remainingSlots;
+      if (day.maxSlots <= 0 || effectiveAvail <= 0) continue;
+      if (day.demandLevel !== 'LOW') continue;
+      candidates.push({
+        day,
+        dayOffset: diffDaysBetweenKeys(normalizedWeddingKey, day.dateKey),
+      });
+    }
+  }
+
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  const getAuspiciousTier = (day: WeddingCalendarDay): number => {
+    const isTaboo = Boolean(day.isTamNuong || day.isNguyetKy);
+    if (!isTaboo && day.lunar.isHoangDao) return 0;
+    if (!isTaboo) return 1;
+    if (day.lunar.isHoangDao) return 2;
+    return 3;
+  };
+
+  candidates.sort((a, b) => {
+    const tierDiff = getAuspiciousTier(a.day) - getAuspiciousTier(b.day);
+    if (tierDiff !== 0) return tierDiff;
+    const scoreDiff = (a.day.demandScore ?? 0) - (b.day.demandScore ?? 0);
+    if (scoreDiff !== 0) return scoreDiff;
+    const idealDiffA = Math.abs(Math.abs(a.dayOffset) - 45);
+    const idealDiffB = Math.abs(Math.abs(b.dayOffset) - 45);
+    if (idealDiffA !== idealDiffB) return idealDiffA - idealDiffB;
+    return a.day.dateKey.localeCompare(b.day.dateKey);
+  });
+
+  const recommendedPreWeddingDates: AlternativeWeddingDateSuggestion[] = candidates
+    .slice(0, limit)
+    .map(({ day, dayOffset }) => {
+      const effectiveAvail = day.availableSlots ?? day.remainingSlots;
+      const daysBefore = Math.abs(dayOffset);
+      const parts = ['Lịch Xanh thoáng ekip'];
+      if (day.lunar.isHoangDao && !day.isTamNuong && !day.isNguyetKy) {
+        parts.push('Ngày Hoàng Đạo');
+      }
+      parts.push(`trước lễ cưới ${daysBefore} ngày`);
+      parts.push(`còn ${effectiveAvail}/${day.maxSlots} ekip`);
+      return {
+        dateKey: day.dateKey,
+        dayOffset,
+        demandLevel: day.demandLevel,
+        demandScore: day.demandScore ?? 0,
+        remainingSlots: effectiveAvail,
+        maxSlots: day.maxSlots,
+        lunarLabel: day.lunar.fullLabel,
+        isHoangDao: day.lunar.isHoangDao,
+        advice: day.advice,
+        reason: parts.join(' • '),
+      };
+    });
+
+  const firstPreMonth = parseDateKeyParts(recommendedPreWeddingDates[0].dateKey).month;
+  const [showcase, promoOffer] = await Promise.all([
+    getCalendarContextualShowcase({
+      month: firstPreMonth,
+      demandLevel: 'LOW',
+      limit: 1,
+    }),
+    getActiveGreenCalendarPromo(nowDate),
+  ]);
+
+  const suggestedAlbum = showcase.albums[0] ?? null;
+  const suggestedPackage = suggestedAlbum?.linkedPackage ?? showcase.fallbackPackage;
+  const { year: wy, month: wm, day: wd } = parseDateKeyParts(normalizedWeddingKey);
+  const weddingDisplay = formatDisplayDate(wy, wm, wd);
+
+  return {
+    weddingDateKey: normalizedWeddingKey,
+    recommendedPreWeddingDates,
+    suggestedAlbum,
+    suggestedPackage,
+    promoOffer,
+    headline: `Gợi ý chụp Pre-Wedding Lịch Xanh trước lễ cưới ${weddingDisplay} (30–60 ngày)`,
+  };
 }

@@ -8,6 +8,7 @@ import {
   CALENDAR_MAX_YEAR,
   CALENDAR_MIN_YEAR,
   checkWeddingDateAvailability,
+  getCalendarMonthCommerceBundle,
   getWeddingCalendarMonthData,
   parseDateKeyParts,
 } from '@/lib/wedding-calendar-server';
@@ -101,9 +102,16 @@ export async function GET(request: NextRequest) {
         windowDays = parsedWindow.value;
       }
 
+      const includeRecsRaw = (searchParams.get('includeRecommendations') || '')
+        .trim()
+        .toLowerCase();
+      const includeRecommendations =
+        includeRecsRaw !== 'false' && includeRecsRaw !== '0';
+
       const availability = await checkWeddingDateAvailability(dateKey, {
         suggestLimit,
         windowDays,
+        includeRecommendations,
       });
 
       // Explicitly strip any admin-only fields so customer PII can never leak
@@ -166,19 +174,36 @@ export async function GET(request: NextRequest) {
       month = parsedMonth.value;
     }
 
-    const data = await getWeddingCalendarMonthData({
-      year,
-      month,
-      includeAdminDetails: false,
-    });
+    const includeCommerceRaw = (searchParams.get('includeCommerce') || '')
+      .trim()
+      .toLowerCase();
+    const includeCommerce =
+      includeCommerceRaw === 'true' || includeCommerceRaw === '1';
+
+    const [data, commerce] = await Promise.all([
+      getWeddingCalendarMonthData({
+        year,
+        month,
+        includeAdminDetails: false,
+      }),
+      includeCommerce
+        ? getCalendarMonthCommerceBundle(month)
+        : Promise.resolve(null),
+    ]);
 
     const hasActiveHolds = data.days.some((d) => (d.activeHoldCount ?? 0) > 0);
 
     return NextResponse.json(
-      {
-        success: true,
-        data,
-      },
+      includeCommerce
+        ? {
+            success: true,
+            data,
+            commerce,
+          }
+        : {
+            success: true,
+            data,
+          },
       {
         headers: {
           'Cache-Control': hasActiveHolds ? 'no-store' : PUBLIC_MONTH_CACHE_HEADER,
