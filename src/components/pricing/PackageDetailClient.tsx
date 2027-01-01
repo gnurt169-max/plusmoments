@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
+import { InlineDateAvailabilityWidget } from '@/components/calendar/InlineDateAvailabilityWidget';
 
 export interface PackageDetailItem {
   id: string;
@@ -174,7 +175,7 @@ export function PackageDetailClient({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#1C1917] pt-28 pb-24 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen overflow-x-clip bg-[#FAF7F2] text-[#1C1917] pt-28 pb-24 px-4 sm:px-6 lg:px-8">
       <div className="max-w-6xl mx-auto space-y-16">
         {/* Back Breadcrumb */}
         <div>
@@ -312,6 +313,35 @@ export function PackageDetailClient({
               </button>
             </div>
 
+            {addedToast && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  Đã thêm <strong>{pkg.name}</strong> vào Giỏ dịch vụ!
+                </span>
+                <Link href="/checkout" className="underline font-semibold">
+                  Tới Checkout →
+                </Link>
+              </div>
+            )}
+
+            {/* Real-Time Wedding Date Availability Widget */}
+            <div className="pt-2">
+              <InlineDateAvailabilityWidget
+                variant="package"
+                packageItem={{
+                  id: pkg.id,
+                  name: pkg.name,
+                  slug: pkg.slug,
+                  category: pkg.category,
+                  price: pkg.price,
+                  originalPrice: pkg.originalPrice ?? null,
+                  unit: pkg.unit,
+                  coverImage: pkg.coverImage || null,
+                }}
+              />
+            </div>
+
             {/* Cross-Sell Add-ons ("Dịch Vụ Thường Đặt Cùng") */}
             {crossSellAddons.length > 0 && (
               <div className="pt-4 border-t border-[#A68256]/18 space-y-2.5">
@@ -353,18 +383,6 @@ export function PackageDetailClient({
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
-
-            {addedToast && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  Đã thêm <strong>{pkg.name}</strong> vào Giỏ dịch vụ!
-                </span>
-                <Link href="/checkout" className="underline font-semibold">
-                  Tới Checkout →
-                </Link>
               </div>
             )}
           </div>

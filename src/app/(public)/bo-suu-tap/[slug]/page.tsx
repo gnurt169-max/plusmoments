@@ -3,14 +3,17 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import dynamic from 'next/dynamic';
-import { getCachedAlbumBySlug, getCachedAlbums, getCachedPackages, getCachedSystemSettings } from '@/lib/cached-queries';
+import { getCachedAlbumBySlug, getCachedAlbums, getCachedSystemSettings } from '@/lib/cached-queries';
 import { formatDate, toAbsoluteUrl } from '@/lib/utils';
 import { ImageGalleryJsonLd, BreadcrumbJsonLd } from '@/components/seo/JsonLdSchema';
 import { AlbumLookbookGallery } from '@/components/album/AlbumLookbookGallery';
 import { AlbumVideoFacade } from '@/components/albums/AlbumVideoFacade';
 import { GoogleDriveVideoList } from '@/components/ui/GoogleDriveVideoPlayer';
 import { ProtectedImage } from '@/components/common/ProtectedImage';
-import { LinkedPackageCard } from '@/components/common/LinkedPackageCard';
+import {
+  AlbumShopTheLookCard,
+  type AlbumShopTheLookPackage,
+} from '@/components/albums/AlbumShopTheLookCard';
 import { EditorialReveal } from '@/components/ui/EditorialReveal';
 import { ScrollProgressBar } from '@/components/ui/ScrollProgressBar';
 import { FloatingStoryPill } from '@/components/ui/FloatingStoryPill';
@@ -141,10 +144,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function BoSuuTapDetailPage({ params }: Props) {
-  const [album, allAlbums, allPackages, settings] = await Promise.all([
+  const [album, allAlbums, settings] = await Promise.all([
     getCachedAlbumBySlug(params.slug),
     getCachedAlbums(),
-    getCachedPackages(),
     getCachedSystemSettings(),
   ]);
 
@@ -186,22 +188,47 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
   );
   const relatedAlbums = [...sameConceptAlbums, ...remainingAlbums].slice(0, 3);
 
-  // Resolve active package or fallback package with safe number serialization
-  const rawPackage = album.package || allPackages[0] || null;
-  const serializedFallbackPackage = rawPackage
-    ? {
-        id: rawPackage.id,
-        name: rawPackage.name,
-        slug: rawPackage.slug,
-        price: Number(rawPackage.price) || 0,
-        originalPrice: rawPackage.originalPrice != null ? Number(rawPackage.originalPrice) : null,
-        unit: rawPackage.unit || 'trọn gói',
-        subtitle: rawPackage.subtitle,
-        coverImage: (rawPackage as any).coverImage || null,
-        highlightPoints: rawPackage.highlightPoints,
-        category: rawPackage.category,
-      }
-    : null;
+  // Serialize only the real active/published package attached to this album (never fabricate a fallback package)
+  const rawLinkedPackage = album.package as Record<string, any> | null | undefined;
+  const isLinkedPackageActive = Boolean(
+    rawLinkedPackage &&
+      rawLinkedPackage.published !== false &&
+      rawLinkedPackage.isActive !== false
+  );
+  const activeLinkedPackage: AlbumShopTheLookPackage | null =
+    isLinkedPackageActive && rawLinkedPackage
+      ? {
+          id: String(rawLinkedPackage.id),
+          name: String(rawLinkedPackage.name),
+          slug: String(rawLinkedPackage.slug),
+          category:
+            typeof rawLinkedPackage.category === 'string'
+              ? rawLinkedPackage.category
+              : null,
+          subtitle:
+            typeof rawLinkedPackage.subtitle === 'string'
+              ? rawLinkedPackage.subtitle
+              : null,
+          price:
+            rawLinkedPackage.price !== null && rawLinkedPackage.price !== undefined
+              ? Number(rawLinkedPackage.price)
+              : 0,
+          originalPrice:
+            rawLinkedPackage.originalPrice !== null &&
+            rawLinkedPackage.originalPrice !== undefined
+              ? Number(rawLinkedPackage.originalPrice)
+              : null,
+          unit:
+            typeof rawLinkedPackage.unit === 'string' && rawLinkedPackage.unit.trim()
+              ? rawLinkedPackage.unit
+              : 'trọn gói',
+          coverImage:
+            typeof rawLinkedPackage.coverImage === 'string' &&
+            rawLinkedPackage.coverImage.trim()
+              ? rawLinkedPackage.coverImage
+              : null,
+        }
+      : null;
 
   // Resolve true physical dimensions (portrait vs landscape) to eliminate CLS & preserve zero-crop
   const rawResolvedMedia = await resolveMediaListDimensions(album.media);
@@ -593,19 +620,12 @@ export default async function BoSuuTapDetailPage({ params }: Props) {
             </div>
           </EditorialReveal>
 
-          {/* Linked Package Cross-Sell (Zero Numeric Prices) */}
+          {/* Shop the Look & Real-Time Slot Checker (Strictly Real Linked Package) */}
           <div id="linked-package-section" className="max-w-4xl mx-auto">
-            {album.package ? (
-              <LinkedPackageCard
-                packageData={album.package}
-                badgeText="BỘ ẢNH ĐƯỢC THỰC HIỆN VỚI GÓI"
-              />
-            ) : serializedFallbackPackage ? (
-              <LinkedPackageCard
-                packageData={serializedFallbackPackage as any}
-                badgeText="GÓI DỊCH VỤ GỢI Ý CHO CONCEPT NÀY"
-              />
-            ) : null}
+            <AlbumShopTheLookCard
+              linkedPackage={activeLinkedPackage}
+              albumTitle={album.title}
+            />
           </div>
         </section>
 
