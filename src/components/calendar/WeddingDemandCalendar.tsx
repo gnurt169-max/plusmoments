@@ -1,12 +1,15 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   AlertCircle,
   ArrowRight,
   CalendarDays,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -14,11 +17,15 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  Copy,
   Loader2,
   MessageCircle,
   RefreshCw,
+  ShoppingBag,
+  Tag,
 } from 'lucide-react';
 import { useContact } from '@/context/ContactContext';
+import { useCart } from '@/context/CartContext';
 import { trackZaloClick } from '@/lib/tracking';
 import {
   DEMAND_META,
@@ -31,6 +38,7 @@ import {
 } from '@/lib/wedding-calendar';
 import type {
   AlternativeWeddingDateSuggestion,
+  CalendarLinkedPackageSummary,
   WeddingDateAvailabilityResult,
 } from '@/lib/wedding-calendar-server';
 
@@ -61,6 +69,24 @@ export interface WeddingDemandCalendarProps {
   subtitle?: string;
 }
 
+const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
+
+function formatPackagePrice(price: number): string {
+  if (!price || price <= 0) return 'Tư vấn Bespoke';
+  return `${VND_FORMATTER.format(Math.round(price))}đ`;
+}
+
+function formatVietnamDateShort(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(parsed);
+}
+
 function getAuspiciousHours(day: WeddingCalendarDay): string {
   if (day.demandLevel === 'LOW') {
     return '06:30 – 09:30 • 15:30 – 17:30';
@@ -82,6 +108,12 @@ function formatDisplayFromKey(dateKey: string): string {
   const parts = dateKey.split('-');
   if (parts.length !== 3) return dateKey;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function formatShortDdMm(dateKey: string): string {
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${parts[2]}/${parts[1]}`;
 }
 
 function isDayHeld(day: WeddingCalendarDay): boolean {
@@ -193,7 +225,9 @@ export function WeddingDemandCalendar({
   title = 'Tra Cứu Lịch Đỏ – Lịch Xanh Mùa Cưới',
   subtitle = 'Ấn phẩm tra cứu ngày Hoàng Đạo, Âm lịch Việt Nam và tình trạng Ekip thực tế để hai bạn chủ động giữ trọn ngày đẹp.',
 }: WeddingDemandCalendarProps) {
+  const router = useRouter();
   const { contact } = useContact();
+  const { items: cartItems, addItem, hasItem } = useCart();
   const today = useMemo(() => getTodayVietnamParts(), []);
 
   const [viewMonth, setViewMonth] = useState<{ year: number; month: number }>({
@@ -226,8 +260,12 @@ export function WeddingDemandCalendar({
   const [modalDay, setModalDay] = useState<WeddingCalendarDay | null>(null);
   const [holdToast, setHoldToast] = useState<string | null>(null);
   const [copiedZaloNote, setCopiedZaloNote] = useState<boolean>(false);
+  const [copiedPromoCode, setCopiedPromoCode] = useState<boolean>(false);
+  const [selectedPreWeddingDate, setSelectedPreWeddingDate] = useState<string>('');
 
-  // Live single-date availability + real alternative suggestions state
+  // Live single-date availability + seasonal albums + green promo + 2-date combo
+  const availabilityCacheRef = useRef<Map<string, WeddingDateAvailabilityResult>>(new Map());
+  const forceRefreshDateRef = useRef<string | null>(null);
   const [liveAvailability, setLiveAvailability] =
     useState<WeddingDateAvailabilityResult | null>(null);
   const [availabilityLoading, setAvailabilityLoading] = useState<boolean>(false);
@@ -328,22 +366,28 @@ export function WeddingDemandCalendar({
     return summary.days.find((d) => d.dateKey === selectedDateKey) || summary.days[0] || null;
   }, [summary, selectedDateKey]);
 
-  const shouldFetchAvailability = useMemo(() => {
-    if (!selectedDay) return false;
-    return (
-      selectedDay.demandLevel === 'FULL' ||
-      selectedDay.demandLevel === 'HIGH' ||
-      isDayHeld(selectedDay) ||
-      Boolean(selectedDay.isTetBreak) ||
-      selectedDay.maxSlots === 0 ||
-      (selectedDay.activeHoldCount ?? 0) > 0
-    );
-  }, [selectedDay]);
-
-  // Fetch live single-date availability + real alternative suggestions with AbortController
+  // Fetch real-time date availability, seasonal albums, green promo & 2-date combo for ALL future days
   useEffect(() => {
-    if (!selectedDay || !shouldFetchAvailability) {
+    if (!selectedDay || selectedDay.isPast) {
       setLiveAvailability(null);
+      setAvailabilityError(null);
+      setAvailabilityLoading(false);
+      return;
+    }
+
+    const targetKey = selectedDay.dateKey;
+    const isForced = forceRefreshDateRef.current === targetKey;
+    if (isForced) {
+      forceRefreshDateRef.current = null;
+      availabilityCacheRef.current.delete(targetKey);
+    }
+
+    const cached = availabilityCacheRef.current.get(targetKey);
+    const hasActiveHoldOnDay =
+      (selectedDay.activeHoldCount ?? 0) > 0 || (cached?.activeHoldCount ?? 0) > 0;
+
+    if (cached && !hasActiveHoldOnDay && !isForced) {
+      setLiveAvailability(cached);
       setAvailabilityError(null);
       setAvailabilityLoading(false);
       return;
@@ -354,7 +398,7 @@ export function WeddingDemandCalendar({
     setAvailabilityError(null);
 
     fetch(
-      `/api/calendar?date=${encodeURIComponent(selectedDay.dateKey)}&suggestLimit=3&windowDays=14`,
+      `/api/calendar?date=${encodeURIComponent(targetKey)}&suggestLimit=3&windowDays=14`,
       {
         cache: 'no-store',
         signal: controller.signal,
@@ -363,12 +407,13 @@ export function WeddingDemandCalendar({
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok || !json.success || !json.data) {
-          throw new Error(json.error || 'Không thể kiểm tra suất trống và gợi ý ngày thay thế.');
+          throw new Error(json.error || 'Không thể tải thông tin chi tiết và gợi ý cho ngày này.');
         }
         return json.data as WeddingDateAvailabilityResult;
       })
       .then((data) => {
         if (!controller.signal.aborted) {
+          availabilityCacheRef.current.set(targetKey, data);
           setLiveAvailability(data);
         }
       })
@@ -377,7 +422,7 @@ export function WeddingDemandCalendar({
         const message =
           err instanceof Error
             ? err.message
-            : 'Không thể tải gợi ý ngày thay thế lúc này.';
+            : 'Không thể tải gợi ý theo ngày từ máy chủ lúc này.';
         setLiveAvailability(null);
         setAvailabilityError(message);
       })
@@ -388,34 +433,40 @@ export function WeddingDemandCalendar({
       });
 
     return () => controller.abort();
-  }, [selectedDay?.dateKey, shouldFetchAvailability, availabilityNonce]);
+  }, [selectedDay?.dateKey, selectedDay?.isPast, selectedDay?.activeHoldCount, availabilityNonce]);
+
+  const currentAvailability =
+    liveAvailability && selectedDay && liveAvailability.dateKey === selectedDay.dateKey
+      ? liveAvailability
+      : null;
+
+  // Keep selected Pre-Wedding combo date synced with current day's real recommendations
+  useEffect(() => {
+    const firstComboDate =
+      currentAvailability?.preWeddingCombo?.recommendedPreWeddingDates?.[0]?.dateKey || '';
+    setSelectedPreWeddingDate(firstComboDate);
+  }, [currentAvailability?.dateKey, currentAvailability?.preWeddingCombo?.weddingDateKey]);
 
   const effectiveActiveHoldCount = useMemo(() => {
     if (!selectedDay) return 0;
-    if (liveAvailability && liveAvailability.dateKey === selectedDay.dateKey) {
-      return liveAvailability.activeHoldCount;
-    }
+    if (currentAvailability) return currentAvailability.activeHoldCount;
     return selectedDay.activeHoldCount ?? 0;
-  }, [selectedDay, liveAvailability]);
+  }, [selectedDay, currentAvailability]);
 
   const effectiveAvailableSlots = useMemo(() => {
     if (!selectedDay) return 0;
-    if (liveAvailability && liveAvailability.dateKey === selectedDay.dateKey) {
-      return liveAvailability.availableSlots;
-    }
+    if (currentAvailability) return currentAvailability.availableSlots;
     return (
       selectedDay.availableSlots ??
       Math.max(0, selectedDay.remainingSlots - (selectedDay.activeHoldCount ?? 0))
     );
-  }, [selectedDay, liveAvailability]);
+  }, [selectedDay, currentAvailability]);
 
   const effectiveHoldExpiresAt = useMemo(() => {
     if (!selectedDay) return null;
-    if (liveAvailability && liveAvailability.dateKey === selectedDay.dateKey) {
-      return liveAvailability.holdExpiresAt;
-    }
+    if (currentAvailability) return currentAvailability.holdExpiresAt;
     return selectedDay.holdExpiresAt ?? null;
-  }, [selectedDay, liveAvailability]);
+  }, [selectedDay, currentAvailability]);
 
   const holdRemainingSeconds = useMemo(() => {
     if (effectiveActiveHoldCount <= 0 || !effectiveHoldExpiresAt) return null;
@@ -439,14 +490,17 @@ export function WeddingDemandCalendar({
     if (
       holdRemainingSeconds === 0 &&
       effectiveHoldExpiresAt &&
+      selectedDay &&
       expiredRefreshHandledRef.current !== effectiveHoldExpiresAt
     ) {
       expiredRefreshHandledRef.current = effectiveHoldExpiresAt;
       loadedKeyRef.current = null;
+      forceRefreshDateRef.current = selectedDay.dateKey;
+      availabilityCacheRef.current.delete(selectedDay.dateKey);
       fetchMonth(year, month);
       setAvailabilityNonce((n) => n + 1);
     }
-  }, [holdRemainingSeconds, effectiveHoldExpiresAt, fetchMonth, year, month]);
+  }, [holdRemainingSeconds, effectiveHoldExpiresAt, selectedDay, fetchMonth, year, month]);
 
   const leadingEmptyCount = useMemo(() => {
     if (!summary || summary.days.length === 0) return 0;
@@ -529,6 +583,96 @@ export function WeddingDemandCalendar({
     setViewMonth({ year: altY, month: altM });
   };
 
+  const ensurePackageInCart = useCallback(
+    (pkg: CalendarLinkedPackageSummary | null | undefined) => {
+      if (!pkg) return;
+      if (hasItem(pkg.id)) return;
+      addItem({
+        id: pkg.id,
+        type: 'PACKAGE',
+        name: pkg.name,
+        slug: pkg.slug,
+        price: pkg.price,
+        originalPrice: pkg.originalPrice,
+        unit: pkg.unit,
+        coverImage: pkg.coverImage,
+      });
+    },
+    [addItem, hasItem]
+  );
+
+  const handleSelectPackageAndHoldDate = (
+    pkg: CalendarLinkedPackageSummary,
+    dateKey: string,
+    voucherCode?: string | null
+  ) => {
+    ensurePackageInCart(pkg);
+    const params = new URLSearchParams({ weddingDate: dateKey });
+    if (voucherCode) {
+      params.set('voucher', voucherCode);
+    }
+    router.push(`/checkout?${params.toString()}`);
+  };
+
+  const handleBookGreenDayWithPromo = (
+    dateKey: string,
+    promoCode: string,
+    recommendedPkg: CalendarLinkedPackageSummary | null | undefined
+  ) => {
+    if (recommendedPkg) {
+      ensurePackageInCart(recommendedPkg);
+      const params = new URLSearchParams({
+        weddingDate: dateKey,
+        voucher: promoCode,
+      });
+      router.push(`/checkout?${params.toString()}`);
+      return;
+    }
+    if (cartItems.length > 0) {
+      const params = new URLSearchParams({
+        weddingDate: dateKey,
+        voucher: promoCode,
+      });
+      router.push(`/checkout?${params.toString()}`);
+      return;
+    }
+    router.push('/bang-gia');
+  };
+
+  const handleAddTwoDateComboToCart = () => {
+    if (!selectedDay || !currentAvailability?.preWeddingCombo) return;
+    const combo = currentAvailability.preWeddingCombo;
+    const chosenPreDate =
+      selectedPreWeddingDate || combo.recommendedPreWeddingDates[0]?.dateKey || '';
+
+    const mainPkg = currentAvailability.recommendedPackage;
+    const prePkg = combo.suggestedPackage;
+
+    if (mainPkg) {
+      ensurePackageInCart(mainPkg);
+    }
+    if (prePkg && prePkg.id !== mainPkg?.id) {
+      ensurePackageInCart(prePkg);
+    }
+
+    const params = new URLSearchParams({ weddingDate: selectedDay.dateKey });
+    if (chosenPreDate) {
+      params.set('preWeddingDate', chosenPreDate);
+    }
+    if (combo.promoOffer?.code) {
+      params.set('voucher', combo.promoOffer.code);
+    }
+    router.push(`/checkout?${params.toString()}`);
+  };
+
+  const handleCopyPromoCode = (code: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(code).catch(() => {});
+      setCopiedPromoCode(true);
+      setTimeout(() => setCopiedPromoCode(false), 2400);
+    }
+  };
+
   const handleHoldClick = (day: WeddingCalendarDay) => {
     if (onSelectHoldDate) {
       onSelectHoldDate(day);
@@ -588,7 +732,7 @@ export function WeddingDemandCalendar({
     return day.demandLevel === spotlightFilter;
   };
 
-  const capacity = selectedDay ? getCapacityStatus(selectedDay, liveAvailability) : null;
+  const capacity = selectedDay ? getCapacityStatus(selectedDay, currentAvailability) : null;
 
   const isSelectedHeld = Boolean(
     selectedDay &&
@@ -626,13 +770,42 @@ export function WeddingDemandCalendar({
     return `Giữ Lịch Ngày ${selectedDay.displayDate}`;
   }, [selectedDay, isSelectedHeld, holdRemainingSeconds]);
 
-  const realAlternatives =
-    liveAvailability && liveAvailability.dateKey === selectedDay?.dateKey
-      ? liveAvailability.alternatives
-      : [];
+  const realAlternatives = currentAvailability?.alternatives ?? [];
+  const contextualAlbums = currentAvailability?.contextualAlbums ?? [];
+  const recommendedPackage = currentAvailability?.recommendedPackage ?? null;
+  const greenPromo = currentAvailability?.greenPromo ?? null;
+  const preWeddingCombo = currentAvailability?.preWeddingCombo ?? null;
+
+  const shouldShowAlternativesBlock = Boolean(
+    selectedDay &&
+      !selectedDay.isPast &&
+      (selectedDay.demandLevel === 'FULL' ||
+        selectedDay.demandLevel === 'HIGH' ||
+        isSelectedHeld ||
+        selectedDay.isTetBreak ||
+        selectedDay.maxSlots === 0)
+  );
+
+  const shouldShowGreenPromoCard = Boolean(
+    selectedDay &&
+      !selectedDay.isPast &&
+      !selectedDay.isTetBreak &&
+      selectedDay.demandLevel === 'LOW' &&
+      selectedDay.maxSlots > 0 &&
+      effectiveAvailableSlots > 0 &&
+      greenPromo
+  );
+
+  const shouldShowTwoDateCombo = Boolean(
+    isSelectedBookable &&
+      selectedDay &&
+      (selectedDay.demandLevel === 'HIGH' || selectedDay.demandLevel === 'MEDIUM') &&
+      preWeddingCombo &&
+      preWeddingCombo.recommendedPreWeddingDates.length > 0
+  );
 
   return (
-    <section className="w-full space-y-6">
+    <section className="w-full space-y-6 overflow-x-clip">
       {/* Header Row */}
       <div className="space-y-2 max-w-2xl">
         <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-[#A68256] font-medium">
@@ -1033,7 +1206,7 @@ export function WeddingDemandCalendar({
           )}
         </div>
 
-        {/* RIGHT COLUMN (5/12): BESPOKE ALMANAC CARD WITH LIVE HOLD & SUGGESTIONS */}
+        {/* RIGHT COLUMN (5/12): BESPOKE ALMANAC CARD WITH LIVE HOLD, ALBUMS, PROMO & COMBO */}
         <div
           ref={dossierRef}
           className="lg:col-span-5 scroll-mt-24 rounded-2xl overflow-hidden bg-[#FDFBF7] border border-[#A68256]/30 shadow-[0_18px_48px_rgba(28,25,23,0.06)]"
@@ -1072,7 +1245,7 @@ export function WeddingDemandCalendar({
           </div>
 
           {/* Animated Selected Day Details */}
-          <div className="p-6 sm:p-7">
+          <div className="p-5 sm:p-7">
             <AnimatePresence mode="wait">
               {selectedDay && capacity ? (
                 <motion.div
@@ -1081,7 +1254,7 @@ export function WeddingDemandCalendar({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.28, ease: LUXURY_EASE }}
-                  className="space-y-6"
+                  className="space-y-5"
                 >
                   {/* Top Almanac Masthead */}
                   <div className="flex items-center justify-between gap-3">
@@ -1114,7 +1287,7 @@ export function WeddingDemandCalendar({
                   </div>
 
                   {/* Hero Solar Date + Full Lunar & Can Chi */}
-                  <div className="flex items-start gap-5 pb-6 border-b border-[#A68256]/20">
+                  <div className="flex items-start gap-5 pb-5 border-b border-[#A68256]/20">
                     <div className="shrink-0 text-center pr-5 border-r border-[#A68256]/20">
                       <span className="block font-serif text-5xl font-normal leading-none text-[#1C1917]">
                         {pad2(selectedDay.day)}
@@ -1186,9 +1359,279 @@ export function WeddingDemandCalendar({
                     </p>
                   </div>
 
-                  {/* REAL ALTERNATIVE DATE SUGGESTIONS (FROM GET /api/calendar?date=...) */}
-                  {shouldFetchAvailability && (
-                    <div className="pt-5 border-t border-[#A68256]/18 space-y-3">
+                  {/* LIVE RECOMMENDATIONS LOADING SKELETON OR ERROR */}
+                  {!selectedDay.isPast && availabilityLoading && !currentAvailability && (
+                    <div className="pt-4 border-t border-[#A68256]/18 space-y-2.5 animate-pulse">
+                      <div className="h-3 w-44 rounded bg-[#EFE7DB]" />
+                      <div className="h-16 w-full rounded-xl bg-[#F3EDE4]" />
+                      <div className="h-16 w-full rounded-xl bg-[#F3EDE4]" />
+                    </div>
+                  )}
+
+                  {!selectedDay.isPast && availabilityError && (
+                    <div className="rounded-xl bg-red-50 border border-red-200 p-3 flex items-center justify-between gap-2 text-xs text-red-800">
+                      <span className="flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{availabilityError}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          forceRefreshDateRef.current = selectedDay.dateKey;
+                          setAvailabilityNonce((n) => n + 1);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-700 text-white text-[11px] font-medium hover:bg-red-800 shrink-0 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Thử lại</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* IDEA 2: GREEN CALENDAR REAL VOUCHER PROMO CARD */}
+                  {shouldShowGreenPromoCard && greenPromo && (
+                    <div className="rounded-2xl bg-[#F2F7F5] border border-[#2F6F5E]/30 p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-[#2F6F5E] font-semibold">
+                            <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Ưu Đãi Đặc Quyền Lịch Xanh</span>
+                          </span>
+                          <p className="font-serif text-base text-[#1C1917] font-medium">
+                            {greenPromo.badgeText}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPromoCode(greenPromo.code)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#2F6F5E]/30 text-[11px] font-mono font-semibold text-[#1E4D40] hover:bg-[#E7F1ED] transition-colors shrink-0 cursor-pointer"
+                        >
+                          <span>{greenPromo.code}</span>
+                          {copiedPromoCode ? (
+                            <Check className="w-3 h-3 text-[#2F6F5E]" />
+                          ) : (
+                            <Copy className="w-3 h-3 opacity-75" />
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="text-[11px] text-[#3F6258] space-y-0.5">
+                        {greenPromo.description && <p>{greenPromo.description}</p>}
+                        <p className="text-[#57534E]">
+                          {greenPromo.minOrderAmount > 0
+                            ? `Áp dụng đơn từ ${formatPackagePrice(greenPromo.minOrderAmount)} • `
+                            : ''}
+                          Hạn dùng đến {formatVietnamDateShort(greenPromo.endDate)}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleBookGreenDayWithPromo(
+                            selectedDay.dateKey,
+                            greenPromo.code,
+                            recommendedPackage
+                          )
+                        }
+                        className="w-full min-h-[42px] px-4 py-2.5 rounded-full bg-[#2F6F5E] hover:bg-[#235648] text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Đặt Ngày Lịch Xanh &amp; Áp Mã</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* IDEA 1: SEASONAL ALBUM SHOWCASE -> 1-TAP PACKAGE & HOLD DATE */}
+                  {!selectedDay.isPast &&
+                    !selectedDay.isTetBreak &&
+                    selectedDay.maxSlots > 0 &&
+                    contextualAlbums.length > 0 && (
+                      <div className="pt-4 border-t border-[#A68256]/18 space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
+                          <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Bộ Sưu Tập Gợi Ý Đúng Mùa</span>
+                        </p>
+
+                        <div className="space-y-2.5">
+                          {contextualAlbums.slice(0, 3).map((album) => {
+                            const pkg = album.linkedPackage;
+                            return (
+                              <div
+                                key={album.id}
+                                className="rounded-xl bg-white border border-[#A68256]/22 p-2.5 flex flex-col gap-2.5"
+                              >
+                                <div className="flex items-start gap-3">
+                                  <Link
+                                    href={`/bo-suu-tap/${album.slug}`}
+                                    className="w-16 h-16 rounded-lg overflow-hidden shrink-0 bg-[#F3EDE4] border border-[#A68256]/15"
+                                  >
+                                    <img
+                                      src={album.coverImage}
+                                      alt={album.title}
+                                      className="w-full h-full object-cover object-[50%_18%]"
+                                    />
+                                  </Link>
+                                  <div className="min-w-0 flex-1 space-y-0.5">
+                                    <Link
+                                      href={`/bo-suu-tap/${album.slug}`}
+                                      className="block font-serif text-sm font-medium text-[#1C1917] hover:text-[#A68256] transition-colors truncate"
+                                    >
+                                      {album.title}
+                                    </Link>
+                                    <p className="text-[11px] text-[#78716C] truncate">
+                                      {album.concept}
+                                      {album.location ? ` • ${album.location}` : ''}
+                                    </p>
+                                    {pkg && (
+                                      <div className="pt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                        <span className="font-medium text-[#1C1917] truncate max-w-[160px]">
+                                          {pkg.name}
+                                        </span>
+                                        <span className="font-mono font-semibold text-[#8C6D46]">
+                                          {formatPackagePrice(pkg.price)}
+                                        </span>
+                                        {pkg.discountPercent > 0 && pkg.originalPrice && (
+                                          <>
+                                            <span className="font-mono text-[10px] text-stone-400 line-through">
+                                              {formatPackagePrice(pkg.originalPrice)}
+                                            </span>
+                                            <span className="px-1.5 py-0.5 rounded bg-[#FDF4F4] text-[#9B2C2C] text-[9px] font-semibold">
+                                              -{pkg.discountPercent}%
+                                            </span>
+                                          </>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {isSelectedBookable && pkg && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectPackageAndHoldDate(
+                                        pkg,
+                                        selectedDay.dateKey,
+                                        shouldShowGreenPromoCard ? greenPromo?.code : null
+                                      )
+                                    }
+                                    className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#1C1917] hover:text-[#FAF7F2] border border-[#A68256]/35 text-[#1C1917] text-[11px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                  >
+                                    <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>
+                                      Chọn gói &amp; Giữ ngày {selectedDay.displayDate}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                  {/* IDEA 4: 2-DATE COMBO (RED WEDDING + GREEN PRE-WEDDING 30-60 DAYS PRIOR) */}
+                  {shouldShowTwoDateCombo && preWeddingCombo && (
+                    <div className="pt-4 border-t border-[#A68256]/18">
+                      <div className="rounded-2xl bg-[#FAF7F2] border border-[#A68256]/30 p-4 space-y-3">
+                        <div className="space-y-1">
+                          <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-[#8C6D46] font-semibold">
+                            <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Combo 2 Mốc Ngày: Cưới Chính + Chụp Pre-Wedding</span>
+                          </span>
+                          <p className="text-[11px] text-[#57534E] leading-relaxed">
+                            Nên chụp Pre-Wedding vào ngày Lịch Xanh trước lễ cưới 30–60 ngày để kịp hậu kỳ màu điện ảnh, in Photobook &amp; ảnh cổng.
+                          </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <p className="text-[10px] uppercase tracking-wider text-[#2F6F5E] font-semibold">
+                            Chọn ngày Pre-Wedding Lịch Xanh gợi ý:
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                            {preWeddingCombo.recommendedPreWeddingDates
+                              .slice(0, 3)
+                              .map((preDay) => {
+                                const isChosen =
+                                  (selectedPreWeddingDate ||
+                                    preWeddingCombo.recommendedPreWeddingDates[0]?.dateKey) ===
+                                  preDay.dateKey;
+                                return (
+                                  <button
+                                    key={preDay.dateKey}
+                                    type="button"
+                                    onClick={() => setSelectedPreWeddingDate(preDay.dateKey)}
+                                    className={`px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                                      isChosen
+                                        ? 'bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]'
+                                        : 'bg-white text-[#1C1917] border-[#2F6F5E]/25 hover:border-[#A68256]'
+                                    }`}
+                                  >
+                                    <span className="block font-mono text-xs font-semibold">
+                                      {formatShortDdMm(preDay.dateKey)}
+                                    </span>
+                                    <span
+                                      className={`block text-[10px] truncate ${
+                                        isChosen ? 'text-[#D4B996]' : 'text-[#78716C]'
+                                      }`}
+                                    >
+                                      {preDay.lunarLabel}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </div>
+
+                        {(preWeddingCombo.suggestedAlbum || preWeddingCombo.suggestedPackage) && (
+                          <div className="rounded-xl bg-white border border-stone-200/80 p-2.5 flex items-center gap-2.5">
+                            {preWeddingCombo.suggestedAlbum?.coverImage && (
+                              <img
+                                src={preWeddingCombo.suggestedAlbum.coverImage}
+                                alt={preWeddingCombo.suggestedAlbum.title}
+                                className="w-11 h-11 rounded-lg object-cover object-[50%_18%] shrink-0"
+                              />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-medium text-[#1C1917] truncate">
+                                {preWeddingCombo.suggestedPackage?.name ||
+                                  preWeddingCombo.suggestedAlbum?.title}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#57534E]">
+                                {preWeddingCombo.suggestedPackage && (
+                                  <span className="font-mono font-semibold text-[#8C6D46]">
+                                    {formatPackagePrice(preWeddingCombo.suggestedPackage.price)}
+                                  </span>
+                                )}
+                                {preWeddingCombo.promoOffer && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#F2F7F5] text-[#1E4D40] border border-[#2F6F5E]/25 text-[10px] font-medium">
+                                    Mã {preWeddingCombo.promoOffer.code}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={handleAddTwoDateComboToCart}
+                          className="w-full min-h-[42px] px-4 py-2.5 rounded-full bg-[#1C1917] hover:bg-[#A68256] text-[#FAF7F2] text-[11px] uppercase tracking-[0.14em] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Thêm Combo 2 Mốc Ngày vào Giỏ</span>
+                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* REAL ALTERNATIVE DATE SUGGESTIONS (WHEN FULL / HELD / HIGH / TET / CLOSED) */}
+                  {shouldShowAlternativesBlock && (
+                    <div className="pt-4 border-t border-[#A68256]/18 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#2F6F5E] font-semibold">
                           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1199,22 +1642,7 @@ export function WeddingDemandCalendar({
                         )}
                       </div>
 
-                      {availabilityError ? (
-                        <div className="rounded-xl bg-red-50 border border-red-200 p-3 flex items-center justify-between gap-2 text-xs text-red-800">
-                          <span className="flex items-center gap-1.5">
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>{availabilityError}</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setAvailabilityNonce((n) => n + 1)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-700 text-white text-[11px] font-medium hover:bg-red-800 shrink-0 cursor-pointer"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>Thử lại</span>
-                          </button>
-                        </div>
-                      ) : availabilityLoading && realAlternatives.length === 0 ? (
+                      {availabilityLoading && realAlternatives.length === 0 ? (
                         <p className="text-xs text-[#78716C] italic">
                           Đang tìm các ngày còn trống ekip gần nhất...
                         </p>
@@ -1244,6 +1672,11 @@ export function WeddingDemandCalendar({
                                   >
                                     {alt.demandLevel === 'LOW' ? 'Lịch Xanh' : 'Lịch Cam'}
                                   </span>
+                                  {alt.demandLevel === 'LOW' && greenPromo && (
+                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-semibold bg-[#2F6F5E]/10 text-[#1E4D40] border border-[#2F6F5E]/25">
+                                      Áp ưu đãi {greenPromo.code}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-[11px] text-[#57534E] truncate">
                                   {alt.reason}
@@ -1256,7 +1689,7 @@ export function WeddingDemandCalendar({
                             </button>
                           ))}
                         </div>
-                      ) : !availabilityLoading ? (
+                      ) : !availabilityLoading && !availabilityError ? (
                         <p className="text-xs text-[#78716C] font-light">
                           Chưa có ngày thoáng lịch trong vòng 14 ngày gần nhất — vui lòng liên hệ Zalo để kiểm tra lịch dự phòng.
                         </p>
@@ -1265,7 +1698,7 @@ export function WeddingDemandCalendar({
                   )}
 
                   {/* Concept Suggestion */}
-                  <div className="pt-5 border-t border-[#A68256]/18 space-y-1.5">
+                  <div className="pt-4 border-t border-[#A68256]/18 space-y-1.5">
                     <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#A68256] font-semibold">
                       <Compass className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Gợi Ý Concept Phù Hợp</span>
@@ -1283,7 +1716,7 @@ export function WeddingDemandCalendar({
                     </div>
                   )}
 
-                  {/* Action Cluster */}
+                  {/* Action Cluster (Backward Compatible with /lien-he ConsultationForm) */}
                   <div className="pt-1 space-y-3">
                     <button
                       type="button"

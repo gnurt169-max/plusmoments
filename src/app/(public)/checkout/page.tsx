@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ShoppingBag,
   Trash2,
@@ -10,6 +10,7 @@ import {
   Minus,
   ArrowRight,
   Aperture,
+  CalendarDays,
   CheckCircle2,
   Tag,
   Loader2,
@@ -17,9 +18,11 @@ import {
   Truck,
   MapPin,
   CreditCard,
+  X,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { SHIPPING_ZONES, calculateShippingFee } from '@/lib/shipping';
+import { parseFlexibleDateKey } from '@/lib/wedding-calendar';
 
 interface AddonOption {
   id: string;
@@ -40,8 +43,15 @@ function formatVnd(n: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(n))}đ`;
 }
 
-export default function CheckoutPage() {
+function formatDateKeyToVnDisplay(dateKey: string): string {
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function CheckoutPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { items, subtotal, addItem, removeItem, updateQuantity, clearCart } = useCart();
 
   const [addons, setAddons] = useState<AddonOption[]>([]);
@@ -49,6 +59,7 @@ export default function CheckoutPage() {
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [weddingDate, setWeddingDate] = useState('');
+  const [preWeddingDateKey, setPreWeddingDateKey] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherChecking, setVoucherChecking] = useState(false);
@@ -58,6 +69,8 @@ export default function CheckoutPage() {
     discountAmount: number;
     description?: string | null;
   } | null>(null);
+  const autoValidatedVoucherRef = useRef<string | null>(null);
+  const queryHydratedRef = useRef<boolean>(false);
   const [shippingProvince, setShippingProvince] = useState(SHIPPING_ZONES[0].province);
   const [shippingDistrict, setShippingDistrict] = useState(SHIPPING_ZONES[0].districts[0]);
   const [shippingAddress, setShippingAddress] = useState('');
@@ -169,37 +182,78 @@ export default function CheckoutPage() {
     SHIPPING_ZONES.find((z) => z.province === shippingProvince) || SHIPPING_ZONES[0];
   const { fee: shippingFee } = calculateShippingFee(shippingProvince);
 
-  const handleApplyVoucher = async () => {
-    const code = voucherCode.trim().toUpperCase();
-    if (!code) {
-      setVoucherError('Vui lòng nhập mã giảm giá.');
-      setAppliedVoucher(null);
-      return;
-    }
-    setVoucherChecking(true);
-    setVoucherError('');
-    try {
-      const res = await fetch('/api/vouchers/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, subtotal }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.valid) {
+  const validateVoucherAgainstServer = useCallback(
+    async (rawCode: string, currentSubtotal: number) => {
+      const code = rawCode.trim().toUpperCase();
+      if (!code) {
+        setVoucherError('Vui lòng nhập mã giảm giá.');
         setAppliedVoucher(null);
-        setVoucherError(data.error || 'Mã giảm giá không hợp lệ.');
-      } else {
-        setAppliedVoucher({
-          code: data.voucher.code,
-          discountAmount: data.discountAmount,
-          description: data.voucher.description,
-        });
+        return;
       }
-    } catch {
-      setVoucherError('Không thể kiểm tra mã giảm giá lúc này.');
-    } finally {
-      setVoucherChecking(false);
+      setVoucherChecking(true);
+      setVoucherError('');
+      try {
+        const res = await fetch('/api/vouchers/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, subtotal: currentSubtotal }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.valid) {
+          setAppliedVoucher(null);
+          setVoucherError(data.error || 'Mã giảm giá không hợp lệ.');
+        } else {
+          setAppliedVoucher({
+            code: data.voucher.code,
+            discountAmount: data.discountAmount,
+            description: data.voucher.description,
+          });
+        }
+      } catch {
+        setVoucherError('Không thể kiểm tra mã giảm giá lúc này.');
+      } finally {
+        setVoucherChecking(false);
+      }
+    },
+    []
+  );
+
+  // Prefill weddingDate, preWeddingDate, and voucher from Calendar funnel query params
+  useEffect(() => {
+    if (queryHydratedRef.current) return;
+    queryHydratedRef.current = true;
+
+    const rawWedding = searchParams.get('weddingDate');
+    const parsedWeddingKey = parseFlexibleDateKey(rawWedding);
+    if (parsedWeddingKey) {
+      setWeddingDate(formatDateKeyToVnDisplay(parsedWeddingKey));
     }
+
+    const rawPre = searchParams.get('preWeddingDate');
+    const parsedPreKey = parseFlexibleDateKey(rawPre);
+    if (parsedPreKey && parsedPreKey !== parsedWeddingKey) {
+      setPreWeddingDateKey(parsedPreKey);
+    }
+
+    const rawVoucher = (searchParams.get('voucher') || '').trim().toUpperCase();
+    if (rawVoucher) {
+      setVoucherCode(rawVoucher);
+    }
+  }, [searchParams]);
+
+  // Auto-validate voucher from query param once cart subtotal is available (runs at most once per query code)
+  useEffect(() => {
+    const queryVoucher = (searchParams.get('voucher') || '').trim().toUpperCase();
+    if (!queryVoucher) return;
+    if (items.length === 0 || subtotal <= 0) return;
+    if (autoValidatedVoucherRef.current === queryVoucher) return;
+
+    autoValidatedVoucherRef.current = queryVoucher;
+    validateVoucherAgainstServer(queryVoucher, subtotal);
+  }, [searchParams, items.length, subtotal, validateVoucherAgainstServer]);
+
+  const handleApplyVoucher = async () => {
+    await validateVoucherAgainstServer(voucherCode, subtotal);
   };
 
   const previewDiscount = appliedVoucher?.discountAmount || 0;
@@ -216,6 +270,16 @@ export default function CheckoutPage() {
     setErrorMsg('');
     setSlotConflictCode(null);
 
+    const trimmedNotes = notes.trim();
+    const preWeddingTag = preWeddingDateKey
+      ? `[Combo Pre-Wedding dự kiến: ${formatDateKeyToVnDisplay(preWeddingDateKey)}]`
+      : '';
+    const composedNotes = preWeddingTag
+      ? trimmedNotes && !trimmedNotes.includes(preWeddingTag)
+        ? `${trimmedNotes}\n${preWeddingTag}`
+        : trimmedNotes || preWeddingTag
+      : trimmedNotes;
+
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
@@ -225,7 +289,7 @@ export default function CheckoutPage() {
           customerEmail,
           customerPhone,
           weddingDate,
-          notes,
+          notes: composedNotes,
           voucherCode: appliedVoucher?.code || undefined,
           paymentMethod,
           shippingProvince,
@@ -584,6 +648,27 @@ export default function CheckoutPage() {
                     placeholder="VD: 20/12/2026"
                     className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#D4B996]/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#A68256]"
                   />
+                  {preWeddingDateKey && (
+                    <div className="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F2F7F5] border border-[#2F6F5E]/30 text-[11px] text-[#1E4D40]">
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <CalendarDays className="w-3.5 h-3.5 shrink-0 text-[#2F6F5E]" />
+                        <span className="truncate">
+                          Lịch chụp Pre-Wedding dự kiến (Combo 2 mốc):{' '}
+                          <strong className="font-mono">
+                            {formatDateKeyToVnDisplay(preWeddingDateKey)}
+                          </strong>
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPreWeddingDateKey(null)}
+                        aria-label="Bỏ chọn ngày chụp Pre-Wedding"
+                        className="p-0.5 rounded hover:bg-[#2F6F5E]/15 text-[#1E4D40] shrink-0 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Shipping / Location Surcharge */}
@@ -777,5 +862,20 @@ export default function CheckoutPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FAF7F2] pt-36 pb-24 flex items-center justify-center gap-2 text-sm text-[#57534E]">
+          <Loader2 className="w-4 h-4 animate-spin text-[#A68256]" />
+          <span>Đang tải giỏ dịch vụ &amp; đặt lịch...</span>
+        </div>
+      }
+    >
+      <CheckoutPageContent />
+    </Suspense>
   );
 }
