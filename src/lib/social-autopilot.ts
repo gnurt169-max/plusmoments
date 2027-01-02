@@ -24,6 +24,8 @@ import {
   assembleFacebookFirstComment,
   buildFacebookFirstComment,
   EDITORIAL_STYLES,
+  evaluateFacebookCaptionQuality,
+  evaluateFirstCommentQuality,
   hasRawJsonLeak,
   isCorruptedFirstComment,
   loadClusterVisionParts,
@@ -38,43 +40,168 @@ const GRAPH_API_VERSION = 'v24.0';
 const DEFAULT_BASE_URL = 'https://plusmoments.vn';
 
 export interface EditorialAngleSpec {
-  id: 'ART_DIRECTOR' | 'WEDDING_DAY_TIP' | 'MICRO_STORY' | 'BEHIND_THE_SCENES' | 'MYTH_BUSTING';
+  id:
+    | 'PAIN_POINT_FIX'
+    | 'MICRO_STORY'
+    | 'CANDID_TAKE'
+    | 'QUICK_CHECKLIST'
+    | 'FRIENDS_AND_FAMILY'
+    | 'MYTH_BUSTING';
   label: string;
   guide: string;
 }
 
 export const FIVE_EDITORIAL_ANGLES: EditorialAngleSpec[] = [
   {
-    id: 'ART_DIRECTOR',
-    label: 'Góc nhìn Art Director',
+    id: 'PAIN_POINT_FIX',
+    label: 'Gỡ rối thực chiến (Dễ lưu bài)',
     guide:
-      'Mở đầu bằng nhận định tinh tế của người chỉ đạo nghệ thuật về ánh sáng, nhịp cảm xúc hoặc sự tiết chế trong khung hình/nghi thức cưới.',
-  },
-  {
-    id: 'WEDDING_DAY_TIP',
-    label: 'Mẹo thực chiến ngày cưới',
-    guide:
-      'Mở đầu bằng một lời khuyên hữu ích, thực tế mà cô dâu chú rể hay bỏ sót khi chuẩn bị lịch trình, trang phục hoặc chọn góc chụp.',
+      'Dòng 1 (<= 16 từ): Đánh thẳng vào 1 tình huống/nỗi lo thật cô dâu chú rể hay gặp ngày cưới. Thân bài chỉ rõ 2–3 cách xử lý CỤ THỂ (dùng gạch ý "—" ngắn 1–2 dòng, có con số thực tế nếu nguồn có như 15 phút, 1.2m — KHÔNG nói chung chung kiểu "một vài điều chỉnh nhỏ"). Kết bằng câu hỏi tự nhiên sát chủ đề.',
   },
   {
     id: 'MICRO_STORY',
-    label: 'Kể chuyện khoảnh khắc (Micro-Storytelling)',
+    label: 'Khoảnh khắc đời thật (Micro-Storytelling)',
     guide:
-      'Mở đầu bằng một lát cắt nhỏ giàu hình ảnh và âm thanh (tiếng cười, ánh mắt, bàn tay nắm chặt, vạt áo dài khẽ bay) thay vì khái quát chung chung.',
+      'Dòng 1 (<= 16 từ): Mô tả ĐÚNG 1 khoảnh khắc thật có trong ảnh đính kèm (nụ cười, cái nắm tay lên xe hoa, ánh mắt trao nhẫn, sự rộn ràng bên dàn bê tráp...). Kể ngắn gọn, tự nhiên như người trong ekip kể lại chuyện vui buổi sáng hôm đó, lồng tự nhiên tên cặp đôi nếu có. CẤM bịa địa chỉ hay thời tiết ngoài ảnh.',
   },
   {
-    id: 'BEHIND_THE_SCENES',
-    label: 'Hậu trường ekip (Behind The Scenes)',
+    id: 'CANDID_TAKE',
+    label: 'Góc nhìn thẳng thắn sau ống kính',
     guide:
-      'Mở đầu từ góc nhìn của nhiếp ảnh gia/ekip PlusMoments khi căn sáng, chờ đúng khoảnh khắc tự nhiên hoặc đồng hành cùng dâu rể.',
+      'Dòng 1 (<= 16 từ): Mở bằng ĐÚNG 1 nhận định thẳng thắn, hơi ngược số đông từ kinh nghiệm 10 năm chụp phóng sự cưới (VD: "Tấm ảnh gia tiên đẹp nhất hiếm khi nằm lúc hai họ ngồi ngay ngắn nhìn máy."). Sau đó giải thích ngắn gọn vì sao qua 2 đoạn thoáng, dẫn chứng thẳng từ bộ ảnh thật.',
+  },
+  {
+    id: 'QUICK_CHECKLIST',
+    label: 'Checklist nhanh 30 giây ngày cưới',
+    guide:
+      'Dòng 1 (<= 16 từ): 1 câu hook hứa hẹn 2–3 lưu ý nhỏ giúp ngày cưới nhẹ nhàng & ảnh lên đẹp hơn hẳn. Thân bài tách rõ 3 gạch ý ngắn ("—") cực kỳ thực tế, đọc 10 giây là cô dâu muốn bấm Lưu bài ngay. Cấm liệt kê thông số máy ảnh dài dòng.',
+  },
+  {
+    id: 'FRIENDS_AND_FAMILY',
+    label: 'Dàn bê tráp & gia đình (Kéo tag bạn bè)',
+    guide:
+      'Dòng 1 (<= 16 từ): Chạm cảm xúc ấm áp hoặc hóm hỉnh về dàn phụ dâu/bê tráp, hội bạn thân hoặc ba mẹ xuất hiện trong bộ ảnh. Kể 2 đoạn ngắn giàu sức sống đời thật rồi kết bằng 1 câu gợi mở tự nhiên để người đọc muốn tag ngay đứa bạn thân hoặc nửa kia.',
   },
   {
     id: 'MYTH_BUSTING',
-    label: 'Giải đáp hiểu lầm (Myth-Busting / Q&A)',
+    label: 'Hỏi thật – đáp gọn từ ekip',
     guide:
-      'Mở đầu bằng một băn khoăn hoặc hiểu lầm phổ biến của các cặp đôi (VD: sợ đơ trước ống kính, sợ nắng gắt, sợ thiếu thời gian) rồi hóa giải nhẹ nhàng.',
+      'Dòng 1 (<= 16 từ): Mở bằng đúng 1 câu hỏi thật cô dâu hay nhắn hỏi PlusMoments (VD: nhà nhỏ, sợ gượng, giờ rước dâu gấp, trời nắng gắt...). Trả lời thẳng, dễ hiểu, có mẹo áp dụng ngay và liên hệ trực tiếp với loạt ảnh thật đính kèm.',
   },
 ];
+
+/**
+ * Self-Critique 1-Pass Auto-Refiner:
+ * Evaluates a freshly generated Facebook caption & first-comment lead against
+ * deterministic editorial quality rules. Only invokes a single polish pass
+ * when actual defects are found (0 extra tokens on already-strong drafts).
+ */
+async function refineFacebookDraftIfNeeded(params: {
+  caption: string;
+  firstCommentLead: string;
+  sourceKind: 'album' | 'blog';
+  angleLabel: string;
+  contextSummary: string;
+  allowStudioAddressInBody?: boolean;
+}): Promise<{ caption: string; firstCommentLead: string; refined: boolean }> {
+  const capReport = evaluateFacebookCaptionQuality(params.caption, {
+    allowStudioAddressInBody: params.allowStudioAddressInBody,
+  });
+  const commentReport = params.firstCommentLead
+    ? evaluateFirstCommentQuality(params.firstCommentLead)
+    : { passed: true, issues: [] };
+
+  if (capReport.passed && commentReport.passed) {
+    return {
+      caption: params.caption,
+      firstCommentLead: params.firstCommentLead,
+      refined: false,
+    };
+  }
+
+  const allIssues = [
+    ...capReport.issues.map((i) => `- [Caption] ${i}`),
+    ...commentReport.issues.map((i) => `- [First Comment] ${i}`),
+  ];
+
+  const refinePrompt = `Bản nháp bài Facebook dưới đây chưa đạt chuẩn chất lượng tự nhiên của PlusMoments. Hãy VIẾT LẠI cho sắc gọn, đời thật, cuốn hút người lướt Facebook dừng lại đọc ngay — sửa TRIỆT ĐỂ toàn bộ các lỗi sau:
+
+=== LỖI CẦN SỬA TRIỆT ĐỂ ===
+${allIssues.join('\n')}
+
+=== NGỮ CẢNH THẬT (CHỈ BÁM THÔNG TIN NÀY, CẤM BỊA THÊM ĐỊA CHỈ HAY THÔNG SỐ) ===
+${params.contextSummary}
+- Loại bài: ${params.sourceKind === 'blog' ? 'Chia sẻ kinh nghiệm từ Cẩm Nang Cưới (phải nêu rõ mẹo CỤ THỂ, không nói chung chung)' : 'Chia sẻ bộ ảnh cưới thực tế'}
+- Phong cách góc viết: ${params.angleLabel}
+
+=== BẢN NHÁP CŨ (CHỈ THAM KHẢO Ý, VIẾT LẠI TỰ NHIÊN HƠN HẲN) ===
+Caption cũ:
+${params.caption}
+
+First Comment cũ:
+${params.firstCommentLead || '(trống)'}
+
+=== YÊU CẦU BẮT BUỘC KHI VIẾT LẠI ===
+1. DÒNG 1 (HOOK 3 GIÂY): ĐÚNG 1 câu ngắn gọn <= 16 từ, chạm thẳng tâm lý/tình huống hoặc khoảnh khắc thật, đứng riêng 1 dòng rồi xuống dòng trắng.
+2. THÂN BÀI (90–160 TỪ, ZERO-LINK): Tách đoạn ngắn 1–3 dòng (tối đa 45 từ/đoạn). Nếu có mẹo thực chiến, tách bằng gạch ý "—" ngắn gọn để cô dâu dễ đọc và bấm Lưu. Viết số bình thường (6h30, 15 phút, 1.5m) — CẤM đánh vần số thành chữ. CẤM bịa địa chỉ studio "Cao Thắng" vào nhà cô dâu. CẤM giọng văn luận án / báo cáo kỹ thuật.
+3. KẾT BÀI: 1 câu hỏi thật ngắn, tự nhiên, dính chặt nội dung bài (cấm câu hỏi kiểu bot "màu truyền thống hay hiện đại"). KHÔNG cần tự viết chữ ký/hashtag cuối (hệ thống sẽ gắn chuẩn).
+4. FIRST COMMENT LEAD (25–50 TỪ, KHÔNG URL): Viết thân thiện như Admin/Photographer thật rep dưới bài (VD: tiết lộ thêm 1 chi tiết hay bên trong link để người đọc muốn bấm xem ngay). CẤM văn phong hành chính ("đòi hỏi sự tinh tế", "sở hữu những khung hình chuẩn mực", "tối ưu hóa không gian").
+
+CHỈ TRẢ VỀ JSON HỢP LỆ (KHÔNG BỌC MARKDOWN):
+{
+  "caption": "Nội dung thân bài đã viết lại (Zero-Link)...",
+  "firstCommentLead": "1–2 câu bình luận tự nhiên (25–50 từ, kết thúc bằng dấu chấm câu, KHÔNG chèn URL)"
+}`;
+
+  try {
+    const aiRes = await callGeminiPartsWithFallback({
+      parts: [{ text: refinePrompt }],
+      temperature: 0.72,
+      maxOutputTokens: 2048,
+      responseMimeType: 'application/json',
+      timeoutMs: 30000,
+    });
+    const parsed = extractGeminiJson(aiRes.text);
+    let nextCaption = params.caption;
+    let nextLead = params.firstCommentLead;
+    let didImprove = false;
+
+    if (parsed && typeof parsed.caption === 'string' && parsed.caption.trim()) {
+      const candidate = stripLinksFromFacebookCaption(sanitizeSocialText(parsed.caption));
+      if (!hasRawJsonLeak(candidate) && candidate.length >= 60) {
+        const nextReport = evaluateFacebookCaptionQuality(candidate, {
+          allowStudioAddressInBody: params.allowStudioAddressInBody,
+        });
+        if (nextReport.score >= capReport.score) {
+          nextCaption = candidate;
+          didImprove = true;
+        }
+      }
+    }
+
+    if (
+      parsed &&
+      typeof parsed.firstCommentLead === 'string' &&
+      parsed.firstCommentLead.trim()
+    ) {
+      const candidateLead = parsed.firstCommentLead.trim();
+      const nextCommentReport = evaluateFirstCommentQuality(candidateLead);
+      if (nextCommentReport.passed || !commentReport.passed) {
+        nextLead = candidateLead;
+        didImprove = true;
+      }
+    }
+
+    return { caption: nextCaption, firstCommentLead: nextLead, refined: didImprove };
+  } catch (err: any) {
+    console.warn('[SOCIAL_QUALITY_REFINER_WARN]:', err?.message || err);
+    return {
+      caption: params.caption,
+      firstCommentLead: params.firstCommentLead,
+      refined: false,
+    };
+  }
+}
 
 const HASHTAG_POOLS: string[][] = [
   ['#PlusMoments', '#PhongSuCuoi', '#ChupAnhCuoiTPHCM', '#WeddingStory'],
@@ -84,6 +211,23 @@ const HASHTAG_POOLS: string[][] = [
   ['#PlusMoments', '#QuietLuxuryWedding', '#PhimCuoi', '#DauReSaigon'],
 ];
 
+export function toVietnameseCamelHashtag(raw: string): string {
+  const words = String(raw || '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9\s]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return '';
+  return words
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join('')
+    .slice(0, 24);
+}
+
 function pickDiverseHashtags(seed: string, extraTag?: string): string {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
@@ -91,7 +235,7 @@ function pickDiverseHashtags(seed: string, extraTag?: string): string {
   }
   const basePool = [...HASHTAG_POOLS[hash % HASHTAG_POOLS.length]];
   if (extraTag) {
-    const cleanExtra = extraTag.replace(/[^a-zA-Z0-9]/g, '');
+    const cleanExtra = toVietnameseCamelHashtag(extraTag);
     if (cleanExtra.length >= 3 && cleanExtra.length <= 24) {
       basePool[3] = `#${cleanExtra}`;
     }
@@ -1186,26 +1330,26 @@ export async function generateSingleAutoPost(
     hotline: effectiveHotline,
   })}
 
-QUY TẮC BẮT BUỘC:
-1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Mô tả chân thật đúng ánh mắt, cử chỉ, ánh sáng, không gian và trang phục thực tế nhìn thấy trong ảnh. Tuyệt đối không bịa sai chi tiết không có trong ảnh.
-2. CẤM TUYỆT ĐỐI MẪU CŨ:
-   - KHÔNG mở đầu bằng tiêu đề viết hoa toàn bộ (cấm "💌 TIÊU ĐỀ...", cấm "TÊN ALBUM...").
-   - KHÔNG dùng mở đầu khuôn mẫu "Gửi [Tên cô dâu] & [Tên chú rể], ngày hôm ấy...".
-   - KHÔNG dùng câu mở đầu lặp lại kiểu "Nhiều cặp đôi hay băn khoăn trước ngày trọng đại..." hay kết bài kiểu "Còn hai bạn đang chuẩn bị cưới vào tháng mấy năm nay?...".
-   - KHÔNG liệt kê gạch đầu dòng khô cứng ("• Cặp đôi: ... • Concept: ... • Địa điểm: ...").
-   - KHÔNG dùng dấu ngăn cách "---".
-   - KHÔNG chèn bất kỳ đường link URL nào (https://..., plusmoments.vn/...) vào "caption" chính để tránh bị Facebook bóp reach (link chỉ đặt trong "firstComment").
-   - KHÔNG nêu giá tiền số (VNĐ, triệu đồng, % giảm giá).
-3. QUY TẮC "NỐI MẠCH CẢM XÚC" CHO "firstCommentLead" (45 – 70 TỪ, CHỈ VIẾT LỜI DẪN — KHÔNG GÕ URL):
-   - CẤM TUYỆT ĐỐI câu rập khuôn kiểu "Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé...".
-   - Viết 2–3 câu hoàn chỉnh, trọn ý, kết thúc bằng dấu chấm câu rõ ràng (.), nối tiếp trực tiếp 1 chi tiết đắt giá vừa nhắc trong "caption" (tên cặp đôi, ánh sáng lễ đường/nắng chiều, trang phục áo dài/váy cưới, khoảnh khắc gia đình...).
-   - KHÔNG tự gõ lại đường link URL hay số Zalo (hệ thống sẽ tự động nối đường link đích sạch xuống dòng mới ở cuối).
-4. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI:
+QUY TẮC BẮT BUỘC ĐỂ BÀI FACEBOOK CUỐN NHƯ NGƯỜI THẬT VIẾT (KHÔNG VĂN MẪU AI):
+1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Chỉ tả đúng ánh mắt, cử chỉ, nụ cười, bối cảnh và trang phục thật nhìn thấy trong ảnh. CẤM TUYỆT ĐỐI bịa thêm địa điểm/thời tiết không có trong ảnh và CẤM lấy địa chỉ studio ("Cao Thắng") bịa làm nhà cô dâu/bối cảnh buổi lễ.
+2. HOOK 3 GIÂY SẮC GỌN:
+   - Dòng 1 phải là ĐÚNG 1 câu ngắn dưới 16 từ (đứng riêng 1 dòng, xuống dòng trắng ngay) khiến người lướt Facebook dừng lại bấm "Xem thêm".
+   - KHÔNG mở đầu bằng tiêu đề viết hoa toàn bộ, KHÔNG mở đầu kiểu "Gửi [Tên]...", KHÔNG mở đầu kiểu "Nhiều cặp đôi...".
+3. VĂN PHONG ĐỜI THẬT, NGẮN GỌN, THOÁNG MẮT:
+   - Mỗi đoạn chỉ 1–3 câu ngắn (tối đa 45 từ/đoạn), tránh bức tường chữ đặc kín.
+   - Viết số bình thường (6h30, 16h, 1.5m, 15 phút) — CẤM TUYỆT ĐỐI đánh vần số thành chữ kiểu "ba mươi lăm milimét", "hai mét rưỡi", "sáu rưỡi sáng".
+   - CẤM khoe thông số máy ảnh/ống kính vô nghĩa trừ khi thực sự hữu ích cho cô dâu; CẤM văn phong luận văn ("đóng vai trò quyết định", "bài toán thú vị", "một vài điều chỉnh nhỏ").
+   - KHÔNG liệt kê thông số kiểu "• Cặp đôi: ... • Concept: ... • Địa điểm: ...", KHÔNG dùng "---", KHÔNG chèn URL (Zero-Link), KHÔNG nêu giá tiền số.
+4. QUY TẮC "FIRST COMMENT TỰ NHIÊN" (25 – 50 TỪ, CHỈ VIẾT LỜI DẪN — KHÔNG GÕ URL):
+   - Viết thân thiện, ấm áp như chính nhiếp ảnh gia / admin PlusMoments comment thêm ngay dưới bài của mình (gợi tò mò về những khung hình đẹp phía sau chưa up hết trong trọn bộ album).
+   - CẤM văn phong hành chính/quảng cáo ("đòi hỏi sự tinh tế", "mời bạn ghé xem trọn vẹn", "sở hữu những khung hình chuẩn mực").
+   - KHÔNG tự gõ lại URL hay số Zalo (hệ thống tự nối link sạch bên dưới).
+5. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI:
 ${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}`;
 
   const userPrompt = `${
     visionParts.length > 0
-      ? `Quan sát kỹ ${visionParts.length} tấm ảnh thật đính kèm rồi mới viết bài để từng câu chữ khớp 100% với cảm xúc & bối cảnh thực tế.`
+      ? `Quan sát thật kỹ ${visionParts.length} tấm ảnh thật đính kèm rồi mới viết bài — bám đúng biểu cảm, trang phục và khung cảnh thật của cặp đôi.`
       : 'Dựa vào thông tin bộ ảnh và các chất liệu bên dưới để viết bài giàu cảm xúc tự nhiên.'
   }
 
@@ -1227,10 +1371,10 @@ ${selectedAlbum.description ? `- Câu chuyện: "${selectedAlbum.description.sli
 ${sampledChunks.length > 0 ? sampledChunks.map((c, i) => `• ${i + 1}. ${c}`).join('\n') : '• Viết trực tiếp theo cảm nhận thị giác từ ảnh thực tế.'}
 ${antiRepetition.promptBlock}
 
-=== BỐ CỤC CAPTION FACEBOOK CHUẨN VIRAL STORYTELLING (120 – 170 TỪ, ZERO-LINK) ===
-1. Dòng Hook mở đầu (1–2 câu tự nhiên, viết chuẩn chính tả tiếng Việt, viết hoa đầu câu & tên riêng, theo đúng góc độ "${rotatedAngle.label}" và "${editorialStyle.shortName}" — chỉ KHÔNG viết hoa toàn bộ tiêu đề kiểu "TIÊU ĐỀ...").
-2. 2–3 đoạn ngắn thoáng mắt (mỗi đoạn 2–3 câu) kể lại cảm xúc thật của ${selectedAlbum.coupleNames} hoặc không khí buổi chụp, tuyệt đối không viết gạch đầu dòng thông số.
-3. Kết thân bài bằng đúng 1 câu hỏi mở nhẹ nhàng khơi gợi bình luận hoặc tag người thương / hội bạn thân (KHÁC HẲN các bài gần đây & các bài khác trong hôm nay).
+=== BỐ CỤC CAPTION FACEBOOK CHUẨN HIGH-ENGAGEMENT (95 – 155 TỪ, ZERO-LINK) ===
+1. Dòng 1 (Hook 3 giây): ĐÚNG 1 câu ngắn <= 16 từ, chạm thẳng cảm xúc hoặc khoảnh khắc thật nhìn thấy trong ảnh, rồi xuống dòng trắng ngay.
+2. 2–3 đoạn siêu ngắn thoáng mắt (mỗi đoạn 1–3 câu, <= 45 từ) kể câu chuyện thật của ${selectedAlbum.coupleNames} — viết gần gũi, giàu quan sát đời thường, không sến và không triết lý dài dòng.
+3. Kết thân bài bằng ĐÚNG 1 câu hỏi mở rất ngắn, tự nhiên, dính chặt vào câu chuyện vừa kể (dễ trả lời hoặc dễ tag người thương/bạn thân; CẤM hỏi sáo kiểu "thích màu truyền thống hay hiện đại").
 4. Chân bài tối giản đúng 2 dòng + 3–4 hashtag viết CamelCase chuẩn (KHÔNG có "---", KHÔNG có URL):
 PlusMoments — Wedding Pictures & Films
 ${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}
@@ -1239,11 +1383,12 @@ ${diverseTags}
 CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKDOWN):
 {
   "caption": "Nội dung bài đăng chính (Zero-Link)...",
-  "firstCommentLead": "2–3 câu lời dẫn cảm xúc trọn ý (45–70 từ, kết thúc bằng dấu chấm câu rõ ràng, nối tiếp chi tiết đắt giá trong caption, KHÔNG chèn URL)"
+  "firstCommentLead": "1–2 câu comment tự nhiên, thân thiện (25–50 từ, kết thúc bằng dấu chấm câu rõ ràng, gợi tò mò để bấm xem trọn bộ ảnh, KHÔNG chèn URL)"
 }`;
 
-  // 6. Call shared quota-safe Gemini Multimodal helper (temperature = 0.85)
+  // 6. Call shared quota-safe Gemini Multimodal helper (temperature = 0.82)
   let generatedCaption = '';
+  let generatedLeadRaw = '';
   let generatedFirstComment = buildFacebookFirstComment({
     type: 'album',
     url: targetAlbumUrl,
@@ -1258,7 +1403,7 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
     const aiRes = await callGeminiPartsWithFallback({
       parts: [...visionParts, { text: userPrompt }],
       systemInstruction,
-      temperature: 0.85,
+      temperature: 0.82,
       maxOutputTokens: 4096,
       responseMimeType: 'application/json',
       timeoutMs: 45000,
@@ -1270,21 +1415,10 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
         const safeCap = sanitizeSocialText(parsed.caption);
         if (!hasRawJsonLeak(safeCap)) {
           generatedCaption = safeCap;
-          const leadRaw =
+          generatedLeadRaw =
             (typeof parsed.firstCommentLead === 'string' && parsed.firstCommentLead.trim()) ||
             (typeof parsed.firstComment === 'string' && parsed.firstComment.trim()) ||
             '';
-          if (leadRaw && !/\(\d{1,3}\)|\b\d{1,3}\)\s+\S+/.test(leadRaw)) {
-            const assembled = assembleFacebookFirstComment({
-              leadText: leadRaw,
-              url: targetAlbumUrl,
-              type: 'album',
-              hotline: effectiveHotline,
-            });
-            if (!isCorruptedFirstComment(assembled)) {
-              generatedFirstComment = assembled;
-            }
-          }
         }
       }
     } catch {
@@ -1315,6 +1449,30 @@ CHỈ TRẢ VỀ JSON HỢP LỆ THEO ĐÚNG CẤU TRÚC SAU (KHÔNG BỌC MARKD
     throw new Error(
       `Gemini AI trả về nội dung chưa hợp lệ cho Album "${selectedAlbum.title}" (từ chối dùng văn mẫu tĩnh).`
     );
+  }
+
+  // Quality Critic + 1-Pass Auto-Refiner before persisting
+  const refinedAlbumDraft = await refineFacebookDraftIfNeeded({
+    caption: generatedCaption,
+    firstCommentLead: generatedLeadRaw,
+    sourceKind: 'album',
+    angleLabel: `${rotatedAngle.label} / ${editorialStyle.shortName}`,
+    contextSummary: `Album: "${selectedAlbum.title}" | Cặp đôi: "${selectedAlbum.coupleNames}" | Concept: "${selectedAlbum.concept}" | Bối cảnh: "${selectedAlbum.location}"`,
+    allowStudioAddressInBody: /cao thắng/i.test(selectedAlbum.location || ''),
+  });
+  generatedCaption = refinedAlbumDraft.caption;
+  generatedLeadRaw = refinedAlbumDraft.firstCommentLead;
+
+  if (generatedLeadRaw && !/\(\d{1,3}\)|\b\d{1,3}\)\s+\S+/.test(generatedLeadRaw)) {
+    const assembled = assembleFacebookFirstComment({
+      leadText: generatedLeadRaw,
+      url: targetAlbumUrl,
+      type: 'album',
+      hotline: effectiveHotline,
+    });
+    if (!isCorruptedFirstComment(assembled)) {
+      generatedFirstComment = assembled;
+    }
   }
 
   generatedCaption = enforcePlusMomentsBrandFooter(
@@ -1430,17 +1588,16 @@ export async function generateContextFirstCommentWithGemini(params: {
     hotline: effectiveHotline,
   });
 
-  const systemInstruction = `Bạn là Creative Copywriter của PlusMoments — Wedding Pictures & Films (plusmoments.vn).
-Hãy viết 1 đoạn bình luận tự nhiên dài 2–3 câu hoàn chỉnh (khoảng 45–65 từ) nối tiếp cảm xúc từ Caption bài viết:
+  const systemInstruction = `Bạn là nhiếp ảnh gia chính của PlusMoments — Wedding Pictures & Films đang tự comment thêm ngay dưới bài đăng Fanpage của mình.
+Viết 1–2 câu ngắn cực kỳ tự nhiên, gần gũi, đời thật (khoảng 25–50 từ):
 
 QUY TẮC BẮT BUỘC:
-1. Viết trực tiếp 2–3 câu văn xuôi tự nhiên, trọn ý, kết thúc bằng dấu chấm câu rõ ràng (.).
-2. TUYỆT ĐỐI KHÔNG đánh số từ, KHÔNG dùng ngoặc đơn đếm từ kiểu (1) (2)..., KHÔNG markdown, KHÔNG tự chèn URL hay số Zalo (hệ thống sẽ tự động nối đường link đích sạch xuống dưới).
-3. CẤM TUYỆT ĐỐI câu khuôn mẫu cũ kiểu "Xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé..." và cấm dùng emoji rườm rà.
-4. BẮT BUỘC KHỚP 100% NGỮ CẢNH BÀI VIẾT:
-   - Nếu là bài Bộ Sưu Tập (Album): Nối tiếp 1 chi tiết đắt giá nhất ngay trong Caption vừa đăng (tên cặp đôi, ánh sáng, trang phục, bối cảnh địa điểm, khoảnh khắc gia đình/bạn thân...) và mời dâu rể cảm nhận trọn vẹn câu chuyện bộ ảnh (không nêu giá số).
-   - Nếu là bài Cẩm Nang Cưới (Blog): Tóm tắt 1 mẹo thực chiến đắt giá nhất trong bài viết như lời nhắn nhủ chân thành cho các cặp đôi sắp cưới.
-5. Chỉ trả về đúng đoạn lời dẫn hoàn chỉnh (plain text), không thêm giải thích hay dấu ngoặc kép.`;
+1. Giọng như người thật trò chuyện thân thiện trên Facebook (có thể xưng "tụi mình" / "PlusMoments" — "hai bạn" / "mấy bạn sắp cưới"), tuyệt đối KHÔNG giọng hành chính hay quảng cáo sáo rỗng.
+2. CẤM TUYỆT ĐỐI các cụm robot: "đòi hỏi sự tinh tế", "mời bạn ghé xem trọn vẹn", "tối ưu hóa không gian", "sở hữu những khung hình", "chuẩn mực", "xem trọn vẹn bộ ảnh chất lượng cao của hai bạn tại website PlusMoments nhé".
+3. TẠO LÝ DO THẬT ĐỂ BẤM LINK:
+   - Nếu là bài Cẩm Nang Cưới (Blog): Nhắc đích danh 1 chi tiết hữu ích có bên trong bài viết (VD: checklist giờ chạy, lỗi hay gặp, lưu ý xếp mâm quả/ánh sáng...) khiến cô dâu sắp cưới muốn bấm vào đọc hoặc lưu lại ngay.
+   - Nếu là bài Bộ Sưu Tập (Album): Gợi nhẹ về những khung hình cảm xúc phía sau chưa đăng hết trên Facebook của cặp đôi để người xem muốn bấm xem trọn bộ gốc.
+4. Kết thúc bằng dấu chấm câu rõ ràng (.). TUYỆT ĐỐI KHÔNG tự gõ URL, số Zalo, đánh số đếm từ (1)(2), markdown hay ngoặc kép. Chỉ trả về đúng đoạn lời dẫn.`;
 
   const userPrompt = `=== LOẠI BÀI ĐĂNG ===
 ${type === 'blog' ? 'Bài chia sẻ Cẩm Nang Cưới (BlogPost)' : 'Bài chia sẻ Bộ Sưu Tập Ảnh Cưới (Album)'}
@@ -1457,12 +1614,13 @@ ${params.previousComment && !isCorruptedFirstComment(params.previousComment) ? `
     const aiRes = await callGeminiPartsWithFallback({
       parts: [{ text: userPrompt }],
       systemInstruction,
-      temperature: 0.75,
-      maxOutputTokens: 2048,
+      temperature: 0.78,
+      maxOutputTokens: 1024,
       timeoutMs: 24000,
     });
     const out = aiRes.text.replace(/^["'“”]+|["'“”]+$/g, '').trim();
-    if (out && !/\(\d{1,3}\)\s*\S+|\b\d{1,3}\)\s+[a-zA-ZÀ-ỹ]/u.test(out)) {
+    const fcCheck = evaluateFirstCommentQuality(out);
+    if (out && fcCheck.passed) {
       const assembled = assembleFacebookFirstComment({
         leadText: out,
         url: cleanUrl,
@@ -1494,16 +1652,51 @@ export async function regenerateFirstCommentForPost(postId: string, customCaptio
     throw new Error('Không tìm thấy bài đăng trong hàng đợi.');
   }
 
-  const album = post.albumId
-    ? await prisma.album.findUnique({
-        where: { id: post.albumId },
-        select: { title: true, slug: true, coupleNames: true, location: true, concept: true },
-      })
-    : null;
-
   const baseUrl = getCanonicalBaseUrl(setting?.canonicalBaseUrl);
-  const slug = album?.slug || post.albumSlug;
-  const targetUrl = slug ? `${baseUrl}/bo-suu-tap/${slug}` : `${baseUrl}/bo-suu-tap`;
+  const isBlogPost =
+    !post.albumId ||
+    (post.albumTitle || '').startsWith('[Blog SEO]') ||
+    (post.styleLabel || '').includes('Blog SEO') ||
+    (post.firstComment || '').includes('/blog/');
+
+  let targetUrl = `${baseUrl}/bo-suu-tap`;
+  let postTitle: string | null = post.albumTitle;
+  let coupleNames: string | null | undefined;
+  let location: string | null | undefined;
+  let concept: string | null | undefined;
+
+  if (isBlogPost) {
+    const cleanTitle = (post.albumTitle || '').replace(/^\[Blog SEO\]\s*/i, '').trim();
+    const existingUrlMatch = (post.firstComment || '').match(/https?:\/\/[^\s]+/i);
+    const blog = cleanTitle
+      ? await prisma.blogPost
+          .findFirst({
+            where: { title: cleanTitle },
+            select: { title: true, slug: true, category: true },
+          })
+          .catch(() => null)
+      : null;
+
+    targetUrl = blog?.slug
+      ? `${baseUrl}/blog/${blog.slug}`
+      : existingUrlMatch?.[0] || `${baseUrl}/blog`;
+    postTitle = blog?.title || cleanTitle || post.albumTitle;
+    concept = blog?.category;
+  } else {
+    const album = post.albumId
+      ? await prisma.album.findUnique({
+          where: { id: post.albumId },
+          select: { title: true, slug: true, coupleNames: true, location: true, concept: true },
+        })
+      : null;
+    const slug = album?.slug || post.albumSlug;
+    targetUrl = slug ? `${baseUrl}/bo-suu-tap/${slug}` : `${baseUrl}/bo-suu-tap`;
+    postTitle = album?.title || post.albumTitle;
+    coupleNames = album?.coupleNames;
+    location = album?.location;
+    concept = album?.concept;
+  }
+
   const effectiveCaption =
     typeof customCaption === 'string' && customCaption.trim()
       ? stripLinksFromFacebookCaption(customCaption)
@@ -1512,11 +1705,11 @@ export async function regenerateFirstCommentForPost(postId: string, customCaptio
   const newFirstComment = await generateContextFirstCommentWithGemini({
     caption: effectiveCaption,
     url: targetUrl,
-    type: 'album',
-    title: album?.title || post.albumTitle,
-    coupleNames: album?.coupleNames,
-    location: album?.location,
-    concept: album?.concept,
+    type: isBlogPost ? 'blog' : 'album',
+    title: postTitle,
+    coupleNames,
+    location,
+    concept,
     previousComment: post.firstComment,
   });
 
@@ -2103,23 +2296,41 @@ export async function generateBlogToSocialPostWithGemini(params: {
     if (firstFolder) albumOrFolderName = firstFolder;
   }
 
+  // Load up to 4 real matched photos into Multimodal Vision so Blog-to-Social posts
+  // actually see the attached couple/photos instead of hallucinating scenes or addresses
+  const visionParts = await loadClusterVisionParts(effectiveImageUrls, 4);
+  const cleanAlbumLabel =
+    albumOrFolderName && albumOrFolderName !== 'PlusMoments Editorial'
+      ? albumOrFolderName.trim()
+      : '';
+
   const systemInstruction = `${buildPhotographerPersonaPrompt({
     channel: 'SOCIAL',
     address: effectiveAddress,
     hotline: effectiveHotline,
   })}
 
-Nhiệm vụ của bạn là chuyển thể một bài Cẩm Nang Cưới chuyên sâu trên website thành bài viết Fanpage Facebook tự nhiên, sâu sắc, thu hút tương tác thật (Zero-Link trong caption).
+Nhiệm vụ của bạn là chuyển thể 1 bài Cẩm Nang Cưới thành bài đăng Fanpage Facebook THẬT SỰ HỮU ÍCH, DỄ ĐỌC, DỄ BẤM LƯU VÀ GIÀU CẢM XÚC NGƯỜI THẬT (Zero-Link trong caption).
 
-QUY TẮC CẤM TUYỆT ĐỐI:
-1. CẤM TUYỆT ĐỐI mở đầu bằng "Nhiều cặp đôi hay băn khoăn trước ngày trọng đại..." hoặc kết bài bằng "Còn hai bạn đang chuẩn bị cưới vào tháng mấy năm nay? Để lại bình luận hoặc tag người thương vào đây cùng tham khảo nhé.".
-2. KHÔNG dán nguyên văn đoạn tóm tắt (summary/excerpt) của Blog. Phải viết lại hoàn toàn bằng giọng kể chuyện / chia sẻ chuyên môn tự nhiên cho Facebook.
-3. KHÔNG chèn bất kỳ đường link URL nào (https://..., plusmoments.vn/...) trong "caption" chính.
-4. KHÔNG nêu giá tiền số (VNĐ, triệu đồng, % giảm giá), KHÔNG dùng dấu ngăn cách "---", KHÔNG gạch đầu dòng liệt kê khô cứng.
+QUY TẮC SỐNG CÒN ĐỂ BÀI FACEBOOK HAY (KHÔNG KHÔ NHƯ BÀI BÁO):
+1. DÒNG 1 LÀ HOOK 3 GIÂY (<= 16 TỪ, ĐỨNG RIÊNG 1 DÒNG): Chạm ngay 1 nỗi lo/tình huống thật của cô dâu chú rể (VD: "Nhà phố phòng khách nhỏ, đặt bàn gia tiên xong là hết chỗ đứng — chụp có bị bí không?") rồi xuống dòng trắng ngay. CẤM mở đầu dài lê thê 3–4 dòng tả cảnh!
+2. BẮT BUỘC CHO GIÁ TRỊ CỤ THỂ (NO EMPTY FLUFF): Rút ra 2–3 kinh nghiệm/cách xử lý CỤ THỂ nhất từ nội dung bài Blog gốc (dùng gạch ý "—" ngắn 1–2 dòng để cô dâu lướt điện thoại đọc 10 giây là áp dụng được ngay). CẤM TUYỆT ĐỐI viết chung chung sáo rỗng kiểu "một vài điều chỉnh nhỏ sẽ giúp bộ ảnh đẹp hơn" mà không nói rõ điều chỉnh gì!
+3. KHỚP 100% VỚI BỘ ẢNH THẬT ĐÍNH KÈM: Nếu có ảnh Vision & tên bộ ảnh cặp đôi (${cleanAlbumLabel || 'bộ ảnh đính kèm'}), hãy liên hệ tự nhiên vào khoảnh khắc thật nhìn thấy trong ảnh. CẤM TUYỆT ĐỐI bịa tên đường, bịa "hẻm Cao Thắng" (địa chỉ studio chỉ để ở chữ ký cuối bài), hay bịa thời tiết/phông rèm không có trong ảnh.
+4. VIẾT TỰ NHIÊN NHƯ NGƯỜI VIỆT NÓI CHUYỆN:
+   - Viết số bình thường (6h30, 15 phút, 1.5m, 2.5m) — CẤM đánh vần thông số kiểu "ba mươi lăm milimét", "hai mét rưỡi", "sáu rưỡi sáng".
+   - CẤM khoe tiêu cự máy ảnh vô nghĩa với cô dâu; CẤM văn phong luận án/hành chính ("đóng vai trò quyết định", "bài toán thú vị", "bóp méo tỷ lệ không gian", "đòi hỏi sự tinh tế").
+   - CẤM sao chép nguyên đoạn summary của Blog; CẤM chèn URL trong caption; CẤM nêu giá số; CẤM dùng "---".
+   - CẤM câu hỏi kết bài kiểu bot lạc quẻ ("gam màu truyền thống hay hiện đại", "cưới vào tháng mấy năm nay").
 5. BLACKLIST SÁO NGỮ CẤM:
 ${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}`;
 
-  const userPrompt = `=== KHUNG GIỜ & GÓC ĐỘ BIÊN TẬP XOAY VÒNG BẮT BUỘC ===
+  const userPrompt = `${
+    visionParts.length > 0
+      ? `Quan sát kỹ ${visionParts.length} tấm ảnh thật đính kèm${cleanAlbumLabel ? ` (bộ ảnh "${cleanAlbumLabel}")` : ''} để lời văn hòa quyện tự nhiên với đúng cảm xúc & bối cảnh trong ảnh — KHÔNG bịa chi tiết trái ngược ảnh.`
+      : 'Rút ra đúng insight thực chiến nhất từ bài Blog bên dưới để viết tự nhiên, gần gũi.'
+  }
+
+=== KHUNG GIỜ & GÓC ĐỘ BIÊN TẬP XOAY VÒNG BẮT BUỘC ===
 - Khung giờ: Bài #${slotIdx} — ${slotMood.label} (${slotMood.angle})
 - Phong cách: ${angle.label}
 - Hướng dẫn triển khai: ${angle.guide}
@@ -2127,20 +2338,23 @@ ${AI_CLICHE_BLACKLIST.map((p) => `   - "${p}"`).join('\n')}`;
 === NỘI DUNG BÀI CẨM NANG CƯỚI GỐC ===
 - Tiêu đề: "${params.title}"
 - Chuyên mục: "${params.category}"
+${cleanAlbumLabel ? `- Bộ ảnh thật minh họa đi kèm: "${cleanAlbumLabel}" (có thể nhắc tự nhiên 1 câu để gắn kết bộ ảnh với kinh nghiệm trong bài)` : ''}
 ${params.keywords && params.keywords.length > 0 ? `- Từ khóa chính: ${params.keywords.slice(0, 5).join(', ')}` : ''}
-- Nội dung chi tiết bài viết (đọc kỹ để rút ra 1–2 insight/mẹo đắt giá nhất):
+- Nội dung chi tiết bài viết (bắt buộc rút ra 2–3 mẹo/lưu ý CỤ THỂ, có thể áp dụng ngay):
 ${bodyExcerpt}
 
 ${
   chunkNotes.length > 0
-    ? `=== GHI CHÚ HÌNH ẢNH ĐI KÈM (KNOWLEDGE CHUNKS) ===\n${chunkNotes.map((c, i) => `• Ảnh ${i + 1}: ${c}`).join('\n')}\n`
+    ? `=== MÔ TẢ ẢNH THẬT ĐI KÈM (KNOWLEDGE CHUNKS) ===\n${chunkNotes.map((c, i) => `• Ảnh ${i + 1}: ${c}`).join('\n')}\n`
     : ''
 }${antiRepetition.promptBlock}
 
-=== BỐ CỤC CAPTION FACEBOOK CHUẨN (120 – 170 TỪ, ZERO-LINK) ===
-1. Hook mở đầu (1–2 câu viết chuẩn chính tả tiếng Việt, viết hoa đầu câu & tên riêng, theo đúng góc độ "${angle.label}" — chỉ KHÔNG viết hoa toàn bộ tiêu đề kiểu "TIÊU ĐỀ...").
-2. 2–3 đoạn ngắn thoáng mắt chia sẻ insight / mẹo thực chiến từ nội dung bài viết (viết tự nhiên, không copy y nguyên summary).
-3. 1 câu hỏi mở hoặc lời gợi ý tương tác tự nhiên (KHÁC HẲN các bài gần đây & các bài khác trong hôm nay).
+=== BỐ CỤC CAPTION FACEBOOK CHUẨN HIGH-ENGAGEMENT (95 – 160 TỪ, ZERO-LINK) ===
+1. Dòng 1 (Hook 3 giây): ĐÚNG 1 câu ngắn <= 16 từ, chạm thẳng nỗi lo hoặc sự thật thú vị của bài viết, đứng riêng 1 dòng rồi xuống dòng trắng.
+2. Phần thân (2–3 đoạn ngắn thoáng mắt, tối đa 45 từ/đoạn):
+   - 1–2 câu mở nhịp ngắn gọn (gắn tự nhiên với bộ ảnh thật đính kèm nếu hợp).
+   - 2–3 gạch ý "—" CỤ THỂ, thực tế rút trực tiếp từ nội dung bài Blog để cô dâu đọc xong muốn bấm Lưu bài ngay.
+3. Câu kết mở thật ngắn (1 câu): Tự nhiên, sát đúng chủ đề bài viết để kéo comment hoặc tag người thương cùng đọc (KHÁC HẲN các bài gần đây).
 4. Chân bài đúng 2 dòng + 3–4 hashtag viết CamelCase chuẩn:
 PlusMoments — Wedding Pictures & Films
 ${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}
@@ -2149,10 +2363,11 @@ ${diverseTags}
 CHỈ TRẢ VỀ JSON HỢP LỆ (KHÔNG BỌC MARKDOWN):
 {
   "caption": "Nội dung bài đăng chính (Zero-Link)...",
-  "firstCommentLead": "2–3 câu lời dẫn cảm xúc trọn ý (45–70 từ, kết thúc bằng dấu chấm câu rõ ràng, tóm tắt 1 điểm đắt giá trong bài để dẫn về link đọc đầy đủ, KHÔNG chèn URL)"
+  "firstCommentLead": "1–2 câu comment tự nhiên, thân thiện như admin thật rep dưới bài (25–50 từ, kết thúc bằng dấu chấm câu rõ ràng, hé lộ 1 nội dung hữu ích có trong link bài viết để kéo người đọc bấm vào, CẤM văn phong hành chính, KHÔNG chèn URL)"
 }`;
 
   let caption = '';
+  let leadRaw = '';
   let firstComment = buildFacebookFirstComment({
     type: 'blog',
     url: params.url,
@@ -2163,12 +2378,12 @@ CHỈ TRẢ VỀ JSON HỢP LỆ (KHÔNG BỌC MARKDOWN):
 
   try {
     const aiRes = await callGeminiPartsWithFallback({
-      parts: [{ text: userPrompt }],
+      parts: [...visionParts, { text: userPrompt }],
       systemInstruction,
-      temperature: 0.85,
+      temperature: 0.82,
       maxOutputTokens: 3072,
       responseMimeType: 'application/json',
-      timeoutMs: 40000,
+      timeoutMs: 45000,
     });
 
     try {
@@ -2177,21 +2392,10 @@ CHỈ TRẢ VỀ JSON HỢP LỆ (KHÔNG BỌC MARKDOWN):
         const safeCap = stripLinksFromFacebookCaption(sanitizeSocialText(parsed.caption));
         if (!hasRawJsonLeak(safeCap) && safeCap.length >= 60) {
           caption = safeCap;
-          const leadRaw =
+          leadRaw =
             (typeof parsed.firstCommentLead === 'string' && parsed.firstCommentLead.trim()) ||
             (typeof parsed.firstComment === 'string' && parsed.firstComment.trim()) ||
             '';
-          if (leadRaw && !/\(\d{1,3}\)|\b\d{1,3}\)\s+\S+/.test(leadRaw)) {
-            const assembled = assembleFacebookFirstComment({
-              leadText: leadRaw,
-              url: params.url,
-              type: 'blog',
-              hotline: effectiveHotline,
-            });
-            if (!isCorruptedFirstComment(assembled)) {
-              firstComment = assembled;
-            }
-          }
         }
       }
     } catch {
@@ -2222,6 +2426,30 @@ CHỈ TRẢ VỀ JSON HỢP LỆ (KHÔNG BỌC MARKDOWN):
     throw new Error(
       `Gemini AI trả về nội dung chưa hợp lệ cho bài Blog "${params.title}" (từ chối dùng văn mẫu tĩnh).`
     );
+  }
+
+  // Quality Critic + 1-Pass Auto-Refiner before saving
+  const refinedBlogDraft = await refineFacebookDraftIfNeeded({
+    caption,
+    firstCommentLead: leadRaw,
+    sourceKind: 'blog',
+    angleLabel: angle.label,
+    contextSummary: `Bài Blog: "${params.title}" (${params.category})${cleanAlbumLabel ? ` | Bộ ảnh thật đi kèm: "${cleanAlbumLabel}"` : ''}\nÝ chính bài Blog: ${bodyExcerpt.slice(0, 700)}`,
+    allowStudioAddressInBody: false,
+  });
+  caption = refinedBlogDraft.caption;
+  leadRaw = refinedBlogDraft.firstCommentLead;
+
+  if (leadRaw && !/\(\d{1,3}\)|\b\d{1,3}\)\s+\S+/.test(leadRaw)) {
+    const assembled = assembleFacebookFirstComment({
+      leadText: leadRaw,
+      url: params.url,
+      type: 'blog',
+      hotline: effectiveHotline,
+    });
+    if (!isCorruptedFirstComment(assembled)) {
+      firstComment = assembled;
+    }
   }
 
   caption = enforcePlusMomentsBrandFooter(

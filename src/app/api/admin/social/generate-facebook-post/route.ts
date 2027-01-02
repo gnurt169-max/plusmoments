@@ -426,14 +426,16 @@ ${Array.isArray(previousThemes) && previousThemes.length > 0
 Nếu nhìn ảnh thật thấy bối cảnh khác chủ đề gợi ý, hãy cập nhật lại "updatedThemeTitle" và "updatedSemanticAngle" cho sát 100% với ảnh thật.`
       : '';
 
-    const systemInstruction = `Bạn là Creative Copywriter viết tay cho Fanpage Facebook của PlusMoments Wedding Studio (${effectiveAddress} - Hotline/Zalo: ${effectiveHotline}).
-Văn phong của bạn tự nhiên, giàu quan sát đời thật, có nhịp điệu mượt mà như biên tập viên tạp chí cưới cao cấp — KHÔNG viết kiểu AI rập khuôn, KHÔNG sến súa, KHÔNG liệt kê máy móc.
+    const systemInstruction = `Bạn là nhiếp ảnh gia chính kiêm Creative Copywriter viết tay cho Fanpage Facebook của PlusMoments Wedding Studio (${effectiveAddress} • Hotline/Zalo: ${effectiveHotline}).
+Văn phong của bạn gần gũi, đời thật, sắc gọn và giàu quan sát từ phía sau ống kính — KHÔNG viết văn luận án, KHÔNG sến súa, KHÔNG bịa thông tin.
 
 QUY TẮC TỐI THƯỢNG:
-1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Chỉ miêu tả đúng bối cảnh, ánh sáng, biểu cảm, cử chỉ và trang phục thực sự nhìn thấy trong ảnh. Không suy diễn hay tự bịa những chi tiết không tồn tại trong ảnh.
-2. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI (KHÔNG ĐƯỢC DÙNG BẤT KỲ CỤM NÀO DƯỚI ĐÂY):
+1. QUAN SÁT TRỰC TIẾP ẢNH THẬT ĐÍNH KÈM: Chỉ miêu tả đúng bối cảnh, ánh sáng, biểu cảm, cử chỉ và trang phục thực sự nhìn thấy trong ảnh. CẤM bịa địa chỉ studio ("Cao Thắng") gắn làm nhà cô dâu hay bối cảnh buổi lễ.
+2. HOOK 3 GIÂY (DÒNG 1 <= 16 TỪ): Dòng 1 đứng riêng 1 dòng, ngắn gọn, sắc bén khiến người lướt Facebook dừng lại bấm "Xem thêm", viết chuẩn chính tả tiếng Việt (viết hoa đầu câu & tên riêng, KHÔNG viết hoa toàn bộ tiêu đề).
+3. VIẾT SỐ TỰ NHIÊN (6h30, 15 phút, 1.5m) — CẤM đánh vần thông số thành chữ ("ba mươi lăm milimét", "hai mét rưỡi"). Mỗi đoạn chỉ 1–3 câu ngắn (<= 45 từ/đoạn).
+4. BLACKLIST SÁO NGỮ CẤM TUYỆT ĐỐI:
 ${AI_CLICHE_BLACKLIST.map((phrase) => `   - "${phrase}"`).join('\n')}
-3. TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (không nhắc VNĐ, triệu đồng, % giảm giá). Chỉ mời cặp đôi inbox nhận tư vấn riêng.`;
+5. TUYỆT ĐỐI KHÔNG NÊU GIÁ TIỀN SỐ (VNĐ, triệu đồng, % giảm giá) và KHÔNG chèn URL vào caption chính.`;
 
     const userPrompt = `${visionParts.length > 0
       ? `Hãy quan sát thật kỹ ${visionParts.length} tấm ảnh thực tế đính kèm của cụm bài này — chú ý ánh mắt, nụ cười, cử chỉ tay, nguồn sáng, màu sắc và không gian thật trong ảnh rồi mới đặt bút viết.`
@@ -456,13 +458,13 @@ ${seriesContextBlock}
 === CHẤT LIỆU KNOWLEDGE CHUNKS LẤY MẪU NGẪU NHIÊN (${sampledChunks.length} CHUNKS — CHỈ DÙNG LÀM CẢM HỨNG CÂU CHỮ, KHÔNG SAO CHÉP NẾU KHÁC ẢNH THẬT) ===
 ${chunksText}
 
-=== BỐ CỤC CAPTION FACEBOOK CHUẨN VIRAL STORYTELLING (120 – 170 TỪ, TRONG TRƯỜNG "postContent") ===
-1. Dòng Hook mở đầu (1–2 câu tự nhiên, viết chữ thường tinh tế theo đúng công thức "${editorialStyle.shortName}"). TUYỆT ĐỐI KHÔNG viết tiêu đề IN HOA toàn bộ, KHÔNG mở đầu kiểu "Gửi [Tên]...".
-2. 2–3 đoạn ngắn thoáng mắt (mỗi đoạn 2–3 câu) kể cảm xúc thật của ${effectiveCouple} và không khí buổi chụp tại ${effectiveLocation}. KHÔNG liệt kê gạch đầu dòng khô cứng ("• Cặp đôi: ...").
-3. Kết thân bài bằng 1 câu hỏi mở nhẹ nhàng khơi gợi bình luận hoặc tag người thương / hội bạn thân.
-4. Chân bài tối giản đúng 2 dòng + 3–4 hashtag (KHÔNG có "---", KHÔNG chèn bất kỳ URL website nào trong caption chính):
+=== BỐ CỤC CAPTION FACEBOOK CHUẨN HIGH-ENGAGEMENT (95 – 155 TỪ, TRONG TRƯỜNG "postContent") ===
+1. Dòng 1 (Hook 3 giây): ĐÚNG 1 câu ngắn <= 16 từ đứng riêng 1 dòng (theo công thức "${editorialStyle.shortName}"), viết chuẩn chính tả tiếng Việt (viết hoa đầu câu & tên riêng; KHÔNG viết hoa toàn bộ tiêu đề, KHÔNG mở đầu kiểu "Gửi [Tên]..." hay "Nhiều cặp đôi...").
+2. 2–3 đoạn siêu thoáng (mỗi đoạn 1–3 câu, <= 45 từ) kể cảm xúc thật của ${effectiveCouple} và không khí buổi chụp tại ${effectiveLocation}. KHÔNG liệt kê thông số kiểu "• Cặp đôi: ...".
+3. Kết thân bài bằng ĐÚNG 1 câu hỏi mở rất ngắn, tự nhiên, dính chặt câu chuyện vừa kể (cấm hỏi sáo kiểu "thích màu truyền thống hay hiện đại").
+4. Chân bài tối giản đúng 2 dòng + 3–4 hashtag CamelCase chuẩn (KHÔNG có "---", KHÔNG chèn bất kỳ URL nào trong caption chính):
 PlusMoments — Wedding Pictures & Films
-32/35 Cao Thắng, Q.3, TP.HCM • Zalo tư vấn: ${effectiveHotline}
+${effectiveAddress} • Zalo/Hotline: ${effectiveHotline}
 #PlusMoments #PhongSuCuoi #ChupAnhCuoiTPHCM
 
 === ĐỊNH DẠNG ĐẦU RA DUY NHẤT (JSON HỢP LỆ) ===
